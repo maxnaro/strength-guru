@@ -1037,7 +1037,7 @@
   function volume() {
     open({
       kind: "volume",
-      title: "Volume Check",
+      title: "Volume check",
       experience: "intermediate",
       goal: "hypertrophy",
       sport: "",
@@ -1077,6 +1077,7 @@
 <div class="app-shell">
   <button
     class="sync-banner"
+    class:needs-attention={!$training.connected || !!$training.pending || !!$training.conflicts.length}
     on:click={() => open({ kind: "sync", title: "Sync and pending changes" })}
     ><Icon
       name={$training.connected ? "cloud_done_outlined" : "cloud_off"}
@@ -1093,13 +1094,9 @@
   >
   <main id="main">
     {#if $training.ready && view === "/log"}
-      <header class="session-header row" style={groupStyle(group)}>
+      <header class="session-header row">
         <h1 class="grow">
-          {effective
-            ? split
-              ? `${split}${split.endsWith("Session") ? "" : " Session"}`
-              : `${title(group)} Session`
-            : "Log"}
+          {effective ? split || title(group) : "Log"}
         </h1>
         {#if today && (today.week !== week || today.day !== day)}
           <button class="soft today-shortcut" on:click={resetToday}
@@ -1129,22 +1126,22 @@
           <a class="icon" href="/meso" aria-label="Back to mesocycle"
             ><Icon name="arrow_back" size={18} /></a
           >
-          <h1>Generate Program</h1>
+          <h1>Generate program</h1>
         </header>
         <section class="card form">
-          <h2>Describe your program</h2>
-          <p class="muted">
-            Include your split, goals, experience, and exercise preferences.
-          </p>
           <label
             >Program description<textarea
               bind:value={description}
               rows="5"
-              placeholder="A four-day upper/lower split, with a focus on strength…"
+              placeholder="A four-day upper/lower split with a focus on strength…"
+              aria-describedby="program-description-hint"
             ></textarea></label
           >
+          <p class="muted" id="program-description-hint">
+            Include any exercise preferences or equipment limits.
+          </p>
           <label
-            >Base on prior mesocycle (optional)<select bind:value={basis}
+            >Previous mesocycle (optional)<select bind:value={basis}
               ><option value="">None</option>{#each mesos as m}<option
                   value={m.id}>{m.name}</option
                 >{/each}</select
@@ -1157,13 +1154,13 @@
               ><button
                 class:selected={basisMode === "progress"}
                 on:click={() => (basisMode = "progress")}
-                >Progress prior block</button
+                >Progress previous block</button
               >
             </div>
             <p class="hint">
               {basisMode === "progress"
-                ? "Keeps your prior split and block length, progressing the program."
-                : "Use the prior program as a starting point."}
+                ? "Keep the previous split and block length while progressing the program."
+                : "Use the previous program as a starting point."}
             </p>{/if}
           <div class="two">
             <label
@@ -1191,7 +1188,7 @@
             </div>
           </fieldset>
           <label
-            >Sport / Context (optional)<input
+            >Sport or context (optional)<input
               bind:value={sport}
               placeholder="climbing, running, BJJ, general fitness…"
             /></label
@@ -1199,7 +1196,7 @@
             class="solid accent"
             disabled={!aiAvailable || !description.trim() || jobBusy}
             aria-describedby={aiAvailable ? undefined : "generate-ai-status"}
-            on:click={generate}>Generate Program →</button
+            on:click={generate}>Generate program</button
           >
         </section>
       </div>
@@ -1213,17 +1210,16 @@
         </header>
         {#if job?.dataset_epoch && job.dataset_epoch !== $training.epoch}
           <p class="warning" role="status">
-            This result was created before the server dataset was restored.
-            Review its exercises and targets before importing it into the
-            current dataset.
+            This result predates the last server restore. Review its exercises
+            and targets before importing.
           </p>
         {/if}
         {#if jobBusy}<section class="empty card">
             <span class="spinner"></span>
             <h2>Building your program…</h2>
-            <p aria-live="polite">{jobStatus}</p>
+            <p class="sr-only" role="status">{jobStatus}</p>
             <details open>
-              <summary>Thinking</summary>
+              <summary>Job progress</summary>
               <pre>{jobStatus}</pre>
             </details>
             <p class="hint">
@@ -1243,22 +1239,22 @@
           </section>
         {:else if review}<section class="review-header">
             <label class="eyebrow"
-              >PLAN NAME<input
+              >Plan name<input
                 class="title-input"
                 bind:value={review.name}
               /></label
             >
-            <div class="row">
-              <span class="chip">{review.numWeeks} WEEKS</span><span
-                class="chip">{review.days.length} DAYS</span
-              >{#if review.skippedDayLabels?.length}<span class="chip warning"
-                  >{review.skippedDayLabels.length} DAYS SKIPPED</span
-                >{/if}
-            </div>
+            <p class="muted">
+              {review.numWeeks} {review.numWeeks === 1 ? "week" : "weeks"} ·
+              {review.days.length} {review.days.length === 1 ? "day" : "days"} per week
+              {#if review.skippedDayLabels?.length}
+                · <span class="warning">{review.skippedDayLabels.length} {review.skippedDayLabels.length === 1 ? "day" : "days"} skipped</span>
+              {/if}
+            </p>
           </section>
           {#if review.advisories?.length}<section class="card advisories">
               <div class="row">
-                <h3>Plan review</h3>
+                <h3>Plan advisories</h3>
                 <button
                   class="soft push"
                   disabled={!aiAvailable}
@@ -1312,7 +1308,8 @@
                       bind:value={d.label}
                     /><button
                       class="icon"
-                      aria-label="Collapse day"
+                      aria-label={d.collapsed ? "Expand day" : "Collapse day"}
+                      aria-expanded={!d.collapsed}
                       on:click={() => {
                         d.collapsed = !d.collapsed;
                         reviewChanged();
@@ -1380,7 +1377,7 @@
                   exercises: [],
                 });
                 reviewChanged();
-              }}>+ Add Rest Day</button
+              }}>Add rest day</button
             >{/if}
           <p class="hint">
             ● Existing exercise · <span class="warning">● Will be created</span>
@@ -1388,13 +1385,9 @@
           <button
             class="solid accent full sticky-import"
             disabled={busy || !review.name.trim()}
-            on:click={importBlock}>{busy ? "Saving…" : "Import Block"}</button
+            on:click={importBlock}>{busy ? "Saving…" : "Import block"}</button
           >
         {:else}<section class="empty card">
-            <h2>Import your next block.</h2>
-            {#if aiAvailable}<p class="muted">
-                Choose a CSV or describe a program to generate.
-              </p>{/if}
             {@render aiLockNotice("import-ai-status")}
             <button
               class="solid"
@@ -1402,11 +1395,11 @@
               aria-describedby={aiAvailable ? undefined : "import-ai-status"}
               on:click={() => importFile.click()}>Import CSV</button
             >{#if aiAvailable}<a href="/generate" class="soft"
-                ><Icon name="auto_awesome_outlined" size={18} /> Generate Program</a
+                ><Icon name="auto_awesome_outlined" size={18} /> Generate program</a
               >{:else}<button
                 class="soft"
                 disabled
-                aria-describedby="import-ai-status">Generate Program</button
+                aria-describedby="import-ai-status">Generate program</button
               >{/if}<button class="ghost" on:click={showJobs}
               >AI jobs and saved results</button
             >{#if pendingJob}<button class="soft" on:click={retryJob}
@@ -1416,10 +1409,9 @@
       </div>
     {:else if !meso}
       <div class="empty">
-        {#if view === "/log"}<h2>No active mesocycle.</h2>{:else}<h1>
-            No active mesocycle.
+        {#if view === "/log"}<h2>No active mesocycle</h2>{:else}<h1>
+            No active mesocycle
           </h1>{/if}
-        <p class="muted">Create one in the Meso tab.</p>
         <button
           class="solid accent"
           on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
@@ -1432,10 +1424,16 @@
       </div>
     {:else if view === "/meso"}
       <div class="page">
-        <div class="row">
-          <p class="eyebrow">CURRENT MESOCYCLE</p>
+        <div class="meso-heading row">
+          <h1 class="grow">
+            <button
+              class="meso-name row"
+              on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
+              >{meso!.name}<Icon name="expand_more" size={18} /></button
+            >
+          </h1>
           <button
-            class="icon push"
+            class="icon"
             aria-label="Check program volume"
             on:click={volume}
             ><Icon name="fact_check_outlined" size={18} /></button
@@ -1447,13 +1445,6 @@
             ><Icon name="info_outlined" size={18} /></button
           >
         </div>
-        <button
-          class="meso-name full row"
-          on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
-          ><h1>{meso!.name}</h1>
-          <span class="push muted"><Icon name="expand_more" size={18} /></span
-          ></button
-        >
         <p class="muted">
           {meso!.num_weeks} weeks · started {dateValue(
             meso!.start_date,
@@ -1462,16 +1453,16 @@
         <div class="segmented viz">
           <button
             class:selected={viz === "calendar"}
-            on:click={() => (viz = "calendar")}>Calendar</button
+            on:click={() => (viz = "calendar")} aria-pressed={viz === "calendar"}>Calendar</button
           ><button
             class:selected={viz === "timeline"}
-            on:click={() => (viz = "timeline")}>Timeline</button
+            on:click={() => (viz = "timeline")} aria-pressed={viz === "timeline"}>Timeline</button
           >
         </div>
         {#if viz === "calendar"}<div class="calendar">
             <div class="calendar-labels">
               {#each days as d}<span>{d.slice(0, 3).toUpperCase()}</span
-                >{/each}<span></span>
+                >{/each}<span></span><span></span>
             </div>
             {#each Array(meso!.num_weeks) as _, w}<div
                 class="calendar-week"
@@ -1483,24 +1474,26 @@
                     meso!.id,
                     w,
                     d,
-                  )}{@const g = primary(es)}<button
+                  )}{@const g = primary(es)}{@const started = !!session(tables, meso!.id, w, d)}<button
                     class="calendar-day"
+                    class:started
                     class:rest={g === "rest"}
                     class:past={today &&
                       (w < today.week || (w === today.week && d < today.day))}
                     class:today={today?.week === w && today?.day === d}
                     class:deload={deloads.includes(w)}
                     style={groupStyle(g)}
-                    aria-label={`Week ${w + 1}, ${days[d]}, ${title(g)}${session(tables, meso!.id, w, d) ? ", session started" : ""}`}
+                    aria-label={`Week ${w + 1}, ${days[d]}, ${title(g)}${started ? ", session started" : ""}${deloads.includes(w) ? ", deload" : ""}`}
                     on:click={() => chooseDay(w, d)}
-                    >{#if session(tables, meso!.id, w, d)}<Icon
+                    >{#if started}<Icon
                         name="check"
                         size={16}
-                      />{:else if deloads.includes(w) && g !== "rest"}D{/if}</button
+                      />{/if}</button
                   >{/each}<button
                   class="deload-toggle"
                   class:warning={deloads.includes(w)}
                   aria-label={`Toggle deload week ${w + 1}`}
+                  aria-pressed={deloads.includes(w)}
                   on:click={() =>
                     run(() =>
                       command("toggleDeloadWeek", {
@@ -1600,7 +1593,7 @@
                           ></button
                         >{/each}
                     </div>{/each}{#if !es.length}<p class="hint">
-                      Rest day · use the pencil to add exercises
+                      Rest day
                     </p>{/if}
                 </section>{/each}
             </div>
@@ -1617,9 +1610,9 @@
             )}>+ Add week</button
         >
         {#if today}<button
-            class="solid full"
+            class="solid accent full"
             on:click={() => chooseDay(today!.week, today!.day)}
-            >Today's Session →</button
+            >Today’s session</button
           >{/if}
         <div class="settings-row">
           <button
@@ -1633,7 +1626,7 @@
                 },
               )}><Icon name="refresh" size={18} /> Re-seed</button
           ><button
-            on:click={() => open({ kind: "week", title: "Set Current Week" })}
+            on:click={() => open({ kind: "week", title: "Set current week" })}
             ><Icon name="calendar_today" size={18} /> Set week</button
           ><button
             class="warning"
@@ -1653,11 +1646,10 @@
       <div class="empty">
         <h2>
           {meso && dateValue(meso!.start_date) > new Date()
-            ? "Your mesocycle starts soon."
-            : "Mesocycle complete!"}
+            ? "Mesocycle starts soon"
+            : "Mesocycle complete"}
         </h2>
-        <p class="muted">Choose a session or start your next block in Meso.</p>
-        <a class="solid" href="/meso">Open Meso →</a>
+        <a class="solid" href="/meso">Open Meso</a>
       </div>
     {:else if view === "/log"}
       <div
@@ -1673,7 +1665,7 @@
           {#each Array(meso!.num_weeks) as _, w}<button
               class:selected={w === week}
               aria-pressed={w === week}
-              on:click={() => chooseDay(w, day, false)}>WEEK {w + 1}</button
+              on:click={() => chooseDay(w, day, false)}>Week {w + 1}</button
             >{/each}
         </div>
         <div class="day-picker">
@@ -1684,12 +1676,11 @@
               aria-pressed={day === di}
               style={groupStyle(g)}
               aria-label={d}
-              on:click={() => chooseDay(week, di, false)}>{d[0]}</button
+              on:click={() => chooseDay(week, di, false)}>{d.slice(0, 3)}</button
             >{/each}
         </div>
         {#if !items.length}<div class="empty">
-            <h2>Recovery day.</h2>
-            <p class="muted">Rest up.</p>
+            <h2>Rest day</h2>
           </div>{:else}{#key `${meso.id}:${week}:${day}`}<div
               class="exercise-list"
             >
@@ -1713,8 +1704,8 @@
                       aria-label={`Exercise guide for ${e.name}`}
                       on:click={() => showGuides(e)}
                       ><Icon name="play_circle_outline" size={18} /></button
-                    >{#if es.length >= count}<span class="chip success-text"
-                        >DONE</span
+                    >{#if es.length >= count}<span class="success-text exercise-status"
+                        >Done</span
                       >{/if}<button
                       class="icon"
                       aria-label={`Swap ${e.name}`}
@@ -1728,9 +1719,7 @@
                         })}><Icon name="swap_horiz" size={18} /></button
                     >
                   </header>
-                  {#if t}<p class="eyebrow target-description">
-                      TARGET · {formatReps(t.reps)} · {formatRir(t.rir)}
-                    </p>{/if}{#each Array(count) as _, i}{@const saved =
+                  {#each Array(count) as _, i}{@const saved =
                       es.find((x: Row) => x.set_index === i)}<SetRow
                       index={i}
                       reps={t?.reps[i] ?? t?.reps.at(-1) ?? 10}
@@ -1778,13 +1767,13 @@
       aria-current={view === "/log" ? "page" : undefined}
       ><Icon
         name={view === "/log" ? "fitness_center" : "fitness_center_outlined"}
-      /><small>LOG</small></a
+      /><small>Log</small></a
     ><a
       href={routeFor("/meso")}
       class:selected={view === "/meso"}
       aria-current={view === "/meso" ? "page" : undefined}
       ><Icon name={view === "/meso" ? "loop" : "loop_outlined"} /><small
-        >MESO</small
+        >Meso</small
       ></a
     >
   </nav>
@@ -1843,7 +1832,7 @@
                 })}
               ><strong>{m.name}</strong><small
                 >{m.num_weeks} weeks{truth(m.is_active)
-                  ? " · ACTIVE"
+                  ? " · Active"
                   : ""}</small
               ></button
             ><button
@@ -1855,7 +1844,7 @@
           </div>{/each}
       </div>
       <button class="solid full" on:click={() => nameDialog("create")}
-        >+ New Mesocycle</button
+        >New mesocycle</button
       >{@render aiLockNotice("switcher-ai-status")}<button
         class="soft full"
         disabled={!aiAvailable}
@@ -1864,11 +1853,11 @@
       >{#if aiAvailable}<a
           class="soft full"
           href="/generate"
-          on:click={() => (sheet = null)}>Generate Program</a
+          on:click={() => (sheet = null)}>Generate program</a
         >{:else}<button
           class="soft full"
           disabled
-          aria-describedby="switcher-ai-status">Generate Program</button
+          aria-describedby="switcher-ai-status">Generate program</button
         >{/if}
     {:else if sheet.kind === "meso-actions"}<button
         class="soft full"
@@ -1952,9 +1941,9 @@
             close();
             sheet!.items = [...sheet!.items, { ...e, slotId: null }];
             sheet = sheet;
-          })}>+ Add exercise</button
+          })}>Add exercise</button
       ><button class="solid full" disabled={busy} on:click={saveProgram}
-        >Save Changes</button
+        >Save changes</button>
       ><button
         class="ghost full warning"
         on:click={() => {
@@ -2097,16 +2086,16 @@
           sheet!.reps = sheet!.reps.map(() => sheet!.reps[0]);
           sheet!.rir = sheet!.rir.map(() => sheet!.rir[0]);
           sheet = sheet;
-        }}>Make all sets same as Set 1</button
+        }}>Copy set 1 to all sets</button
       ><button
         class="soft full"
         disabled={busy}
         on:click={() => saveTarget(true)}
-        >Apply from week {sheet.w + 1} onward →</button
+        >Apply from week {sheet.w + 1} onward</button
       ><button
         class="solid full"
         disabled={busy}
-        on:click={() => saveTarget(false)}>Done · this week</button
+        on:click={() => saveTarget(false)}>Save for this week</button
       >
     {:else if sheet.kind === "arc"}<h3>{sheet.e.name}</h3>
       {#each sheet.sets as s, i}<section class="arc-set card">
@@ -2150,7 +2139,7 @@
             { startReps: 8, endReps: 8, startRir: 3, endRir: 3 },
           ];
           sheet = sheet;
-        }}>+ Add set</button
+        }}>Add set</button
       >
       <p class="eyebrow">PREVIEW</p>
       <div class="arc-preview">
@@ -2177,7 +2166,7 @@
             });
             close();
           }, "Progression applied");
-        }}>Apply Arc</button
+        }}>Apply arc</button
       >
     {:else if sheet.kind === "day-actions"}<button
         class="soft full"
@@ -2188,7 +2177,7 @@
             day: sheet!.day,
             action: "duplicate",
           };
-        }}>Duplicate To…</button
+        }}>Duplicate to…</button
       ><button
         class="ghost full warning"
         on:click={() => {
@@ -2201,7 +2190,7 @@
               sheet = null;
             },
           );
-        }}>Clear Day</button
+        }}>Clear day</button
       >
     {:else if sheet.kind === "day-picker"}{#each days as d, i}{#if i !== sheet.day && (sheet.action !== "duplicate" || program(tables, meso!.id, i).length === 0)}<button
             class="soft full text-left"
@@ -2309,7 +2298,7 @@
         rel="noreferrer">Search YouTube ↗</a
       >
     {:else if sheet.kind === "volume"}<p class="muted">
-        Verify weekly sets against recommended MEV/MRV ranges.
+        Compare weekly sets with the recommended volume range.
       </p>
       <div class="two">
         <label
@@ -2327,7 +2316,7 @@
         >
       </div>
       <label
-        >Sport / Context (optional)<input
+        >Sport or context (optional)<input
           bind:value={sheet.sport}
           placeholder="climbing, running, BJJ…"
         /></label
@@ -2340,7 +2329,7 @@
             sheet!.goal,
           );
           sheet = sheet;
-        }}>Run Validation</button
+        }}>Check volume</button
       >{#if sheet.advisories}{#if !sheet.advisories.length}<p
             class="success-text"
           >
@@ -2392,16 +2381,16 @@
         class="soft full"
         href="https://github.com/maxnaro/strength-guru"
         target="_blank"
-        rel="noreferrer"><Icon name="code" size={18} /> GitHub Repository</a
+        rel="noreferrer"><Icon name="code" size={18} /> View on GitHub</a
       >
       <div class="two">
         <button class="soft" disabled={busy} on:click={backup}
-          ><Icon name="backup_outlined" size={18} /> Backup</button
+          ><Icon name="backup_outlined" size={18} /> Download backup</button
         ><button
           class="soft"
           disabled={busy}
           on:click={() => restoreFile.click()}
-          ><Icon name="settings_backup_restore" size={18} /> Restore</button
+          ><Icon name="settings_backup_restore" size={18} /> Restore backup</button
         >
       </div>
       <p class="hint">Backups include all mesocycles and training logs.</p>

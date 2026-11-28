@@ -14,14 +14,14 @@ test('retrying an import after losing its acknowledgement does not duplicate the
   // AI output is a fixed fixture; the import command and persistence use the real Dart API.
   await ready(page,'/generate');
   await page.getByRole('textbox',{name:'Program description'}).fill('A two-week upper block.');
-  await page.getByRole('button',{name:'Generate Program →',exact:true}).click();
+  await page.getByRole('button',{name:'Generate program',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Review training block'})).toBeVisible();
   const fix = page.getByRole('button', { name: 'Fix with AI' });
   await expect(fix).toBeEnabled();
   aiAvailable = false;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(fix).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Import Block', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Import block', exact: true })).toBeEnabled();
   let intercepted = false;
   let lost = false;
   await context.route('**/api/v1/commands', async route => {
@@ -35,7 +35,7 @@ test('retrying an import after losing its acknowledgement does not duplicate the
     await route.abort('failed');
     lost = true;
   });
-  await page.getByRole('button',{name:'Import Block',exact:true}).click();
+  await page.getByRole('button',{name:'Import block',exact:true}).click();
   await expect.poll(()=>lost).toBe(true);
   await expect.poll(async()=>{const r=await (await request.get('/api/v1/sync')).json();return r.snapshot.mesocycles.filter((m:any)=>m.name===name).length;}).toBe(1);
   await page.locator('.sync-banner').click();
@@ -44,7 +44,7 @@ test('retrying an import after losing its acknowledgement does not duplicate the
   await expect.poll(async()=>(await replica(page)).outbox.length).toBe(0);
   await page.getByRole('button',{name:'Close dialog'}).click();
   await page.getByRole('button',{name:'Dismiss error'}).click();
-  await page.getByRole('button',{name:'Import Block',exact:true}).click();
+  await page.getByRole('button',{name:'Import block',exact:true}).click();
   await expect(page).toHaveURL(/\/meso/);
   await expect(page.locator('.sync-banner')).toContainText('Synced');
   const snapshot=(await (await request.get('/api/v1/sync')).json()).snapshot;

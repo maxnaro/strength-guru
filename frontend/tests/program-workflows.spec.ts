@@ -35,25 +35,25 @@ test('unavailable inference locks new AI work and leaves training controls usabl
   const mesos = page.getByRole('dialog', { name: 'Mesocycles' });
   await expect(mesos.getByText(locked)).toBeVisible();
   await expect(mesos.getByRole('button', { name: 'Import CSV' })).toBeDisabled();
-  await expect(mesos.getByRole('button', { name: 'Generate Program' })).toBeDisabled();
-  await expect(mesos.getByRole('button', { name: /New Mesocycle/ })).toBeEnabled();
+  await expect(mesos.getByRole('button', { name: 'Generate program' })).toBeDisabled();
+  await expect(mesos.getByRole('button', { name: /New mesocycle/i })).toBeEnabled();
   await mesos.getByRole('button', { name: 'Close dialog' }).click();
 
   await page.getByRole('button', { name: 'Check program volume' }).click();
-  const volume = page.getByRole('dialog', { name: 'Volume Check' });
-  await volume.getByRole('button', { name: 'Run Validation' }).click();
+  const volume = page.getByRole('dialog', { name: 'Volume check' });
+  await volume.getByRole('button', { name: 'Check volume' }).click();
   await expect(volume.getByText(locked)).toBeVisible();
   await expect(volume.getByRole('button', { name: 'Fix with AI' })).toBeDisabled();
 
   await ready(page, '/generate');
   await expect(page.getByText(locked)).toBeVisible();
   await page.getByRole('textbox', { name: 'Program description' }).fill('A two-week upper block.');
-  await expect(page.getByRole('button', { name: 'Generate Program →' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Generate program' })).toBeDisabled();
 
   await ready(page, '/import');
   await expect(page.getByText(locked)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Import CSV' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Generate Program' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Generate program' })).toBeDisabled();
   await page.getByRole('button', { name: 'AI jobs and saved results' }).click();
   await expect(page.getByRole('dialog', { name: 'AI jobs' })).toBeVisible();
 });
@@ -63,7 +63,7 @@ test('create, rename, duplicate, activate and delete mesocycles', async ({page, 
   const initial = await snapshot(request);
   const original = initial.mesocycles.find((m: any) => m.is_active);
   await switcher(page);
-  await page.getByRole('button', { name: /New Mesocycle/ }).click();
+  await page.getByRole('button', { name: /New mesocycle/i }).click();
   await page.getByLabel('Mesocycle name').fill('Browser lifecycle');
   await page.getByRole('button', {name:'Save', exact:true}).click();
   await expect.poll(async () => (await snapshot(request)).mesocycles.some((m:any) => m.name === 'Browser lifecycle')).toBe(true);
@@ -97,7 +97,7 @@ test('create, rename, duplicate, activate and delete mesocycles', async ({page, 
   await page.goto('/meso');
   await expect(page.locator('.sync-banner')).toContainText('Synced');
   if (await page.locator('.meso-name').count()) await switcher(page);
-  else await page.getByRole('button', {name:/New Mesocycle/}).click();
+  else await page.getByRole('button', {name:/New mesocycle/i}).click();
   await page.getByRole('dialog',{name:'Mesocycles'}).getByRole('button', {name:new RegExp(original.name)}).first().click();
   await expect(page.locator('.meso-name')).toContainText(original.name);
 });
@@ -107,7 +107,7 @@ test('program label, forward targets and progression persist in SQLite', async (
   await page.getByRole('button',{name:/Timeline/}).click();
   await page.getByRole('button',{name:'Edit Monday program'}).click();
   await page.getByLabel('Split name').fill('Browser training day');
-  await page.getByRole('button',{name:'Save Changes'}).click();
+  await page.getByRole('button',{name:'Save changes'}).click();
   const confirm = page.getByRole('dialog',{name:'Overwrite week overrides?'});
   if (await confirm.isVisible()) await confirm.getByRole('button',{name:'Confirm'}).click();
   await expect(page.getByRole('heading',{name:'BROWSER TRAINING DAY'})).toBeVisible();
@@ -131,7 +131,7 @@ test('program label, forward targets and progression persist in SQLite', async (
   await page.getByRole('button',{name:/Set progression arc/}).click();
   const arc = page.getByRole('dialog',{name:'Progression arc'});
   await expect(arc.getByText('PREVIEW')).toBeVisible();
-  await arc.getByRole('button',{name:'Apply Arc'}).click();
+  await arc.getByRole('button',{name:'Apply arc'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const progressed = (await snapshot(request)).week_targets.filter((t:any) => t.mesocycle_id === meso.id && t.slot_id === slot && t.week_idx >= 0 && t.week_idx < meso.num_weeks);
   expect(progressed.length).toBe(meso.num_weeks);
@@ -142,7 +142,7 @@ test('download and restore a backup through the browser', async ({page,request})
   const previous = await snapshot(request);
   await page.getByRole('button',{name:'About, backup and restore'}).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button',{name:/Backup/}).click();
+  await page.getByRole('button',{name:'Download backup',exact:true}).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('strength-guru.sqlite');
   const file = await download.path();

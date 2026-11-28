@@ -32,7 +32,7 @@ test('sign-in isolates training and backups across accounts', async ({ browser, 
     await page.goto(link.toString());
     await expect(page.getByText('Sign in to accept your invitation.')).toBeVisible();
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByText('No active mesocycle.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No active mesocycle' })).toBeVisible();
     const guestSession = await guest.request.get('/api/v1/auth/session');
     expect(guestSession.ok()).toBeTruthy();
     const b = await guestSession.json();

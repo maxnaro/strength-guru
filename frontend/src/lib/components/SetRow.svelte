@@ -47,11 +47,11 @@
   <div class="active-set">
     {#if validationError}<p class="warning" role="alert">{validationError}</p>{/if}
     <div class="row">
-      <span class="set-number">{index + 1}</span><strong>Set {index + 1}</strong
-      ><span class="eyebrow push">TARGET {reps} reps · RIR {rir}</span>
+      <strong class="set-label">Set {index + 1}</strong>
+      <span class="set-target push">Target {reps} reps · RIR {rir}</span>
     </div>
     {#if suggestion}<p class="hint">
-        Last: {suggestion.weight ?? "—"}kg × {suggestion.reps ?? "—"} · RIR {suggestion.rir ??
+        Last: {suggestion.weight ?? "—"} kg × {suggestion.reps ?? "—"} · RIR {suggestion.rir ??
           "—"}
       </p>{/if}
     <div class="two">
@@ -60,26 +60,29 @@
         min={0}
         max={500}
         step={2.5}
-        label="WEIGHT (KG)"
-      /><Stepper bind:value={count} min={1} max={50} label="REPS" />
+        label="Weight (kg)"
+      /><Stepper bind:value={count} min={1} max={50} label="Reps" />
     </div>
-    {#if picking}<p class="eyebrow">ADJUST RIR</p>
+    {#if picking}<p class="set-target">Adjust RIR</p>
       <div class="rir-picker">
         {#each [0, 1, 2, 3, 4, 5] as r}<button
             class:selected={r === reserve}
+            aria-pressed={r === reserve}
             on:click={() => {
               reserve = r;
               picking = false;
             }}
-            >{r}{#if r === rir}<small>PLAN</small>{/if}</button
+            >{r}{#if r === rir}<small>Plan</small>{/if}</button
           >{/each}
       </div>
     {:else}<div class="row">
-        <button class="soft" on:click={() => (picking = true)}
-          >Adjust RIR</button
-        ><button class="group-button grow" disabled={busy} on:click={log}
-          >{busy ? "Saving…" : "Log set"}
-          <span class="mini">RIR {reserve}</span></button
+        <button
+          class="soft"
+          aria-label={`Adjust RIR, currently ${reserve}`}
+          on:click={() => (picking = true)}
+          >RIR {reserve}</button
+        ><button class="solid accent grow" disabled={busy} on:click={log}
+          >{busy ? "Saving…" : "Log set"}</button
         >
       </div>{/if}
   </div>
@@ -90,13 +93,12 @@
       initialized = false;
       activate();
     }}
-    aria-label={`Edit saved set ${index + 1}`}
-    ><span class="set-number success">{index + 1}</span><span
-      ><small>KG</small><b>{entry.weight ?? "—"}</b></span
-    ><span><small>REPS</small><b>{entry.reps ?? "—"}</b></span><span
-      class:warning={entry.rir != null && entry.rir < rir}
-      ><small>RIR</small><b>{entry.rir ?? "—"}</b></span
-    ><span class="push muted"><Icon name="edit_outlined" size={14} /></span></button
+    aria-label={`Edit saved set ${index + 1}. ${entry.weight ?? "—"} kg, ${entry.reps ?? "—"} reps, RIR ${entry.rir ?? "—"}`}
+    ><span class="set-label">Set {index + 1}</span>
+    <span class="set-values">{entry.weight ?? "—"} kg × {entry.reps ?? "—"} ·
+      <span class:warning={entry.rir != null && entry.rir < rir}>RIR {entry.rir ?? "—"}</span>
+    </span>
+    <span class="push muted"><Icon name="edit_outlined" size={14} /></span></button
   >
 {:else}<button
     class="inactive-set row full"
@@ -104,6 +106,6 @@
       initialized = false;
       activate();
     }}
-    ><span class="set-number">{index + 1}</span><span>Set {index + 1}</span
-    ><span class="eyebrow push">{reps} REPS · RIR {rir}</span></button
+    ><span class="set-label">Set {index + 1}</span>
+    <span class="set-target push">{reps} reps · RIR {rir}</span></button
   >{/if}

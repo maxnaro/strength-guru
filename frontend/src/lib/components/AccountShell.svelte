@@ -331,20 +331,25 @@
 
 {#if connection && training && routeUrl.pathname === "/invite"}
   <main class="account-entry" id="main">
-    <h1>StrengthGuru</h1>
-    <p>You are signed in.</p>
-    <a href="/log">Open training</a>
-    <button disabled={busy} on:click={signOut}>Sign out</button>
+    <section class="card form">
+      <h1>StrengthGuru</h1>
+      <p class="muted">You are signed in.</p>
+      <a class="solid full" href="/log">Open training</a>
+      <button class="ghost full" disabled={busy} on:click={signOut}>Sign out</button>
+      {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    </section>
   </main>
 {:else if migration && connection}
   <main class="account-entry" id="main">
-    <h1>Import previous app data</h1>
-    <p>Training edits and drafts saved in this browser can be added to your account.</p>
-    <button class="solid" disabled={busy} on:click={() => finishMigration(true)}>Import previous app data</button>
-    <button disabled={busy} on:click={exportLegacy}>Export previous app data</button>
-    <button disabled={busy} on:click={() => finishMigration(false)}>Continue without importing</button>
-    <button disabled={busy} on:click={signOut}>Sign out</button>
-    {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    <section class="card form">
+      <h1>Import previous app data</h1>
+      <p class="muted">Add the training edits and drafts saved in this browser to your account.</p>
+      <button class="solid full" disabled={busy} on:click={() => finishMigration(true)}>Import previous app data</button>
+      <button class="soft full" disabled={busy} on:click={exportLegacy}>Export previous app data</button>
+      <button class="ghost full" disabled={busy} on:click={() => finishMigration(false)}>Continue without importing</button>
+      <button class="ghost full" disabled={busy} on:click={signOut}>Sign out</button>
+      {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    </section>
   </main>
 {:else if connection && training}
   {#key connection}
@@ -352,55 +357,62 @@
   {/key}
 {:else}
   <main class="account-entry" id="main">
-    <h1>StrengthGuru</h1>
-    {#if checking}
-      <p role="status">Checking your session…</p>
-    {:else if logoutFailed}
-      <button class="solid" disabled={busy} on:click={signOut}>Retry sign-out</button>
-    {:else if routeUrl.pathname === "/invite" && !token}
-      <p>This invitation link is incomplete.</p>
-      <a href="/">Return to sign in</a>
-    {:else}
-      {#if token}<p>Sign in to accept your invitation.</p>{/if}
-      <button class="solid" disabled={busy} on:click={signIn}>Sign in</button>
-    {/if}
-    {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    <section class="card form">
+      <h1>StrengthGuru</h1>
+      {#if checking}
+        <p class="muted" role="status">Checking your session…</p>
+      {:else if logoutFailed}
+        <button class="solid full" disabled={busy} on:click={signOut}>Retry sign-out</button>
+      {:else if routeUrl.pathname === "/invite" && !token}
+        <p class="muted">This invitation link is incomplete.</p>
+        <a class="soft full" href="/">Return to sign in</a>
+      {:else}
+        {#if token}<p class="muted">Sign in to accept your invitation.</p>{/if}
+        <button class="solid full" disabled={busy} on:click={signIn}>Sign in</button>
+      {/if}
+      {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    </section>
   </main>
 {/if}
 
 {#if accountOpen && cache}
   <Sheet title="Account" close={() => (accountOpen = false)}>
-    <button class="full" disabled={busy} on:click={signOut}>Sign out</button>
-    {#if cache.session.owner}
-      <h3>Invitations</h3>
-      <button class="full" disabled={busy} on:click={() => inviteAction("auth/invites", "POST")}>Create invitation</button>
-      {#if inviteUrl}
-        <label>Invitation link <input readonly value={inviteUrl} /></label>
-        <button class="full" on:click={() => navigator.clipboard.writeText(inviteUrl).catch(() => (error = "Could not copy the link."))}>Copy invitation link</button>
-      {/if}
-      {#each invites as invite (invite.id)}
-        <div class="row">
-          <span class="grow">{invite.status} · {new Date(invite.expiresAt).toLocaleDateString()}</span>
-          {#if invite.status === "active"}
-            <button disabled={busy} on:click={() => inviteAction(`auth/invites/${invite.id}`, "DELETE")}>Revoke invitation</button>
+    <div class="form">
+      <button class="soft full" disabled={busy} on:click={signOut}>Sign out</button>
+      {#if cache.session.owner}
+        <section class="form" aria-label="Invitations">
+          <h3>Invitations</h3>
+          <button class="solid full" disabled={busy} on:click={() => inviteAction("auth/invites", "POST")}>Create invitation</button>
+          {#if inviteUrl}
+            <label>Invitation link <input readonly value={inviteUrl} /></label>
+            <button class="soft full" on:click={() => navigator.clipboard.writeText(inviteUrl).catch(() => (error = "Could not copy the link."))}>Copy invitation link</button>
           {/if}
-        </div>
-      {/each}
-    {/if}
-    {#if legacyAvailable}
-      <p>Training and drafts from the previous app are available to export.</p>
-      <button class="full" on:click={exportLegacy}>Export previous app data</button>
-    {/if}
-    {#if error}<p class="warning" role="alert">{error}</p>{/if}
+          {#each invites as invite (invite.id)}
+            <div class="row wrap">
+              <span class="grow">{invite.status} · {new Date(invite.expiresAt).toLocaleDateString()}</span>
+              {#if invite.status === "active"}
+                <button class="ghost" disabled={busy} on:click={() => inviteAction(`auth/invites/${invite.id}`, "DELETE")}>Revoke invitation</button>
+              {/if}
+            </div>
+          {/each}
+        </section>
+      {/if}
+      {#if legacyAvailable}
+        <section class="form" aria-label="Previous app data">
+          <p class="muted">Training and drafts from the previous app are available to export.</p>
+          <button class="soft full" on:click={exportLegacy}>Export previous app data</button>
+        </section>
+      {/if}
+      {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    </div>
   </Sheet>
 {/if}
 
 <style>
   .account-entry {
     width: min(100% - 2rem, 32rem);
-    margin: 12vh auto 0;
-  }
-  input[readonly] {
-    width: 100%;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-top: max(12dvh, env(safe-area-inset-top));
   }
 </style>

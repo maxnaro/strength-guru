@@ -30,10 +30,10 @@
   aria-label={title}
 >
   <section class="sheet">
-    <div class="handle"></div>
+    <div class="handle" aria-hidden="true"></div>
     <header>
       <h2>{title}</h2>
-      <button class="icon" aria-label="Close dialog" on:click={close}><Icon name="close" size={18} /></button>
+      <button type="button" class="icon" aria-label="Close dialog" on:click={close}><Icon name="close" size={18} /></button>
     </header>
     <slot />
   </section>

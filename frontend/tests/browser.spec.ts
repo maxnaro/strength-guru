@@ -11,7 +11,7 @@ test('real API, direct URLs, semantic controls and missing assets', async ({ pag
     if(path==='/' || path==='/today')await expect(page).toHaveURL(/\/log$/);
     await expect(page.getByRole('navigation', {name:'Main navigation'})).toBeVisible();
   }
-  await expect(page.getByRole('navigation', {name:'Main navigation'}).getByRole('link')).toHaveText(['LOG', 'MESO']);
+  await expect(page.getByRole('navigation', {name:'Main navigation'}).getByRole('link')).toHaveText(['Log', 'Meso']);
   expect((await request.get('/missing-file.js')).status()).toBe(404);
   expect((await request.get('/api/v1/unknown')).status()).toBe(404);
   expect((await request.post('/api/v1/commands', { headers: {origin: 'https://untrusted.example'}, data: {} })).status()).toBe(403);
@@ -98,7 +98,7 @@ test('calculator, theme and native dialogs support keyboard focus', async ({page
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();
   await expect(calculator).toBeFocused();
-  await page.getByRole('link',{name:'MESO',exact:true}).click();
+  await page.getByRole('link',{name:'Meso',exact:true}).click();
   await page.getByRole('button',{name:'About, backup and restore'}).click();
   await expect(page.getByRole('dialog',{name:'About StrengthGuru'})).toBeVisible();
   await page.keyboard.press('Escape');
@@ -118,11 +118,11 @@ test('conflicting edits retain local data until explicitly discarded', async ({p
     const other=await remote.newPage(); await ready(other); await monday(other);
     await context.setOffline(true);
     await page.getByRole('button',{name:/Edit saved set/}).first().click();
-    await page.getByRole('spinbutton',{name:'WEIGHT (KG)',exact:true}).fill('82.5');
+    await page.getByRole('spinbutton',{name:'Weight (kg)',exact:true}).fill('82.5');
     await page.getByRole('button',{name:/^Log set/}).first().click();
     await expect(page.locator('.sync-banner')).toContainText('pending sync');
     await other.getByRole('button',{name:/Edit saved set/}).first().click();
-    await other.getByRole('spinbutton',{name:'WEIGHT (KG)',exact:true}).fill('90');
+    await other.getByRole('spinbutton',{name:'Weight (kg)',exact:true}).fill('90');
     await other.getByRole('button',{name:/^Log set/}).first().click();
     await expect.poll(async()=>{const s=await (await request.get('/api/v1/sync')).json();return s.snapshot.set_entries.some((e:any)=>e.weight===90);}).toBe(true);
     await context.setOffline(false);
@@ -171,16 +171,16 @@ test('capture populated desktop and mobile Log evidence', async ({page,request},
 
 test('changing weeks resets unsaved set inputs and direct session URLs survive reload',async({page})=>{
   await ready(page);await monday(page);
-  await page.getByRole('spinbutton',{name:'WEIGHT (KG)',exact:true}).fill('123.5');
-  await page.getByRole('spinbutton',{name:'REPS',exact:true}).fill('47');
-  await page.getByRole('button',{name:'WEEK 2',exact:true}).click();
+  await page.getByRole('spinbutton',{name:'Weight (kg)',exact:true}).fill('123.5');
+  await page.getByRole('spinbutton',{name:'Reps',exact:true}).fill('47');
+  await page.getByRole('button',{name:'Week 2',exact:true}).click();
   await expect(page).toHaveURL(/week=1/);
-  await expect(page.getByRole('spinbutton',{name:'WEIGHT (KG)',exact:true})).not.toHaveValue('123.5');
-  await expect(page.getByRole('spinbutton',{name:'REPS',exact:true})).not.toHaveValue('47');
+  await expect(page.getByRole('spinbutton',{name:'Weight (kg)',exact:true})).not.toHaveValue('123.5');
+  await expect(page.getByRole('spinbutton',{name:'Reps',exact:true})).not.toHaveValue('47');
   const url=page.url();await page.reload();
   await expect(page.locator('.sync-banner')).toContainText('Synced');
   expect(page.url()).toBe(url);
-  await expect(page.getByRole('button',{name:'WEEK 2',exact:true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button',{name:'Week 2',exact:true})).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('home and legacy Today bookmarks preserve the selected set', async ({page, request}) => {
@@ -202,7 +202,7 @@ test('day pager follows exercise cards and crosses week and mesocycle boundaries
   await ready(page, '/log?week=0&day=0');
   const previous = page.getByRole('button', {name: /Previous day/});
   const next = page.getByRole('button', {name: /Next day/});
-  const week = page.getByRole('button', {name: /^WEEK \d+$/});
+  const week = page.getByRole('button', {name: /^Week \d+$/});
   const sunday = page.getByRole('button', {name: 'Sunday', exact: true});
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
@@ -213,7 +213,7 @@ test('day pager follows exercise cards and crosses week and mesocycle boundaries
   expect((await previous.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   await sunday.click();
-  await expect(page.getByRole('heading', {name: /Recovery day/})).toBeVisible();
+  await expect(page.getByRole('heading', {name: /Rest day/})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Rep Calculator'})).toBeVisible();
   await next.click();
   await expect(week.nth(1)).toHaveAttribute('aria-pressed', 'true');
@@ -246,21 +246,21 @@ test('Log keeps the selected week in view and offers Today in the header', async
 
   await expect(header.locator('.plate, .eyebrow')).toHaveCount(0);
   await expect(header.getByRole('button', {name: 'Rep Calculator'})).toBeVisible();
-  await expect(selectedWeek).toHaveText('WEEK 9');
+  await expect(selectedWeek).toHaveText('Week 9');
   await expectSelectedWeekInView();
   await expect(picker).toHaveCSS('scrollbar-width', 'none');
   expect(await picker.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
 
   await today.click();
   await expect(today).toHaveCount(0);
-  await expect(selectedWeek).toHaveText('WEEK 1');
+  await expect(selectedWeek).toHaveText('Week 1');
   await expectSelectedWeekInView();
 
   // Week 5 starts outside the initial viewport at this width.
   await ready(page, '/log?week=3&day=6');
   await expectSelectedWeekInView();
   await page.getByRole('button', {name: /Next day/}).click();
-  await expect(selectedWeek).toHaveText('WEEK 5');
+  await expect(selectedWeek).toHaveText('Week 5');
   await expectSelectedWeekInView();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });

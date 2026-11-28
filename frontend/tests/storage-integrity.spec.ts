@@ -6,7 +6,7 @@ test('invalid fractional reps stay in the form without creating an operation', a
   await ready(page);
   await monday(page);
   const before = await replica(page);
-  await page.getByRole('spinbutton', { name: 'REPS', exact: true }).fill('8.5');
+  await page.getByRole('spinbutton', { name: 'Reps', exact: true }).fill('8.5');
   await page.getByRole('button', { name: /^Log set/ }).first().click();
   await expect(page.getByRole('alert')).toContainText('whole number of reps');
   expect((await replica(page)).outbox).toEqual(before.outbox);

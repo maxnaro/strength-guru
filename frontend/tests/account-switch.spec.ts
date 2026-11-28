@@ -33,7 +33,7 @@ test('sign-out closes training across tabs and account switching leaves pending 
   const guestSession = await signIn(context.request, origin, 'account-switch-guest', token);
   expect(guestSession.ok()).toBeTruthy();
   await ready(other, '/meso');
-  await expect(other.getByText('No active mesocycle.')).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'No active mesocycle' })).toBeVisible();
   expect((await replica(other)).outbox).toEqual([]);
   await context.unroute('**/api/v1/commands');
   await expect(page.locator('.sync-banner')).toHaveText('Synced');
