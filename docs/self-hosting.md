@@ -46,11 +46,13 @@ docker compose -f compose.yaml -f compose.inference.yaml up --pull always -d
 docker compose -f compose.yaml -f compose.inference.yaml logs -f app inference model-download
 ```
 
-The first AI startup downloads the pinned 2.54 GB GGUF model and verifies its SHA-256. Interrupted downloads resume. The app starts while the model loads.
+The first AI startup downloads the pinned 3.11 GB GGUF model and verifies its SHA-256. Interrupted downloads resume. The app starts while the model loads.
 
 To return to app-only mode, run `docker compose up --pull always -d --remove-orphans`. This removes the inference and model-download containers and retains the named training and model volumes. Queued AI jobs wait until inference is enabled and ready.
 
-The bundled model is `gemma-4-E2B-it-Q3_K_M.gguf`, an 8,192-token context, one inference slot and GPU layer offload. No model weights or inference tokens are downloaded to the phone. Generation, CSV interpretation and advisory fixes run as persistent jobs. Reopen jobs and completed results through **Sync → AI jobs and saved results** after navigating away or reopening Safari. Cancellation closes the active inference connection. Completed stages are checkpointed so server restart can resume work.
+The bundled model is `gemma-4-E2B-it-Q4_K_M.gguf`. It runs with an 8,192-token context and one inference slot. At startup llama.cpp fits GPU layer offload to available memory, targeting 2,048 MiB of free VRAM. Set `INFERENCE_VRAM_HEADROOM_MIB` in `.env` and recreate the inference container to change that target. With less VRAM available at startup, more layers can run on the CPU and generation can take longer. Offload is set at startup, so size the headroom for applications that may start later.
+
+Generation, CSV interpretation and advisory fixes run as persistent jobs. Reopen jobs and completed results through **Sync → AI jobs and saved results** after navigating away or reopening Safari. Cancellation closes the active inference connection. Completed stages are checkpointed so server restart can resume work.
 
 ```sh
 nvidia-smi
@@ -58,7 +60,7 @@ docker compose -f compose.yaml -f compose.inference.yaml logs inference
 curl -fsS http://127.0.0.1:8080/api/v1/health
 ```
 
-Check the inference logs for CUDA device selection and GPU layer allocation, and monitor VRAM during a full program generation. Record prompt processing speed, generated tokens/second and total job duration on the actual RTX 2070; timings are not assumed from the model's file size. If another application occupies VRAM, free it before starting inference.
+Check the inference logs for CUDA device selection and GPU layer allocation, and monitor VRAM during a full program generation with the other GPU workloads active. Record prompt processing speed, generated tokens/second and total job duration.
 
 The runtime image/model revisions and checksum are pinned in the Dockerfile, Compose file and downloader. Update them together only after rerunning import/generation and memory checks. The API's inference URL/model are deployment configuration, not browser settings.
 

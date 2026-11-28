@@ -19,7 +19,7 @@ services:
         condition: service_completed_successfully
     command:
       - --model
-      - /models/gemma-4-E2B-it-Q3_K_M.gguf
+      - /models/gemma-4-E2B-it-Q4_K_M.gguf
       - --alias
       - strength-guru
       - --host
@@ -30,8 +30,10 @@ services:
       - "8192"
       - --parallel
       - "1"
-      - --n-gpu-layers
-      - "99"
+      - --fit
+      - "on"
+      - --fit-target
+      - "${INFERENCE_VRAM_HEADROOM_MIB:-2048}"
     volumes:
       - models:/models:ro
     deploy:
