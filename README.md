@@ -20,6 +20,6 @@ Pick a session from the calendar, log a set, and see the session marked as start
 
 ## Quick start
 
-Set up an OpenID Connect client and configure Docker Compose using the self-hosting guide. The deployment owner signs in first and sends single-use invitations to the people who need an account.
+Set up an OpenID Connect client and configure Docker Compose using the self-hosting guide. Anyone authorized for the OpenID Connect client gets a private Strength Guru account on first sign-in.
 
 The guide also covers private HTTPS access, iPhone Home Screen installation, and NVIDIA inference. [Self-hosting guide](docs/self-hosting.md)

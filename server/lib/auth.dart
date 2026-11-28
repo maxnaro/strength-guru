@@ -24,11 +24,6 @@ const _signInFailed = AuthFailure(
   'Sign-in could not be completed. Please try again.',
   400,
 );
-const _invitationRequired = AuthFailure(
-  'invitation_required',
-  'An invitation is required to create an account.',
-  403,
-);
 const _invalidInvitation = AuthFailure(
   'invalid_invitation',
   'This invitation has expired or is no longer available.',
@@ -356,18 +351,19 @@ class AuthRegistry {
         account = _readAccount(prior);
       } else {
         final invitationHash = attempt['invitation_hash'];
-        if (invitationHash == null) throw _invitationRequired;
-        final used = _db.select(
-          'UPDATE invitations SET used_at = ? WHERE token_hash = ? '
-          'AND expires_at > ? AND used_at IS NULL AND revoked_at IS NULL '
-          'RETURNING id',
-          [
-            now.millisecondsSinceEpoch,
-            invitationHash,
-            now.millisecondsSinceEpoch,
-          ],
-        );
-        if (used.isEmpty) throw _invalidInvitation;
+        if (invitationHash != null) {
+          final used = _db.select(
+            'UPDATE invitations SET used_at = ? WHERE token_hash = ? '
+            'AND expires_at > ? AND used_at IS NULL AND revoked_at IS NULL '
+            'RETURNING id',
+            [
+              now.millisecondsSinceEpoch,
+              invitationHash,
+              now.millisecondsSinceEpoch,
+            ],
+          );
+          if (used.isEmpty) throw _invalidInvitation;
+        }
         account = AuthAccount(const Uuid().v4(), false, false);
         _db.execute(
           'INSERT INTO accounts (id, issuer, subject) VALUES (?, ?, ?)',
