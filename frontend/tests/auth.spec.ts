@@ -6,13 +6,12 @@ const accountHeaders = (accountId: string, origin: string) => ({
   origin,
 });
 
-test('sign-in gates new accounts and isolates training and backups', async ({ browser, baseURL }) => {
+test('sign-in isolates training and backups across accounts', async ({ browser, baseURL }) => {
   const origin = baseURL!;
   const owner = await browser.newContext({ baseURL });
   const guest = await browser.newContext({ baseURL });
   try {
     expect((await guest.request.get('/api/v1/sync')).status()).toBe(401);
-    expect((await signIn(guest.request, origin, 'uninvited')).status()).toBe(401);
 
     const ownerSession = await signIn(owner.request, origin);
     expect(ownerSession.ok()).toBeTruthy();

@@ -200,13 +200,22 @@ void main() {
     reopened.close();
   });
 
+  test('an authenticated identity gets a private account without an invitation', () async {
+    subject = 'new-subject';
+    final login = await finish(await begin());
+
+    expect(login.account.owner, isFalse);
+    expect(login.account.legacyOwner, isFalse);
+    expect(login.account.id, isNot(registry.owner!.id));
+    expect((await finish(await begin())).account.id, login.account.id);
+  });
+
   test('only an unknown identity consumes an invitation', () async {
     final invitation = registry.invite(registry.owner!);
     await finish(await begin(invite: invitation));
     expect(registry.listInvites(registry.owner!).single['status'], 'active');
 
     subject = 'new-subject';
-    await expectLater(finish(await begin()), failure('invitation_required'));
     final login = await finish(await begin(invite: invitation));
     expect(login.account.owner, isFalse);
     expect(login.account.id, isNot(registry.owner!.id));
