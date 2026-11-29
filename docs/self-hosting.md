@@ -52,6 +52,8 @@ To return to app-only mode, run `docker compose up --pull always -d --remove-orp
 
 The bundled model is `gemma-4-E4B-it-Q4_K_M.gguf`. It runs with an 8,192-token context and one inference slot. At startup llama.cpp fits GPU layer offload to available memory, targeting 2,048 MiB of free VRAM. Set `INFERENCE_VRAM_HEADROOM_MIB` in `.env` and recreate the inference container to change that target. With less VRAM available at startup, more layers can run on the CPU and generation can take longer. Offload is set at startup, so size the headroom for applications that may start later.
 
+New program jobs validate the weekly schedule and each session before saving the draft. Session requests use compact week targets and try without model thinking first. If session validation fails, the retry enables thinking and explains what needs correction. Server logs include inference stage timings, retry attempts, and token counts when the endpoint provides them.
+
 Generation, CSV interpretation and advisory fixes run as persistent jobs. Reopen jobs and completed results through **Sync → AI jobs and saved results** after navigating away or reopening Safari. Cancellation closes the active inference connection. Completed stages are checkpointed so server restart can resume work.
 
 For new program generation, the server queries [Europe PMC](https://europepmc.org/RestfulWebService) for resistance-training reviews and gives the local model up to two excerpts as reference material. The request uses a preset query for the selected training goal. Your description, training history and account data stay local. If the host cannot reach Europe PMC over HTTPS or the lookup takes more than twelve seconds, program generation proceeds with its existing prompts.
@@ -63,6 +65,12 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 ```
 
 Check the inference logs for CUDA device selection and GPU layer allocation, and monitor VRAM during a full program generation with the other GPU workloads active. Record prompt processing speed, generated tokens/second and total job duration.
+
+To compare both generation paths with synthetic programs, run the benchmark from `server/` with a private connection to the llama.cpp endpoint. It reports job durations, per-stage metrics and plan checks as CSV. Run it during an idle period because it uses the same inference slot as the application.
+
+```sh
+dart run tool/benchmark-inference.dart --url http://127.0.0.1:18080 --rounds 3
+```
 
 The runtime image/model revisions and checksum are pinned in the Dockerfile, Compose file and downloader. Update them together only after rerunning import/generation and memory checks. The API's inference URL/model are deployment configuration, not browser settings.
 
