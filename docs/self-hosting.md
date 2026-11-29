@@ -54,6 +54,8 @@ The bundled model is `gemma-4-E2B-it-Q4_K_M.gguf`. It runs with an 8,192-token c
 
 Generation, CSV interpretation and advisory fixes run as persistent jobs. Reopen jobs and completed results through **Sync → AI jobs and saved results** after navigating away or reopening Safari. Cancellation closes the active inference connection. Completed stages are checkpointed so server restart can resume work.
 
+For new program generation, the server queries [Europe PMC](https://europepmc.org/RestfulWebService) for resistance-training reviews and gives the local model up to two excerpts as reference material. The request uses a preset query for the selected training goal. Your description, training history and account data stay local. If the host cannot reach Europe PMC over HTTPS or the lookup takes more than twelve seconds, program generation proceeds with its existing prompts.
+
 ```sh
 nvidia-smi
 docker compose -f compose.yaml -f compose.inference.yaml logs inference

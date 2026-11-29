@@ -11,6 +11,8 @@ import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import 'package:uuid/uuid.dart';
 
+import 'training_research.dart';
+
 class JobWorker {
   final Set<Jobs> _queues = {};
   Future<void>? _active;
@@ -284,21 +286,26 @@ class Jobs {
           variables: [Variable(id)],
         );
         if (claimed == 0 || _closed) return false;
+        Future<String> checkpoint(
+          String key,
+          Future<String> Function() request,
+        ) async {
+          if ((await get(id))['state'] == 'cancelled' || _closed)
+            throw StateError('Cancelled');
+          if (checkpoints.containsKey(key)) return checkpoints[key] as String;
+          final text = await request().timeout(const Duration(minutes: 5));
+          checkpoints[key] = text;
+          await db.customStatement(
+            'UPDATE sg_jobs SET checkpoints = ? WHERE id = ?',
+            [jsonEncode(checkpoints), id],
+          );
+          return text;
+        }
+
         final llm = LlmService(
           model: model,
           client: _activeClient,
-          checkpoint: (key, request) async {
-            if ((await get(id))['state'] == 'cancelled' || _closed)
-              throw StateError('Cancelled');
-            if (checkpoints.containsKey(key)) return checkpoints[key] as String;
-            final text = await request().timeout(const Duration(minutes: 5));
-            checkpoints[key] = text;
-            await db.customStatement(
-              'UPDATE sg_jobs SET checkpoints = ? WHERE id = ?',
-              [jsonEncode(checkpoints), id],
-            );
-            return text;
-          },
+          checkpoint: checkpoint,
         );
         void progress(int done, int total) => unawaited(
           db.customStatement('UPDATE sg_jobs SET progress = ? WHERE id = ?', [
@@ -326,13 +333,25 @@ class Jobs {
               onProgress: progress,
             );
           case 'generate':
+            final goal = input['goal'] as String? ?? 'mix';
+            // Keep the evidence stable across restarts. Existing in-progress
+            // jobs already have an outline based on their original prompts.
+            const researchKey = 'training-research';
+            final research =
+                checkpoints.isEmpty || checkpoints.containsKey(researchKey)
+                ? await checkpoint(
+                    researchKey,
+                    () => fetchTrainingResearch(goal),
+                  )
+                : '';
             result = await llm.interpretDescription(
               input['description'] as String,
               input['numWeeks'] as int,
               apiUrl: url,
               experienceLevel:
                   input['experienceLevel'] as String? ?? 'intermediate',
-              goal: input['goal'] as String? ?? 'mix',
+              goal: goal,
+              research: research,
               trainingDays: input['trainingDays'] as int?,
               sportContext: input['sportContext'] as String? ?? '',
               basisMode: input['basisMode'] as String? ?? 'inspiration',
