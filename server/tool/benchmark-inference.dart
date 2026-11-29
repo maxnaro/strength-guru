@@ -82,20 +82,25 @@ Future<void> main(List<String> args) async {
             var dayCount = 0;
             var exerciseCount = 0;
             var checks = <String>[];
+            final generationClient = http.Client();
             try {
               final data =
                   await LlmService(
-                    client: client,
-                    compactGeneration: compact,
-                    onInferenceMetric: metrics.add,
-                  ).interpretDescription(
-                    scenario.brief,
-                    scenario.weeks,
-                    apiUrl: endpoint.resolve('/v1/chat/completions').toString(),
-                    experienceLevel: 'intermediate',
-                    goal: 'mix',
-                    trainingDays: scenario.days,
-                  );
+                        client: generationClient,
+                        compactGeneration: compact,
+                        onInferenceMetric: metrics.add,
+                      )
+                      .interpretDescription(
+                        scenario.brief,
+                        scenario.weeks,
+                        apiUrl: endpoint
+                            .resolve('/v1/chat/completions')
+                            .toString(),
+                        experienceLevel: 'intermediate',
+                        goal: 'mix',
+                        trainingDays: scenario.days,
+                      )
+                      .timeout(const Duration(minutes: 5));
               final trainingDays = data.days
                   .where((day) => day.exercises.isNotEmpty)
                   .toList();
@@ -113,6 +118,8 @@ Future<void> main(List<String> args) async {
                 '${scenario.name} ${compact ? 'new' : 'old'} '
                 'round=$round repetition=$repetition failed: $error',
               );
+            } finally {
+              generationClient.close();
             }
             watch.stop();
             final metricText = jsonEncode(metrics);
