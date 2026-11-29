@@ -13,6 +13,9 @@ import 'package:uuid/uuid.dart';
 
 import 'training_research.dart';
 
+const _generationCheckpointMarker = 'generation-checkpoint-version';
+const _generationCheckpointVersion = 'compact-v1';
+
 class JobWorker {
   final Set<Jobs> _queues = {};
   Future<void>? _active;
@@ -188,7 +191,7 @@ class Jobs {
       final prior = await existing();
       if (prior != null) return false;
       await db.customStatement(
-        'INSERT INTO sg_jobs (id, kind, request, state, created_at, dataset_epoch) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO sg_jobs (id, kind, request, state, created_at, dataset_epoch, checkpoints) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [
           id,
           kind,
@@ -196,6 +199,11 @@ class Jobs {
           'queued',
           DateTime.now().toUtc().toIso8601String(),
           epoch,
+          kind == 'generate'
+              ? jsonEncode({
+                  _generationCheckpointMarker: _generationCheckpointVersion,
+                })
+              : '{}',
         ],
       );
       return true;
@@ -281,20 +289,67 @@ class Jobs {
         final checkpoints = Map<String, dynamic>.from(
           jsonDecode(row.read<String>('checkpoints')) as Map,
         );
+        final kind = row.read<String>('kind');
+        final generationVersion = kind == 'generate'
+            ? checkpoints[_generationCheckpointMarker] as String?
+            : null;
         final claimed = await db.customUpdate(
           "UPDATE sg_jobs SET state = 'running', progress = 'Working' WHERE id = ? AND state = 'queued'",
           variables: [Variable(id)],
         );
         if (claimed == 0 || _closed) return false;
+        void inferenceMetric(Map<String, Object?> metric) {
+          // Only aggregate diagnostics are logged; inference content is
+          // deliberately excluded.
+          const allowed = {
+            'stage',
+            'attempt',
+            'durationMs',
+            'finishReason',
+            'promptTokens',
+            'completionTokens',
+            'promptMs',
+            'decodeMs',
+            'optionsFallback',
+          };
+          final safe = <String, Object?>{
+            for (final entry in metric.entries)
+              if (allowed.contains(entry.key) &&
+                  (entry.value is String ||
+                      entry.value is num ||
+                      entry.value is bool))
+                entry.key: entry.value,
+          };
+          if (safe.isNotEmpty)
+            stderr.writeln('inference_metric ${jsonEncode(safe)}');
+        }
+
+        final createdAt = DateTime.tryParse(row.read<String>('created_at'));
+        if (createdAt != null) {
+          inferenceMetric({
+            'stage': 'queue_wait',
+            'durationMs': DateTime.now()
+                .toUtc()
+                .difference(createdAt)
+                .inMilliseconds,
+          });
+        }
         Future<String> checkpoint(
           String key,
           Future<String> Function() request,
         ) async {
+          // Preserve bare numeric keys for jobs created before checkpoint
+          // versioning. The research evidence always keeps its stable key.
+          final storedKey =
+              generationVersion == null || key == 'training-research'
+              ? key
+              : 'generation-$generationVersion:$key';
           if ((await get(id))['state'] == 'cancelled' || _closed)
             throw StateError('Cancelled');
-          if (checkpoints.containsKey(key)) return checkpoints[key] as String;
+          if (checkpoints.containsKey(storedKey))
+            return checkpoints[storedKey] as String;
           final text = await request().timeout(const Duration(minutes: 5));
-          checkpoints[key] = text;
+          checkpoints[storedKey] = text;
           await db.customStatement(
             'UPDATE sg_jobs SET checkpoints = ? WHERE id = ?',
             [jsonEncode(checkpoints), id],
@@ -306,6 +361,8 @@ class Jobs {
           model: model,
           client: _activeClient,
           checkpoint: checkpoint,
+          compactGeneration: generationVersion == _generationCheckpointVersion,
+          onInferenceMetric: inferenceMetric,
         );
         void progress(int done, int total) => unawaited(
           db.customStatement('UPDATE sg_jobs SET progress = ? WHERE id = ?', [
@@ -338,11 +395,26 @@ class Jobs {
             // jobs already have an outline based on their original prompts.
             const researchKey = 'training-research';
             final research =
-                checkpoints.isEmpty || checkpoints.containsKey(researchKey)
-                ? await checkpoint(
-                    researchKey,
-                    () => fetchTrainingResearch(goal),
-                  )
+                checkpoints.keys.every(
+                      (key) =>
+                          key == _generationCheckpointMarker ||
+                          key.startsWith('generation-'),
+                    ) ||
+                    checkpoints.containsKey(researchKey)
+                ? await (() async {
+                    final timer = Stopwatch()..start();
+                    try {
+                      return await checkpoint(
+                        researchKey,
+                        () => fetchTrainingResearch(goal),
+                      );
+                    } finally {
+                      inferenceMetric({
+                        'stage': 'research',
+                        'durationMs': timer.elapsedMilliseconds,
+                      });
+                    }
+                  })()
                 : '';
             result = await llm.interpretDescription(
               input['description'] as String,

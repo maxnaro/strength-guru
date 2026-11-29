@@ -91,6 +91,33 @@ void main() {
     expect((await finish('restart'))['state'], 'complete');
     expect(requests, 0);
   });
+  test('legacy generation resumes from bare numeric checkpoints', () async {
+    const outline =
+        '{"name":"Legacy plan","days":["Push","Rest","Rest","Rest","Rest","Rest","Rest"]}';
+    const session =
+        '{"label":"Push","exercises":[{"name":"Bench Press","group":"chest","weekTargets":[{"weekIdx":0,"reps":[8,8,8],"rir":[2,2,2]}]}]}';
+    await db.customStatement(
+      'INSERT INTO sg_jobs (id, kind, request, state, checkpoints, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        'legacy-generation',
+        'generate',
+        jsonEncode({
+          'description': 'A simple push session',
+          'numWeeks': 1,
+          'goal': 'strength',
+        }),
+        'running',
+        jsonEncode({'0': outline, '1': session, '2': '{"advisories":[]}'}),
+        DateTime.now().toUtc().toIso8601String(),
+      ],
+    );
+    await jobs.start();
+    final result = await finish('legacy-generation');
+    expect(result['state'], 'complete');
+    final days = (result['result'] as Map)['days'] as List;
+    expect(days.first['exercises'].single['name'], 'Bench Press');
+    expect(requests, 0);
+  });
   test('queued job can be cancelled without inference', () async {
     await db.customStatement(
       'INSERT INTO sg_jobs (id, kind, request, state, created_at) VALUES (?, ?, ?, ?, ?)',
