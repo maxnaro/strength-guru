@@ -107,6 +107,11 @@ class LlmService {
     void Function(int done, int total)? onProgress,
     void Function(String reasoningDelta)? onReasoning,
   }) async {
+    if (compactGeneration &&
+        trainingDays != null &&
+        (trainingDays < 1 || trainingDays > 7)) {
+      throw LlmException('Choose between 1 and 7 training days.');
+    }
     try {
       final libByGroup = <String, List<String>>{};
       for (final ex in exerciseLibrary) {
