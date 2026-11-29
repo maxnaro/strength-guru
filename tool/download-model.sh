@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
-model=/models/gemma-4-E2B-it-Q3_K_M.gguf
-checksum=086e2f5ba85057f8f19712e3160a644728f74f323c9feeac4cd73fab11b43085
-url=https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q3_K_M.gguf
+model=/models/gemma-4-E4B-it-Q4_K_M.gguf
+checksum=85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87
+url=https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/${model##*/}
 if [ -f "$model" ] && printf '%s  %s\n' "$checksum" "$model" | sha256sum -c -; then
   exit 0
 fi

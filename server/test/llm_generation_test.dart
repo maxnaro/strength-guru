@@ -1,0 +1,281 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+import 'package:strength_guru_core/models/meso_import_data.dart';
+import 'package:strength_guru_core/services/llm_service.dart';
+
+const _url = 'http://llm.test/v1/chat/completions';
+
+String _outline({int trainingDays = 1}) {
+  final labels = ['Upper', 'Lower'];
+  final briefs = [
+    for (var dayIdx = 0; dayIdx < trainingDays; dayIdx++)
+      {
+        'dayIdx': dayIdx,
+        'label': labels[dayIdx],
+        'muscles': ['chest'],
+        'setBudget': {'chest': 3},
+        'primaryCompounds': ['Bench Press $dayIdx'],
+      },
+  ];
+  return jsonEncode({'name': 'Test plan', 'briefs': briefs});
+}
+
+String _session({int weekCount = 2}) => jsonEncode({
+  'label': 'Upper',
+  'exercises': [
+    {
+      'name': 'Bench Press',
+      'group': 'chest',
+      'weekTargets': [
+        for (var week = 0; week < weekCount; week++)
+          [week, 2, 8 + week, 3, 1, 6 + week, 2],
+      ],
+    },
+  ],
+});
+
+http.Response _completion(String content, {String finishReason = 'stop'}) =>
+    http.Response(
+      jsonEncode({
+        'choices': [
+          {
+            'message': {'content': content},
+            'finish_reason': finishReason,
+          },
+        ],
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+Future<MesoImportData> _generate(
+  List<String> responses,
+  List<Map<String, dynamic>> requests, {
+  int trainingDays = 1,
+}) async {
+  var index = 0;
+  final client = MockClient((request) async {
+    requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+    return _completion(responses[index++]);
+  });
+  return LlmService(
+    client: client,
+    compactGeneration: true,
+  ).interpretDescription(
+    'Build an upper body plan',
+    2,
+    apiUrl: _url,
+    trainingDays: trainingDays,
+  );
+}
+
+void main() {
+  test('replays compact generation from its stage checkpoints', () async {
+    final responses = [_outline(), _session(), '{"advisories":[]}'];
+    final saved = <String, String>{};
+    var requests = 0;
+    final client = MockClient((_) async => _completion(responses[requests++]));
+    Future<Map<String, dynamic>> generate() async {
+      final result =
+          await LlmService(
+            client: client,
+            compactGeneration: true,
+            checkpoint: (key, request) async => saved[key] ??= await request(),
+          ).interpretDescription(
+            'Build an upper body plan',
+            2,
+            apiUrl: _url,
+            trainingDays: 1,
+          );
+      return result.toJson();
+    }
+
+    final first = await generate();
+    expect(await generate(), first);
+    expect(requests, 3);
+    expect(saved.keys.map((key) => key.split(':').first), [
+      'outline',
+      'session',
+      'critic',
+    ]);
+  });
+
+  test(
+    'sends schema constrained outline and compact session, then critic',
+    () async {
+      final requests = <Map<String, dynamic>>[];
+      final result = await _generate([
+        _outline(),
+        _session(),
+        '{"advisories":[]}',
+      ], requests);
+
+      expect(requests, hasLength(3));
+      expect(requests[0]['response_format']['type'], 'json_schema');
+      expect(
+        requests[0]['messages'][0]['content'],
+        contains('exactly 1 training days'),
+      );
+      expect(requests[1]['response_format']['type'], 'json_schema');
+      expect(requests[1]['chat_template_kwargs'], {'enable_thinking': false});
+      expect(
+        requests[1]['messages'][0]['content'],
+        contains('weekTargets entry is [weekIdx, sets, reps, rir'),
+      );
+      expect(
+        requests[2]['messages'][0]['content'],
+        contains('reviewing a generated mesocycle'),
+      );
+      expect(result.name, 'Test plan');
+      expect(result.days.first.exercises.single.weekTargets[0].reps, [8, 8, 6]);
+      expect(result.days.first.exercises.single.weekTargets[0].rir, [3, 3, 2]);
+    },
+  );
+
+  test('retries an invalid outline before requesting a session', () async {
+    final requests = <Map<String, dynamic>>[];
+    final result = await _generate([
+      '{"name":"bad","briefs":[{"dayIdx":0,"label":"Wrong day","primaryCompounds":["Stale lift"]},{"dayIdx":1,"label":"Another day"}]}',
+      _outline(),
+      _session(),
+      '{"advisories":[]}',
+    ], requests);
+
+    expect(requests, hasLength(4));
+    expect(
+      requests[1]['messages'][0]['content'],
+      contains('Previous response failed validation'),
+    );
+    final sessionPrompt = requests[2]['messages'][0]['content'] as String;
+    expect(sessionPrompt, contains('Bench Press 0'));
+    expect(sessionPrompt, isNot(contains('Stale lift')));
+    expect(result.days.first.label, 'Upper');
+    expect(result.days.first.exercises, hasLength(1));
+  });
+
+  test('retries invalid compact session with thinking enabled', () async {
+    final requests = <Map<String, dynamic>>[];
+    await _generate([
+      _outline(),
+      _session(weekCount: 1),
+      _session(),
+      '{"advisories":[]}',
+    ], requests);
+
+    expect(requests, hasLength(4));
+    expect(requests[1]['chat_template_kwargs'], {'enable_thinking': false});
+    expect(requests[2].containsKey('chat_template_kwargs'), isFalse);
+    expect(
+      requests[2]['messages'][0]['content'],
+      contains('Previous response failed validation'),
+    );
+  });
+
+  test('fails when all session retries are invalid', () async {
+    final requests = <Map<String, dynamic>>[];
+    await expectLater(
+      _generate([
+        _outline(),
+        _session(weekCount: 1),
+        _session(weekCount: 1),
+        _session(weekCount: 1),
+      ], requests),
+      throwsA(isA<LlmException>()),
+    );
+    expect(requests, hasLength(4));
+    expect(
+      requests.last['messages'][0]['content'],
+      contains('Previous response failed validation'),
+    );
+  });
+
+  test('keeps a valid session when another day exhausts its retries', () async {
+    final requests = <Map<String, dynamic>>[];
+    final result = await _generate(
+      [
+        _outline(trainingDays: 2),
+        _session(),
+        _session(weekCount: 1),
+        _session(weekCount: 1),
+        _session(weekCount: 1),
+        '{"advisories":[]}',
+      ],
+      requests,
+      trainingDays: 2,
+    );
+
+    expect(requests, hasLength(6));
+    expect(
+      result.days
+          .where((day) => day.exercises.isNotEmpty)
+          .map((day) => day.label),
+      ['Upper'],
+    );
+    expect(result.skippedDayLabels, ['Lower']);
+  });
+
+  test(
+    'falls back when the endpoint rejects structured output options',
+    () async {
+      final requests = <Map<String, dynamic>>[];
+      final responses = [_outline(), _session(), '{"advisories":[]}'];
+      var responseIndex = 0;
+      var rejectedOptions = false;
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requests.add(body);
+        if (!rejectedOptions && body.containsKey('response_format')) {
+          rejectedOptions = true;
+          return http.Response('{"error":"unsupported response_format"}', 400);
+        }
+        return _completion(responses[responseIndex++]);
+      });
+
+      final result = await LlmService(client: client, compactGeneration: true)
+          .interpretDescription(
+            'Build an upper body plan',
+            2,
+            apiUrl: _url,
+            trainingDays: 1,
+          );
+
+      expect(result.days.first.exercises, hasLength(1));
+      expect(requests, hasLength(4));
+      expect(requests[0].containsKey('response_format'), isTrue);
+      expect(requests[1].containsKey('response_format'), isFalse);
+      expect(requests[2].containsKey('response_format'), isFalse);
+    },
+  );
+
+  test('retries a response truncated by the generation limit', () async {
+    final requests = <Map<String, dynamic>>[];
+    var index = 0;
+    final replies = [
+      _completion(_outline()),
+      _completion(_session(), finishReason: 'length'),
+      _completion(_session()),
+      _completion('{"advisories":[]}'),
+    ];
+    final client = MockClient((request) async {
+      requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+      final reply = replies[index++];
+      return reply;
+    });
+
+    final result = await LlmService(client: client, compactGeneration: true)
+        .interpretDescription(
+          'Build an upper body plan',
+          2,
+          apiUrl: _url,
+          trainingDays: 1,
+        );
+
+    expect(result.days.first.exercises, hasLength(1));
+    expect(requests, hasLength(4));
+    expect(requests[1]['chat_template_kwargs'], {'enable_thinking': false});
+    expect(requests[2].containsKey('chat_template_kwargs'), isFalse);
+  });
+}
