@@ -1,0 +1,17 @@
+{
+  "acsm-2026": {
+    "title": "ACSM Position Stand: Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults",
+    "url": "https://doi.org/10.1249/MSS.0000000000003897",
+    "basis": "Progressive resistance training improves strength and hypertrophy across a variety of prescriptions. Heavier loads favor maximal strength, higher weekly volume can favor hypertrophy, and training to momentary failure does not consistently improve outcomes."
+  },
+  "pelland-volume-frequency": {
+    "title": "The Resistance Training Dose Response: Meta-Regressions Exploring the Effects of Weekly Volume and Frequency on Muscle Hypertrophy and Strength Gains",
+    "url": "https://doi.org/10.1007/s40279-025-02344-w",
+    "basis": "The models associated additional volume with gains and diminishing returns. They distinguish direct and indirect work and do not establish individual volume thresholds. Frequency has a more consistent association with strength than hypertrophy."
+  },
+  "robinson-proximity": {
+    "title": "Exploring the Dose-Response Relationship Between Estimated Resistance Training Proximity to Failure, Strength Gain, and Muscle Hypertrophy",
+    "url": "https://doi.org/10.1007/s40279-024-02069-2",
+    "basis": "The exploratory models used estimated RIR. Hypertrophy tended to increase closer to failure, while strength gains were similar over a wider range of RIR. This does not identify a universally optimal RIR."
+  }
+}
