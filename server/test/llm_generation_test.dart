@@ -73,6 +73,159 @@ Future<MesoImportData> _generate(
 }
 
 void main() {
+  test(
+    'generation keeps explicit catalog matches and preserves new variations',
+    () async {
+      const match = (name: 'Z-Press (Dumbbell)', group: 'shoulders');
+      final library = [
+        for (var i = 0; i < 130; i++) (name: 'Accessory $i', group: 'back'),
+        match,
+        (name: 'Single-arm Cable Row', group: 'back'),
+        (name: 'Single Arm Cable Row', group: 'biceps'),
+      ];
+      final requestBodies = <Map<String, dynamic>>[];
+      final session = {
+        'label': 'Upper',
+        'exercises': [
+          {
+            'name': ' z press dumbbell ',
+            'group': 'chest',
+            'weekTargets': [
+              [0, 3, 5, 3],
+            ],
+          },
+          {
+            'name': 'Kettlebell Z-Press',
+            'group': 'shoulders',
+            'weekTargets': [
+              [0, 3, 5, 3],
+            ],
+          },
+          {
+            'name': 'single arm cable row',
+            'group': 'back',
+            'weekTargets': [
+              [0, 3, 5, 3],
+            ],
+          },
+        ],
+      };
+      final replies = [
+        _outline(),
+        jsonEncode(session),
+        '{"advisories":[]}',
+      ].iterator;
+      final result =
+          await LlmService(
+            compactGeneration: true,
+            client: MockClient((request) async {
+              requestBodies.add(
+                jsonDecode(request.body) as Map<String, dynamic>,
+              );
+              expect(replies.moveNext(), isTrue);
+              return _completion(replies.current);
+            }),
+          ).interpretDescription(
+            'Use Z press dumbbell, Kettlebell Z-Press and a single arm cable row.',
+            1,
+            apiUrl: _url,
+            trainingDays: 1,
+            exerciseLibrary: library,
+          );
+
+      for (final request in requestBodies.take(2)) {
+        final prompt = request['messages'][0]['content'] as String;
+        final catalogJson = prompt
+            .split('EXERCISE CATALOG (JSON data):\n')[1]
+            .split('\n')
+            .first;
+        final rows = jsonDecode(catalogJson) as List;
+        expect(
+          rows,
+          anyElement(equals({'name': match.name, 'group': match.group})),
+        );
+        expect(rows.length, lessThan(library.length));
+        expect(
+          prompt,
+          contains('Honor the requested movement, equipment, and variation.'),
+        );
+      }
+      expect(
+        result.days.first.exercises.map(
+          (e) => (name: e.name, group: e.muscleGroup),
+        ),
+        [
+          match,
+          (name: 'Kettlebell Z-Press', group: 'shoulders'),
+          (name: 'single arm cable row', group: 'back'),
+        ],
+      );
+    },
+  );
+
+  test(
+    'catalog-aware fix preserves sparse targets after canonicalizing names',
+    () async {
+      final input = MesoImportData.fromJson({
+        'name': 'Original',
+        'numWeeks': 2,
+        'days': [
+          {
+            'dayIdx': 0,
+            'label': 'Upper',
+            'exercises': [
+              {
+                'name': 'ring push ups',
+                'muscleGroup': 'chest',
+                'weekTargets': [
+                  {
+                    'weekIdx': 0,
+                    'reps': [8],
+                    'rir': [2],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      final changed = input.toJson();
+      final changedExercise =
+          (changed['days'] as List).first['exercises'][0] as Map;
+      changedExercise['name'] = 'RING PUSH-UPS';
+      changedExercise['muscleGroup'] = 'triceps';
+      final requests = <String>[];
+      final replies = [jsonEncode(changed), '{"advisories":[]}'].iterator;
+      final result =
+          await LlmService(
+            strictOutputs: true,
+            client: MockClient((request) async {
+              requests.add(
+                jsonDecode(request.body)['messages'][0]['content'] as String,
+              );
+              expect(replies.moveNext(), isTrue);
+              return _completion(replies.current);
+            }),
+          ).fixPlanAdvisories(
+            input,
+            [],
+            apiUrl: _url,
+            description: 'Keep rings.',
+            exerciseLibrary: [(name: 'Ring Push-ups', group: 'chest')],
+          );
+
+      expect(
+        requests.first,
+        contains('{"name":"Ring Push-ups","group":"chest"}'),
+      );
+      expect(requests.first, contains('Keep rings.'));
+      final exercise = result.days.single.exercises.single;
+      expect(exercise.name, 'Ring Push-ups');
+      expect(exercise.muscleGroup, 'chest');
+      expect(exercise.weekTargets.single.weekIdx, 0);
+    },
+  );
+
   test('invalid payloads do not reach generation checkpoints', () async {
     final saved = <String, String>{};
     final metrics = <Map<String, Object?>>[];

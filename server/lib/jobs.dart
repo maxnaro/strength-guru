@@ -16,6 +16,8 @@ import 'training_research.dart';
 const _checkpointMarker = 'generation-checkpoint-version';
 const _legacyCompactVersion = 'compact-v1';
 const _strictCheckpointVersion = 'strict-v2';
+const _catalogCheckpointVersion = 'catalog-v3';
+const _exerciseCatalogKey = 'exercise-catalog';
 
 class JobWorker {
   final Set<Jobs> _queues = {};
@@ -191,6 +193,13 @@ class Jobs {
       await checkEpoch();
       final prior = await existing();
       if (prior != null) return false;
+      final catalog = kind == 'csv'
+          ? const <Exercise>[]
+          : await (db.select(db.exercises)..orderBy([
+                  (table) => OrderingTerm.asc(table.name),
+                  (table) => OrderingTerm.asc(table.id),
+                ]))
+                .get();
       await db.customStatement(
         'INSERT INTO sg_jobs (id, kind, request, state, created_at, dataset_epoch, checkpoints) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [
@@ -200,7 +209,16 @@ class Jobs {
           'queued',
           DateTime.now().toUtc().toIso8601String(),
           epoch,
-          jsonEncode({_checkpointMarker: _strictCheckpointVersion}),
+          jsonEncode({
+            _checkpointMarker: kind == 'csv'
+                ? _strictCheckpointVersion
+                : _catalogCheckpointVersion,
+            if (kind != 'csv')
+              _exerciseCatalogKey: [
+                for (final exercise in catalog)
+                  {'name': exercise.name, 'group': exercise.group},
+              ],
+          }),
         ],
       );
       return true;
@@ -288,6 +306,7 @@ class Jobs {
         );
         final kind = row.read<String>('kind');
         final checkpointVersion = checkpoints[_checkpointMarker] as String?;
+        final catalogAware = checkpointVersion == _catalogCheckpointVersion;
         final claimed = await db.customUpdate(
           "UPDATE sg_jobs SET state = 'running', progress = 'Working' WHERE id = ? AND state = 'queued'",
           variables: [Variable(id)],
@@ -358,9 +377,12 @@ class Jobs {
           checkpoint: checkpoint,
           compactGeneration:
               kind == 'generate' &&
-              (checkpointVersion == _legacyCompactVersion ||
+              (catalogAware ||
+                  checkpointVersion == _legacyCompactVersion ||
                   checkpointVersion == _strictCheckpointVersion),
-          strictOutputs: checkpointVersion == _strictCheckpointVersion,
+          strictOutputs:
+              catalogAware || checkpointVersion == _strictCheckpointVersion,
+          catalogAware: catalogAware,
           onInferenceMetric: inferenceMetric,
         );
         void progress(int done, int total) => unawaited(
@@ -369,11 +391,17 @@ class Jobs {
             id,
           ]),
         );
-        final library = (input['exerciseLibrary'] as List? ?? [])
-            .map(
-              (e) => (name: e['name'] as String, group: e['group'] as String),
-            )
-            .toList();
+        final library =
+            ((catalogAware
+                            ? checkpoints[_exerciseCatalogKey]
+                            : input['exerciseLibrary'])
+                        as List? ??
+                    [])
+                .map(
+                  (e) =>
+                      (name: e['name'] as String, group: e['group'] as String),
+                )
+                .toList();
         final prior = input['priorMeso'] == null
             ? null
             : MesoImportData.fromJson(
@@ -397,6 +425,7 @@ class Jobs {
                 checkpoints.keys.every(
                       (key) =>
                           key == _checkpointMarker ||
+                          key == _exerciseCatalogKey ||
                           key.startsWith('generation-'),
                     ) ||
                     checkpoints.containsKey(researchKey)

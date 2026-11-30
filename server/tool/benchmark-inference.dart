@@ -19,6 +19,7 @@ typedef _Scenario = ({
   String sport,
   List<String> movements,
   List<int> weekdays,
+  List<({String name, String group})> exerciseLibrary,
 });
 
 const _scenarios = <_Scenario>[
@@ -29,6 +30,7 @@ const _scenarios = <_Scenario>[
     sport: '',
     movements: ['squat', 'bench', 'deadlift', 'overhead press'],
     weekdays: [],
+    exerciseLibrary: [],
     weeks: 5,
     days: 3,
     brief:
@@ -43,6 +45,7 @@ const _scenarios = <_Scenario>[
     sport: '',
     movements: ['squat', 'bench', 'deadlift', 'overhead press'],
     weekdays: [],
+    exerciseLibrary: [],
     weeks: 5,
     days: 4,
     brief:
@@ -57,6 +60,7 @@ const _scenarios = <_Scenario>[
     sport: '',
     movements: ['squat', 'bench', 'deadlift', 'overhead press'],
     weekdays: [],
+    exerciseLibrary: [],
     weeks: 16,
     days: 4,
     brief:
@@ -155,6 +159,7 @@ Future<void> main(List<String> args) async {
                         goal: scenario.goal,
                         sportContext: scenario.sport,
                         research: research,
+                        exerciseLibrary: scenario.exerciseLibrary,
                         trainingDays: scenario.days,
                       )
                       .timeout(const Duration(minutes: 5));
@@ -173,6 +178,19 @@ Future<void> main(List<String> args) async {
                 scenario.movements,
                 scenario.weekdays,
               );
+              if (scenario.exerciseLibrary.isNotEmpty) {
+                final catalog = {
+                  for (final exercise in scenario.exerciseLibrary)
+                    exercise.name: exercise.group,
+                };
+                final exercises = trainingDays.expand((day) => day.exercises);
+                final reused = exercises
+                    .where((e) => catalog[e.name] == e.muscleGroup)
+                    .length;
+                checks.add(
+                  'W: reused catalog entries on $reused/$exerciseCount exercises',
+                );
+              }
               result = checks.every((check) => check.startsWith('W:'))
                   ? 'pass'
                   : 'fail';
@@ -529,6 +547,10 @@ _Scenario _readScenario(Map row) {
     sport: scenario['sportContext'] as String,
     movements: List<String>.from(scenario['requiredMovements'] as List),
     weekdays: List<int>.from(scenario['weekdays'] as List? ?? const []),
+    exerciseLibrary: [
+      for (final entry in scenario['exerciseLibrary'] as List? ?? const [])
+        (name: entry['name'] as String, group: entry['group'] as String),
+    ],
   );
 }
 
