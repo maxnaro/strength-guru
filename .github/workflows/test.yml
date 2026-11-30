@@ -56,6 +56,20 @@ jobs:
           sdk: '3.14.0'
       - run: dart pub get --enforce-lockfile
         working-directory: server
+      - name: Prepare SQLite for browser tests
+        working-directory: server
+        run: |
+          for attempt in 1 2 3; do
+            if output=$(dart run tool/browser_fixtures.dart --check 2>&1); then
+              printf '%s\n' "$output"
+              exit 0
+            fi
+            printf '%s\n' "$output"
+            if [[ "$attempt" == 3 || "$output" != *"Hash of downloaded file libsqlite3."* ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.frontend-build.outputs.artifact-id }}
