@@ -72,6 +72,20 @@ To compare both generation paths with synthetic programs, run the benchmark from
 dart run tool/benchmark-inference.dart --url http://127.0.0.1:18080 --rounds 3
 ```
 
+For the E4B tuning pilot, run the same command against stock and tuned endpoints with these additional options. Use separate CSV and JSONL output paths for each run.
+
+```sh
+dart run tool/benchmark-inference.dart --url http://127.0.0.1:18080 \
+  --generation new --rounds 1 --cases ../tool/gemma-pilot/data/heldout.jsonl \
+  --mode knowledge --artifacts /tmp/stock-knowledge.jsonl > /tmp/stock-knowledge.csv
+```
+
+Repeat with `--mode production --research-cache /tmp/gemma-pilot-research.json` and fresh artifact paths. Share that cache across stock and tuned runs so each goal uses identical Europe PMC excerpts. Knowledge mode omits the coaching guidance and excerpts. Use the CSV to compare completion, retries, truncation, and latency. Sample peak VRAM on the RTX 2070 during each run.
+
+Run `dart run tool/benchmark-inference.dart --url http://127.0.0.1:18080 --mode regression` against both endpoints to check CSV import fidelity and advisory repair.
+
+Blind the JSONL plans and advisories before scoring. Give each scenario 0, 1, or 2 points per criterion for a material failure, partial success, or success. Score requested constraint adherence, progression over the whole block, fatigue management, sport specificity, and critique accuracy. For critique, compare findings with an independent review of the actual generated plan. Count failed generations and missed critical findings separately. Require a higher paired knowledge score, zero new critical failures, and no regressions in production completion, CSV fidelity, fixes, or GPU headroom before promotion.
+
 The runtime image/model revisions and checksum are pinned in the Dockerfile, Compose file and downloader. Update them together only after rerunning import/generation and memory checks. The API's inference URL/model are deployment configuration, not browser settings.
 
 ## Updates and rollback

@@ -3,12 +3,32 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:strength_guru_core/models/meso_import_data.dart';
+import 'package:strength_guru_core/models/plan_advisory.dart';
 import 'package:strength_guru_core/services/llm_service.dart';
 import 'package:http/http.dart' as http;
 
-const _scenarios = <({String name, int weeks, int days, String brief})>[
+import '../lib/training_research.dart';
+
+typedef _Scenario = ({
+  String name,
+  int weeks,
+  int days,
+  String brief,
+  String goal,
+  String experience,
+  String sport,
+  List<String> movements,
+  List<int> weekdays,
+});
+
+const _scenarios = <_Scenario>[
   (
     name: 'three_day',
+    goal: 'mix',
+    experience: 'intermediate',
+    sport: '',
+    movements: ['squat', 'bench', 'deadlift', 'overhead press'],
+    weekdays: [],
     weeks: 5,
     days: 3,
     brief:
@@ -18,6 +38,11 @@ const _scenarios = <({String name, int weeks, int days, String brief})>[
   ),
   (
     name: 'four_day',
+    goal: 'mix',
+    experience: 'intermediate',
+    sport: '',
+    movements: ['squat', 'bench', 'deadlift', 'overhead press'],
+    weekdays: [],
     weeks: 5,
     days: 4,
     brief:
@@ -27,6 +52,11 @@ const _scenarios = <({String name, int weeks, int days, String brief})>[
   ),
   (
     name: 'sixteen_week',
+    goal: 'mix',
+    experience: 'intermediate',
+    sport: '',
+    movements: ['squat', 'bench', 'deadlift', 'overhead press'],
+    weekdays: [],
     weeks: 16,
     days: 4,
     brief:
@@ -43,17 +73,29 @@ Future<void> main(List<String> args) async {
   final iterations = int.parse(options['iterations']!);
   final rounds = int.parse(options['rounds']!);
   final selectedScenario = options['scenario'];
+  final mode = options['mode']!;
+  if (!['knowledge', 'production', 'regression'].contains(mode)) {
+    throw ArgumentError('mode must be knowledge, production or regression');
+  }
+  final allScenarios = options['cases']!.isEmpty
+      ? _scenarios
+      : _loadScenarios(options['cases']!);
+  final researchByGoal = <String, String>{};
   final selectedGeneration = options['generation'] ?? 'both';
   if (!['both', 'old', 'new'].contains(selectedGeneration)) {
     throw ArgumentError('generation must be both, old or new');
   }
   final scenarios = selectedScenario == null
-      ? _scenarios
-      : _scenarios
+      ? allScenarios
+      : allScenarios
             .where((scenario) => scenario.name == selectedScenario)
             .toList();
   if (scenarios.isEmpty)
     throw ArgumentError('Unknown scenario: $selectedScenario');
+  final artifactPath = options['artifacts']!;
+  final artifacts = artifactPath.isEmpty
+      ? null
+      : File(artifactPath).openWrite();
   final client = http.Client();
   final metrics = <Map<String, Object?>>[];
   try {
@@ -66,8 +108,19 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       'scenario,round,generation,seconds,trainingDays,exercises,status,checks,metrics',
     );
+    if (mode == 'regression') {
+      await _runRegressions(client, endpoint, options['model']!);
+      return;
+    }
     for (var round = 1; round <= rounds; round++) {
       for (final scenario in scenarios) {
+        final research = mode == 'production'
+            ? await _research(
+                scenario.goal,
+                researchByGoal,
+                options['research-cache']!,
+              )
+            : '';
         for (final compact
             in selectedGeneration == 'old'
                 ? [false]
@@ -87,6 +140,8 @@ Future<void> main(List<String> args) async {
               final data =
                   await LlmService(
                         client: generationClient,
+                        model: options['model']!,
+                        includeCoachingGuidance: mode == 'production',
                         compactGeneration: compact,
                         onInferenceMetric: metrics.add,
                       )
@@ -96,8 +151,10 @@ Future<void> main(List<String> args) async {
                         apiUrl: endpoint
                             .resolve('/v1/chat/completions')
                             .toString(),
-                        experienceLevel: 'intermediate',
-                        goal: 'mix',
+                        experienceLevel: scenario.experience,
+                        goal: scenario.goal,
+                        sportContext: scenario.sport,
+                        research: research,
                         trainingDays: scenario.days,
                       )
                       .timeout(const Duration(minutes: 5));
@@ -109,11 +166,48 @@ Future<void> main(List<String> args) async {
                 0,
                 (count, day) => count + day.exercises.length,
               );
-              checks = _validate(data, scenario.days, scenario.weeks);
+              checks = _validate(
+                data,
+                scenario.days,
+                scenario.weeks,
+                scenario.movements,
+                scenario.weekdays,
+              );
               result = checks.every((check) => check.startsWith('W:'))
                   ? 'pass'
                   : 'fail';
+              artifacts?.writeln(
+                jsonEncode({
+                  'scenario': scenario.name,
+                  'round': round,
+                  'repetition': repetition,
+                  'mode': mode,
+                  'generation': compact ? 'new' : 'old',
+                  'status': result,
+                  'plan': data.toJson(),
+                  'checks': checks,
+                  'advisories': [
+                    for (final advisory in data.advisories)
+                      {
+                        'severity': advisory.severity.name,
+                        'scope': advisory.scope,
+                        'message': advisory.message,
+                        'source': advisory.source,
+                      },
+                  ],
+                }),
+              );
             } catch (error) {
+              artifacts?.writeln(
+                jsonEncode({
+                  'scenario': scenario.name,
+                  'round': round,
+                  'repetition': repetition,
+                  'mode': mode,
+                  'generation': compact ? 'new' : 'old',
+                  'status': 'error',
+                }),
+              );
               stderr.writeln(
                 '${scenario.name} ${compact ? 'new' : 'old'} '
                 'round=$round repetition=$repetition failed: $error',
@@ -136,13 +230,123 @@ Future<void> main(List<String> args) async {
     }
   } finally {
     client.close();
+    await artifacts?.close();
   }
+}
+
+Future<void> _runRegressions(
+  http.Client client,
+  Uri endpoint,
+  String model,
+) async {
+  final url = endpoint.resolve('/v1/chat/completions').toString();
+  final metrics = <Map<String, Object?>>[];
+  final llm = LlmService(
+    client: client,
+    model: model,
+    strictOutputs: true,
+    onInferenceMetric: metrics.add,
+  );
+  const bench = ImportWeekTarget(weekIdx: 0, reps: [8, 8, 8], rir: [2, 2, 2]);
+  final benchPlan = MesoImportData(
+    name: 'Benchmark',
+    numWeeks: 1,
+    days: [
+      ImportDay(
+        dayIdx: 0,
+        label: 'Push',
+        exercises: [
+          ImportExercise(
+            name: 'Bench Press',
+            muscleGroup: 'chest',
+            weekTargets: [bench],
+          ),
+        ],
+      ),
+      ImportDay(dayIdx: 1, label: 'Rest', exercises: []),
+    ],
+  );
+  Future<void> run(String name, Future<List<String>> Function() check) async {
+    await _waitForIdle(client, endpoint);
+    final timer = Stopwatch()..start();
+    metrics.clear();
+    var status = 'pass';
+    var checks = <String>[];
+    try {
+      checks = await check().timeout(const Duration(minutes: 5));
+      if (checks.isNotEmpty) status = 'fail';
+    } catch (error) {
+      status = 'error';
+      stderr.writeln('$name failed: $error');
+    }
+    if (status != 'pass') exitCode = 1;
+    stdout.writeln(
+      '$name,1,new,${(timer.elapsedMilliseconds / 1000).toStringAsFixed(1)},,,'
+      '$status,"${checks.join('; ')}","${jsonEncode(metrics).replaceAll('"', '""')}"',
+    );
+  }
+
+  await run('csv_fidelity', () async {
+    final result = await llm.interpretPlan(
+      'Week 1,Exercise,Sets,Reps,RPE\nDAY 1,,,,\n,Bench Press,3,8,8\n',
+      apiUrl: url,
+    );
+    final exercises = result.days.expand((day) => day.exercises).toList();
+    return [
+      if (result.numWeeks != 1 || result.skippedDayLabels.isNotEmpty)
+        'CSV week coverage changed',
+      if (exercises.length != 1 ||
+          exercises.single.name.toLowerCase() != 'bench press' ||
+          jsonEncode(
+                exercises.single.weekTargets.map((w) => w.toJson()).toList(),
+              ) !=
+              jsonEncode([bench.toJson()]))
+        'CSV exercise or set prescription changed',
+    ];
+  });
+  await run('advisory_fix', () async {
+    final result = await llm.fixPlanAdvisories(benchPlan, const [
+      PlanAdvisory(
+        severity: AdvisorySeverity.warn,
+        scope: 'Bench Press',
+        message:
+            'Increase Bench Press to exactly four sets of 8 at RIR 2 in week 1.',
+      ),
+    ], apiUrl: url);
+    final expected = jsonEncode([
+      const ImportWeekTarget(
+        weekIdx: 0,
+        reps: [8, 8, 8, 8],
+        rir: [2, 2, 2, 2],
+      ).toJson(),
+    ]);
+    return [
+      if (result.numWeeks != 1 ||
+          result.days.length != 2 ||
+          jsonEncode(result.days[1].toJson()) !=
+              jsonEncode(benchPlan.days[1].toJson()))
+        'Fix changed week count or rest day',
+      if (result.days.isEmpty ||
+          result.days.first.exercises.length != 1 ||
+          result.days.first.exercises.single.name.toLowerCase() !=
+              'bench press' ||
+          jsonEncode(
+                result.days.first.exercises.single.weekTargets
+                    .map((w) => w.toJson())
+                    .toList(),
+              ) !=
+              expected)
+        'Fix did not apply requested set prescription',
+    ];
+  });
 }
 
 List<String> _validate(
   MesoImportData data,
   int requestedDays,
   int requestedWeeks,
+  List<String> movements,
+  List<int> weekdays,
 ) {
   final failures = <String>[];
   final warnings = <String>[];
@@ -153,6 +357,10 @@ List<String> _validate(
     failures.add('weeks ${data.numWeeks}/$requestedWeeks');
   if (trainingDays.length != requestedDays)
     failures.add('training days ${trainingDays.length}/$requestedDays');
+  if (weekdays.isNotEmpty &&
+      !trainingDays.map((day) => day.dayIdx).toSet().containsAll(weekdays)) {
+    failures.add('training days do not match requested weekdays');
+  }
   if (data.skippedDayLabels.isNotEmpty)
     failures.add('skipped days: ${data.skippedDayLabels.join(', ')}');
   final dayIndices = data.days.map((day) => day.dayIdx).toList();
@@ -166,13 +374,16 @@ List<String> _validate(
       .expand((day) => day.exercises)
       .map((exercise) => exercise.name.toLowerCase())
       .join(' ');
-  for (final movement in ['squat', 'bench', 'deadlift', 'overhead press']) {
+  for (final movement in movements) {
     final found = movement == 'overhead press'
         ? allNames.contains('overhead press') ||
               allNames.contains('military press') ||
               allNames.contains('shoulder press')
         : allNames.contains(movement);
-    if (!found) warnings.add('missing requested lift: $movement');
+    if (!found) {
+      final findings = weekdays.isEmpty ? warnings : failures;
+      findings.add('missing requested lift: $movement');
+    }
   }
   var changingExercises = 0;
   var checkedExercises = 0;
@@ -276,13 +487,16 @@ Map<String, String> _parseArgs(List<String> args) {
     'rounds': '3',
     'scenario': 'all',
     'generation': 'both',
+    'mode': 'production',
+    'model': 'strength-guru',
+    'cases': '',
+    'artifacts': '',
+    'research-cache': '',
   };
   for (var i = 0; i < args.length; i++) {
     final arg = args[i];
     if (!arg.startsWith('--') || i + 1 == args.length) {
-      throw ArgumentError(
-        'Expected --url, --iterations, --rounds, --scenario or --generation with a value.',
-      );
+      throw ArgumentError('Expected a benchmark option and its value.');
     }
     final key = arg.substring(2);
     if (!options.containsKey(key)) throw ArgumentError('Unknown option: $arg');
@@ -296,4 +510,41 @@ Map<String, String> _parseArgs(List<String> args) {
     throw ArgumentError('iterations and rounds must be positive integers.');
   }
   return options;
+}
+
+List<_Scenario> _loadScenarios(String path) => [
+  for (final line in File(path).readAsLinesSync())
+    if (line.trim().isNotEmpty) _readScenario(jsonDecode(line) as Map),
+];
+
+_Scenario _readScenario(Map row) {
+  final scenario = row['scenario'] as Map;
+  return (
+    name: row['id'] as String,
+    weeks: scenario['numWeeks'] as int,
+    days: scenario['trainingDays'] as int,
+    brief: scenario['description'] as String,
+    goal: scenario['goal'] as String,
+    experience: scenario['experienceLevel'] as String,
+    sport: scenario['sportContext'] as String,
+    movements: List<String>.from(scenario['requiredMovements'] as List),
+    weekdays: List<int>.from(scenario['weekdays'] as List? ?? const []),
+  );
+}
+
+Future<String> _research(
+  String goal,
+  Map<String, String> cache,
+  String path,
+) async {
+  final file = path.isEmpty ? null : File(path);
+  if (cache.isEmpty && file != null && file.existsSync()) {
+    final saved = jsonDecode(await file.readAsString()) as Map;
+    cache.addAll(Map<String, String>.from(saved));
+  }
+  if (cache.containsKey(goal)) return cache[goal]!;
+  final result = await fetchTrainingResearch(goal);
+  cache[goal] = result;
+  await file?.writeAsString(jsonEncode(cache));
+  return result;
 }
