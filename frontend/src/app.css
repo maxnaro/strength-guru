@@ -44,27 +44,25 @@
   --bar-height: 60px;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #11131a;
-    --surface: #181b24;
-    --surface2: #202530;
-    --text: #f1f3f8;
-    --dim: #abb4c6;
-    --faint: #949eb0;
-    --border: #2a303d;
-    --border-strong: #40495b;
-    --accent: #b3c3ff;
-    --success: #9dd2a2;
-    --warn: #edcf82;
-    --chip: #242935;
-    --input: #151821;
-    --rail: #242935;
-    color-scheme: dark;
-  }
-  [style*="--tint-light"] {
-    --tint: var(--tint-dark);
-  }
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #181b24;
+  --surface2: #202530;
+  --text: #f1f3f8;
+  --dim: #abb4c6;
+  --faint: #949eb0;
+  --border: #2a303d;
+  --border-strong: #40495b;
+  --accent: #b3c3ff;
+  --success: #9dd2a2;
+  --warn: #edcf82;
+  --chip: #242935;
+  --input: #151821;
+  --rail: #242935;
+  color-scheme: dark;
+}
+:root[data-theme="dark"] [style*="--tint-light"] {
+  --tint: var(--tint-dark);
 }
 * {
   box-sizing: border-box;
@@ -1429,13 +1427,11 @@ dialog::backdrop {
   --tint: var(--tint-light);
   --group-text: color-mix(in srgb, var(--group) 35%, var(--text));
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --warn-text: var(--warn);
-    --success-text: var(--success);
-    --accent-text: var(--accent);
-  }
-  [style*="--tint-light"] {
-    --tint: var(--tint-dark);
-  }
+:root[data-theme="dark"] {
+  --warn-text: var(--warn);
+  --success-text: var(--success);
+  --accent-text: var(--accent);
+}
+:root[data-theme="dark"] [style*="--tint-light"] {
+  --tint: var(--tint-dark);
 }

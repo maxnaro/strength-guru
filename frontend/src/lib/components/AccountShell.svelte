@@ -201,7 +201,18 @@
     if (checking) void refresh();
   }
 
+  let theme = "light";
+  function applyTheme(value: string) {
+    theme = value === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#11131a" : "#f6f7f9");
+  }
+  function changeTheme(value: string) {
+    applyTheme(value);
+    try { localStorage.setItem("sg-theme", theme); } catch { /* Session preference still applies. */ }
+  }
   onMount(() => {
+    try { applyTheme(localStorage.getItem("sg-theme") ?? "light"); } catch { applyTheme("light"); }
     routeUrl = new URL(location.href);
     const authError = routeUrl.searchParams.get("authError");
     if (authError === "invitation_required") error = "An invitation is required to create an account.";
@@ -372,6 +383,12 @@
 {#if accountOpen && cache}
   <Sheet title="Account" close={() => (accountOpen = false)}>
     <div class="account-actions">
+      <label>Appearance
+        <select value={theme} on:change={(event) => changeTheme(event.currentTarget.value)}>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
       {#if cache.session.owner}
         <section aria-labelledby="invitations-heading">
           <h3 id="invitations-heading">Invitations</h3>

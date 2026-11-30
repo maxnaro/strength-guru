@@ -249,104 +249,87 @@
   .meso-toolbar { justify-content: space-between; flex-wrap: wrap; }
   .meso-toolbar .viz { max-width: 260px; flex: 1; }
   .meso-toolbar > button { white-space: nowrap; }
-  .meso-calendar { --calendar-columns: 105px repeat(7, minmax(0, 1fr)); }
-  .agenda-header, .agenda-week { display: grid; grid-template-columns: var(--calendar-columns); gap: 6px; }
-  .agenda-header { padding: 0 0 8px; color: var(--dim); font-size: 13px; }
-  .agenda-header span { padding-left: 8px; }
-  .agenda-week { margin-bottom: 6px; }
-  .agenda-week-heading {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 8px 6px;
-  }
+  .agenda-header { display: none; }
+  .agenda-week { display: grid; }
   .agenda-week-heading h2 { font-size: 15px; }
-  .week-actions { margin-top: 5px; gap: 2px; }
-  .week-action { padding: 4px; min-height: 34px; font-size: 11px; }
+  .week-actions { gap: 2px; }
+  .week-action { font-size: 11px; }
   .week-action[aria-pressed="true"] { background: var(--chip); }
-  .week-action.icon { min-width: 30px; }
-  .agenda-week.current .agenda-week-heading { border-color: var(--accent); }
-  .agenda-day.calendar-day {
-    aspect-ratio: auto;
-    position: relative;
-    min-height: 86px;
-    background: color-mix(in srgb, var(--group) 13%, var(--surface));
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    color: var(--text);
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 6px;
-    padding: 10px 8px;
-    text-align: left;
-  }
-  .agenda-day.calendar-day.rest { background: var(--surface); color: var(--dim); }
-  .agenda-day-name { display: none; }
-  .agenda-session { min-width: 0; align-self: center; }
-  .agenda-session strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
-  .agenda-session small { display: block; font-size: 11px; color: var(--dim); margin-top: 4px; }
+  .agenda-session { min-width: 0; }
+  .agenda-session strong { font-size: 14px; overflow-wrap: anywhere; }
+  .agenda-session small { font-size: 11px; color: var(--dim); }
   .agenda-status { display: flex; align-items: center; gap: 5px; }
-  .agenda-check { display: flex; color: var(--success-text); }
   .agenda-today { font-size: 11px; color: var(--accent-text); }
-  .agenda-day:has(.agenda-check, .agenda-today) { padding-top: 26px; }
-  .agenda-day .agenda-status { position: absolute; right: 6px; top: 5px; }
+  .agenda-check { display: flex; color: var(--success-text); }
+  .agenda-day.calendar-day { aspect-ratio: auto; color: var(--text); text-align: left; }
+  .agenda-day.calendar-day.rest { color: var(--dim); }
+  .agenda-week {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-bottom: 16px;
+  }
+  .agenda-week-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface2);
+    border: 0;
+    border-radius: 8px 8px 0 0;
+    padding: 0 8px 0 12px;
+  }
+  .week-actions { margin-top: 0; }
+  .week-action { min-height: 44px; padding-inline: 8px; }
+  .week-action.icon { min-width: 44px; }
+  .agenda-day.calendar-day {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: 44px;
+    padding: 4px 12px;
+    gap: 10px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .agenda-day.calendar-day.rest { background: transparent; }
+  .agenda-day.calendar-day.today {
+    background: var(--surface);
+    box-shadow: inset 2px 0 var(--accent);
+  }
+  .agenda-day-name { display: block; font-size: 12px; color: var(--dim); }
+  .agenda-session {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    position: relative;
+    padding-left: 12px;
+  }
+  .agenda-day:not(.rest) .agenda-session::before {
+    content: "";
+    position: absolute;
+    top: 0.45em;
+    left: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--group);
+  }
+  .agenda-session small { margin-top: 0; }
+  .agenda-day .agenda-status { position: static; }
   @media (width < 1024px) {
     .meso-toolbar > button { padding-inline: 10px; font-size: 13px; }
-    .agenda-header { display: none; }
-    .agenda-week {
-      grid-template-columns: 1fr;
-      gap: 0;
-      margin-bottom: 16px;
-    }
-    .agenda-week-heading {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--surface2);
-      border: 0;
-      border-radius: 8px 8px 0 0;
-      padding: 0 8px 0 12px;
-    }
-    .week-actions { margin-top: 0; }
-    .week-action { min-height: 44px; padding-inline: 8px; }
-    .week-action.icon { min-width: 44px; }
-    .agenda-day.calendar-day {
-      display: grid;
-      grid-template-columns: 32px minmax(0, 1fr) auto;
-      align-items: center;
-      min-height: 44px;
-      padding: 4px 12px;
-      gap: 10px;
-      background: transparent;
-      border: 0;
-      border-bottom: 1px solid var(--border);
-      border-radius: 0;
-    }
-    .agenda-day.calendar-day.rest { background: transparent; }
-    .agenda-day.calendar-day.today {
-      background: var(--surface);
-      box-shadow: inset 2px 0 var(--accent);
-    }
-    .agenda-day-name { display: block; font-size: 12px; color: var(--dim); }
-    .agenda-session {
-      display: flex;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 4px 8px;
-      position: relative;
-      padding-left: 12px;
-    }
-    .agenda-day:not(.rest) .agenda-session::before {
-      content: "";
-      position: absolute;
-      top: 0.45em;
-      left: 0;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--group);
-    }
-    .agenda-session small { margin-top: 0; }
-    .agenda-day .agenda-status { position: static; }
+  }
+  @media (min-width: 1024px) {
+    .meso-calendar { --columns: 112px repeat(7, minmax(0, 1fr)); }
+    .agenda-header, .agenda-week { display: grid; grid-template-columns: var(--columns); }
+    .agenda-header { color: var(--dim); font-size: 12px; padding-bottom: 8px; }
+    .agenda-header span { padding-left: 8px; }
+    .agenda-week { margin-bottom: 0; }
+    .agenda-week-heading { display: grid; align-content: start; padding: 10px 8px; border-radius: 0; border-bottom: 1px solid var(--border); }
+    .agenda-day.calendar-day { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; padding: 12px 8px; max-height: none; min-height: 96px; }
+    .agenda-day-name { display: none; }
+    .agenda-session { display: grid; gap: 4px; }
   }
 </style>

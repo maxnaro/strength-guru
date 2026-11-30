@@ -274,6 +274,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`main screens meet automated WCAG checks in ${colorScheme} mode`, async ({ page }) => {
     test.setTimeout(60_000);
     const violations: any[] = [];
+    await page.addInitScript(theme => localStorage.setItem("sg-theme", theme), colorScheme);
     await page.emulateMedia({ colorScheme });
     for (const path of ['/', '/log', '/meso', '/generate', '/import']) {
       await ready(page, path);
