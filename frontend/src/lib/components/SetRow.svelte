@@ -47,7 +47,7 @@
   <div class="active-set">
     {#if validationError}<p class="warning" role="alert">{validationError}</p>{/if}
     <div class="row set-heading">
-      <span class="set-number">{index + 1}</span><strong>Set {index + 1}</strong
+      <strong>Set {index + 1}</strong
       ><span class="eyebrow push">TARGET {reps} reps · RIR {rir}</span>
     </div>
     {#if suggestion}<p class="hint">
@@ -92,11 +92,8 @@
       activate();
     }}
     aria-label={`Edit saved set ${index + 1}`}
-    ><span class="set-number success">{index + 1}</span><span
-      ><small>KG</small><b>{entry.weight ?? "—"}</b></span
-    ><span><small>REPS</small><b>{entry.reps ?? "—"}</b></span><span
-      class:warning={entry.rir != null && entry.rir < rir}
-      ><small>RIR</small><b>{entry.rir ?? "—"}</b></span
+    > <span>Set {index + 1}</span>
+    <span class="saved-result">{entry.weight ?? "—"} kg × {entry.reps ?? "—"} · <span class:warning={entry.rir != null && entry.rir < rir}>RIR {entry.rir ?? "—"}</span></span
     ><span class="push muted"><Icon name="edit_outlined" size={14} /></span></button
   >
 {:else}<button
@@ -105,7 +102,7 @@
       initialized = false;
       activate();
     }}
-    ><span class="set-number">{index + 1}</span><span>Set {index + 1}</span
+    ><span>Set {index + 1}</span
     ><span class="eyebrow push">{reps} REPS · RIR {rir}</span></button
   >{/if}
 
@@ -134,7 +131,7 @@
     border-radius: 6px;
   }
   .set-actions .mini,
-  .saved-set b {
+  .saved-result {
     font-family: JetBrainsMono, monospace;
     font-variant-numeric: tabular-nums;
   }

@@ -27,7 +27,7 @@
     <h1>Generate Program</h1>
   </header>
   <div class="editor">
-    <section class="card form">
+    <section class="form">
       <h2>Describe your program</h2>
       <p class="muted">Include your split, goals, experience, and exercise preferences.</p>
       <label>
@@ -67,7 +67,7 @@
         </p>
       {/if}
     </section>
-    <section class="card form">
+    <section class="form">
       <h2>Training parameters</h2>
       <div class="two">
         <label>
@@ -115,6 +115,7 @@
     gap: 16px;
     align-items: start;
   }
+  .form { padding: 16px 0; border-top: 1px solid var(--border); }
   textarea { min-height: 176px; resize: vertical; }
   @media (width < 1024px) {
     .editor { grid-template-columns: 1fr; }

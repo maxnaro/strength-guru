@@ -241,7 +241,7 @@
                       activate={() => activateSet(e.slotId, i)}
                       save={(w, r, ri) => saveSet(e, i, w, r, ri)}
                     />{/each}<button
-                    class="soft add-set"
+                    class="ghost add-set"
                     on:click={() => {
                       extra = {
                         ...extra,
@@ -341,8 +341,10 @@
     line-height: 1.1;
   }
   .exercise-card {
-    border-radius: var(--radius-panel, 12px);
-    border-width: 1px;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
   }
   .exercise-card > header .icon {
     width: 44px;

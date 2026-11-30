@@ -655,8 +655,8 @@ body:has(.nav-drawer[open]) {
 }
 .week-picker button {
   flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--chip);
+  border-radius: 0;
+  background: transparent;
   padding: 10px 20px;
   white-space: nowrap;
   font:
@@ -665,8 +665,8 @@ body:has(.nav-drawer[open]) {
   color: var(--dim);
 }
 .week-picker .selected {
-  background: var(--text);
-  color: var(--bg);
+  box-shadow: inset 0 -2px var(--text);
+  color: var(--text);
   font-weight: 700;
 }
 .day-picker {
@@ -752,27 +752,6 @@ body:has(.nav-drawer[open]) {
 }
 .active-set > .two {
   margin: 10px 0;
-}
-.set-number {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--chip);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font:
-    600 11px JetBrainsMono,
-    monospace;
-  flex-shrink: 0;
-}
-.active-set .set-number {
-  background: color-mix(in srgb, var(--group) 20%, transparent);
-  color: var(--group-text);
-}
-.set-number.success {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success-text);
 }
 .stepper {
   padding: 8px 4px;
@@ -864,21 +843,6 @@ body:has(.nav-drawer[open]) {
   padding: 10px 16px;
   gap: 12px;
   text-align: left;
-}
-.saved-set > span:not(.set-number):not(.push) {
-  min-width: 40px;
-}
-.saved-set small {
-  font:
-    600 8px JetBrainsMono,
-    monospace;
-  color: var(--dim);
-}
-.saved-set b {
-  font:
-    800 14px Archivo,
-    sans-serif;
-  display: block;
 }
 .inactive-set {
   color: var(--dim);
