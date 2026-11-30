@@ -38,3 +38,34 @@
     <slot />
   </section>
 </dialog>
+
+<style>
+  dialog {
+    border: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+  }
+  .sheet {
+    min-height: 180px;
+  }
+  .sheet > header button {
+    width: 44px;
+    height: 44px;
+  }
+  @media (min-width: 1024px) {
+    dialog {
+      inset: 0 0 0 auto;
+      margin: 0;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
+      border-width: 0 0 0 1px;
+    }
+    .sheet {
+      min-height: 100%;
+      padding: 24px;
+    }
+    .handle {
+      display: none;
+    }
+  }
+</style>

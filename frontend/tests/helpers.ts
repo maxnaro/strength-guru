@@ -10,7 +10,7 @@ export async function offlineReady(page: Page) {
   }).toBe(true);
 }
 export async function monday(page: Page) {
-  await page.goto('/log');
+  await page.goto('/today');
   await expect(page.locator('.sync-banner')).toContainText('Synced');
   await page.getByRole('button', { name: 'Monday', exact: true }).click();
   await expect(page.locator('.exercise-card').first()).toBeVisible();

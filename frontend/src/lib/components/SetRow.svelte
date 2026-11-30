@@ -46,7 +46,7 @@
 {#if active}
   <div class="active-set">
     {#if validationError}<p class="warning" role="alert">{validationError}</p>{/if}
-    <div class="row">
+    <div class="row set-heading">
       <span class="set-number">{index + 1}</span><strong>Set {index + 1}</strong
       ><span class="eyebrow push">TARGET {reps} reps · RIR {rir}</span>
     </div>
@@ -67,6 +67,7 @@
       <div class="rir-picker">
         {#each [0, 1, 2, 3, 4, 5] as r}<button
             class:selected={r === reserve}
+            aria-pressed={r === reserve}
             on:click={() => {
               reserve = r;
               picking = false;
@@ -74,7 +75,7 @@
             >{r}{#if r === rir}<small>PLAN</small>{/if}</button
           >{/each}
       </div>
-    {:else}<div class="row">
+    {:else}<div class="row set-actions">
         <button class="soft" on:click={() => (picking = true)}
           >Adjust RIR</button
         ><button class="group-button grow" disabled={busy} on:click={log}
@@ -107,3 +108,39 @@
     ><span class="set-number">{index + 1}</span><span>Set {index + 1}</span
     ><span class="eyebrow push">{reps} REPS · RIR {rir}</span></button
   >{/if}
+
+<style>
+  .active-set {
+    background: transparent;
+    border-block: 1px solid var(--border);
+    border-inline-start: 2px solid var(--group);
+    border-radius: 0;
+    margin: 0;
+    padding: 10px 14px 12px;
+  }
+  .active-set + :global(.inactive-set),
+  .active-set + :global(.saved-set) {
+    border-top: 0;
+  }
+  .set-heading,
+  .set-actions {
+    gap: 8px;
+  }
+  .set-actions button,
+  .rir-picker button {
+    min-height: 44px;
+  }
+  .set-actions button {
+    border-radius: 6px;
+  }
+  .set-actions .mini,
+  .saved-set b {
+    font-family: JetBrainsMono, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .saved-set,
+  .inactive-set {
+    min-height: 44px;
+    border-top: 1px solid var(--border);
+  }
+</style>
