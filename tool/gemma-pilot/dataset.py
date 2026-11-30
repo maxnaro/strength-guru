@@ -104,14 +104,18 @@ def packed(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def exercise_group(name, position):
+    if name in {"Dumbbell Hip Thrust", "Machine Hip Thrust"}:
+        return "glutes"
+    if name == "Bent-Over Dumbbell Reverse Fly":
+        return "shoulders"
+    return PRIMARY_GROUP[position]
+
+
 def exercise(equipment, pattern, variant, weeks, goal, experience, primary, progression):
     position = PATTERNS.index(pattern)
     name = EXERCISES[equipment][position][variant]
-    group = PRIMARY_GROUP[position]
-    if name == "Dumbbell Hip Thrust" or name == "Machine Hip Thrust":
-        group = "glutes"
-    if name == "Bent-Over Dumbbell Reverse Fly":
-        group = "shoulders"
+    group = exercise_group(name, position)
     sets = 2 if experience == "beginner" or not primary else 3
     if not primary and goal == "hypertrophy" and experience != "beginner":
         sets = 3
@@ -181,6 +185,39 @@ def sessions(equipment, goal, experience, priority, schedule, weeks, variation, 
         ]
         output.append({"dayIdx": day, "label": label, "exercises": exercises})
     return output
+
+
+CATALOG_TAGS = {
+    "gym": "Main Floor",
+    "barbell": "Garage Rack",
+    "dumbbell": "Adjustable DB",
+    "machine": "Machine Circuit",
+    "band": "Travel Kit",
+}
+
+
+def exercise_catalog(days, equipment, catalog_case):
+    if catalog_case == 0:
+        return []
+    names = {}
+    custom_name = days[0]["exercises"][0]["name"] if catalog_case == 2 else None
+    tag = CATALOG_TAGS[equipment]
+    for day in days:
+        for movement in day["exercises"]:
+            original = movement["name"]
+            if original == custom_name:
+                # The user requested this movement, but it has no catalog entry.
+                continue
+            name = f"{original} ({tag})"
+            movement["name"] = name
+            names[name] = movement["group"]
+
+    for position, variants in enumerate(EXERCISES[equipment]):
+        for name in variants:
+            if name == custom_name or name in names or f"{name} ({tag})" in names:
+                continue
+            names[name] = exercise_group(name, position)
+    return [{"name": name, "group": group} for name, group in sorted(names.items())]
 
 
 def outline(days, family):
@@ -272,6 +309,7 @@ def make_row(family, number, intent):
         progression = "load" if number % 2 == 0 else "mixed"
     plan = sessions(equipment, goal, experience, priority, schedule, weeks, number // 3, progression)
     required_name = plan[0]["exercises"][0]["name"]
+    catalog = exercise_catalog(plan, equipment, number // 3 % 3)
     request = SCHEDULE_REQUESTS[number // 5].format(days=weekday_list)
     description = (
         f"{context} Available equipment: {EQUIPMENT[equipment]}. {request} "
@@ -294,6 +332,7 @@ def make_row(family, number, intent):
         "experienceLevel": experience,
         "sportContext": sport,
         "requiredMovements": [required_name.lower()],
+        "exerciseLibrary": catalog,
     }
     details = (
         f"Description: {description}\nWeeks: {weeks}\nExperience: {experience}\nGoal: {goal}\n"
@@ -324,9 +363,16 @@ def make_row(family, number, intent):
         day = plan[selected]
         brief = summary["briefs"][selected]
         lead = brief["primaryCompounds"][0]
+        catalog_prompt = (
+            f"Exercise library: {packed(catalog)}\n"
+            "Prefer suitable existing entries. Use their exact name and catalog group. "
+            "Use a custom exercise when no suitable entry is present.\n"
+            if catalog else ""
+        )
         prompt = (
             f'{details}\n{EVIDENCE_CONTEXT}\nDesign the "{day["label"]}" session of the mesocycle.'
             f"\nDAY BRIEF: {packed(brief)}\n"
+            f"{catalog_prompt}"
             f"Start this session with {lead}. Use four to six exercises and preserve the requested equipment. "
             "Finish with accessories as needed. Give one weekTargets entry for every week, starting at week 0. "
             "Encode each as [weekIdx,sets,reps,rir], with extra sets,reps,rir triplets only for distinct targets. "
@@ -379,6 +425,11 @@ def check_row(row, evidence):
         completion = json.loads(completion_text)
         assert completion_text == packed(completion)
         scenario = row["scenario"]
+        catalog = scenario["exerciseLibrary"]
+        catalog_groups = {entry["name"]: entry["group"] for entry in catalog}
+        assert len(catalog_groups) == len(catalog)
+        assert all(group in GROUPS for group in catalog_groups.values())
+        assert all(set(entry) == {"name", "group"} and entry["name"] for entry in catalog)
         if row["intent"] == "outline":
             assert set(completion) in ({"name", "briefs"}, {"name", "days", "briefs"})
             briefs = completion["briefs"]
@@ -409,6 +460,12 @@ def check_row(row, evidence):
             for exercise_data in completion["exercises"]:
                 assert set(exercise_data) == {"name", "group", "weekTargets"}
                 assert exercise_data["group"] in GROUPS
+                name = exercise_data["name"]
+                if catalog:
+                    if name in catalog_groups:
+                        assert exercise_data["group"] == catalog_groups[name]
+                    else:
+                        assert name.lower() in scenario["requiredMovements"]
                 assert len(exercise_data["weekTargets"]) == scenario["numWeeks"]
                 previous = None
                 for index, target in enumerate(exercise_data["weekTargets"]):
