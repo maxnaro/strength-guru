@@ -118,6 +118,40 @@ void main() {
     expect(days.first['exercises'].single['name'], 'Bench Press');
     expect(requests, 0);
   });
+  test('resumes compact-v1 generation with original prompt keys', () async {
+    const prefix = 'generation-compact-v1';
+    await db.customStatement(
+      'INSERT INTO sg_jobs (id, kind, request, state, checkpoints, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        'compact-generation',
+        'generate',
+        jsonEncode({
+          'description': 'Bench press',
+          'numWeeks': 2,
+          'trainingDays': 1,
+        }),
+        'running',
+        jsonEncode({
+          'generation-checkpoint-version': 'compact-v1',
+          'training-research': '',
+          '$prefix:outline:-:0:19739501-97d9-5ea9-9a4a-9ce2d2d7a8c6':
+              '{"name":"Test plan","briefs":[{"dayIdx":0,"label":"Upper","muscles":["chest"],"setBudget":{"chest":3},"primaryCompounds":["Bench Press 0"]}]}',
+          '$prefix:session:0:0:bf279195-bb25-5bb9-b028-a57f583adafb':
+              '{"label":"Upper","exercises":[{"name":"Bench Press","group":"chest","weekTargets":[[0,2,8,3,1,6,2],[1,2,9,3,1,7,2]]}]}',
+          '$prefix:critic:-:0:2fde6e5c-381f-537a-8ec5-0cdf254f1ebc':
+              '{"advisories":[]}',
+        }),
+        DateTime.now().toUtc().toIso8601String(),
+      ],
+    );
+    await jobs.start();
+    final result = await finish('compact-generation');
+    expect(result['state'], 'complete');
+    final days = (result['result'] as Map)['days'] as List;
+    expect(days.first['exercises'].single['name'], 'Bench Press');
+    expect(requests, 0);
+  });
+
   test('queued job can be cancelled without inference', () async {
     await db.customStatement(
       'INSERT INTO sg_jobs (id, kind, request, state, created_at) VALUES (?, ?, ?, ?, ?)',

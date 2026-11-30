@@ -73,6 +73,220 @@ Future<MesoImportData> _generate(
 }
 
 void main() {
+  test('invalid payloads do not reach generation checkpoints', () async {
+    final saved = <String, String>{};
+    final metrics = <Map<String, Object?>>[];
+    final replies = [
+      '${_outline()} trailing text',
+      _outline(),
+      _session(weekCount: 1),
+      _session(),
+      '{"advisories":[{"severity":"error","scope":"program","message":"x"}]}',
+    ].iterator;
+    final client = MockClient((_) async {
+      expect(replies.moveNext(), isTrue);
+      return _completion(replies.current);
+    });
+    final result = await LlmService(
+      client: client,
+      compactGeneration: true,
+      checkpoint: (key, request) async => saved[key] ??= await request(),
+      onInferenceMetric: metrics.add,
+    ).interpretDescription('Bench press', 2, apiUrl: _url, trainingDays: 1);
+
+    expect(result.days.first.exercises, hasLength(1));
+    expect(saved.keys.map((key) => key.split(':').take(3).join(':')), [
+      'outline:-:1',
+      'session:0:1',
+    ]);
+    expect(
+      metrics.where((metric) => metric['stage'] == 'critic_failure'),
+      hasLength(1),
+    );
+  });
+
+  test('rejects an incomplete session when replaying checkpoints', () async {
+    final saved = <String, String>{};
+    final replies = [_outline(), _session(), '{"advisories":[]}'].iterator;
+    final client = MockClient((_) async {
+      expect(replies.moveNext(), isTrue);
+      return _completion(replies.current);
+    });
+    Future<MesoImportData> generate() => LlmService(
+      client: client,
+      compactGeneration: true,
+      checkpoint: (key, request) async => saved[key] ??= await request(),
+    ).interpretDescription('Bench press', 2, apiUrl: _url, trainingDays: 1);
+    await generate();
+    final sessionKey = saved.keys.singleWhere(
+      (key) => key.startsWith('session:'),
+    );
+    saved[sessionKey] = _session(weekCount: 1);
+
+    // Replay the original outline and critic. Regenerate the session on retry.
+    final retry = await LlmService(
+      client: MockClient((_) async => _completion(_session())),
+      compactGeneration: true,
+      checkpoint: (key, request) async => saved[key] ??= await request(),
+    ).interpretDescription('Bench press', 2, apiUrl: _url, trainingDays: 1);
+    expect(retry.days.first.exercises.single.weekTargets, hasLength(2));
+    expect(saved.keys.any((key) => key.startsWith('session:0:1:')), isTrue);
+  });
+
+  test(
+    'valid empty critic result checkpoints without a failure metric',
+    () async {
+      final saved = <String, String>{};
+      final metrics = <Map<String, Object?>>[];
+      final replies = [_outline(), _session(), '{"advisories":[]}'].iterator;
+      final client = MockClient((_) async {
+        expect(replies.moveNext(), isTrue);
+        return _completion(replies.current);
+      });
+      await LlmService(
+        client: client,
+        compactGeneration: true,
+        checkpoint: (key, request) async => saved[key] ??= await request(),
+        onInferenceMetric: metrics.add,
+      ).interpretDescription('Bench press', 2, apiUrl: _url, trainingDays: 1);
+      expect(saved.keys.any((key) => key.startsWith('critic:')), isTrue);
+      expect(
+        metrics.map((metric) => metric['stage']),
+        isNot(contains('critic_failure')),
+      );
+    },
+  );
+
+  test(
+    'CSV validates completion before checkpointing and skips bad segments',
+    () async {
+      final saved = <String, String>{};
+      final requestBodies = <Map<String, dynamic>>[];
+      const valid =
+          '{"label":"Lower","exercises":[{"name":"Squat","group":"quads","sets":"3","reps":"5","rpe":"8"}]}';
+      final replies = ['```json\n$valid\n```', valid].iterator;
+      final client = MockClient((request) async {
+        requestBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        expect(replies.moveNext(), isTrue);
+        return _completion(replies.current);
+      });
+      final result = await LlmService(
+        client: client,
+        strictOutputs: true,
+        checkpoint: (key, request) async => saved[key] ??= await request(),
+      ).interpretPlan('Push\nBench,3,5,8\nLower\nSquat,3,5,8', apiUrl: _url);
+
+      expect(result.skippedDayLabels, ['Push']);
+      expect(result.days.single.exercises.single.name, 'Squat');
+      expect(saved.values, [valid]);
+      expect(
+        requestBodies.every(
+          (body) => body['response_format']['type'] == 'json_schema',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'strict CSV rejects an empty training extraction and accepts rest',
+    () async {
+      final saved = <String, String>{};
+      final client = MockClient(
+        (_) async => _completion('{"label":"Rest Day","exercises":[]}'),
+      );
+      final llm = LlmService(
+        client: client,
+        strictOutputs: true,
+        checkpoint: (key, request) async => saved[key] ??= await request(),
+      );
+      await expectLater(
+        llm.interpretPlan('Push\nBench,3,5,8', apiUrl: _url),
+        throwsA(isA<LlmException>()),
+      );
+      expect(saved, isEmpty);
+      final rest = await llm.interpretPlan('Rest Day', apiUrl: _url);
+      expect(rest.days.single.label, 'Rest Day');
+      expect(rest.days.single.exercises, isEmpty);
+      expect(saved, hasLength(1));
+    },
+  );
+
+  test(
+    'fix retries incomplete plans and accepts reordered sparse exercises',
+    () async {
+      final input = MesoImportData.fromJson({
+        'name': 'Original',
+        'numWeeks': 2,
+        'days': [
+          {
+            'dayIdx': 0,
+            'label': 'Push',
+            'exercises': [
+              {
+                'name': 'Bench Press',
+                'muscleGroup': 'chest',
+                'weekTargets': [
+                  {
+                    'weekIdx': 0,
+                    'reps': [8],
+                    'rir': [2],
+                  },
+                ],
+              },
+              {
+                'name': 'Incline Press',
+                'muscleGroup': 'chest',
+                'weekTargets': [
+                  {
+                    'weekIdx': 1,
+                    'reps': [10],
+                    'rir': [3],
+                  },
+                ],
+              },
+            ],
+          },
+          {'dayIdx': 1, 'label': 'Rest', 'exercises': []},
+        ],
+      });
+      final fixed = input.toJson();
+      final trainingDay = (fixed['days'] as List).first as Map;
+      trainingDay['exercises'] = (trainingDay['exercises'] as List).reversed
+          .toList();
+      final invalid = {
+        ...fixed,
+        'days': (fixed['days'] as List).take(1).toList(),
+      };
+      final replies = [
+        jsonEncode(invalid),
+        jsonEncode(fixed),
+        '{"advisories":[]}',
+      ].iterator;
+      final saved = <String, String>{};
+      final requestBodies = <Map<String, dynamic>>[];
+      final client = MockClient((request) async {
+        requestBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        expect(replies.moveNext(), isTrue);
+        return _completion(replies.current);
+      });
+      final result = await LlmService(
+        client: client,
+        strictOutputs: true,
+        checkpoint: (key, request) async => saved[key] ??= await request(),
+      ).fixPlanAdvisories(input, [], apiUrl: _url);
+
+      expect(result.toJson(), fixed);
+      expect(saved.values, [jsonEncode(fixed), '{"advisories":[]}']);
+      expect(
+        requestBodies.every(
+          (body) => body['response_format']['type'] == 'json_schema',
+        ),
+        isTrue,
+      );
+    },
+  );
+
   test('replays compact generation from its stage checkpoints', () async {
     final responses = [_outline(), _session(), '{"advisories":[]}'];
     final saved = <String, String>{};

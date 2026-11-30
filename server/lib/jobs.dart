@@ -13,8 +13,9 @@ import 'package:uuid/uuid.dart';
 
 import 'training_research.dart';
 
-const _generationCheckpointMarker = 'generation-checkpoint-version';
-const _generationCheckpointVersion = 'compact-v1';
+const _checkpointMarker = 'generation-checkpoint-version';
+const _legacyCompactVersion = 'compact-v1';
+const _strictCheckpointVersion = 'strict-v2';
 
 class JobWorker {
   final Set<Jobs> _queues = {};
@@ -199,11 +200,7 @@ class Jobs {
           'queued',
           DateTime.now().toUtc().toIso8601String(),
           epoch,
-          kind == 'generate'
-              ? jsonEncode({
-                  _generationCheckpointMarker: _generationCheckpointVersion,
-                })
-              : '{}',
+          jsonEncode({_checkpointMarker: _strictCheckpointVersion}),
         ],
       );
       return true;
@@ -290,9 +287,7 @@ class Jobs {
           jsonDecode(row.read<String>('checkpoints')) as Map,
         );
         final kind = row.read<String>('kind');
-        final generationVersion = kind == 'generate'
-            ? checkpoints[_generationCheckpointMarker] as String?
-            : null;
+        final checkpointVersion = checkpoints[_checkpointMarker] as String?;
         final claimed = await db.customUpdate(
           "UPDATE sg_jobs SET state = 'running', progress = 'Working' WHERE id = ? AND state = 'queued'",
           variables: [Variable(id)],
@@ -341,9 +336,9 @@ class Jobs {
           // Preserve bare numeric keys for jobs created before checkpoint
           // versioning. The research evidence always keeps its stable key.
           final storedKey =
-              generationVersion == null || key == 'training-research'
+              checkpointVersion == null || key == 'training-research'
               ? key
-              : 'generation-$generationVersion:$key';
+              : 'generation-$checkpointVersion:$key';
           if ((await get(id))['state'] == 'cancelled' || _closed)
             throw StateError('Cancelled');
           if (checkpoints.containsKey(storedKey))
@@ -361,7 +356,11 @@ class Jobs {
           model: model,
           client: _activeClient,
           checkpoint: checkpoint,
-          compactGeneration: generationVersion == _generationCheckpointVersion,
+          compactGeneration:
+              kind == 'generate' &&
+              (checkpointVersion == _legacyCompactVersion ||
+                  checkpointVersion == _strictCheckpointVersion),
+          strictOutputs: checkpointVersion == _strictCheckpointVersion,
           onInferenceMetric: inferenceMetric,
         );
         void progress(int done, int total) => unawaited(
@@ -397,7 +396,7 @@ class Jobs {
             final research =
                 checkpoints.keys.every(
                       (key) =>
-                          key == _generationCheckpointMarker ||
+                          key == _checkpointMarker ||
                           key.startsWith('generation-'),
                     ) ||
                     checkpoints.containsKey(researchKey)
