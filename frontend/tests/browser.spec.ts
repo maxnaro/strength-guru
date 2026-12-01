@@ -103,7 +103,7 @@ test('calculator, theme and native dialogs support keyboard focus', async ({page
   await expect(calculator).toBeFocused();
   const menu = page.getByRole('button', { name: 'Open navigation' });
   if (await menu.isVisible()) await menu.click();
-  await page.getByRole('link',{name:'Mesocycle',exact:true}).click();
+  await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Mesocycle', exact: true}).click();
   await page.getByRole('button',{name:'About, backup and restore'}).click();
   await expect(page.getByRole('dialog',{name:'About StrengthGuru'})).toBeVisible();
   await page.keyboard.press('Escape');
