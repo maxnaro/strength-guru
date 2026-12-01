@@ -1026,7 +1026,7 @@
   bind:this={restoreFile}
   on:change={inspectRestore}
 />
-<AppShell {view} logHref="/log" mesoHref={routeFor("/meso")} connected={$training.connected}
+<AppShell {view} sessionOpen={view === "/log" && routeUrl.searchParams.has("week")} logHref="/log" mesoHref={routeFor("/meso")} connected={$training.connected}
   pending={$training.pending} conflictCount={conflicts.length} {openAccount}
   openSync={() => open({ kind: "sync", title: "Sync and pending changes" })}>
     {#if !$training.ready}

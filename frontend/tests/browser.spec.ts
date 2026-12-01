@@ -313,6 +313,8 @@ test('desktop header, history and mobile drawer share the session workspace', as
   await expect(page.getByRole('dialog', {name: 'Navigation'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
+  const shortcuts = page.getByRole('navigation', {name: 'Training shortcuts'});
+  await expect(shortcuts.getByRole('link')).toHaveText(['Today', 'Mesocycle', 'History']);
 
   const weight = page.getByRole('spinbutton', {name: 'WEIGHT (KG)', exact: true});
   const startingWeight = Number(await weight.inputValue());
@@ -320,4 +322,7 @@ test('desktop header, history and mobile drawer share the session workspace', as
   await expect(weight).toHaveValue(String(startingWeight + 2.5));
   await page.getByRole('button', {name: 'Decrease WEIGHT (KG)', exact: true}).click();
   await expect(weight).toHaveValue(String(startingWeight));
+  await shortcuts.getByRole('link', {name: 'History'}).click();
+  await expect(page.getByRole('table', {name: 'Logged sessions'})).toBeVisible();
+  await expect(shortcuts.getByRole('link', {name: 'History'})).toHaveAttribute('aria-current', 'page');
 });

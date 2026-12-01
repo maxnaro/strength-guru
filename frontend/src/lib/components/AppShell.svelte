@@ -4,6 +4,7 @@
 
   export let view: string;
   export let logHref: string;
+  export let sessionOpen: boolean;
   export let mesoHref: string;
   export let connected: boolean;
   export let pending: number;
@@ -29,6 +30,11 @@
       icon: "auto_awesome_outlined",
     },
     { path: "/import", href: "/import", label: "Import", icon: "system_update_alt" },
+  ] as const;
+  $: trainingLinks = [
+    { path: "/today", href: "/today", label: "Today", icon: "calendar_today" },
+    { path: "/meso", href: mesoHref, label: "Mesocycle", icon: "loop_outlined" },
+    { path: "/log", href: logHref, label: "History", icon: "fitness_center_outlined" },
   ] as const;
   $: syncLabel = conflictCount
     ? `${conflictCount} changes need review`
@@ -130,6 +136,15 @@
     </header>
     <main id="main" tabindex="-1">{@render children()}</main>
   </div>
+
+  <nav class="training-tabs" aria-label="Training shortcuts">
+    {#each trainingLinks as { path, href, label, icon }}
+      <a {href} aria-current={view === path && !sessionOpen ? "page" : undefined}>
+        <Icon name={icon} size={19} />
+        <span>{label}</span>
+      </a>
+    {/each}
+  </nav>
 
   <dialog
     class="nav-drawer"
