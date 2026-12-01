@@ -1,0 +1,579 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-01T12:00:00Z"
+  },
+  "title": "Strength Guru redesign",
+  "launch": {
+    "view": "canvas",
+    "page": "today"
+  },
+  "pages": [
+    {
+      "id": "today",
+      "name": "Today"
+    },
+    {
+      "id": "meso",
+      "name": "Mesocycle"
+    },
+    {
+      "id": "planning",
+      "name": "Mesocycle sheets"
+    },
+    {
+      "id": "generate",
+      "name": "Generate, import and log"
+    },
+    {
+      "id": "account",
+      "name": "Account and sync"
+    },
+    {
+      "id": "shell",
+      "name": "Sign-in and app states"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Today"
+    },
+    "E-Session.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Today · phone"
+    },
+    "Phone-Rest.dc.html": {
+      "x": 1830,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Recovery day · phone"
+    },
+    "Gap-Phone-Today-Complete.dc.html": {
+      "x": 2300,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Mesocycle complete · phone"
+    },
+    "Gap-Today-Week2.dc.html": {
+      "x": 0,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Another day: done, below-plan RIR, validation"
+    },
+    "Gap-Today-Rest.dc.html": {
+      "x": 1360,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Recovery day"
+    },
+    "Gap-Today-Starts-Soon.dc.html": {
+      "x": 2720,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Mesocycle starts soon"
+    },
+    "Session-RepCalc.dc.html": {
+      "x": 0,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Rep Calculator · Est. 1RM"
+    },
+    "Gap-RepCalc-Reps.dc.html": {
+      "x": 1360,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Rep Calculator · Reps"
+    },
+    "Phone-RepCalc.dc.html": {
+      "x": 2720,
+      "y": 2080,
+      "w": 390,
+      "h": 844,
+      "title": "Rep Calculator · Weight · phone"
+    },
+    "Gap-Plate-Calculator.dc.html": {
+      "x": 0,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Plate calculator states"
+    },
+    "Session-Swap.dc.html": {
+      "x": 1360,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Swap Exercise"
+    },
+    "Training-Picker.dc.html": {
+      "x": 2720,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Choose exercise"
+    },
+    "Gap-Guides.dc.html": {
+      "x": 0,
+      "y": 4160,
+      "w": 1280,
+      "h": 800,
+      "title": "Exercise guide states"
+    },
+    "Training-Meso.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1240,
+      "title": "Calendar",
+      "page": "meso"
+    },
+    "E-Calendar.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Calendar · phone",
+      "page": "meso"
+    },
+    "Planning-Timeline.dc.html": {
+      "x": 0,
+      "y": 1480,
+      "w": 1280,
+      "h": 1780,
+      "title": "Timeline",
+      "page": "meso"
+    },
+    "Gap-Phone-Timeline.dc.html": {
+      "x": 1360,
+      "y": 1480,
+      "w": 390,
+      "h": 2300,
+      "title": "Timeline · phone",
+      "page": "meso"
+    },
+    "Programs.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Mesocycles switcher",
+      "page": "planning"
+    },
+    "Gap-Name-Meso.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "New / rename / duplicate mesocycle",
+      "page": "planning"
+    },
+    "Gap-Action-Sheets.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Mesocycle, day and exercise actions",
+      "page": "planning"
+    },
+    "Plan-Edit.dc.html": {
+      "x": 0,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Edit day",
+      "page": "planning"
+    },
+    "Gap-Day-Picker.dc.html": {
+      "x": 1360,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Swap / duplicate day",
+      "page": "planning"
+    },
+    "Planning-Target.dc.html": {
+      "x": 2720,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Week target",
+      "page": "planning"
+    },
+    "Progression.dc.html": {
+      "x": 0,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Progression arc",
+      "page": "planning"
+    },
+    "Planning-Set-Week.dc.html": {
+      "x": 1360,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Set Current Week",
+      "page": "planning"
+    },
+    "Volume.dc.html": {
+      "x": 2720,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Volume Check",
+      "page": "planning"
+    },
+    "Gap-Volume-States.dc.html": {
+      "x": 0,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Volume Check states",
+      "page": "planning"
+    },
+    "Gap-Confirm-Training.dc.html": {
+      "x": 1360,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Confirm dialogs: training",
+      "page": "planning"
+    },
+    "Gap-Confirm-Other.dc.html": {
+      "x": 2720,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Confirm dialogs: other",
+      "page": "planning"
+    },
+    "System-ImportStart.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Import",
+      "page": "generate"
+    },
+    "Gap-Import-Locked.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Import · AI locked",
+      "page": "generate"
+    },
+    "Jobs.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "AI jobs over building",
+      "page": "generate"
+    },
+    "Import.dc.html": {
+      "x": 0,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Review training block",
+      "page": "generate"
+    },
+    "Gap-Import-Review-Saving.dc.html": {
+      "x": 1360,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Review · saving",
+      "page": "generate"
+    },
+    "System-ImportFailed.dc.html": {
+      "x": 2720,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Import job failed",
+      "page": "generate"
+    },
+    "Generate.dc.html": {
+      "x": 0,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Generate Program",
+      "page": "generate"
+    },
+    "Gap-Generate-Locked.dc.html": {
+      "x": 1360,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "Generate · AI locked",
+      "page": "generate"
+    },
+    "Phone-Generate.dc.html": {
+      "x": 2720,
+      "y": 2080,
+      "w": 390,
+      "h": 844,
+      "title": "Generate Program · phone",
+      "page": "generate"
+    },
+    "Log.dc.html": {
+      "x": 0,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Workout log",
+      "page": "generate"
+    },
+    "Gap-Log-Empty.dc.html": {
+      "x": 1360,
+      "y": 3120,
+      "w": 1280,
+      "h": 800,
+      "title": "Workout log · empty",
+      "page": "generate"
+    },
+    "Phone-Log.dc.html": {
+      "x": 2720,
+      "y": 3120,
+      "w": 390,
+      "h": 844,
+      "title": "Workout log · phone",
+      "page": "generate"
+    },
+    "Gap-Phone-Log-Empty.dc.html": {
+      "x": 3190,
+      "y": 3120,
+      "w": 390,
+      "h": 844,
+      "title": "Workout log · empty · phone",
+      "page": "generate"
+    },
+    "Account.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Account",
+      "page": "account"
+    },
+    "System-About.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "About StrengthGuru",
+      "page": "account"
+    },
+    "Restore.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Restore backup",
+      "page": "account"
+    },
+    "Sync.dc.html": {
+      "x": 0,
+      "y": 1040,
+      "w": 1280,
+      "h": 800,
+      "title": "Sync and pending changes",
+      "page": "account"
+    },
+    "Gap-Sync-Conflicts-Set.dc.html": {
+      "x": 1360,
+      "y": 1040,
+      "w": 1280,
+      "h": 1100,
+      "title": "Sync conflicts: set entries",
+      "page": "account"
+    },
+    "Gap-Sync-Conflicts-Program.dc.html": {
+      "x": 2720,
+      "y": 1040,
+      "w": 1280,
+      "h": 1100,
+      "title": "Sync conflicts: program and results",
+      "page": "account"
+    },
+    "Gap-Sync-Offline.dc.html": {
+      "x": 0,
+      "y": 2260,
+      "w": 1280,
+      "h": 800,
+      "title": "Sync · offline",
+      "page": "account"
+    },
+    "Gap-Pending-Changes.dc.html": {
+      "x": 1360,
+      "y": 2260,
+      "w": 1280,
+      "h": 800,
+      "title": "Pending changes",
+      "page": "account"
+    },
+    "Gap-Pending-Empty.dc.html": {
+      "x": 2720,
+      "y": 2260,
+      "w": 1280,
+      "h": 800,
+      "title": "Pending changes · empty",
+      "page": "account"
+    },
+    "Gap-Sheet-Empty-States.dc.html": {
+      "x": 0,
+      "y": 3180,
+      "w": 1280,
+      "h": 380,
+      "title": "Empty sheets",
+      "page": "account"
+    },
+    "Gap-Sync-Status.dc.html": {
+      "x": 1360,
+      "y": 3180,
+      "w": 1280,
+      "h": 330,
+      "title": "Sync status in header",
+      "page": "account"
+    },
+    "Gap-Entry-States.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 560,
+      "title": "Account entry states",
+      "page": "shell"
+    },
+    "SignIn.dc.html": {
+      "x": 0,
+      "y": 680,
+      "w": 390,
+      "h": 844,
+      "title": "Sign in · phone",
+      "page": "shell"
+    },
+    "Phone-Migrate.dc.html": {
+      "x": 470,
+      "y": 680,
+      "w": 390,
+      "h": 844,
+      "title": "Import previous app data · phone",
+      "page": "shell"
+    },
+    "Gap-Phone-Migrate-Error.dc.html": {
+      "x": 940,
+      "y": 680,
+      "w": 390,
+      "h": 844,
+      "title": "Import previous app data · error · phone",
+      "page": "shell"
+    },
+    "Gap-Phone-Nav-Drawer.dc.html": {
+      "x": 1410,
+      "y": 680,
+      "w": 390,
+      "h": 844,
+      "title": "Navigation drawer · phone",
+      "page": "shell"
+    },
+    "Empty.dc.html": {
+      "x": 0,
+      "y": 1644,
+      "w": 1280,
+      "h": 800,
+      "title": "No active mesocycle",
+      "page": "shell"
+    },
+    "Gap-Banners.dc.html": {
+      "x": 1360,
+      "y": 1644,
+      "w": 1280,
+      "h": 760,
+      "title": "Loading, notices and toasts",
+      "page": "shell"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "E-Session.dc.html",
+    "Phone-Rest.dc.html",
+    "Gap-Phone-Today-Complete.dc.html",
+    "Gap-Today-Week2.dc.html",
+    "Gap-Today-Rest.dc.html",
+    "Gap-Today-Starts-Soon.dc.html",
+    "Session-RepCalc.dc.html",
+    "Gap-RepCalc-Reps.dc.html",
+    "Phone-RepCalc.dc.html",
+    "Gap-Plate-Calculator.dc.html",
+    "Session-Swap.dc.html",
+    "Training-Picker.dc.html",
+    "Gap-Guides.dc.html",
+    "Training-Meso.dc.html",
+    "E-Calendar.dc.html",
+    "Planning-Timeline.dc.html",
+    "Gap-Phone-Timeline.dc.html",
+    "Programs.dc.html",
+    "Gap-Name-Meso.dc.html",
+    "Gap-Action-Sheets.dc.html",
+    "Plan-Edit.dc.html",
+    "Gap-Day-Picker.dc.html",
+    "Planning-Target.dc.html",
+    "Progression.dc.html",
+    "Planning-Set-Week.dc.html",
+    "Volume.dc.html",
+    "Gap-Volume-States.dc.html",
+    "Gap-Confirm-Training.dc.html",
+    "Gap-Confirm-Other.dc.html",
+    "System-ImportStart.dc.html",
+    "Gap-Import-Locked.dc.html",
+    "Jobs.dc.html",
+    "Import.dc.html",
+    "Gap-Import-Review-Saving.dc.html",
+    "System-ImportFailed.dc.html",
+    "Generate.dc.html",
+    "Gap-Generate-Locked.dc.html",
+    "Phone-Generate.dc.html",
+    "Log.dc.html",
+    "Gap-Log-Empty.dc.html",
+    "Phone-Log.dc.html",
+    "Gap-Phone-Log-Empty.dc.html",
+    "Account.dc.html",
+    "System-About.dc.html",
+    "Restore.dc.html",
+    "Sync.dc.html",
+    "Gap-Sync-Conflicts-Set.dc.html",
+    "Gap-Sync-Conflicts-Program.dc.html",
+    "Gap-Sync-Offline.dc.html",
+    "Gap-Pending-Changes.dc.html",
+    "Gap-Pending-Empty.dc.html",
+    "Gap-Sheet-Empty-States.dc.html",
+    "Gap-Sync-Status.dc.html",
+    "Gap-Entry-States.dc.html",
+    "SignIn.dc.html",
+    "Phone-Migrate.dc.html",
+    "Gap-Phone-Migrate-Error.dc.html",
+    "Gap-Phone-Nav-Drawer.dc.html",
+    "Empty.dc.html",
+    "Gap-Banners.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

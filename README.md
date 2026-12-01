@@ -1,10 +1,10 @@
 # Strength Guru
 
-Strength Guru is a private, self-hosted strength tracker built for your phone. Plan training blocks, log sets at the gym, and use reps in reserve (RIR) to guide progression.
+Strength Guru is a private, self-hosted strength tracker for desktop and mobile. Plan training blocks, log sets at the gym, and use reps in reserve (RIR) to guide progression.
 
 | Workout log | Mesocycle calendar |
 | --- | --- |
-| <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="260" alt="Workout log showing a saved set and the next set's targets"></a> | <a href="docs/screenshots/mesocycle-calendar.png"><img src="docs/screenshots/mesocycle-calendar.png" width="260" alt="Mesocycle calendar showing training days, deload weeks, and a started session"></a> |
+| <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="260" alt="Workout log showing a saved set and the next set's targets"></a> | <a href="docs/screenshots/mesocycle-calendar.png"><img src="docs/screenshots/mesocycle-calendar.png" width="260" alt="Mesocycle calendar showing the weekly agenda and a started session"></a> |
 
 *Screenshots from an emulated iPhone 16.*
 

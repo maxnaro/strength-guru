@@ -1,6 +1,6 @@
 <script lang="ts">
   import metadata from "../../../package.json";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import { goto as navigate, afterNavigate } from "$app/navigation";
   import type { Training } from "$lib/data";
   import { accountApi, type AccountConnection } from "$lib/data/account";
@@ -8,7 +8,12 @@
   import Sheet from "./Sheet.svelte";
   import Stepper from "./Stepper.svelte";
   import Icon from "./Icon.svelte";
-  import SetRow from "./SetRow.svelte";
+  import AppShell from "./AppShell.svelte";
+  import TodayView from "./TodayView.svelte";
+  import MesoView from "./MesoView.svelte";
+  import GenerateView from "./GenerateView.svelte";
+  import LogView from "./LogView.svelte";
+  import ImportView from "./ImportView.svelte";
   import {
     days,
     groups,
@@ -25,8 +30,6 @@
     label,
     session,
     entries,
-    formatReps,
-    formatRir,
     estimate1Rm,
     weightForReps,
     repsForWeight,
@@ -63,7 +66,6 @@
   let viz = "calendar";
   let activeSet = "";
   let parsedDay = "";
-  let touchStart: { x: number; y: number } | null = null;
   let extra: Record<string, number> = {};
   let sheet: Row | null = null;
   let stack: Row[] = [];
@@ -135,7 +137,7 @@
   $: view = routeUrl.pathname;
   $: conflicts = $training.conflicts;
   $: if ($training.ready && routeUrl) parseRoute();
-  $: if (view !== "/log") activeSet = "";
+  $: if (view !== "/log" && view !== "/today") activeSet = "";
   $: if (meso && selected && selected.week >= meso!.num_weeks) selected = null;
   $: calculation =
     calcMode === "estimate"
@@ -320,6 +322,10 @@
       error =
         "This set is no longer in the session. The first unfinished set is selected.";
   }
+  function chooseSession(mesoId: string, week: number, day: number) {
+    const params = new URLSearchParams({ meso: mesoId, week: String(week), day: String(day) });
+    goto(`/log?${params}`);
+  }
   function chooseDay(w: number, d: number, navigate = true) {
     activeSet = "";
     extra = {};
@@ -336,66 +342,12 @@
     selected = null;
     activeSet = "";
     extra = {};
-    goto(routeFor("/log"), { replaceState: true, reset: false });
-  }
-  function revealSelectedWeek(picker: HTMLDivElement, weekIndex: number) {
-    async function reveal(index: number) {
-      await tick();
-      const button = picker.children[index];
-      if (!button || button.getAttribute("aria-pressed") !== "true") return;
-      const viewport = picker.getBoundingClientRect();
-      const bounds = button.getBoundingClientRect();
-      const left = bounds.left - viewport.left - 8;
-      const right = bounds.right - viewport.right + 8;
-      picker.scrollBy({ left: Math.min(0, left) + Math.max(0, right) });
-    }
-    void reveal(weekIndex);
-    return { update: reveal };
-  }
-  function beginSwipe(event: TouchEvent) {
-    touchStart = null;
-    const e = event.target as HTMLElement;
-    if (e.closest(".week-picker,button,input,a,select,textarea")) return;
-    touchStart = {
-      x: event.changedTouches[0].clientX,
-      y: event.changedTouches[0].clientY,
-    };
-  }
-  function finishSwipe(event: TouchEvent) {
-    if (!touchStart || !meso) return;
-    const dx = event.changedTouches[0].clientX - touchStart.x,
-      dy = event.changedTouches[0].clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      stepDay(dx < 0 ? 1 : -1, false);
-    }
+    goto("/today", { replaceState: true, reset: false });
   }
   function stepDay(offset: number, reset = true) {
     const next = week * days.length + day + offset;
     if (meso && next >= 0 && next < meso.num_weeks * days.length)
       chooseDay(Math.floor(next / days.length), next % days.length, reset);
-  }
-  function nextActive() {
-    for (const e of items) {
-      const t = target(tables, meso!.id, week, e.slotId);
-      for (let i = 0; i < (t?.reps.length ?? 3); i++)
-        if (
-          !currentEntries.some(
-            (r: Row) =>
-              r.slot_id === e.slotId && r.set_index === i && truth(r.done),
-          )
-        )
-          return `${e.slotId}:${i}`;
-    }
-    return "";
-  }
-  function slotEntries(slot: string) {
-    return currentEntries
-      .filter((e: Row) => e.slot_id === slot && truth(e.done))
-      .sort((a: Row, b: Row) => a.set_index - b.set_index);
-  }
-  function suggestion(id: string) {
-    return previousSets.get(id);
   }
   function previousSetIndex(rows: Row[], excludingSession?: string) {
     const result = new Map<string, Row>();
@@ -1074,721 +1026,52 @@
   bind:this={restoreFile}
   on:change={inspectRestore}
 />
-<div class="app-shell">
-  <button
-    class="sync-banner"
-    on:click={() => open({ kind: "sync", title: "Sync and pending changes" })}
-    ><Icon
-      name={$training.connected ? "cloud_done_outlined" : "cloud_off"}
-      size={16}
-    /><span
-      >{$training.conflicts.length
-        ? `${$training.conflicts.length} changes need review`
-        : $training.pending
-          ? `${$training.pending} changes pending sync`
-          : $training.connected
-            ? "Synced"
-            : "Offline · saved on this device"}</span
-    ><span class="push"><Icon name="chevron_right" size={16} /></span></button
-  >
-  <main id="main">
-    {#if $training.ready && view === "/log"}
-      <header class="session-header row" style={groupStyle(group)}>
-        <h1 class="grow">
-          {effective
-            ? split
-              ? `${split}${split.endsWith("Session") ? "" : " Session"}`
-              : `${title(group)} Session`
-            : "Log"}
-        </h1>
-        {#if today && (today.week !== week || today.day !== day)}
-          <button class="soft today-shortcut" on:click={resetToday}
-            >Today</button
-          >
-        {/if}
-        <button
-          class="soft rep-calculator"
-          aria-label="Rep Calculator"
-          on:click={() => open({ kind: "calculator", title: "Rep Calculator" })}
-          ><Icon name="calculate_outlined" size={18} /> Rep calc</button
-        >
-      </header>
-    {/if}
+<AppShell {view} logHref="/log" mesoHref={routeFor("/meso")} connected={$training.connected}
+  pending={$training.pending} conflictCount={conflicts.length} {openAccount}
+  openSync={() => open({ kind: "sync", title: "Sync and pending changes" })}>
     {#if !$training.ready}
-      <div class="empty">
-        <span class="spinner"></span>
-        <p>Opening your training data…</p>
-        {#if $training.error}<p class="warning">{$training.error}</p>
+      <div class="page training-state">
+        <span class="spinner" aria-hidden="true"></span>
+        <p role="status">Opening your training data…</p>
+        {#if $training.error}<p class="warning" role="alert">{$training.error}</p>
           <button class="solid" on:click={() => training.initialize()}
             >Retry</button
           >{/if}
       </div>
     {:else if view === "/generate"}
-      <div class="page narrow">
-        <header class="page-heading">
-          <a class="icon" href="/meso" aria-label="Back to mesocycle"
-            ><Icon name="arrow_back" size={18} /></a
-          >
-          <h1>Generate Program</h1>
-        </header>
-        <section class="card form">
-          <h2>Describe your program</h2>
-          <p class="muted">
-            Include your split, goals, experience, and exercise preferences.
-          </p>
-          <label
-            >Program description<textarea
-              bind:value={description}
-              rows="5"
-              placeholder="A four-day upper/lower split, with a focus on strength…"
-            ></textarea></label
-          >
-          <label
-            >Base on prior mesocycle (optional)<select bind:value={basis}
-              ><option value="">None</option>{#each mesos as m}<option
-                  value={m.id}>{m.name}</option
-                >{/each}</select
-            ></label
-          >
-          {#if basis}<div class="segmented">
-              <button
-                class:selected={basisMode === "inspiration"}
-                on:click={() => (basisMode = "inspiration")}>Inspiration</button
-              ><button
-                class:selected={basisMode === "progress"}
-                on:click={() => (basisMode = "progress")}
-                >Progress prior block</button
-              >
-            </div>
-            <p class="hint">
-              {basisMode === "progress"
-                ? "Keeps your prior split and block length, progressing the program."
-                : "Use the prior program as a starting point."}
-            </p>{/if}
-          <div class="two">
-            <label
-              >Experience<select bind:value={experience}
-                >{#each ["beginner", "intermediate", "advanced"] as x}<option
-                    value={x}>{title(x)}</option
-                  >{/each}</select
-              ></label
-            ><label
-              >Goal<select bind:value={goal}
-                ><option value="strength">Strength</option><option
-                  value="hypertrophy">Hypertrophy</option
-                ><option value="mix">Mixed</option></select
-              ></label
-            >
-          </div>
-          <fieldset disabled={!!basis && basisMode === "progress"}>
-            <div class="two">
-              <Stepper
-                bind:value={trainingDays}
-                min={1}
-                max={7}
-                label="TRAINING DAYS / WEEK"
-              /><Stepper bind:value={numWeeks} min={1} max={16} label="WEEKS" />
-            </div>
-          </fieldset>
-          <label
-            >Sport / Context (optional)<input
-              bind:value={sport}
-              placeholder="climbing, running, BJJ, general fitness…"
-            /></label
-          >{@render aiLockNotice("generate-ai-status")}<button
-            class="solid accent"
-            disabled={!aiAvailable || !description.trim() || jobBusy}
-            aria-describedby={aiAvailable ? undefined : "generate-ai-status"}
-            on:click={generate}>Generate Program →</button
-          >
-        </section>
-      </div>
+      <GenerateView {mesos} {aiAvailable} {jobBusy} {generate} {aiLockNotice}
+        bind:description bind:experience bind:goal bind:sport bind:numWeeks bind:trainingDays bind:basis bind:basisMode />
     {:else if view === "/import"}
-      <div class="page">
-        <header class="page-heading">
-          <a href="/meso" class="icon" aria-label="Back to mesocycle"
-            ><Icon name="arrow_back" size={18} /></a
-          >
-          <h1>{review ? "Review training block" : "Import training block"}</h1>
-        </header>
-        {#if job?.dataset_epoch && job.dataset_epoch !== $training.epoch}
-          <p class="warning" role="status">
-            This result was created before the server dataset was restored.
-            Review its exercises and targets before importing it into the
-            current dataset.
-          </p>
-        {/if}
-        {#if jobBusy}<section class="empty card">
-            <span class="spinner"></span>
-            <h2>Building your program…</h2>
-            <p aria-live="polite">{jobStatus}</p>
-            <details open>
-              <summary>Thinking</summary>
-              <pre>{jobStatus}</pre>
-            </details>
-            <p class="hint">
-              You can return to your training. This job is saved.
-            </p>
-            <button class="soft" on:click={showJobs}>AI jobs</button>
-          </section>
-        {:else if jobError}<section class="card form">
-            <h2>Could not finish this job</h2>
-            <p class="warning" role="alert">{jobError}</p>
-            <div class="row">
-              <button class="solid" on:click={retryJob}>Retry</button><button
-                class="soft"
-                on:click={showJobs}>Saved jobs</button
-              >
-            </div>
-          </section>
-        {:else if review}<section class="review-header">
-            <label class="eyebrow"
-              >PLAN NAME<input
-                class="title-input"
-                bind:value={review.name}
-              /></label
-            >
-            <div class="row">
-              <span class="chip">{review.numWeeks} WEEKS</span><span
-                class="chip">{review.days.length} DAYS</span
-              >{#if review.skippedDayLabels?.length}<span class="chip warning"
-                  >{review.skippedDayLabels.length} DAYS SKIPPED</span
-                >{/if}
-            </div>
-          </section>
-          {#if review.advisories?.length}<section class="card advisories">
-              <div class="row">
-                <h3>Plan review</h3>
-                <button
-                  class="soft push"
-                  disabled={!aiAvailable}
-                  aria-describedby={aiAvailable
-                    ? undefined
-                    : "review-ai-status"}
-                  on:click={() => fixPlan(review!, review!.advisories)}
-                  >Fix with AI</button
-                >
-              </div>
-              {@render aiLockNotice("review-ai-status")}
-              {#each review.advisories as a, i}<div class="row advisory">
-                  <span class:warning={a.severity === "warn"}>{a.message}</span
-                  ><button
-                    class="icon push"
-                    aria-label="Dismiss advisory"
-                    on:click={() => {
-                      review!.advisories.splice(i, 1);
-                      reviewChanged();
-                    }}><Icon name="close" size={18} /></button
-                  >
-                </div>{/each}
-            </section>{/if}
-          <div class="timeline-scroll import-grid">
-            <div class="timeline-grid" style={`--weeks:${review.numWeeks}`}>
-              <div class="timeline-header">
-                <span></span>{#each Array(review.numWeeks) as _, w}<span
-                    >W{w + 1}</span
-                  >{/each}
-              </div>
-              {#each review.days as d, di}<section class="timeline-day">
-                  <div class="row day-heading">
-                    <button
-                      class="icon"
-                      disabled={di === 0}
-                      aria-label={`Move ${d.label} earlier`}
-                      on:click={() => {
-                        review!.days = move(review!.days, di, di - 1);
-                        reviewChanged();
-                      }}><Icon name="arrow_upward" size={18} /></button
-                    ><button
-                      class="icon"
-                      disabled={di === review!.days.length - 1}
-                      aria-label={`Move ${d.label} later`}
-                      on:click={() => {
-                        review!.days = move(review!.days, di, di + 1);
-                        reviewChanged();
-                      }}><Icon name="arrow_downward" size={18} /></button
-                    ><input
-                      aria-label={`Day ${di + 1} label`}
-                      bind:value={d.label}
-                    /><button
-                      class="icon"
-                      aria-label="Collapse day"
-                      on:click={() => {
-                        d.collapsed = !d.collapsed;
-                        reviewChanged();
-                      }}
-                      ><Icon
-                        name={d.collapsed ? "expand_more" : "expand_less"}
-                        size={18}
-                      /></button
-                    ><button
-                      class="icon"
-                      aria-label={`Delete ${d.label}`}
-                      on:click={() => {
-                        review!.days.splice(di, 1);
-                        reviewChanged();
-                      }}><Icon name="close" size={18} /></button
-                    >
-                  </div>
-                  {#if !d.collapsed}{#each d.exercises as e, ei}<div
-                        class="timeline-row"
-                        style={groupStyle(e.muscleGroup)}
-                      >
-                        <button
-                          class="exercise-name"
-                          on:click={() =>
-                            picker(e.muscleGroup, (p) => {
-                              Object.assign(e, {
-                                name: p.name,
-                                muscleGroup: p.group,
-                              });
-                              close();
-                              reviewChanged();
-                            })}
-                          ><span
-                            class="dot"
-                            class:new-exercise={!(tables.exercises || []).some(
-                              (x: Row) =>
-                                x.name.toLowerCase() === e.name.toLowerCase(),
-                            )}
-                          ></span>{e.name}</button
-                        >{#each Array(review.numWeeks) as _, w}{@const t =
-                            importTarget(e, w)}<button
-                            class="timeline-cell"
-                            on:click={() => targetEditor(e, w, e)}
-                            ><b>{formatReps(t.reps)}</b><small
-                              >{formatRir(t.rir)}</small
-                            ></button
-                          >{/each}<button
-                          class="icon remove-exercise"
-                          aria-label={`Delete ${e.name}`}
-                          on:click={() => {
-                            d.exercises.splice(ei, 1);
-                            reviewChanged();
-                          }}><Icon name="close" size={18} /></button
-                        >
-                      </div>{/each}{/if}
-                </section>{/each}
-            </div>
-          </div>
-          {#if review.days.length < 7}<button
-              class="ghost full"
-              on:click={() => {
-                review!.days.push({
-                  dayIdx: review!.days.length,
-                  label: "Rest Day",
-                  exercises: [],
-                });
-                reviewChanged();
-              }}>+ Add Rest Day</button
-            >{/if}
-          <p class="hint">
-            ● Existing exercise · <span class="warning">● Will be created</span>
-          </p>
-          <button
-            class="solid accent full sticky-import"
-            disabled={busy || !review.name.trim()}
-            on:click={importBlock}>{busy ? "Saving…" : "Import Block"}</button
-          >
-        {:else}<section class="empty card">
-            <h2>Import your next block.</h2>
-            {#if aiAvailable}<p class="muted">
-                Choose a CSV or describe a program to generate.
-              </p>{/if}
-            {@render aiLockNotice("import-ai-status")}
-            <button
-              class="solid"
-              disabled={!aiAvailable}
-              aria-describedby={aiAvailable ? undefined : "import-ai-status"}
-              on:click={() => importFile.click()}>Import CSV</button
-            >{#if aiAvailable}<a href="/generate" class="soft"
-                ><Icon name="auto_awesome_outlined" size={18} /> Generate Program</a
-              >{:else}<button
-                class="soft"
-                disabled
-                aria-describedby="import-ai-status">Generate Program</button
-              >{/if}<button class="ghost" on:click={showJobs}
-              >AI jobs and saved results</button
-            >{#if pendingJob}<button class="soft" on:click={retryJob}
-                >Recover saved job request</button
-              >{/if}
-          </section>{/if}
-      </div>
+      <ImportView epoch={$training.epoch} {job} {pendingJob} bind:review {jobBusy} {busy} {aiAvailable} {jobStatus}
+        {jobError} {showJobs} {retryJob} {importBlock} {reviewChanged} {close} {fixPlan} {move}
+        {picker} {targetEditor} {aiLockNotice} {tables} chooseFile={() => importFile.click()} />
+    {:else if view === "/log" && !routeUrl.searchParams.has("week")}
+      <LogView {tables} {mesos} {chooseSession} />
     {:else if !meso}
-      <div class="empty">
-        {#if view === "/log"}<h2>No active mesocycle.</h2>{:else}<h1>
-            No active mesocycle.
-          </h1>{/if}
-        <p class="muted">Create one in the Meso tab.</p>
-        <button
-          class="solid accent"
-          on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
-          >+ New Mesocycle</button
-        ><button
-          class="ghost"
-          on:click={() => open({ kind: "about", title: "About StrengthGuru" })}
-          >Backup and restore</button
-        >
+      <div class="page training-state">
+        <h1>No active mesocycle.</h1>
+        <p class="muted">Create a mesocycle to start training.</p>
+        <div class="row wrap">
+          <button
+            class="solid"
+            on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
+            >+ New Mesocycle</button
+          ><button
+            class="ghost"
+            on:click={() => open({ kind: "about", title: "About StrengthGuru" })}
+            >Backup and restore</button
+          >
+        </div>
       </div>
     {:else if view === "/meso"}
-      <div class="page">
-        <div class="row">
-          <p class="eyebrow">CURRENT MESOCYCLE</p>
-          <button
-            class="icon push"
-            aria-label="Check program volume"
-            on:click={volume}
-            ><Icon name="fact_check_outlined" size={18} /></button
-          ><button
-            class="icon"
-            aria-label="About, backup and restore"
-            on:click={() =>
-              open({ kind: "about", title: "About StrengthGuru" })}
-            ><Icon name="info_outlined" size={18} /></button
-          >
-        </div>
-        <button
-          class="meso-name full row"
-          on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
-          ><h1>{meso!.name}</h1>
-          <span class="push muted"><Icon name="expand_more" size={18} /></span
-          ></button
-        >
-        <p class="muted">
-          {meso!.num_weeks} weeks · started {dateValue(
-            meso!.start_date,
-          ).toLocaleDateString("en-CA")}
-        </p>
-        <div class="segmented viz">
-          <button
-            class:selected={viz === "calendar"}
-            on:click={() => (viz = "calendar")}>Calendar</button
-          ><button
-            class:selected={viz === "timeline"}
-            on:click={() => (viz = "timeline")}>Timeline</button
-          >
-        </div>
-        {#if viz === "calendar"}<div class="calendar">
-            <div class="calendar-labels">
-              {#each days as d}<span>{d.slice(0, 3).toUpperCase()}</span
-                >{/each}<span></span>
-            </div>
-            {#each Array(meso!.num_weeks) as _, w}<div
-                class="calendar-week"
-                class:current={today?.week === w}
-              >
-                <span class="sr-only">Week {w + 1}</span
-                >{#each days as _, d}{@const es = plan(
-                    tables,
-                    meso!.id,
-                    w,
-                    d,
-                  )}{@const g = primary(es)}<button
-                    class="calendar-day"
-                    class:rest={g === "rest"}
-                    class:past={today &&
-                      (w < today.week || (w === today.week && d < today.day))}
-                    class:today={today?.week === w && today?.day === d}
-                    class:deload={deloads.includes(w)}
-                    style={groupStyle(g)}
-                    aria-label={`Week ${w + 1}, ${days[d]}, ${title(g)}${session(tables, meso!.id, w, d) ? ", session started" : ""}`}
-                    on:click={() => chooseDay(w, d)}
-                    >{#if session(tables, meso!.id, w, d)}<Icon
-                        name="check"
-                        size={16}
-                      />{:else if deloads.includes(w) && g !== "rest"}D{/if}</button
-                  >{/each}<button
-                  class="deload-toggle"
-                  class:warning={deloads.includes(w)}
-                  aria-label={`Toggle deload week ${w + 1}`}
-                  on:click={() =>
-                    run(() =>
-                      command("toggleDeloadWeek", {
-                        mesoId: meso!.id,
-                        weekIdx: w,
-                      }),
-                    )}>{deloads.includes(w) ? "D" : "−"}</button
-                ><button
-                  class="delete-week icon"
-                  disabled={meso!.num_weeks <= 1}
-                  aria-label={`Delete week ${w + 1}`}
-                  on:click={() =>
-                    confirm(
-                      "Delete week?",
-                      `Remove week ${w + 1} and its logs? Later weeks shift back.`,
-                      () =>
-                        command("deleteWeek", { mesoId: meso!.id, weekIdx: w }),
-                    )}><Icon name="delete_outlined" size={16} /></button
-                >
-              </div>{/each}
-            <div class="calendar-legend">
-              <span>□ Today</span><span
-                ><Icon name="check" size={16} /> Session started</span
-              ><span>D Deload</span>
-            </div>
-          </div>
-        {:else}<div class="timeline-scroll">
-            <div class="timeline-grid" style={`--weeks:${meso!.num_weeks}`}>
-              <div class="timeline-header">
-                <span></span>{#each Array(meso!.num_weeks) as _, w}<button
-                    class:warning={deloads.includes(w)}
-                    aria-label={`Toggle deload week ${w + 1}`}
-                    on:click={() =>
-                      run(() =>
-                        command("toggleDeloadWeek", {
-                          mesoId: meso!.id,
-                          weekIdx: w,
-                        }),
-                      )}>{deloads.includes(w) ? "DELOAD" : `W${w + 1}`}</button
-                  >{/each}
-              </div>
-              {#each days as d, di}{@const es = program(
-                  tables,
-                  meso!.id,
-                  di,
-                )}{@const g = primary(es)}
-                <section class="timeline-day" style={groupStyle(g)}>
-                  <div class="day-heading row">
-                    <span class="group-bar"></span>
-                    <h3>{(label(tables, meso!.id, di) || d).toUpperCase()}</h3>
-                    <button
-                      class="icon"
-                      aria-label={`Swap ${d} with another day`}
-                      on:click={() =>
-                        open({
-                          kind: "day-picker",
-                          title: `Swap ${d} with…`,
-                          day: di,
-                          action: "swap",
-                        })}><Icon name="swap_horiz" size={18} /></button
-                    ><button
-                      class="icon"
-                      aria-label={`Edit ${d} program`}
-                      on:click={() => editProgram(di)}
-                      ><Icon name="edit" size={18} /></button
-                    ><button
-                      class="icon"
-                      aria-label={`${d} actions`}
-                      on:click={() =>
-                        open({ kind: "day-actions", title: d, day: di })}
-                      ><Icon name="more_vert" size={18} /></button
-                    >
-                  </div>
-                  {#each es as e}<div
-                      class="timeline-row"
-                      style={groupStyle(e.group)}
-                    >
-                      <button
-                        class="exercise-name"
-                        on:click={() =>
-                          open({
-                            kind: "exercise-actions",
-                            title: e.name,
-                            e,
-                            day: di,
-                          })}>{e.name}</button
-                      >{#each Array(meso!.num_weeks) as _, w}{@const t = target(
-                          tables,
-                          meso!.id,
-                          w,
-                          e.slotId,
-                        )}<button
-                          class="timeline-cell"
-                          on:click={() => targetEditor(e, w)}
-                          ><b>{formatReps(t?.reps || [])}</b><small
-                            >{formatRir(t?.rir || [])}</small
-                          ></button
-                        >{/each}
-                    </div>{/each}{#if !es.length}<p class="hint">
-                      Rest day · use the pencil to add exercises
-                    </p>{/if}
-                </section>{/each}
-            </div>
-          </div>{/if}
-        <button
-          class="ghost full"
-          disabled={busy}
-          on:click={() =>
-            run(() =>
-              command("setMesoNumWeeks", {
-                id: meso!.id,
-                numWeeks: meso!.num_weeks + 1,
-              }),
-            )}>+ Add week</button
-        >
-        {#if today}<button
-            class="solid full"
-            on:click={() => chooseDay(today!.week, today!.day)}
-            >Today's Session →</button
-          >{/if}
-        <div class="settings-row">
-          <button
-            on:click={() =>
-              confirm(
-                "Re-seed?",
-                "Wipes training data and recreates the starter mesocycle.",
-                async () => {
-                  await command("forceReseed", {});
-                  selected = null;
-                },
-              )}><Icon name="refresh" size={18} /> Re-seed</button
-          ><button
-            on:click={() => open({ kind: "week", title: "Set Current Week" })}
-            ><Icon name="calendar_today" size={18} /> Set week</button
-          ><button
-            class="warning"
-            on:click={() =>
-              confirm(
-                "Wipe all data?",
-                "Permanently deletes all training data. This cannot be undone.",
-                async () => {
-                  await command("wipeAllData", {});
-                  selected = null;
-                },
-              )}><Icon name="delete_outlined" size={18} /> Wipe data</button
-          >
-        </div>
-      </div>
-    {:else if !effective}
-      <div class="empty">
-        <h2>
-          {meso && dateValue(meso!.start_date) > new Date()
-            ? "Your mesocycle starts soon."
-            : "Mesocycle complete!"}
-        </h2>
-        <p class="muted">Choose a session or start your next block in Meso.</p>
-        <a class="solid" href="/meso">Open Meso →</a>
-      </div>
-    {:else if view === "/log"}
-      <div
-        class="log-page"
-        role="region"
-        aria-label="Training session"
-        style={groupStyle(group)}
-        on:touchstart={beginSwipe}
-        on:touchend={finishSwipe}
-        on:touchcancel={() => (touchStart = null)}
-      >
-        <div class="week-picker" use:revealSelectedWeek={week}>
-          {#each Array(meso!.num_weeks) as _, w}<button
-              class:selected={w === week}
-              aria-pressed={w === week}
-              on:click={() => chooseDay(w, day, false)}>WEEK {w + 1}</button
-            >{/each}
-        </div>
-        <div class="day-picker">
-          {#each days as d, di}{@const g = primary(
-              plan(tables, meso!.id, week, di),
-            )}<button
-              class:selected={day === di}
-              aria-pressed={day === di}
-              style={groupStyle(g)}
-              aria-label={d}
-              on:click={() => chooseDay(week, di, false)}>{d[0]}</button
-            >{/each}
-        </div>
-        {#if !items.length}<div class="empty">
-            <h2>Recovery day.</h2>
-            <p class="muted">Rest up.</p>
-          </div>{:else}{#key `${meso.id}:${week}:${day}`}<div
-              class="exercise-list"
-            >
-              {#each items as e (e.slotId)}{@const t = target(
-                  tables,
-                  meso!.id,
-                  week,
-                  e.slotId,
-                )}{@const es = slotEntries(e.slotId)}{@const count = Math.max(
-                  (t?.reps.length ?? 3) + (extra[e.slotId] || 0),
-                  es.length
-                    ? Math.max(...es.map((x: Row) => x.set_index)) + 1
-                    : 0,
-                )}
-                <section class="card exercise-card" style={groupStyle(e.group)}>
-                  <header class="row">
-                    <span class="dot"></span>
-                    <h2>{e.name}</h2>
-                    <button
-                      class="icon push"
-                      aria-label={`Exercise guide for ${e.name}`}
-                      on:click={() => showGuides(e)}
-                      ><Icon name="play_circle_outline" size={18} /></button
-                    >{#if es.length >= count}<span class="chip success-text"
-                        >DONE</span
-                      >{/if}<button
-                      class="icon"
-                      aria-label={`Swap ${e.name}`}
-                      on:click={() =>
-                        open({
-                          kind: "swap",
-                          title: "Swap Exercise",
-                          e,
-                          day,
-                          scope: "session",
-                        })}><Icon name="swap_horiz" size={18} /></button
-                    >
-                  </header>
-                  {#if t}<p class="eyebrow target-description">
-                      TARGET · {formatReps(t.reps)} · {formatRir(t.rir)}
-                    </p>{/if}{#each Array(count) as _, i}{@const saved =
-                      es.find((x: Row) => x.set_index === i)}<SetRow
-                      index={i}
-                      reps={t?.reps[i] ?? t?.reps.at(-1) ?? 10}
-                      rir={t?.rir[i] ?? t?.rir.at(-1) ?? 2}
-                      entry={saved}
-                      recent={es.filter((x: Row) => x.set_index < i).at(-1)}
-                      suggestion={suggestion(e.id)}
-                      active={(activeSet || nextActive()) ===
-                        `${e.slotId}:${i}`}
-                      activate={() => activateSet(e.slotId, i)}
-                      save={(w, r, ri) => saveSet(e, i, w, r, ri)}
-                    />{/each}<button
-                    class="soft add-set"
-                    on:click={() => {
-                      extra = {
-                        ...extra,
-                        [e.slotId]: (extra[e.slotId] || 0) + 1,
-                      };
-                      activeSet = `${e.slotId}:${count}`;
-                    }}>+ Add set</button
-                  >
-                </section>{/each}
-            </div>{/key}{/if}
-        <footer class="session-pager two">
-          <button
-            class="soft"
-            disabled={week === 0 && day === 0}
-            on:click={() => stepDay(-1)}
-            ><Icon name="arrow_back" size={18} /> Previous day</button
-          >
-          <button
-            class="soft"
-            disabled={week === meso!.num_weeks - 1 && day === days.length - 1}
-            on:click={() => stepDay(1)}
-            >Next day <Icon name="arrow_forward" size={18} /></button
-          >
-        </footer>
-      </div>
+      <MesoView {meso} {tables} {today} {deloads} {busy} bind:viz {volume} {open} {chooseDay}
+        {run} {command} {confirm} {editProgram} {targetEditor} clearSelection={() => selected = null} />
+    {:else}
+      <TodayView {meso} {tables} {today} {effective} {week} {day} {items} {group} {split}
+        {currentEntries} {previousSets} bind:extra bind:activeSet {open} {resetToday} {chooseDay} {stepDay}
+        {activateSet} {saveSet} {showGuides} />
     {/if}
-  </main>
-  <nav class="bottom-tabs" aria-label="Main navigation">
-    <a
-      href={routeFor("/log")}
-      class:selected={view === "/log"}
-      aria-current={view === "/log" ? "page" : undefined}
-      ><Icon
-        name={view === "/log" ? "fitness_center" : "fitness_center_outlined"}
-      /><small>LOG</small></a
-    ><a
-      href={routeFor("/meso")}
-      class:selected={view === "/meso"}
-      aria-current={view === "/meso" ? "page" : undefined}
-      ><Icon name={view === "/meso" ? "loop" : "loop_outlined"} /><small
-        >MESO</small
-      ></a
-    >
-  </nav>
-</div>
+</AppShell>
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 {#if error && !sheet}<div class="error-toast" role="alert">
     <span>{error}</span><button
@@ -1801,7 +1084,8 @@
   <Sheet
     title={sheet.title}
     {close}
-    wide={sheet.kind === "arc" || sheet.kind === "program"}
+    wide={sheet.kind === "arc"}
+    compact={["calculator", "confirm", "name", "meso-actions", "day-actions", "exercise-actions", "switcher", "target", "swap", "week", "day-picker"].includes(sheet.kind)}
   >
     {#if dialogError}<p class="alert warning" role="alert">
         {dialogError}
@@ -1809,7 +1093,7 @@
     {#if sheet.kind === "confirm"}<p>{sheet.message}</p>
       <div class="two actions">
         <button class="soft" on:click={close}>Cancel</button><button
-          class="solid accent"
+          class="soft destructive"
           disabled={busy}
           on:click={confirmAction}>{busy ? "Working…" : "Confirm"}</button
         >
@@ -1877,7 +1161,7 @@
         class="soft full"
         on:click={() => nameDialog("duplicate", sheet!.m)}>Duplicate</button
       ><button
-        class="ghost full warning"
+        class="soft full warning destructive"
         on:click={() => {
           const m = sheet!.m;
           confirm(
@@ -1934,7 +1218,7 @@
               <strong>{e.name}</strong><small class="eyebrow">{e.group}</small>
             </div>
             <button
-              class="icon"
+              class="icon destructive"
               aria-label={`Remove ${e.name}`}
               on:click={() => {
                 sheet!.items = sheet!.items.filter(
@@ -1946,7 +1230,7 @@
           </div>{/each}
       </div>
       <button
-        class="ghost full"
+        class="soft full"
         on:click={() =>
           picker(primary(sheet!.items), (e) => {
             close();
@@ -1956,7 +1240,7 @@
       ><button class="solid full" disabled={busy} on:click={saveProgram}
         >Save Changes</button
       ><button
-        class="ghost full warning"
+        class="soft full warning destructive"
         on:click={() => {
           const d = sheet!.day;
           confirm(
@@ -1979,6 +1263,7 @@
         <div class="group-picker">
           {#each groups.filter((g) => g !== "rest") as g}<button
               class:selected={pickerGroup === g}
+              aria-pressed={pickerGroup === g}
               style={groupStyle(g)}
               on:click={() => (pickerGroup = g)}>{title(g)}</button
             >{/each}
@@ -2033,15 +1318,17 @@
     {:else if sheet.kind === "swap"}<p class="muted">
         Replace {sheet.e.name}. Existing logs are preserved.
       </p>
-      <div class="segmented">
+      <div class="segmented" role="group" aria-label="Replacement scope">
         <button
           class:selected={sheet.scope === "session"}
+          aria-pressed={sheet.scope === "session"}
           on:click={() => {
             sheet!.scope = "session";
             sheet = sheet;
           }}>This session</button
         ><button
           class:selected={sheet.scope === "forward"}
+          aria-pressed={sheet.scope === "forward"}
           on:click={() => {
             sheet!.scope = "forward";
             sheet = sheet;
@@ -2109,7 +1396,7 @@
         on:click={() => saveTarget(false)}>Done · this week</button
       >
     {:else if sheet.kind === "arc"}<h3>{sheet.e.name}</h3>
-      {#each sheet.sets as s, i}<section class="arc-set card">
+      {#each sheet.sets as s, i}<section class="arc-set">
           <div class="row">
             <p class="eyebrow">SET {i + 1}</p>
             <button
@@ -2124,23 +1411,21 @@
               }}><Icon name="close" size={18} /></button
             >
           </div>
-          <p class="eyebrow">START · W1</p>
-          <div class="two">
-            <Stepper
-              bind:value={s.startReps}
-              min={1}
-              max={99}
-              label="REPS"
-            /><Stepper bind:value={s.startRir} min={0} max={5} label="RIR" />
-          </div>
-          <p class="eyebrow">FINISH · LAST ACTIVE WEEK</p>
-          <div class="two">
-            <Stepper
-              bind:value={s.endReps}
-              min={1}
-              max={99}
-              label="REPS"
-            /><Stepper bind:value={s.endRir} min={0} max={5} label="RIR" />
+          <div class="arc-endpoints">
+            <div>
+              <p class="eyebrow">START · W1</p>
+              <div class="two">
+                <Stepper bind:value={s.startReps} min={1} max={99} label="REPS" />
+                <Stepper bind:value={s.startRir} min={0} max={5} label="RIR" />
+              </div>
+            </div>
+            <div>
+              <p class="eyebrow">FINISH · LAST ACTIVE WEEK</p>
+              <div class="two">
+                <Stepper bind:value={s.endReps} min={1} max={99} label="REPS" />
+                <Stepper bind:value={s.endRir} min={0} max={5} label="RIR" />
+              </div>
+            </div>
           </div>
         </section>{/each}<button
         class="ghost full"
@@ -2190,7 +1475,7 @@
           };
         }}>Duplicate To…</button
       ><button
-        class="ghost full warning"
+        class="soft full warning destructive"
         on:click={() => {
           const d = sheet!.day;
           confirm(
@@ -2204,7 +1489,7 @@
         }}>Clear Day</button
       >
     {:else if sheet.kind === "day-picker"}{#each days as d, i}{#if i !== sheet.day && (sheet.action !== "duplicate" || program(tables, meso!.id, i).length === 0)}<button
-            class="soft full text-left"
+            class="soft full text-left day-option"
             on:click={() => {
               const s = sheet!;
               run(
@@ -2246,9 +1531,10 @@
               goto("/meso", { replaceState: true });
             })}>Week {w + 1}</button
         >{/each}
-    {:else if sheet.kind === "calculator"}<div class="segmented">
+    {:else if sheet.kind === "calculator"}<div class="segmented" role="group" aria-label="Calculation">
         {#each [["estimate", "Est. 1RM"], ["weight", "Weight"], ["reps", "Reps"]] as [m, l]}<button
             class:selected={calcMode === m}
+            aria-pressed={calcMode === m}
             on:click={() => (calcMode = m)}>{l}</button
           >{/each}
       </div>
@@ -2273,25 +1559,27 @@
               label="TARGET REPS"
             /><Stepper bind:value={calcRir} min={0} max={10} label="RIR" />
           </div>{/if}
-        <div class="segmented">
+        <div class="segmented" role="group" aria-label="Formula">
           <button
             class:selected={formula === "epley"}
+            aria-pressed={formula === "epley"}
             on:click={() => (formula = "epley")}>Epley</button
           ><button
             class:selected={formula === "brzycki"}
+            aria-pressed={formula === "brzycki"}
             on:click={() => (formula = "brzycki")}>Brzycki</button
           >
         </div>
-        <div class="calculator-result" aria-live="polite">
-          <p class="eyebrow">
+        <output class="calculator-result" aria-live="polite">
+          <span class="eyebrow">
             {calcMode === "estimate"
               ? "ESTIMATED 1RM"
               : calcMode === "weight"
                 ? "SUGGESTED WEIGHT"
                 : "ESTIMATED REPS"}
-          </p>
+          </span>
           <strong>{calculation}</strong>
-        </div>
+        </output>
       </div>
     {:else if sheet.kind === "guides"}{#if sheet.loading}<span class="spinner"
         ></span>{/if}{#if sheet.error}<p class="muted">
@@ -2439,14 +1727,14 @@
       </p>
       <div class="two">
         <button class="soft" on:click={close}>Cancel</button><button
-          class="solid accent"
+          class="soft destructive"
           disabled={busy}
           on:click={restore}>Restore this backup</button
         >
       </div>
     {:else if sheet.kind === "sync"}
       <button
-        class="full"
+        class="ghost full"
         on:click={() => {
           close();
           openAccount();
@@ -2551,7 +1839,7 @@
               on:click={() => run(() => training.keepLocal(c.id))}
               >Keep my edit</button
             ><button
-              class="ghost warning"
+              class="soft warning destructive"
               on:click={() =>
                 confirm(
                   c.code === "result_unconfirmed"
@@ -2574,7 +1862,7 @@
           <strong>{c.body?.type || c.type || "Queued change"}</strong>
           <p class="hint">{c.id}</p>
           <button
-            class="ghost warning"
+            class="soft warning destructive"
             on:click={() =>
               confirm(
                 "Discard local change?",
@@ -2629,3 +1917,207 @@
     {/if}
   </Sheet>
 {/if}
+
+<style>
+  .training-state {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding-top: 36px;
+  }
+  .training-state .spinner {
+    margin: 0;
+  }
+  .training-state .row {
+    margin-top: 6px;
+  }
+  .alert,
+  .advisories {
+    padding: 10px 12px;
+    border-inline-start: 2px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 15%, var(--surface));
+  }
+  .advisories p + p {
+    margin-top: 8px;
+  }
+  .actions {
+    margin-top: 12px;
+  }
+  .form {
+    padding: 0;
+    gap: 12px;
+  }
+  .destructive {
+    color: var(--danger-text);
+    border: 1px solid var(--accent);
+  }
+  .destructive.icon {
+    border-color: transparent;
+  }
+  .switcher-list:not(:empty),
+  .program-list:not(:empty),
+  .picker-list {
+    border-top: 1px solid var(--border);
+  }
+  .meso-option,
+  .program-item,
+  .picker-list .row,
+  .job-row {
+    border-bottom: 1px solid var(--rule);
+  }
+  .meso-option,
+  .program-item,
+  .job-row {
+    padding-block: 8px;
+  }
+  .meso-option button,
+  .job-row button {
+    min-height: 44px;
+  }
+  .meso-option button:disabled {
+    opacity: 1;
+  }
+  .meso-option strong,
+  .stats strong {
+    font-size: 17px;
+  }
+  .meso-option small,
+  .program-item small,
+  .picker-exercise small,
+  .job-row small,
+  .day-option small {
+    color: var(--dim);
+  }
+  .reorder-buttons {
+    display: flex;
+    gap: 4px;
+  }
+  @media (width >= 768px) {
+    .reorder-buttons button {
+      width: 34px;
+      height: 34px;
+    }
+  }
+  .group-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .group-picker button {
+    min-height: 44px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .group-picker button.selected {
+    border-color: var(--text);
+    background: var(--group);
+    color: var(--group-ink);
+    font-weight: 600;
+  }
+  .picker-list {
+    max-height: 40vh;
+    overflow: auto;
+  }
+  .picker-list .eyebrow {
+    margin-top: 10px;
+  }
+  .picker-exercise {
+    min-height: 44px;
+    padding: 8px 4px;
+    text-align: left;
+  }
+  .set-count {
+    justify-content: space-between;
+  }
+  .target-set,
+  .arc-set,
+  .conflict,
+  .calculator-result {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .target-set > p,
+  .arc-endpoints p,
+  .conflict p {
+    margin-bottom: 8px;
+  }
+  .arc-endpoints {
+    display: grid;
+    gap: 16px;
+  }
+  @media (width >= 1024px) {
+    .arc-endpoints {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .arc-preview {
+    display: flex;
+    overflow-x: auto;
+    border-block: 1px solid var(--border);
+  }
+  .arc-preview > div {
+    flex: 1 0 auto;
+    min-width: 68px;
+    padding: 8px;
+    font: 13px var(--mono);
+  }
+  .arc-preview > div + div {
+    border-inline-start: 1px solid var(--rule);
+  }
+  .arc-preview small {
+    color: var(--dim);
+    margin-bottom: 6px;
+  }
+  .arc-preview span {
+    display: block;
+  }
+  .day-option {
+    justify-content: space-between;
+  }
+  .calculator-result {
+    display: block;
+  }
+  .calculator-result strong {
+    display: block;
+    font: 28px var(--mono);
+  }
+  .stats {
+    border-block: 1px solid var(--border);
+    padding-block: 12px;
+  }
+  .restore-preview {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  .restore-preview caption {
+    text-align: left;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .restore-preview :is(th, td) {
+    padding: 8px 0;
+    border-block: 1px solid var(--rule);
+  }
+  .restore-preview th {
+    font-weight: 400;
+  }
+  .restore-preview td {
+    text-align: right;
+    font-family: var(--mono);
+  }
+  .conflict {
+    overflow-wrap: anywhere;
+  }
+  .conflict > strong,
+  .conflict .two,
+  .conflict > button {
+    margin-bottom: 8px;
+  }
+  .conflict > strong {
+    display: block;
+  }
+</style>

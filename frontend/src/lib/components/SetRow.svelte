@@ -14,7 +14,6 @@
   let weight: number;
   let count: number;
   let reserve: number;
-  let picking = false;
   let initialized = false;
   let busy = false;
   let validationError = "";
@@ -24,6 +23,11 @@
     reserve = entry?.rir ?? recent?.rir ?? suggestion?.rir ?? rir;
     initialized = true;
   }
+  function selectSet() {
+    initialized = false;
+    activate();
+  }
+
   async function log() {
     validationError = "";
     if (!Number.isFinite(weight) || weight < 0 || weight > 500) {
@@ -43,67 +47,186 @@
   }
 </script>
 
-{#if active}
-  <div class="active-set">
-    {#if validationError}<p class="warning" role="alert">{validationError}</p>{/if}
-    <div class="row">
-      <span class="set-number">{index + 1}</span><strong>Set {index + 1}</strong
-      ><span class="eyebrow push">TARGET {reps} reps · RIR {rir}</span>
-    </div>
-    {#if suggestion}<p class="hint">
-        Last: {suggestion.weight ?? "—"}kg × {suggestion.reps ?? "—"} · RIR {suggestion.rir ??
-          "—"}
-      </p>{/if}
-    <div class="two">
-      <Stepper
-        bind:value={weight}
-        min={0}
-        max={500}
-        step={2.5}
-        label="WEIGHT (KG)"
-      /><Stepper bind:value={count} min={1} max={50} label="REPS" />
-    </div>
-    {#if picking}<p class="eyebrow">ADJUST RIR</p>
-      <div class="rir-picker">
-        {#each [0, 1, 2, 3, 4, 5] as r}<button
-            class:selected={r === reserve}
-            on:click={() => {
-              reserve = r;
-              picking = false;
-            }}
-            >{r}{#if r === rir}<small>PLAN</small>{/if}</button
-          >{/each}
+<tr class:active-set={active} class:saved-set={Boolean(entry)}>
+  <th scope="row" aria-label={`Set ${index + 1}`}>{index + 1}</th>
+  <td class="target">
+    <span>{reps} reps</span>
+    <span>RIR {rir}</span>
+  </td>
+  {#if active}
+    <td>
+      <Stepper variant="field" bind:value={weight} min={0} max={500} step={2.5} label="WEIGHT (KG)" />
+    </td>
+    <td>
+      <Stepper variant="field" bind:value={count} min={1} max={50} label="REPS" />
+    </td>
+    <td>
+      <select bind:value={reserve} aria-label="ADJUST RIR">
+        {#each [0, 1, 2, 3, 4, 5] as r}
+          <option value={r} aria-label={r === rir ? `${r} PLAN` : String(r)}>{r}</option>
+        {/each}
+        {#if reserve > 5}
+          <option value={reserve}>{reserve}</option>
+        {/if}
+      </select>
+    </td>
+    <td class="logged">
+      {#if entry}
+        <span class="check" role="img" aria-label="Logged"><Icon name="check" size={18} /></span>
+      {/if}
+    </td>
+  {:else if entry}
+    <td>{entry.weight ?? "—"}</td>
+    <td>{entry.reps ?? "—"}</td>
+    <td class:warning={entry.rir != null && entry.rir < rir}>{entry.rir ?? "—"}</td>
+    <td class="logged">
+      <div class="logged-actions">
+        <span class="check" role="img" aria-label="Logged"><Icon name="check" size={18} /></span>
+        <button class="set-button" on:click={selectSet} aria-label={`Edit saved set ${index + 1}`}>
+          <Icon name="edit_outlined" size={16} />
+        </button>
       </div>
-    {:else}<div class="row">
-        <button class="soft" on:click={() => (picking = true)}
-          >Adjust RIR</button
-        ><button class="group-button grow" disabled={busy} on:click={log}
-          >{busy ? "Saving…" : "Log set"}
-          <span class="mini">RIR {reserve}</span></button
-        >
-      </div>{/if}
-  </div>
-{:else if entry}
-  <button
-    class="saved-set row full"
-    on:click={() => {
-      initialized = false;
-      activate();
-    }}
-    aria-label={`Edit saved set ${index + 1}`}
-    ><span class="set-number success">{index + 1}</span><span
-      ><small>KG</small><b>{entry.weight ?? "—"}</b></span
-    ><span><small>REPS</small><b>{entry.reps ?? "—"}</b></span><span
-      class:warning={entry.rir != null && entry.rir < rir}
-      ><small>RIR</small><b>{entry.rir ?? "—"}</b></span
-    ><span class="push muted"><Icon name="edit_outlined" size={14} /></span></button
-  >
-{:else}<button
-    class="inactive-set row full"
-    on:click={() => {
-      initialized = false;
-      activate();
-    }}
-    ><span class="set-number">{index + 1}</span><span>Set {index + 1}</span
-    ><span class="eyebrow push">{reps} REPS · RIR {rir}</span></button
-  >{/if}
+    </td>
+  {:else}
+    <td class="placeholder">{recent?.weight ?? suggestion?.weight ?? "—"}</td>
+    <td class="placeholder">{reps}</td>
+    <td class="placeholder">{rir}</td>
+    <td class="logged">
+      <button class="set-button" on:click={selectSet} aria-label={`Set ${index + 1}`}>
+        <span class="unlogged" aria-hidden="true"></span>
+      </button>
+    </td>
+  {/if}
+</tr>
+
+{#if active}
+  <tr class="set-actions">
+    <td colspan="6">
+      {#if validationError}<p class="warning" role="alert">{validationError}</p>{/if}
+      <div class="set-steppers">
+        <Stepper variant="controls" bind:value={weight} min={0} max={500} step={2.5} label="WEIGHT (KG)" />
+        <Stepper variant="controls" bind:value={count} min={1} max={50} label="REPS" />
+      </div>
+      <div class="actions">
+        {#if suggestion}
+          <p class="muted">
+            Last: {suggestion.weight ?? "—"}kg × {suggestion.reps ?? "—"} · RIR {suggestion.rir ?? "—"}
+          </p>
+        {/if}
+        <button class="solid" disabled={busy} on:click={log}>
+          {busy ? "Saving…" : "Log set"} <span>RIR {reserve}</span>
+        </button>
+      </div>
+    </td>
+  </tr>
+{/if}
+
+<style>
+  tr:not(.set-actions) {
+    border-top: 1px solid var(--rule);
+  }
+  .saved-set {
+    background: var(--logged);
+  }
+  .active-set,
+  .set-actions {
+    border-inline-start: 2px solid var(--group);
+  }
+  th,
+  td {
+    padding: 4px;
+    text-align: left;
+    font-family: var(--mono);
+    font-weight: 400;
+  }
+  th,
+  .placeholder,
+  .target {
+    color: var(--dim);
+  }
+  .target {
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .target span {
+    display: block;
+  }
+  .logged {
+    padding: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .logged-actions,
+  .check,
+  .set-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+  }
+  .check {
+    color: var(--accent);
+  }
+  .unlogged {
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+  }
+  .set-button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--dim);
+  }
+  select {
+    min-height: 44px;
+    padding: 0 3px;
+    font-size: 15px;
+  }
+  .set-actions td {
+    padding: 0 8px 8px;
+    font-family: inherit;
+  }
+  .set-actions p {
+    margin-block: 4px;
+    font-size: 13px;
+  }
+  .set-steppers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin-block: 4px 8px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .actions button {
+    width: 100%;
+  }
+  .actions button span {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  @media (min-width: 640px) {
+    td,
+    th {
+      padding-inline: 6px;
+    }
+    .target span {
+      display: inline-block;
+    }
+    select {
+      padding-inline: 6px;
+    }
+    .actions button {
+      width: auto;
+      margin-left: auto;
+    }
+  }
+</style>
