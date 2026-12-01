@@ -541,6 +541,9 @@
     padding-block: 12px;
     border-top: 1px solid var(--border);
   }
+  .session-pager button {
+    min-height: 44px;
+  }
   .session-layout {
     display: grid;
     min-width: 0;
