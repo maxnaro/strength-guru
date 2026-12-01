@@ -313,4 +313,11 @@ test('desktop header, history and mobile drawer share the session workspace', as
   await expect(page.getByRole('dialog', {name: 'Navigation'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
+
+  const weight = page.getByRole('spinbutton', {name: 'WEIGHT (KG)', exact: true});
+  const startingWeight = Number(await weight.inputValue());
+  await page.getByRole('button', {name: 'Increase WEIGHT (KG)', exact: true}).click();
+  await expect(weight).toHaveValue(String(startingWeight + 2.5));
+  await page.getByRole('button', {name: 'Decrease WEIGHT (KG)', exact: true}).click();
+  await expect(weight).toHaveValue(String(startingWeight));
 });

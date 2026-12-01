@@ -96,8 +96,9 @@
   .controls {
     display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0 6px;
+    flex: none;
+    gap: 6px;
+    container-type: normal;
   }
   .controls .stepper-row {
     display: flex;
