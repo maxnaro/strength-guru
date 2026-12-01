@@ -1085,7 +1085,7 @@
     title={sheet.title}
     {close}
     wide={sheet.kind === "arc"}
-    compact={["calculator", "confirm", "name", "meso-actions", "day-actions", "exercise-actions", "switcher", "target", "swap", "week", "day-picker"].includes(sheet.kind)}
+    compact={["calculator", "confirm", "name", "meso-actions", "day-actions", "exercise-actions", "switcher", "swap", "week", "day-picker"].includes(sheet.kind)}
   >
     {#if dialogError}<p class="alert warning" role="alert">
         {dialogError}
@@ -1237,22 +1237,25 @@
             sheet!.items = [...sheet!.items, { ...e, slotId: null }];
             sheet = sheet;
           })}>+ Add exercise</button
-      ><button class="solid full" disabled={busy} on:click={saveProgram}
-        >Save Changes</button
-      ><button
-        class="soft full warning destructive"
-        on:click={() => {
-          const d = sheet!.day;
-          confirm(
-            "Reset program day?",
-            "Remove this day’s base program and split label?",
-            async () => {
-              await command("clearProgramDay", { mesoId: meso!.id, dayIdx: d });
-              sheet = null;
-            },
-          );
-        }}>Reset to default</button
       >
+      <div class="editor-actions">
+        <button class="solid full" disabled={busy} on:click={saveProgram}
+          >Save Changes</button
+        ><button
+          class="soft full warning destructive"
+          on:click={() => {
+            const d = sheet!.day;
+            confirm(
+              "Reset program day?",
+              "Remove this day’s base program and split label?",
+              async () => {
+                await command("clearProgramDay", { mesoId: meso!.id, dayIdx: d });
+                sheet = null;
+              },
+            );
+          }}>Reset to default</button
+        >
+      </div>
     {:else if sheet.kind === "picker"}<div class="form">
         <label
           >Find an exercise<input
@@ -1368,33 +1371,39 @@
           on:click={() => resizeSets(sheet!.reps.length + 1)}>+ Set</button
         >
       </div>
-      {#each sheet.reps as r, i}<div class="target-set">
-          <p class="eyebrow">SET {i + 1}</p>
-          <div class="two">
-            <Stepper
-              bind:value={sheet.reps[i]}
-              min={1}
-              max={99}
-              label="REPS"
-            /><Stepper bind:value={sheet.rir[i]} min={0} max={5} label="RIR" />
-          </div>
-        </div>{/each}<button
+      <div class="target-sets">
+        {#each sheet.reps as r, i}<div class="target-set">
+            <p class="eyebrow">SET {i + 1}</p>
+            <div class="two">
+              <Stepper
+                bind:value={sheet.reps[i]}
+                min={1}
+                max={99}
+                label="REPS"
+              /><Stepper bind:value={sheet.rir[i]} min={0} max={5} label="RIR" />
+            </div>
+          </div>{/each}
+      </div>
+      <button
         class="ghost full"
         on:click={() => {
           sheet!.reps = sheet!.reps.map(() => sheet!.reps[0]);
           sheet!.rir = sheet!.rir.map(() => sheet!.rir[0]);
           sheet = sheet;
         }}>Make all sets same as Set 1</button
-      ><button
-        class="soft full"
-        disabled={busy}
-        on:click={() => saveTarget(true)}
-        >Apply from week {sheet.w + 1} onward →</button
-      ><button
-        class="solid full"
-        disabled={busy}
-        on:click={() => saveTarget(false)}>Done · this week</button
       >
+      <div class="editor-actions">
+        <button
+          class="soft full"
+          disabled={busy}
+          on:click={() => saveTarget(true)}
+          >Apply from week {sheet.w + 1} onward →</button
+        ><button
+          class="solid full"
+          disabled={busy}
+          on:click={() => saveTarget(false)}>Done · this week</button
+        >
+      </div>
     {:else if sheet.kind === "arc"}<h3>{sheet.e.name}</h3>
       {#each sheet.sets as s, i}<section class="arc-set">
           <div class="row">
@@ -1447,23 +1456,25 @@
             >{#each t.reps as r, i}<span>{r} · RIR {t.rir[i]}</span>{/each}
           </div>{/each}
       </div>
-      <button
-        class="solid full"
-        disabled={busy}
-        on:click={() => {
-          const s = sheet!;
-          run(async () => {
-            await command("applyExerciseProgression", {
-              mesoId: meso!.id,
-              numWeeks: meso!.num_weeks,
-              slotId: s.e.slotId,
-              sets: s.sets,
-              deloadWeeks: deloads,
-            });
-            close();
-          }, "Progression applied");
-        }}>Apply Arc</button
-      >
+      <div class="editor-actions">
+        <button
+          class="solid full"
+          disabled={busy}
+          on:click={() => {
+            const s = sheet!;
+            run(async () => {
+              await command("applyExerciseProgression", {
+                mesoId: meso!.id,
+                numWeeks: meso!.num_weeks,
+                slotId: s.e.slotId,
+                sets: s.sets,
+                deloadWeeks: deloads,
+              });
+              close();
+            }, "Progression applied");
+          }}>Apply Arc</button
+        >
+      </div>
     {:else if sheet.kind === "day-actions"}<button
         class="soft full"
         on:click={() => {
@@ -2032,6 +2043,9 @@
   .set-count {
     justify-content: space-between;
   }
+  .target-sets, .editor-actions {
+    display: contents;
+  }
   .target-set,
   .arc-set,
   .conflict,
@@ -2049,6 +2063,51 @@
     gap: 16px;
   }
   @media (width >= 1024px) {
+    .program-list:not(:empty), .target-sets {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+    }
+    .program-item, .target-set {
+      padding: 8px 12px;
+    }
+    .program-item {
+      cursor: grab;
+    }
+    .program-item:last-child {
+      border-bottom: 0;
+    }
+    .target-sets {
+      display: block;
+    }
+    .target-set {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+    }
+    .target-set:first-child {
+      border-top: 0;
+    }
+    .target-set > p {
+      margin: 0;
+    }
+    .editor-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      margin: 4px -24px -24px;
+      padding: 12px 24px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .editor-actions > button {
+      width: auto;
+    }
     .arc-endpoints {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

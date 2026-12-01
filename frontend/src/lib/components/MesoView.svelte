@@ -116,11 +116,12 @@
       {/each}
     </div>
   {:else}
-    <div class="timeline-scroll">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling of the timeline.) -->
+    <div class="timeline-scroll" role="region" aria-label="Program timeline" tabindex="0">
       <table class="timeline-grid" style={`--weeks:${meso.num_weeks}`} aria-label="Weekly exercise targets">
         <thead>
           <tr>
-            <th scope="col" class="exercise-column"><span class="sr-only">Exercise</span></th>
+            <th scope="col" class="exercise-column" aria-label="Exercise"><span class="timeline-exercise-label" aria-hidden="true">Exercise</span></th>
             {#each Array(meso.num_weeks) as _, w}
               <th scope="col">
                 <button
@@ -128,7 +129,11 @@
                   aria-pressed={deloads.includes(w)}
                   aria-label={`Toggle deload week ${w + 1}`}
                   on:click={() => run(() => command("toggleDeloadWeek", { mesoId: meso.id, weekIdx: w }))}
-                >{deloads.includes(w) ? "DELOAD" : `W${w + 1}`}</button>
+                >
+                  <span class="week-short">W{w + 1}</span>
+                  <span class="week-full">Week {w + 1}</span>
+                  {#if deloads.includes(w)}<span class="week-deload">Deload</span>{/if}
+                </button>
               </th>
             {/each}
           </tr>
@@ -149,10 +154,10 @@
                       on:click={() => open({ kind: "day-picker", title: `Swap ${day} with…`, day: d, action: "swap" })}
                     ><Icon name="swap_horiz" size={18} /></button>
                     <button
-                      class="icon"
+                      class="icon edit-day"
                       aria-label={`Edit ${day} program`}
                       on:click={() => editProgram(d)}
-                    ><Icon name="edit" size={18} /></button>
+                    ><Icon name="edit" size={18} /><span>Edit day</span></button>
                     <button
                       class="icon"
                       aria-label={`${day} actions`}
@@ -184,7 +189,7 @@
                 {/each}
               </tr>
             {:else}
-              <tr><td colspan={meso.num_weeks + 1}><p class="rest-hint">Rest day · use the pencil to add exercises</p></td></tr>
+              <tr><td colspan={meso.num_weeks + 1}><p class="rest-hint">Rest day</p></td></tr>
             {/each}
           </tbody>
         {/each}
@@ -384,12 +389,16 @@
   .agenda-check { display: flex; color: var(--accent); }
 
   .timeline-scroll {
+    --exercise-width: 130px;
     overflow-x: auto;
     margin-inline: calc(-1 * var(--workspace-gutter));
     padding: 0 var(--workspace-gutter) 10px;
   }
+  .timeline-scroll:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+  }
   .timeline-grid {
-    --exercise-width: 130px;
     table-layout: fixed;
     width: max(100%, calc(var(--exercise-width) + var(--weeks) * 72px));
     border-collapse: separate;
@@ -397,6 +406,9 @@
   }
   .timeline-grid th, .timeline-grid td { padding: 0; }
   .exercise-column { width: var(--exercise-width); }
+  .timeline-exercise-label, .week-full, .edit-day span { display: none; }
+  .deload-button[aria-pressed="true"] .week-short { display: none; }
+  .week-deload { text-transform: uppercase; }
   .timeline-grid .deload-button {
     width: 100%;
     min-height: 44px;
@@ -514,17 +526,87 @@
       background: var(--surface);
       font-size: 15px;
     }
-    .timeline-grid { --exercise-width: 230px; }
-    .timeline-grid .day-heading { max-width: none; }
-    .day-actions { margin-left: auto; gap: 8px; }
+    .timeline-scroll {
+      --exercise-width: 224px;
+      container-type: inline-size;
+      max-height: max(400px, calc(100dvh - 245px));
+      margin-inline: 0;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      scrollbar-gutter: stable;
+      scroll-padding-block-start: 56px;
+      scroll-padding-inline-start: var(--exercise-width);
+    }
+    .timeline-grid {
+      border-spacing: 0;
+      width: max(100%, calc(var(--exercise-width) + var(--weeks) * 104px));
+    }
+    .timeline-grid thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 8px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .timeline-grid thead .exercise-column {
+      inset-inline-start: 0;
+      z-index: 3;
+      padding-inline: 16px;
+      text-align: start;
+    }
+    .timeline-exercise-label, .week-full { display: block; }
+    .week-short { display: none; }
+    .week-deload { text-transform: none; }
+    .timeline-grid .day-heading {
+      position: sticky;
+      inset-inline-start: 0;
+      width: 100cqw;
+      max-width: none;
+      margin: 0;
+      padding: 6px 12px 6px 16px;
+      background: var(--surface2);
+    }
+    .day-heading h3 { font-size: 14px; }
+    .day-actions { margin-inline-start: auto; gap: 8px; }
     .day-actions .icon {
       border: 1px solid var(--border-strong);
+      background: var(--surface);
       min-width: 32px;
       min-height: 30px;
     }
-    .timeline-grid .deload-button { min-height: 32px; }
-    .timeline-row .exercise-name { min-height: 36px; font-size: 15px; }
-    .timeline-row .timeline-cell { min-height: 36px; }
+    .day-actions .edit-day { gap: 6px; padding-inline: 8px; font-size: 13px; }
+    .edit-day span { display: inline; }
+    .timeline-grid .deload-button {
+      min-height: 38px;
+      border-color: var(--border);
+      font-weight: 600;
+    }
+    .timeline-grid .deload-button[aria-pressed="true"] { border-color: var(--accent); }
+    .timeline-grid .timeline-row th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      padding-inline: 16px 8px;
+      background: var(--bg);
+      border-inline-end: 1px solid var(--border);
+    }
+    .timeline-grid .timeline-row td { padding: 4px; }
+    .timeline-row .exercise-name { min-height: 40px; font-size: 15px; }
+    .timeline-row .timeline-cell { min-height: 40px; }
+    .timeline-row .timeline-cell:hover, .timeline-row .timeline-cell:focus-visible {
+      border-color: var(--primary);
+      background: var(--surface2);
+    }
+    .rest-hint {
+      position: sticky;
+      inset-inline-start: 16px;
+      width: fit-content;
+      margin: 0;
+      padding: 10px 16px;
+    }
+    .is-timeline .add-week { margin-top: 12px; }
     .is-timeline .settings-row { justify-content: flex-start; }
     .is-timeline .add-week { border-style: solid; }
   }
