@@ -137,7 +137,7 @@
     <main id="main" tabindex="-1">{@render children()}</main>
   </div>
 
-  <nav class="training-tabs" aria-label="Training shortcuts">
+  <nav class="training-tabs" aria-label="Training shortcuts" inert={drawerOpen}>
     {#each trainingLinks as { path, href, label, icon }}
       <a {href} aria-current={view === path && !sessionOpen ? "page" : undefined}>
         <Icon name={icon} size={19} />
