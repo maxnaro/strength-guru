@@ -1,27 +1,11 @@
 <script lang="ts">
   import Stepper from "./Stepper.svelte";
 
-  export let label = "";
-  export let small = false;
   export let calculator = false;
 
   const available = [25, 20, 15, 10, 5, 2.5, 1.25];
   let weight = 60;
   let bar = 20;
-
-  $: words = label
-    .trim()
-    .split(/[\s&]+/)
-    .filter(Boolean);
-  $: text =
-    label.length <= 4
-      ? label
-      : words.length === 1
-        ? `${label.slice(0, 3)}-`
-        : words
-            .map((w) => w[0])
-            .join("")
-            .slice(0, 4);
 
   $: load = platesForSide(weight, bar);
 
@@ -37,7 +21,7 @@
 </script>
 
 {#if calculator}
-  <section class="card plate-calculator" aria-labelledby="plate-calculator-title">
+  <section class="plate-calculator" aria-labelledby="plate-calculator-title">
     <h2 id="plate-calculator-title">Plate calculator</h2>
     <div class="plate-fields">
       <Stepper label="TOTAL WEIGHT (KG)" bind:value={weight} max={500} step={2.5} />
@@ -69,15 +53,46 @@
     </div>
   </section>
 {:else}
-  <div class="plate" class:small aria-hidden="true">{text.toUpperCase()}</div>
+  <span class="plate" aria-hidden="true"></span>
 {/if}
 
 <style>
+  .plate {
+    position: relative;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--group);
+    --plate-ring: color-mix(in srgb, var(--group) 75%, var(--group-ink));
+  }
+  .plate::before,
+  .plate::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid var(--plate-ring);
+    border-radius: 50%;
+  }
+  .plate::after {
+    inset: 7px;
+    background: var(--bg);
+  }
+  @media (min-width: 640px) {
+    .plate {
+      width: 30px;
+      height: 30px;
+    }
+    .plate::after {
+      inset: 10px;
+    }
+  }
   .plate-calculator {
-    padding: 16px;
+    border-top: 1px solid var(--border);
+    padding: 12px 0;
   }
   h2 {
-    font-size: 16px;
+    font-size: 17px;
     margin-bottom: 12px;
   }
   .plate-fields {
@@ -88,7 +103,7 @@
   }
   select {
     min-height: 44px;
-    font-family: JetBrainsMono, monospace;
+    font-family: var(--mono);
     font-variant-numeric: tabular-nums;
   }
   .plate-result {
@@ -103,10 +118,11 @@
     list-style: none;
   }
   .plate-result li {
+    background: var(--surface2);
     padding: 4px 8px;
     border: 1px solid var(--border);
     border-radius: 6px;
-    font-family: JetBrainsMono, monospace;
+    font-family: var(--mono);
     font-variant-numeric: tabular-nums;
   }
 </style>

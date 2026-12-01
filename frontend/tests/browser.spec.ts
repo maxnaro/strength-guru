@@ -199,7 +199,7 @@ test('home and legacy Today bookmarks preserve the selected set', async ({page, 
     await ready(page, `${path}?${query}`);
     await expect(page).toHaveURL(url =>
       url.pathname === '/log' && [...query].every(([key, value]) => url.searchParams.get(key) === value));
-    await expect(page.locator('.active-set').getByText('Set 2', {exact: true})).toBeVisible();
+    await expect(page.locator('.active-set').getByRole('rowheader', {name: 'Set 2', exact: true})).toBeVisible();
   }
 });
 
@@ -249,7 +249,8 @@ test('Log keeps the selected week in view and offers Today in the header', async
     })).toBe(true);
   };
 
-  await expect(header.locator('.plate, .eyebrow')).toHaveCount(0);
+  await expect(header.locator('.eyebrow')).toHaveCount(0);
+  await expect(header.locator('.plate')).toBeVisible();
   await expect(header.getByRole('button', {name: 'Rep Calculator'})).toBeVisible();
   await expect(selectedWeek).toHaveText('WEEK 9');
   await expectSelectedWeekInView();
@@ -288,12 +289,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test('desktop sidebar, history and mobile drawer share the session workspace', async ({page}) => {
+test('desktop header, history and mobile drawer share the session workspace', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 900});
   await ready(page, '/today');
-  await page.getByRole('button', {name: 'Collapse sidebar'}).click();
-  await page.reload();
-  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  const header = page.getByRole('banner');
+  const navigation = header.getByRole('navigation', {name: 'Main navigation'});
+  await expect(navigation.getByRole('link', {name: 'Today', exact: true})).toHaveAttribute('aria-current', 'page');
+  await expect(header.getByRole('button', {name: 'Account'})).toBeVisible();
+  await expect(header.getByRole('button', {name: 'Open navigation'})).toBeHidden();
   await page.getByRole('button', {name: 'Monday', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Plate calculator'})).toBeVisible();
   await page.getByRole('button', {name: /^Log set/}).first().click();
@@ -304,9 +307,17 @@ test('desktop sidebar, history and mobile drawer share the session workspace', a
   await expect(page).toHaveURL(/week=0&day=0/);
   await page.setViewportSize({width: 393, height: 852});
   await expect(page.getByRole('heading', {name: 'Plate calculator'})).toBeHidden();
+  await expect(navigation).toBeHidden();
   const menu = page.getByRole('button', {name: 'Open navigation'});
   await menu.click();
   await expect(page.getByRole('dialog', {name: 'Navigation'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
+
+  const weight = page.getByRole('spinbutton', {name: 'WEIGHT (KG)', exact: true});
+  const startingWeight = Number(await weight.inputValue());
+  await page.getByRole('button', {name: 'Increase WEIGHT (KG)', exact: true}).click();
+  await expect(weight).toHaveValue(String(startingWeight + 2.5));
+  await page.getByRole('button', {name: 'Decrease WEIGHT (KG)', exact: true}).click();
+  await expect(weight).toHaveValue(String(startingWeight));
 });

@@ -3,7 +3,6 @@
   import { afterNavigate } from "$app/navigation";
   import TrainingApp from "./TrainingApp.svelte";
   import Sheet from "./Sheet.svelte";
-  import Icon from "./Icon.svelte";
   import { Training, exportLegacyReplica } from "$lib/data";
   import { adoptLegacyDrafts, legacyDrafts } from "$lib/domain/drafts";
   import {
@@ -342,14 +341,14 @@
 <svelte:head><title>StrengthGuru</title></svelte:head>
 
 {#if connection && training && routeUrl.pathname === "/invite"}
-  <main class="account-entry card" id="main">
-    <h1 class="account-brand"><Icon name="fitness_center" size={24} /> StrengthGuru</h1>
+  <main class="account-entry" id="main">
+    <h1 class="account-brand"><img src="/icon.png" alt="" width="18" height="24" /> StrengthGuru</h1>
     <p>You are signed in.</p>
     <a class="solid" href="/log">Open training</a>
     <button class="soft" disabled={busy} on:click={signOut}>Sign out</button>
   </main>
 {:else if migration && connection}
-  <main class="account-entry card" id="main">
+  <main class="account-entry" id="main">
     <h1>Import previous app data</h1>
     <p>Training edits and drafts saved in this browser can be added to your account.</p>
     <button class="solid" disabled={busy} on:click={() => finishMigration(true)}>Import previous app data</button>
@@ -363,8 +362,8 @@
     <TrainingApp account={connection} {training} {openAccount} />
   {/key}
 {:else}
-  <main class="account-entry card" id="main">
-    <h1 class="account-brand"><Icon name="fitness_center" size={24} /> StrengthGuru</h1>
+  <main class="account-entry" id="main">
+    <h1 class="account-brand"><img src="/icon.png" alt="" width="18" height="24" /> StrengthGuru</h1>
     {#if checking}
       <p role="status">Checking your session…</p>
     {:else if logoutFailed}
@@ -397,14 +396,18 @@
             <label>Invitation link <input readonly value={inviteUrl} /></label>
             <button class="soft" on:click={() => navigator.clipboard.writeText(inviteUrl).catch(() => (error = "Could not copy the link."))}>Copy invitation link</button>
           {/if}
-          {#each invites as invite (invite.id)}
-            <div class="row invitation">
-              <span class="grow">{invite.status} · {new Date(invite.expiresAt).toLocaleDateString()}</span>
-              {#if invite.status === "active"}
-                <button class="ghost" disabled={busy} on:click={() => inviteAction(`auth/invites/${invite.id}`, "DELETE")}>Revoke invitation</button>
-              {/if}
-            </div>
-          {/each}
+          {#if invites.length}
+            <ul>
+              {#each invites as invite (invite.id)}
+                <li class="row invitation">
+                  <span class="grow">{invite.status} · {new Date(invite.expiresAt).toLocaleDateString()}</span>
+                  {#if invite.status === "active"}
+                    <button class="soft warning" disabled={busy} on:click={() => inviteAction(`auth/invites/${invite.id}`, "DELETE")}>Revoke invitation</button>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
         </section>
       {/if}
       {#if legacyAvailable}
@@ -413,7 +416,9 @@
           <button class="soft" on:click={exportLegacy}>Export previous app data</button>
         </section>
       {/if}
-      <button class="soft" disabled={busy} on:click={signOut}>Sign out</button>
+      <section>
+        <button class="soft" disabled={busy} on:click={signOut}>Sign out</button>
+      </section>
       {#if error}<p class="warning" role="alert">{error}</p>{/if}
     </div>
   </Sheet>
@@ -422,8 +427,10 @@
 <style>
   .account-entry {
     width: min(100% - 2rem, 28rem);
-    margin: 12vh auto 0;
-    padding: clamp(20px, 6vw, 32px);
+    margin: 96px auto 0;
+    padding: 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
     display: grid;
     gap: 12px;
   }
@@ -435,20 +442,36 @@
     align-items: center;
     gap: 10px;
   }
-  .account-brand :global(svg) {
-    color: var(--accent-text);
+  .account-brand img {
+    object-fit: contain;
   }
   .account-actions,
   .account-actions section {
     display: grid;
-    gap: 12px;
+    gap: 14px;
   }
   .account-actions section {
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 12px;
+    justify-items: start;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    gap: 10px;
+  }
+  .account-actions label,
+  .account-actions ul {
+    width: 100%;
+  }
+  .account-actions ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
   }
   .invitation {
-    font-size: 14px;
+    border-top: 1px solid var(--rule, var(--border));
+    padding-block: 8px;
     min-height: 44px;
+  }
+  .invitation button {
+    color: var(--danger-text);
+    border-color: var(--accent);
   }
 </style>

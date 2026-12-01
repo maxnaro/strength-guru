@@ -21,14 +21,14 @@
 
 <div class="page generator">
   <header class="page-heading">
-    <a class="icon" href="/meso" aria-label="Back to mesocycle"
+    <a class="icon soft" href="/meso" aria-label="Back to mesocycle"
       ><Icon name="arrow_back" size={18} /></a
     >
     <h1>Generate Program</h1>
   </header>
   <div class="editor">
-    <section class="form">
-      <h2>Describe your program</h2>
+    <section class="form" aria-labelledby="description-heading">
+      <h2 id="description-heading">Describe your program</h2>
       <p class="muted">Include your split, goals, experience, and exercise preferences.</p>
       <label>
         Program description
@@ -48,7 +48,7 @@
         </select>
       </label>
       {#if basis}
-        <div class="segmented">
+        <div class="segmented" role="group" aria-label="Prior mesocycle mode">
           <button
             class:selected={basisMode === "inspiration"}
             aria-pressed={basisMode === "inspiration"}
@@ -67,8 +67,8 @@
         </p>
       {/if}
     </section>
-    <section class="form">
-      <h2>Training parameters</h2>
+    <section class="form" aria-labelledby="parameters-heading">
+      <h2 id="parameters-heading">Training parameters</h2>
       <div class="two">
         <label>
           Experience
@@ -99,7 +99,7 @@
       </label>
       {@render aiLockNotice("generate-ai-status")}
       <button
-        class="solid accent"
+        class="solid"
         disabled={!aiAvailable || !description.trim() || jobBusy}
         aria-describedby={aiAvailable ? undefined : "generate-ai-status"}
         on:click={generate}
@@ -112,12 +112,18 @@
   .editor {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 16px;
+    gap: 56px;
     align-items: start;
   }
-  .form { padding: 16px 0; border-top: 1px solid var(--border); }
-  textarea { min-height: 176px; resize: vertical; }
-  @media (width < 1024px) {
-    .editor { grid-template-columns: 1fr; }
+  .form { padding: 16px 0; gap: 14px; border-top: 1px solid var(--border); }
+  .form > p.muted { margin-top: -10px; }
+  .form > button { align-self: start; }
+  .page-heading > .icon { flex: none; padding: 0; }
+  textarea { min-height: 124px; resize: vertical; }
+  @media (width < 768px) {
+    .editor { grid-template-columns: 1fr; gap: 10px; }
+    .form { padding: 12px 0; gap: 12px; }
+    .form > button { width: 100%; }
+    textarea { min-height: 90px; height: 90px; }
   }
 </style>

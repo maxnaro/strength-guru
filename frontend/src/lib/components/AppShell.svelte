@@ -13,12 +13,10 @@
   export let inert = false;
   export let children: Snippet;
 
-  const preferenceKey = "strength-guru-sidebar-collapsed";
-  let collapsed = false;
   let drawerOpen = false;
   let drawer: HTMLDialogElement;
   let menuButton: HTMLButtonElement;
-  let sidebarToggle: HTMLButtonElement;
+  let desktopNav: HTMLElement;
 
   $: destinations = [
     { path: "/today", href: "/today", label: "Today", icon: "calendar_today" },
@@ -41,34 +39,23 @@
         : "Offline · saved on this device";
 
   onMount(() => {
-    try {
-      collapsed = localStorage.getItem(preferenceKey) === "true";
-    } catch {
-      // The sidebar can still be collapsed for this session.
-    }
     const desktop = matchMedia("(min-width: 1024px)");
     const closeOnDesktop = () => {
-      if (desktop.matches && drawerOpen) closeDrawer(sidebarToggle);
+      if (desktop.matches && drawerOpen) {
+        const activeLink = desktopNav.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
+        closeDrawer(activeLink ?? desktopNav.querySelector("a") ?? desktopNav);
+      }
     };
     desktop.addEventListener("change", closeOnDesktop);
     return () => desktop.removeEventListener("change", closeOnDesktop);
   });
-
-  function toggleSidebar() {
-    collapsed = !collapsed;
-    try {
-      localStorage.setItem(preferenceKey, String(collapsed));
-    } catch {
-      // Keep the preference in memory until reload.
-    }
-  }
 
   function openDrawer() {
     drawer.showModal();
     drawerOpen = true;
   }
 
-  function closeDrawer(focusTarget = menuButton) {
+  function closeDrawer(focusTarget: HTMLElement = menuButton) {
     drawer.close();
     drawerOpen = false;
     focusTarget.focus({ preventScroll: true });
@@ -77,29 +64,30 @@
 
 {#snippet brand()}
   <span class="brand">
-    <Icon name="fitness_center" size={20} />
+    <img src="/icon.png" alt="" width="18" height="24" />
     <span>StrengthGuru</span>
   </span>
 {/snippet}
 
-{#snippet navigation(compact: boolean, dismiss?: () => void)}
+{#snippet navigation(dismiss?: () => void)}
   <nav class="shell-nav" aria-label="Main navigation">
     {#each destinations as { path, href, label, icon }}
       <a
         {href}
         class:current={view === path}
         aria-current={view === path ? "page" : undefined}
-        title={compact ? label : undefined}
         on:click={dismiss}
       >
-        <Icon name={icon} size={20} />
+        {#if dismiss}<Icon name={icon} size={20} />{/if}
         <span>{label}</span>
       </a>
     {/each}
   </nav>
+{/snippet}
+
+{#snippet account(dismiss?: () => void)}
   <button
     class="shell-account"
-    title={compact ? "Account" : undefined}
     on:click={() => {
       dismiss?.();
       openAccount();
@@ -110,24 +98,8 @@
   </button>
 {/snippet}
 
-<div class="app-shell" class:collapsed {inert}>
+<div class="app-shell" {inert}>
   <a class="skip-link" href="#main">Skip to content</a>
-  <aside class="sidebar">
-    <div class="sidebar-header">
-      {@render brand()}
-      <button
-        class="icon sidebar-toggle"
-        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        aria-expanded={!collapsed}
-        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        bind:this={sidebarToggle}
-        on:click={toggleSidebar}
-      >
-        <Icon name="side_navigation" size={19} />
-      </button>
-    </div>
-    {@render navigation(collapsed)}
-  </aside>
 
   <div class="workspace">
     <header class="workspace-bar">
@@ -141,7 +113,10 @@
       >
         <Icon name="menu" size={22} />
       </button>
-      <div class="mobile-brand">{@render brand()}</div>
+      {@render brand()}
+      <div class="desktop-nav" bind:this={desktopNav}>
+        {@render navigation()}
+      </div>
       <button
         class="sync-banner"
         class:sync-attention={conflictCount > 0}
@@ -151,6 +126,7 @@
         <Icon name={connected ? "cloud_done_outlined" : "cloud_off"} size={17} />
         <span>{syncLabel}</span>
       </button>
+      <div class="desktop-account">{@render account()}</div>
     </header>
     <main id="main" tabindex="-1">{@render children()}</main>
   </div>
@@ -175,7 +151,8 @@
           <Icon name="close" size={20} />
         </button>
       </header>
-      {@render navigation(false, () => closeDrawer())}
+      {@render navigation(() => closeDrawer())}
+      {@render account(() => closeDrawer())}
     </section>
   </dialog>
 </div>

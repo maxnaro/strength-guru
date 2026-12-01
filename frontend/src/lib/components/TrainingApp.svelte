@@ -1030,10 +1030,10 @@
   pending={$training.pending} conflictCount={conflicts.length} {openAccount}
   openSync={() => open({ kind: "sync", title: "Sync and pending changes" })}>
     {#if !$training.ready}
-      <div class="empty">
-        <span class="spinner"></span>
-        <p>Opening your training data…</p>
-        {#if $training.error}<p class="warning">{$training.error}</p>
+      <div class="page training-state">
+        <span class="spinner" aria-hidden="true"></span>
+        <p role="status">Opening your training data…</p>
+        {#if $training.error}<p class="warning" role="alert">{$training.error}</p>
           <button class="solid" on:click={() => training.initialize()}
             >Retry</button
           >{/if}
@@ -1048,18 +1048,20 @@
     {:else if view === "/log" && !routeUrl.searchParams.has("week")}
       <LogView {tables} {mesos} {chooseSession} />
     {:else if !meso}
-      <div class="empty">
+      <div class="page training-state">
         <h1>No active mesocycle.</h1>
         <p class="muted">Create a mesocycle to start training.</p>
-        <button
-          class="solid accent"
-          on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
-          >+ New Mesocycle</button
-        ><button
-          class="ghost"
-          on:click={() => open({ kind: "about", title: "About StrengthGuru" })}
-          >Backup and restore</button
-        >
+        <div class="row wrap">
+          <button
+            class="solid"
+            on:click={() => open({ kind: "switcher", title: "Mesocycles" })}
+            >+ New Mesocycle</button
+          ><button
+            class="ghost"
+            on:click={() => open({ kind: "about", title: "About StrengthGuru" })}
+            >Backup and restore</button
+          >
+        </div>
       </div>
     {:else if view === "/meso"}
       <MesoView {meso} {tables} {today} {deloads} {busy} bind:viz {volume} {open} {chooseDay}
@@ -1082,7 +1084,8 @@
   <Sheet
     title={sheet.title}
     {close}
-    wide={sheet.kind === "arc" || sheet.kind === "program"}
+    wide={sheet.kind === "arc"}
+    compact={["calculator", "confirm", "name", "meso-actions", "day-actions", "exercise-actions", "switcher", "target", "swap", "week", "day-picker"].includes(sheet.kind)}
   >
     {#if dialogError}<p class="alert warning" role="alert">
         {dialogError}
@@ -1090,7 +1093,7 @@
     {#if sheet.kind === "confirm"}<p>{sheet.message}</p>
       <div class="two actions">
         <button class="soft" on:click={close}>Cancel</button><button
-          class="solid accent"
+          class="soft destructive"
           disabled={busy}
           on:click={confirmAction}>{busy ? "Working…" : "Confirm"}</button
         >
@@ -1158,7 +1161,7 @@
         class="soft full"
         on:click={() => nameDialog("duplicate", sheet!.m)}>Duplicate</button
       ><button
-        class="ghost full warning"
+        class="soft full warning destructive"
         on:click={() => {
           const m = sheet!.m;
           confirm(
@@ -1215,7 +1218,7 @@
               <strong>{e.name}</strong><small class="eyebrow">{e.group}</small>
             </div>
             <button
-              class="icon"
+              class="icon destructive"
               aria-label={`Remove ${e.name}`}
               on:click={() => {
                 sheet!.items = sheet!.items.filter(
@@ -1227,7 +1230,7 @@
           </div>{/each}
       </div>
       <button
-        class="ghost full"
+        class="soft full"
         on:click={() =>
           picker(primary(sheet!.items), (e) => {
             close();
@@ -1237,7 +1240,7 @@
       ><button class="solid full" disabled={busy} on:click={saveProgram}
         >Save Changes</button
       ><button
-        class="ghost full warning"
+        class="soft full warning destructive"
         on:click={() => {
           const d = sheet!.day;
           confirm(
@@ -1260,6 +1263,7 @@
         <div class="group-picker">
           {#each groups.filter((g) => g !== "rest") as g}<button
               class:selected={pickerGroup === g}
+              aria-pressed={pickerGroup === g}
               style={groupStyle(g)}
               on:click={() => (pickerGroup = g)}>{title(g)}</button
             >{/each}
@@ -1314,15 +1318,17 @@
     {:else if sheet.kind === "swap"}<p class="muted">
         Replace {sheet.e.name}. Existing logs are preserved.
       </p>
-      <div class="segmented">
+      <div class="segmented" role="group" aria-label="Replacement scope">
         <button
           class:selected={sheet.scope === "session"}
+          aria-pressed={sheet.scope === "session"}
           on:click={() => {
             sheet!.scope = "session";
             sheet = sheet;
           }}>This session</button
         ><button
           class:selected={sheet.scope === "forward"}
+          aria-pressed={sheet.scope === "forward"}
           on:click={() => {
             sheet!.scope = "forward";
             sheet = sheet;
@@ -1390,7 +1396,7 @@
         on:click={() => saveTarget(false)}>Done · this week</button
       >
     {:else if sheet.kind === "arc"}<h3>{sheet.e.name}</h3>
-      {#each sheet.sets as s, i}<section class="arc-set card">
+      {#each sheet.sets as s, i}<section class="arc-set">
           <div class="row">
             <p class="eyebrow">SET {i + 1}</p>
             <button
@@ -1405,23 +1411,21 @@
               }}><Icon name="close" size={18} /></button
             >
           </div>
-          <p class="eyebrow">START · W1</p>
-          <div class="two">
-            <Stepper
-              bind:value={s.startReps}
-              min={1}
-              max={99}
-              label="REPS"
-            /><Stepper bind:value={s.startRir} min={0} max={5} label="RIR" />
-          </div>
-          <p class="eyebrow">FINISH · LAST ACTIVE WEEK</p>
-          <div class="two">
-            <Stepper
-              bind:value={s.endReps}
-              min={1}
-              max={99}
-              label="REPS"
-            /><Stepper bind:value={s.endRir} min={0} max={5} label="RIR" />
+          <div class="arc-endpoints">
+            <div>
+              <p class="eyebrow">START · W1</p>
+              <div class="two">
+                <Stepper bind:value={s.startReps} min={1} max={99} label="REPS" />
+                <Stepper bind:value={s.startRir} min={0} max={5} label="RIR" />
+              </div>
+            </div>
+            <div>
+              <p class="eyebrow">FINISH · LAST ACTIVE WEEK</p>
+              <div class="two">
+                <Stepper bind:value={s.endReps} min={1} max={99} label="REPS" />
+                <Stepper bind:value={s.endRir} min={0} max={5} label="RIR" />
+              </div>
+            </div>
           </div>
         </section>{/each}<button
         class="ghost full"
@@ -1471,7 +1475,7 @@
           };
         }}>Duplicate To…</button
       ><button
-        class="ghost full warning"
+        class="soft full warning destructive"
         on:click={() => {
           const d = sheet!.day;
           confirm(
@@ -1485,7 +1489,7 @@
         }}>Clear Day</button
       >
     {:else if sheet.kind === "day-picker"}{#each days as d, i}{#if i !== sheet.day && (sheet.action !== "duplicate" || program(tables, meso!.id, i).length === 0)}<button
-            class="soft full text-left"
+            class="soft full text-left day-option"
             on:click={() => {
               const s = sheet!;
               run(
@@ -1527,9 +1531,10 @@
               goto("/meso", { replaceState: true });
             })}>Week {w + 1}</button
         >{/each}
-    {:else if sheet.kind === "calculator"}<div class="segmented">
+    {:else if sheet.kind === "calculator"}<div class="segmented" role="group" aria-label="Calculation">
         {#each [["estimate", "Est. 1RM"], ["weight", "Weight"], ["reps", "Reps"]] as [m, l]}<button
             class:selected={calcMode === m}
+            aria-pressed={calcMode === m}
             on:click={() => (calcMode = m)}>{l}</button
           >{/each}
       </div>
@@ -1554,25 +1559,27 @@
               label="TARGET REPS"
             /><Stepper bind:value={calcRir} min={0} max={10} label="RIR" />
           </div>{/if}
-        <div class="segmented">
+        <div class="segmented" role="group" aria-label="Formula">
           <button
             class:selected={formula === "epley"}
+            aria-pressed={formula === "epley"}
             on:click={() => (formula = "epley")}>Epley</button
           ><button
             class:selected={formula === "brzycki"}
+            aria-pressed={formula === "brzycki"}
             on:click={() => (formula = "brzycki")}>Brzycki</button
           >
         </div>
-        <div class="calculator-result" aria-live="polite">
-          <p class="eyebrow">
+        <output class="calculator-result" aria-live="polite">
+          <span class="eyebrow">
             {calcMode === "estimate"
               ? "ESTIMATED 1RM"
               : calcMode === "weight"
                 ? "SUGGESTED WEIGHT"
                 : "ESTIMATED REPS"}
-          </p>
+          </span>
           <strong>{calculation}</strong>
-        </div>
+        </output>
       </div>
     {:else if sheet.kind === "guides"}{#if sheet.loading}<span class="spinner"
         ></span>{/if}{#if sheet.error}<p class="muted">
@@ -1720,14 +1727,14 @@
       </p>
       <div class="two">
         <button class="soft" on:click={close}>Cancel</button><button
-          class="solid accent"
+          class="soft destructive"
           disabled={busy}
           on:click={restore}>Restore this backup</button
         >
       </div>
     {:else if sheet.kind === "sync"}
       <button
-        class="full"
+        class="ghost full"
         on:click={() => {
           close();
           openAccount();
@@ -1832,7 +1839,7 @@
               on:click={() => run(() => training.keepLocal(c.id))}
               >Keep my edit</button
             ><button
-              class="ghost warning"
+              class="soft warning destructive"
               on:click={() =>
                 confirm(
                   c.code === "result_unconfirmed"
@@ -1855,7 +1862,7 @@
           <strong>{c.body?.type || c.type || "Queued change"}</strong>
           <p class="hint">{c.id}</p>
           <button
-            class="ghost warning"
+            class="soft warning destructive"
             on:click={() =>
               confirm(
                 "Discard local change?",
@@ -1910,3 +1917,207 @@
     {/if}
   </Sheet>
 {/if}
+
+<style>
+  .training-state {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding-top: 36px;
+  }
+  .training-state .spinner {
+    margin: 0;
+  }
+  .training-state .row {
+    margin-top: 6px;
+  }
+  .alert,
+  .advisories {
+    padding: 10px 12px;
+    border-inline-start: 2px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 15%, var(--surface));
+  }
+  .advisories p + p {
+    margin-top: 8px;
+  }
+  .actions {
+    margin-top: 12px;
+  }
+  .form {
+    padding: 0;
+    gap: 12px;
+  }
+  .destructive {
+    color: var(--danger-text);
+    border: 1px solid var(--accent);
+  }
+  .destructive.icon {
+    border-color: transparent;
+  }
+  .switcher-list:not(:empty),
+  .program-list:not(:empty),
+  .picker-list {
+    border-top: 1px solid var(--border);
+  }
+  .meso-option,
+  .program-item,
+  .picker-list .row,
+  .job-row {
+    border-bottom: 1px solid var(--rule);
+  }
+  .meso-option,
+  .program-item,
+  .job-row {
+    padding-block: 8px;
+  }
+  .meso-option button,
+  .job-row button {
+    min-height: 44px;
+  }
+  .meso-option button:disabled {
+    opacity: 1;
+  }
+  .meso-option strong,
+  .stats strong {
+    font-size: 17px;
+  }
+  .meso-option small,
+  .program-item small,
+  .picker-exercise small,
+  .job-row small,
+  .day-option small {
+    color: var(--dim);
+  }
+  .reorder-buttons {
+    display: flex;
+    gap: 4px;
+  }
+  @media (width >= 768px) {
+    .reorder-buttons button {
+      width: 34px;
+      height: 34px;
+    }
+  }
+  .group-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .group-picker button {
+    min-height: 44px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .group-picker button.selected {
+    border-color: var(--text);
+    background: var(--group);
+    color: var(--group-ink);
+    font-weight: 600;
+  }
+  .picker-list {
+    max-height: 40vh;
+    overflow: auto;
+  }
+  .picker-list .eyebrow {
+    margin-top: 10px;
+  }
+  .picker-exercise {
+    min-height: 44px;
+    padding: 8px 4px;
+    text-align: left;
+  }
+  .set-count {
+    justify-content: space-between;
+  }
+  .target-set,
+  .arc-set,
+  .conflict,
+  .calculator-result {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .target-set > p,
+  .arc-endpoints p,
+  .conflict p {
+    margin-bottom: 8px;
+  }
+  .arc-endpoints {
+    display: grid;
+    gap: 16px;
+  }
+  @media (width >= 1024px) {
+    .arc-endpoints {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .arc-preview {
+    display: flex;
+    overflow-x: auto;
+    border-block: 1px solid var(--border);
+  }
+  .arc-preview > div {
+    flex: 1 0 auto;
+    min-width: 68px;
+    padding: 8px;
+    font: 13px var(--mono);
+  }
+  .arc-preview > div + div {
+    border-inline-start: 1px solid var(--rule);
+  }
+  .arc-preview small {
+    color: var(--dim);
+    margin-bottom: 6px;
+  }
+  .arc-preview span {
+    display: block;
+  }
+  .day-option {
+    justify-content: space-between;
+  }
+  .calculator-result {
+    display: block;
+  }
+  .calculator-result strong {
+    display: block;
+    font: 28px var(--mono);
+  }
+  .stats {
+    border-block: 1px solid var(--border);
+    padding-block: 12px;
+  }
+  .restore-preview {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  .restore-preview caption {
+    text-align: left;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .restore-preview :is(th, td) {
+    padding: 8px 0;
+    border-block: 1px solid var(--rule);
+  }
+  .restore-preview th {
+    font-weight: 400;
+  }
+  .restore-preview td {
+    text-align: right;
+    font-family: var(--mono);
+  }
+  .conflict {
+    overflow-wrap: anywhere;
+  }
+  .conflict > strong,
+  .conflict .two,
+  .conflict > button {
+    margin-bottom: 8px;
+  }
+  .conflict > strong {
+    display: block;
+  }
+</style>
