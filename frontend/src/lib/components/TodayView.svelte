@@ -124,8 +124,8 @@
   }
 </script>
 
-<header class="session-header row" style={groupStyle(group)}>
-  <h1 class="grow">
+<header class="session-header" style={groupStyle(group)}>
+  <h1>
     {#if effective}<Plate />{/if}
     {effective
       ? split
@@ -133,16 +133,21 @@
         : `${title(group)} Session`
       : "Log"}
   </h1>
-  {#if today && (today.week !== week || today.day !== day)}
-    <button class="soft today-shortcut" on:click={resetToday}>Today</button>
+  {#if effective}
+    <p class="session-date">{days[day]} <span aria-hidden="true">/</span> Week {week + 1}</p>
   {/if}
-  <button
-    class="soft rep-calculator"
-    aria-label="Rep Calculator"
-    on:click={() => open({ kind: "calculator", title: "Rep Calculator" })}
-  >
-    <Icon name="calculate_outlined" size={18} /> Rep calc
-  </button>
+  <div class="session-tools">
+    {#if today && (today.week !== week || today.day !== day)}
+      <button class="soft today-shortcut" on:click={resetToday}>Today</button>
+    {/if}
+    <button
+      class="soft rep-calculator"
+      aria-label="Rep Calculator"
+      on:click={() => open({ kind: "calculator", title: "Rep Calculator" })}
+    >
+      <Icon name="calculate_outlined" size={18} /> Rep calc
+    </button>
+  </div>
 </header>
 
 {#if !effective}
@@ -195,6 +200,10 @@
             <p class="muted">Rest up.</p>
           </div>
         {:else}
+          <div class="session-progress">
+            <span>{doneCount} of {plannedCount} sets logged</span>
+            <progress max={plannedCount} value={doneCount} aria-label="Planned sets logged"></progress>
+          </div>
           {#key `${meso.id}:${week}:${day}`}
             <div class="exercise-list">
               {#each items as e (e.slotId)}
@@ -206,16 +215,13 @@
                 )}
                 <details
                   class="exercise-card"
+                  class:current-exercise={Boolean(selectedSet?.startsWith(`${e.slotId}:`))}
                   style={groupStyle(e.group)}
                   use:revealExercise={Boolean(
                     selectedSet?.startsWith(`${e.slotId}:`) || es.length,
                   )}
                 >
                   <summary>
-                    <span class="exercise-chevron">
-                      <Icon name="chevron_right" size={18} />
-                    </span>
-                    <span class="dot"></span>
                     <span class="exercise-summary">
                       <strong>{e.name}</strong>
                       {#if t}
@@ -229,15 +235,18 @@
                       <span aria-hidden="true">{es.length}/{count}</span>
                       <span class="sr-only">{es.length} of {count} sets logged</span>
                     </span>
+                    <span class="exercise-chevron">
+                      <Icon name="chevron_right" size={18} />
+                    </span>
                   </summary>
                   <table class="set-table">
                     <caption class="sr-only">Sets for {e.name}</caption>
                     <colgroup>
                       <col class="set-column" />
                       <col class="target-column" />
-                      <col />
-                      <col />
-                      <col class="rir-column" />
+                      <col class="metric-column" />
+                      <col class="metric-column" />
+                      <col class="metric-column rir-column" />
                       <col class="logged-column" />
                     </colgroup>
                     <thead>
@@ -376,30 +385,54 @@
 
 <style>
   .session-header {
-    border-bottom: 1px solid var(--border);
-    padding: 10px 0;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    padding-block: 18px 8px;
   }
   .session-header h1 {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-width: min(155px, 100%);
+    grid-column: 1 / -1;
+    gap: 10px;
     overflow-wrap: anywhere;
-    font-size: 20px;
-    line-height: 1.15;
+    font-size: clamp(26px, 8vw, 34px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.12;
   }
-  .session-header button {
-    flex-shrink: 0;
-    padding-inline: 10px;
+  .session-date {
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .session-date span {
+    color: var(--group);
+  }
+  .session-tools {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .session-tools button {
+    border-color: transparent;
+    background: transparent;
+    padding-inline: 8px;
     white-space: nowrap;
+    color: var(--primary);
+    font-size: 13px;
   }
   .week-picker {
     display: flex;
     gap: 4px;
     overflow-x: auto;
     scrollbar-width: none;
-    border-bottom: 1px solid var(--border);
+    padding: 3px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
   }
   .week-picker::-webkit-scrollbar {
     display: none;
@@ -407,21 +440,22 @@
   .week-picker button {
     flex: none;
     min-height: 44px;
-    padding: 0 14px;
-    border-bottom: 2px solid transparent;
+    padding: 0 15px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
     color: var(--dim);
-    font-size: 13px;
+    font: 12px var(--mono);
   }
   .week-picker .selected {
-    border-color: var(--text);
+    background: var(--surface2);
+    border-color: var(--border-strong);
     color: var(--text);
-    font-weight: 700;
   }
   .day-picker {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 5px;
-    padding-block: 4px 8px;
+    gap: 4px;
+    padding-block: 8px 12px;
   }
   .day-picker button {
     display: grid;
@@ -429,6 +463,7 @@
     justify-items: center;
     gap: 4px;
     min-height: 44px;
+    border-radius: var(--radius-control);
     font-size: 13px;
     font-weight: 600;
     color: var(--dim);
@@ -441,21 +476,57 @@
     background: var(--group);
   }
   .day-picker .selected {
+    background: var(--surface2);
     color: var(--text);
     font-weight: 700;
   }
   .day-picker .selected::after {
     width: 20px;
   }
+  .session-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 1px 12px;
+    color: var(--dim);
+    font: 12px var(--mono);
+  }
+  .session-progress progress {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 4px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 2px;
+    background: var(--rail);
+    color: var(--primary-button);
+  }
+  .session-progress progress::-webkit-progress-bar {
+    background: var(--rail);
+  }
+  .session-progress progress::-webkit-progress-value {
+    background: var(--primary-button);
+  }
+  .session-progress progress::-moz-progress-bar {
+    background: var(--primary-button);
+  }
+  .exercise-list {
+    display: grid;
+    gap: 10px;
+  }
   .exercise-card {
-    border-top: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--group);
+    border-radius: 10px;
+    background: var(--surface);
   }
   summary {
     display: flex;
     align-items: center;
-    gap: 6px;
-    min-height: 52px;
-    padding: 4px 0;
+    gap: 8px;
+    min-height: 62px;
+    padding: 8px 12px;
     cursor: pointer;
     list-style: none;
   }
@@ -470,29 +541,31 @@
   details[open] .exercise-chevron {
     transform: rotate(90deg);
   }
-  .exercise-card .dot {
-    width: 12px;
-    height: 12px;
-  }
   .exercise-summary {
-    display: flex;
+    display: grid;
     flex: 1;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 12px;
+    gap: 1px;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .exercise-summary strong {
     font-size: 17px;
-    font-weight: 600;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .current-exercise .exercise-summary strong {
+    font-size: 20px;
+    font-weight: 700;
   }
   .eyebrow, .set-count {
-    font-size: 13px;
+    font-size: 11px;
   }
   .set-count {
     font-family: var(--mono);
     color: var(--dim);
+    background: var(--surface2);
+    border-radius: 5px;
+    padding: 3px 5px;
   }
   .done {
     color: var(--success-text);
@@ -528,18 +601,22 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 16px;
+    justify-content: space-between;
+    gap: 0 8px;
+    padding-inline: 10px;
     border-top: 1px solid var(--rule);
   }
   .exercise-actions button {
     min-height: 44px;
     padding: 0 2px;
     color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .session-pager {
-    padding-block: 12px;
-    border-top: 1px solid var(--border);
+    padding-block: 16px;
   }
   .session-pager button {
     min-height: 44px;
@@ -585,38 +662,38 @@
     padding-left: 12px;
     font-family: var(--mono);
   }
+  .session-header,
+  .log-page {
+    margin-inline: var(--workspace-gutter);
+  }
   @media (max-width: 639px) {
-    .session-header {
-      padding-inline: 16px;
+    .set-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
-    .week-picker {
-      padding-inline: 8px;
+    .set-column {
+      width: 57px;
     }
-    .day-picker,
-    .session-pager {
-      padding-inline: 12px;
+    .target-column {
+      width: auto;
     }
-    .exercise-list {
-      padding-inline: 4px;
-    }
-    summary,
-    .exercise-actions {
-      padding-inline: 12px 16px;
-    }
-    .exercise-summary {
-      display: grid;
+    .metric-column {
+      width: 0;
     }
   }
   @media (min-width: 640px) {
-    .session-header,
-    .log-page {
-      margin-inline: var(--workspace-gutter);
+    .session-header {
+      padding-block: 18px 12px;
     }
     .session-header h1 {
-      font-size: 28px;
+      grid-column: 1;
     }
-    summary {
-      min-height: 44px;
+    .session-tools {
+      grid-row: 1 / span 2;
     }
     .set-column {
       width: 48px;
@@ -637,6 +714,13 @@
     .session-context {
       display: grid;
       align-content: start;
+    }
+    .session-progress {
+      display: none;
+    }
+    .exercise-actions {
+      justify-content: flex-start;
+      gap: 16px;
     }
   }
 </style>

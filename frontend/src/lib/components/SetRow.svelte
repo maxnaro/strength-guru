@@ -86,22 +86,39 @@
 </script>
 
 <tr class:active-set={active} class:saved-set={Boolean(entry)}>
-  <th scope="row" aria-label={`Set ${index + 1}`}>{index + 1}</th>
+  <th scope="row" aria-label={`Set ${index + 1}`}>
+    <span class="compact" aria-hidden="true">Set </span>{index + 1}
+  </th>
   <td class="target">
-    <span>{reps} reps</span>
-    <span>RIR {rir}</span>
+    <span class="desktop-value target-value">{reps} reps <span>RIR {rir}</span></span>
+    <span class="compact compact-metrics" aria-hidden="true">
+      {#if active}
+        <span>Target <strong>{reps} reps · RIR {rir}</strong></span>
+      {:else if entry}
+        {#if entry.weight != null}
+          <span>{entry.weight} kg × {entry.reps ?? "—"} reps</span>
+        {:else}
+          <span>{entry.reps ?? "—"} reps</span>
+        {/if}
+        <span class:warning={entry.rir != null && entry.rir < rir}>RIR {entry.rir ?? "—"}</span>
+      {:else}
+        <span>{reps} reps · RIR {rir}</span>
+      {/if}
+    </span>
   </td>
   {#if active}
-    <td colspan="3" class="current-set">{entry ? "Editing logged set" : "Current set"}</td>
+    <td colspan="3" class="current-set metric"><span class="desktop-value">{entry ? "Editing logged set" : "Current set"}</span></td>
     <td class="logged">
       {#if entry}
         <span class="check" role="img" aria-label="Logged"><Icon name="check" size={18} /></span>
       {/if}
     </td>
   {:else if entry}
-    <td>{entry.weight ?? "—"}</td>
-    <td>{entry.reps ?? "—"}</td>
-    <td class:warning={entry.rir != null && entry.rir < rir}>{entry.rir ?? "—"}</td>
+    <td class="metric"><span class="desktop-value">{entry.weight ?? "—"}</span></td>
+    <td class="metric"><span class="desktop-value">{entry.reps ?? "—"}</span></td>
+    <td class="metric" class:warning={entry.rir != null && entry.rir < rir}>
+      <span class="desktop-value">{entry.rir ?? "—"}</span>
+    </td>
     <td class="logged">
       <div class="logged-actions">
         <span class="check" role="img" aria-label="Logged"><Icon name="check" size={18} /></span>
@@ -111,9 +128,9 @@
       </div>
     </td>
   {:else}
-    <td class="placeholder">{recent?.weight ?? suggestion?.weight ?? "—"}</td>
-    <td class="placeholder">{reps}</td>
-    <td class="placeholder">{rir}</td>
+    <td class="metric placeholder"><span class="desktop-value">{recent?.weight ?? suggestion?.weight ?? "—"}</span></td>
+    <td class="metric placeholder"><span class="desktop-value">{reps}</span></td>
+    <td class="metric placeholder"><span class="desktop-value">{rir}</span></td>
     <td class="logged">
       <button class="set-button" on:click={selectSet} aria-label={`Set ${index + 1}`}>
         <span class="unlogged" aria-hidden="true"></span>
@@ -149,6 +166,7 @@
         </label>
         <button class="solid" disabled={busy} on:click={log}>
           {busy ? "Saving…" : "Log set"}
+          {#if !busy}<Icon name="check" size={18} />{/if}
         </button>
       </div>
     </td>
@@ -164,7 +182,15 @@
   }
   .active-set,
   .set-actions {
-    border-inline-start: 2px solid var(--group);
+    background: var(--surface2);
+  }
+  .active-set th {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .active-set th,
+  .active-set td {
+    padding-block: 9px;
   }
   th,
   td {
@@ -183,13 +209,16 @@
     line-height: 1.3;
     white-space: nowrap;
   }
-  .target span {
+  .target-value > span {
     display: block;
   }
   .current-set {
     color: var(--text);
     font-family: inherit;
-    font-weight: 600;
+    font-weight: 700;
+  }
+  .compact {
+    display: none;
   }
   .logged {
     padding: 0;
@@ -205,7 +234,7 @@
     vertical-align: middle;
   }
   .check {
-    color: var(--accent);
+    color: var(--success-text);
   }
   .unlogged {
     width: 16px;
@@ -226,7 +255,7 @@
     font-size: 16px;
   }
   .set-actions td {
-    padding: 0 12px 12px;
+    padding: 0 10px 12px;
     font-family: inherit;
   }
   .set-actions p {
@@ -236,8 +265,8 @@
   .set-steppers {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    margin-block: 4px 8px;
+    gap: 10px;
+    margin-block: 4px 12px;
   }
   .actions {
     display: flex;
@@ -257,12 +286,45 @@
     min-height: 44px;
     white-space: nowrap;
   }
+  @media (max-width: 639px) {
+    th {
+      padding-inline: 10px 0;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .metric {
+      padding: 0;
+    }
+    .desktop-value {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .compact {
+      display: inline;
+    }
+    .compact-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 12px;
+      font-size: 12px;
+      white-space: normal;
+    }
+    .compact-metrics strong,
+    .saved-set .compact-metrics {
+      color: var(--text);
+    }
+  }
   @media (min-width: 640px) {
     td,
     th {
       padding-inline: 6px;
     }
-    .target span {
+    .target-value > span {
       display: inline-block;
     }
     .actions button {
