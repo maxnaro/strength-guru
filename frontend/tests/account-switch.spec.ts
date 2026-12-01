@@ -24,7 +24,8 @@ test('sign-out closes training across tabs and account switching leaves pending 
   expect(ownerOutbox.some((change: any) => change.body.type === 'upsertSetEntry')).toBe(true);
 
   await page.locator('.sync-banner').click();
-  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Sync and pending changes' })
+    .getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
   await expect(other.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
