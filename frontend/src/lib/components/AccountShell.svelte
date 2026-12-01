@@ -204,7 +204,7 @@
   function applyTheme(value: string) {
     theme = value === "dark" ? "dark" : "light";
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#11131a" : "#f6f7f9");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#101511" : "#f4f5ef");
   }
   function changeTheme(value: string) {
     applyTheme(value);

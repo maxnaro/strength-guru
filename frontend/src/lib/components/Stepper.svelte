@@ -55,12 +55,18 @@
   .stepper-row {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
-    gap: 4px;
+    align-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--input);
   }
   .stepper input {
     grid-area: 1 / 2;
     min-width: 0;
-    padding: 0 4px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     min-height: 44px;
     font-family: var(--mono);
     font-size: 16px;
@@ -72,9 +78,10 @@
     width: 44px;
     height: 44px;
     padding: 0;
-    border: 1px solid var(--border-strong);
+    border: 0;
     border-radius: var(--radius-control);
-    background: var(--surface);
+    color: var(--primary);
+    background: transparent;
   }
   .decrease {
     grid-area: 1 / 1;
@@ -82,7 +89,7 @@
   .increase {
     grid-area: 1 / 3;
   }
-  @container (max-width: 152px) {
+  @container (max-width: 130px) {
     .stepper-row {
       grid-template-columns: 1fr 1fr;
     }

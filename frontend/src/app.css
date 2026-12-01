@@ -16,21 +16,22 @@
   background: var(--bg);
   font-synthesis: none;
   --mono: "Fragment Mono", monospace;
-  --bg: #ffffff;
-  --surface: var(--bg);
-  --surface2: #f7f7f8;
-  --text: #1c1c1e;
-  --dim: #6b6b70;
+  --bg: #f4f5ef;
+  --surface: #ffffff;
+  --surface2: #eaeee5;
+  --text: #18241c;
+  --dim: #546457;
   --faint: var(--dim);
-  --border: #e3e3e6;
-  --rule: #f0f0f2;
-  --border-strong: #c8c8ce;
-  --primary: #0a5fd0;
-  --primary-button: #0a5fd0;
+  --border: #d3dbcf;
+  --rule: #e3e9df;
+  --border-strong: #a2b09e;
+  --primary: #315f36;
+  --primary-button: #285431;
+  --on-primary: #ffffff;
   --accent: #c8483f;
   --danger-text: #ad3730;
   --accent-text: var(--primary);
-  --logged: #fdecea;
+  --logged: #e2efda;
   --success: #84b787;
   --success-text: #255a30;
   --warn: #dfbc63;
@@ -40,32 +41,34 @@
   --rail: var(--border);
   --group: #f4b4ad;
   --group-ink: #1c1c1e;
-  --radius-control: 6px;
-  --radius-panel: 6px;
+  --radius-control: 9px;
+  --radius-panel: 14px;
   --workspace-width: 1120px;
   --workspace-gutter: clamp(16px, 4vw, 32px);
   --bar-height: 56px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #11131a;
-  --surface: #181b24;
-  --surface2: #202530;
-  --text: #f1f3f8;
-  --dim: #abb4c6;
-  --faint: #949eb0;
-  --border: #2a303d;
-  --rule: #242935;
-  --border-strong: #535e74;
-  --primary: #a5caff;
+  --bg: #101511;
+  --surface: #19211b;
+  --surface2: #232f25;
+  --text: #eff3e9;
+  --dim: #adbbaa;
+  --faint: #9aaa98;
+  --border: #354036;
+  --rule: #2a352d;
+  --border-strong: #596a5b;
+  --primary: #c4ea90;
+  --primary-button: #c4ea90;
+  --on-primary: #172516;
   --accent: #fa8d83;
   --danger-text: var(--accent);
-  --logged: #39262b;
+  --logged: #253528;
   --success: #9dd2a2;
   --success-text: var(--success);
   --warn: #edcf82;
   --warn-text: var(--warn);
-  --input: #151821;
+  --input: #151d17;
   color-scheme: dark;
 }
 [style*="--group-fill:"] {
@@ -280,7 +283,7 @@ fieldset {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--bg);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 .brand {
@@ -291,8 +294,18 @@ fieldset {
   font-weight: 600;
   white-space: nowrap;
 }
-.brand img {
-  object-fit: contain;
+.brand-mark {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--primary-button);
+  color: var(--on-primary);
+}
+.brand {
+  letter-spacing: -.045em;
+  font-weight: 700;
 }
 .desktop-nav,
 .desktop-account {
@@ -341,10 +354,16 @@ fieldset {
     font-weight: 600;
     text-decoration: none;
   }
+  .training-tabs a svg {
+    box-sizing: content-box;
+    padding: 2px 13px;
+    border-radius: 999px;
+  }
   .training-tabs a[aria-current] {
-    background: var(--surface2);
-    box-shadow: inset 0 2px var(--primary);
     color: var(--primary);
+  }
+  .training-tabs a[aria-current] svg {
+    background: var(--surface2);
   }
   .app-shell:has(main :is(input, textarea):focus) .training-tabs {
     display: none;
@@ -477,18 +496,20 @@ body:has(.nav-drawer[open]) {
   }
   .desktop-nav .shell-nav {
     display: flex;
-    gap: 20px;
+    gap: 4px;
   }
   .desktop-nav a {
-    color: var(--primary);
-    padding: 0;
+    color: var(--dim);
+    padding: 0 13px;
+    min-height: 36px;
   }
   .desktop-nav a:hover {
     text-decoration: underline;
     background: transparent;
   }
   .desktop-nav a.current {
-    color: var(--text);
+    background: var(--surface2);
+    color: var(--primary);
   }
   .desktop-account .shell-account,
   .sync-banner {
@@ -528,7 +549,7 @@ body:has(.nav-drawer[open]) {
 .solid.accent {
   background: var(--primary-button);
   border: 1px solid var(--primary-button);
-  color: #fff;
+  color: var(--on-primary);
 }
 .soft {
   background: var(--surface);

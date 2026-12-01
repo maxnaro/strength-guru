@@ -70,7 +70,7 @@
 
 {#snippet brand()}
   <span class="brand">
-    <img src="/icon.png" alt="" width="18" height="24" />
+    <span class="brand-mark"><Icon name="fitness_center_outlined" size={18} /></span>
     <span>StrengthGuru</span>
   </span>
 {/snippet}
