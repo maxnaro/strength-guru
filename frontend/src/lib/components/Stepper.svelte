@@ -5,45 +5,40 @@
   export let max = 500;
   export let step = 1;
   export let label = "";
-  export let variant: "full" | "field" | "controls" = "full";
 </script>
 
-<div class="stepper" class:field={variant === "field"} class:controls={variant === "controls"}>
-  {#if variant !== "field"}<span class="eyebrow">{label}</span>{/if}
+<div class="stepper">
+  <span class="eyebrow">{label}</span>
   <div class="stepper-row">
-    {#if variant !== "controls"}
-      <input
-        aria-label={label}
-        type="number"
-        inputmode={step % 1 === 0 ? "numeric" : "decimal"}
-        {min}
-        {max}
-        {step}
-        bind:value
-        on:change={() =>
-          (value = Math.min(max, Math.max(min, Number(value) || 0)))}
-      />
-    {/if}
-    {#if variant !== "field"}
-      <button
-        class="decrease"
-        type="button"
-        aria-label={`Decrease ${label}`}
-        disabled={value <= min}
-        on:click={() => (value = Math.max(min, +(value - step).toFixed(3)))}
-      >
-        <Icon name="remove" size={18} />
-      </button>
-      <button
-        class="increase"
-        type="button"
-        aria-label={`Increase ${label}`}
-        disabled={value >= max}
-        on:click={() => (value = Math.min(max, +(value + step).toFixed(3)))}
-      >
-        <Icon name="add" size={18} />
-      </button>
-    {/if}
+    <input
+      aria-label={label}
+      type="number"
+      inputmode={step % 1 === 0 ? "numeric" : "decimal"}
+      {min}
+      {max}
+      {step}
+      bind:value
+      on:change={() =>
+        (value = Math.min(max, Math.max(min, Number(value) || 0)))}
+    />
+    <button
+      class="decrease"
+      type="button"
+      aria-label={`Decrease ${label}`}
+      disabled={value <= min}
+      on:click={() => (value = Math.max(min, +(value - step).toFixed(3)))}
+    >
+      <Icon name="remove" size={18} />
+    </button>
+    <button
+      class="increase"
+      type="button"
+      aria-label={`Increase ${label}`}
+      disabled={value >= max}
+      on:click={() => (value = Math.min(max, +(value + step).toFixed(3)))}
+    >
+      <Icon name="add" size={18} />
+    </button>
   </div>
 </div>
 
@@ -68,7 +63,7 @@
     padding: 0 4px;
     min-height: 44px;
     font-family: var(--mono);
-    font-size: 15px;
+    font-size: 16px;
     text-align: center;
   }
   .stepper-row button {
@@ -86,25 +81,6 @@
   }
   .increase {
     grid-area: 1 / 3;
-  }
-  .field .stepper-row {
-    display: block;
-  }
-  .field input {
-    text-align: left;
-  }
-  .controls {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    gap: 6px;
-    container-type: normal;
-  }
-  .controls .stepper-row {
-    display: flex;
-  }
-  .controls .eyebrow {
-    letter-spacing: 0;
   }
   @container (max-width: 152px) {
     .stepper-row {

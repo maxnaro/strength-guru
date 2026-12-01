@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import Icon from "./Icon.svelte";
   import Stepper from "./Stepper.svelte";
   import type { Row } from "$lib/domain/training";
@@ -17,18 +18,47 @@
   let initialized = false;
   let busy = false;
   let validationError = "";
+  let editorActivation: "keyboard" | "pointer" | undefined;
   $: if (active && !initialized) {
     weight = entry?.weight ?? recent?.weight ?? suggestion?.weight ?? 0;
     count = entry?.reps ?? recent?.reps ?? suggestion?.reps ?? reps;
     reserve = entry?.rir ?? recent?.rir ?? suggestion?.rir ?? rir;
     initialized = true;
-  }
-  function selectSet() {
+  } else if (!active && initialized) {
     initialized = false;
+    validationError = "";
+  }
+  function selectSet(event: MouseEvent) {
+    editorActivation = event.detail === 0 ? "keyboard" : "pointer";
     activate();
   }
 
-  async function log() {
+  function keepEditorVisible(row: HTMLElement) {
+    const workspace = row.closest(".workspace");
+    const editor = row.getBoundingClientRect();
+    const header = workspace?.querySelector(".workspace-bar")?.getBoundingClientRect();
+    const tabs = row.closest(".app-shell")?.querySelector(".training-tabs")?.getBoundingClientRect();
+    const bottom = tabs?.height ? tabs.top : window.innerHeight;
+    if (editor.top < (header?.bottom ?? 0) || editor.bottom > bottom) {
+      row.scrollIntoView({ block: "center" });
+    }
+  }
+
+  function revealSelectedEditor(row: HTMLTableRowElement) {
+    if (!editorActivation) return;
+    const keyboard = editorActivation === "keyboard";
+    editorActivation = undefined;
+    void tick().then(() => {
+      if (!row.isConnected) return;
+      if (keyboard) row.querySelector("input")?.focus({ preventScroll: true });
+      keepEditorVisible(row);
+    });
+  }
+
+  async function log(event: MouseEvent) {
+    const button = event.currentTarget as HTMLButtonElement;
+    const exerciseList = button.closest(".exercise-list");
+    const setRow = button.closest("tr")?.previousElementSibling;
     validationError = "";
     if (!Number.isFinite(weight) || weight < 0 || weight > 500) {
       validationError = "Enter a weight between 0 and 500 kg.";
@@ -44,6 +74,14 @@
     } finally {
       busy = false;
     }
+    await tick();
+    if (button.isConnected || !exerciseList?.isConnected) return;
+    const nextEditor = exerciseList.querySelector<HTMLElement>(".set-actions");
+    if (nextEditor) keepEditorVisible(nextEditor);
+    if (event.detail === 0 && document.activeElement === document.body) {
+      const next = nextEditor?.querySelector("input") ?? setRow?.querySelector<HTMLElement>(".set-button");
+      next?.focus({ preventScroll: Boolean(nextEditor) });
+    }
   }
 </script>
 
@@ -54,22 +92,7 @@
     <span>RIR {rir}</span>
   </td>
   {#if active}
-    <td>
-      <Stepper variant="field" bind:value={weight} min={0} max={500} step={2.5} label="WEIGHT (KG)" />
-    </td>
-    <td>
-      <Stepper variant="field" bind:value={count} min={1} max={50} label="REPS" />
-    </td>
-    <td>
-      <select bind:value={reserve} aria-label="ADJUST RIR">
-        {#each [0, 1, 2, 3, 4, 5] as r}
-          <option value={r} aria-label={r === rir ? `${r} PLAN` : String(r)}>{r}</option>
-        {/each}
-        {#if reserve > 5}
-          <option value={reserve}>{reserve}</option>
-        {/if}
-      </select>
-    </td>
+    <td colspan="3" class="current-set">{entry ? "Editing logged set" : "Current set"}</td>
     <td class="logged">
       {#if entry}
         <span class="check" role="img" aria-label="Logged"><Icon name="check" size={18} /></span>
@@ -100,21 +123,32 @@
 </tr>
 
 {#if active}
-  <tr class="set-actions">
+  <tr class="set-actions" use:revealSelectedEditor>
     <td colspan="6">
       {#if validationError}<p class="warning" role="alert">{validationError}</p>{/if}
       <div class="set-steppers">
-        <Stepper variant="controls" bind:value={weight} min={0} max={500} step={2.5} label="WEIGHT (KG)" />
-        <Stepper variant="controls" bind:value={count} min={1} max={50} label="REPS" />
+        <Stepper bind:value={weight} min={0} max={500} step={2.5} label="WEIGHT (KG)" />
+        <Stepper bind:value={count} min={1} max={50} label="REPS" />
       </div>
+      {#if suggestion}
+        <p class="muted">
+          Last: {suggestion.weight ?? "—"}kg × {suggestion.reps ?? "—"} · RIR {suggestion.rir ?? "—"}
+        </p>
+      {/if}
       <div class="actions">
-        {#if suggestion}
-          <p class="muted">
-            Last: {suggestion.weight ?? "—"}kg × {suggestion.reps ?? "—"} · RIR {suggestion.rir ?? "—"}
-          </p>
-        {/if}
+        <label class="rir-field">
+          <span class="eyebrow">RIR</span>
+          <select bind:value={reserve} aria-label="ADJUST RIR">
+            {#each [0, 1, 2, 3, 4, 5] as r}
+              <option value={r} aria-label={r === rir ? `${r} PLAN` : String(r)}>{r}</option>
+            {/each}
+            {#if reserve > 5}
+              <option value={reserve}>{reserve}</option>
+            {/if}
+          </select>
+        </label>
         <button class="solid" disabled={busy} on:click={log}>
-          {busy ? "Saving…" : "Log set"} <span>RIR {reserve}</span>
+          {busy ? "Saving…" : "Log set"}
         </button>
       </div>
     </td>
@@ -152,6 +186,11 @@
   .target span {
     display: block;
   }
+  .current-set {
+    color: var(--text);
+    font-family: inherit;
+    font-weight: 600;
+  }
   .logged {
     padding: 0;
     text-align: center;
@@ -182,11 +221,12 @@
   }
   select {
     min-height: 44px;
-    padding: 0 3px;
-    font-size: 15px;
+    min-width: 56px;
+    padding: 0 6px;
+    font-size: 16px;
   }
   .set-actions td {
-    padding: 0 8px 8px;
+    padding: 0 12px 12px;
     font-family: inherit;
   }
   .set-actions p {
@@ -194,24 +234,28 @@
     font-size: 13px;
   }
   .set-steppers {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
     margin-block: 4px 8px;
   }
   .actions {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 4px 12px;
+    gap: 8px;
+  }
+  .rir-field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .rir-field .eyebrow {
+    font-size: 13px;
   }
   .actions button {
-    width: 100%;
-  }
-  .actions button span {
-    font-family: var(--mono);
-    font-size: 13px;
+    flex: 1;
+    min-height: 44px;
+    white-space: nowrap;
   }
   @media (min-width: 640px) {
     td,
@@ -221,11 +265,8 @@
     .target span {
       display: inline-block;
     }
-    select {
-      padding-inline: 6px;
-    }
     .actions button {
-      width: auto;
+      flex: none;
       margin-left: auto;
     }
   }
