@@ -24,50 +24,20 @@ export const groups = [
   "other",
   "rest",
 ];
-export const colors = [
-  "#E89B9B",
-  "#E8B29B",
-  "#9BB6E8",
-  "#9BE8E8",
-  "#9BE8B2",
-  "#B2E89B",
-  "#EBD479",
-  "#E89BD4",
-  "#A8C9A0",
-  "#D4E89B",
-  "#C99BA8",
-  "#E8E4DC",
-  "#C8C2B6",
-];
-export const lightTints = [
-  "#FBE9E9",
-  "#FBF1E9",
-  "#E8EFFB",
-  "#E9FBFB",
-  "#E9FBF1",
-  "#F1FBE9",
-  "#FBF4D9",
-  "#FBE9F5",
-  "#E6F1E1",
-  "#F5FBE9",
-  "#FBE9EF",
-  "#F2EEE5",
-  "#EDE9DF",
-];
-export const darkTints = [
-  "#2A1818",
-  "#2A2018",
-  "#182027",
-  "#182727",
-  "#182720",
-  "#202718",
-  "#292412",
-  "#2A1825",
-  "#192218",
-  "#252718",
-  "#2A181E",
-  "#232118",
-  "#1E1D1A",
+const colors = [
+  "#f4b4ad",
+  "#f4b4ad",
+  "#b3c8f0",
+  "#b5e0bf",
+  "#b5e0bf",
+  "#cce5b5",
+  "#f5dc8a",
+  "#efb6d9",
+  "#efb6d9",
+  "#dadfb2",
+  "#f5dc8a",
+  "#eee8dd",
+  "#e4e1d8",
 ];
 export function groupName(g: string) {
   const aliases: Row = {
@@ -82,7 +52,7 @@ export function groupName(g: string) {
 export const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const groupStyle = (g: string) => {
   const i = groups.indexOf(groupName(g));
-  return `--group:${colors[i]};--tint-light:${lightTints[i]};--tint-dark:${darkTints[i]}`;
+  return `--group-fill:${colors[i]}`;
 };
 export function primary(items: Row[]) {
   if (!items.length) return "rest";
