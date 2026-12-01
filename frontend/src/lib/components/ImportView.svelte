@@ -17,7 +17,7 @@
 </script>
   <div class="page">
     <header class="page-heading">
-      <a href="/meso" class="icon" aria-label="Back to mesocycle"
+      <a href="/meso" class="icon soft" aria-label="Back to mesocycle"
         ><Icon name="arrow_back" size={18} /></a
       >
       <h1>{review ? "Review training block" : "Import training block"}</h1>
@@ -29,10 +29,10 @@
         current dataset.
       </p>
     {/if}
-    {#if jobBusy}<section class="empty card">
-        <span class="spinner"></span>
+    {#if jobBusy}<section class="import-state">
+        <span class="spinner" aria-hidden="true"></span>
         <h2>Building your program…</h2>
-        <p aria-live="polite">{jobStatus}</p>
+        <p aria-live="polite" class="muted">{jobStatus}</p>
         <details open>
           <summary>Thinking</summary>
           <pre>{jobStatus}</pre>
@@ -42,7 +42,7 @@
         </p>
         <button class="soft" on:click={showJobs}>AI jobs</button>
       </section>
-    {:else if jobError}<section class="card form">
+    {:else if jobError}<section class="import-state">
         <h2>Could not finish this job</h2>
         <p class="warning" role="alert">{jobError}</p>
         <div class="row">
@@ -67,7 +67,7 @@
             >{/if}
         </div>
       </section>
-      {#if review.advisories?.length}<section class="card advisories">
+      {#if review.advisories?.length}<section class="advisories">
           <div class="row">
             <h3>Plan review</h3>
             <button
@@ -196,12 +196,14 @@
       <p class="hint">
         ● Existing exercise · <span class="warning">● Will be created</span>
       </p>
-      <button
-        class="solid accent full sticky-import"
-        disabled={busy || !review.name.trim()}
-        on:click={importBlock}>{busy ? "Saving…" : "Import Block"}</button
-      >
-    {:else}<section class="empty card">
+      <div class="sticky-import">
+        <button
+          class="solid full"
+          disabled={busy || !review.name.trim()}
+          on:click={importBlock}>{busy ? "Saving…" : "Import Block"}</button
+        >
+      </div>
+    {:else}<section class="import-state import-start">
         <h2>Import your next block.</h2>
         {#if aiAvailable}<p class="muted">
             Choose a CSV or describe a program to generate.
@@ -225,3 +227,157 @@
           >{/if}
       </section>{/if}
   </div>
+
+<style>
+  .page-heading > .icon {
+    flex: none;
+    padding: 0;
+  }
+  .import-state {
+    display: grid;
+    justify-items: start;
+    max-width: 520px;
+    border-top: 1px solid var(--border);
+    gap: 10px;
+    padding-block: 16px;
+  }
+  .import-start > :is(button, a) {
+    width: 100%;
+  }
+  .import-state .spinner {
+    margin: 0;
+  }
+  details {
+    width: 100%;
+  }
+  summary {
+    cursor: pointer;
+  }
+  pre {
+    margin: 8px 0 0;
+    padding: 10px;
+    background: var(--surface2);
+    border-radius: var(--radius-control);
+    font: inherit;
+    font-size: 13px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .review-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px 16px;
+    margin-bottom: 12px;
+  }
+  .review-header label {
+    width: min(100%, 420px);
+  }
+  .review-header .row {
+    flex-wrap: wrap;
+    padding-bottom: 4px;
+  }
+  .title-input {
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .advisories {
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    border-inline-start: 2px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 15%, var(--surface));
+  }
+  .advisory {
+    padding-block: 4px;
+    border-top: 1px solid var(--border);
+  }
+  .timeline-scroll {
+    overflow-x: auto;
+    margin-bottom: 12px;
+  }
+  .timeline-grid {
+    min-width: calc(220px + var(--weeks) * 58px + 44px);
+  }
+  .timeline-header,
+  .timeline-row {
+    display: grid;
+    grid-template-columns: 220px repeat(var(--weeks), minmax(0, 1fr)) 44px;
+    gap: 4px;
+    align-items: stretch;
+  }
+  .timeline-header {
+    color: var(--dim);
+    font-size: 13px;
+    text-align: center;
+    padding-block: 8px;
+  }
+  .timeline-day {
+    border-top: 1px solid var(--border);
+  }
+  .day-heading {
+    padding-block: 6px;
+  }
+  .day-heading input {
+    width: min(45vw, 220px);
+    font-weight: 600;
+  }
+  .timeline-row {
+    border-top: 1px solid var(--rule, var(--border));
+  }
+  .exercise-name {
+    text-align: start;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    background: var(--success);
+    border-radius: 50%;
+  }
+  .dot.new-exercise {
+    background: var(--warn);
+  }
+  .timeline-cell {
+    padding: 4px;
+    min-height: 44px;
+    display: grid;
+    place-content: center;
+    color: var(--text);
+    font-family: var(--mono);
+  }
+  .timeline-cell b,
+  .timeline-cell small {
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .timeline-cell small {
+    color: var(--dim);
+  }
+  .exercise-name:hover,
+  .timeline-cell:hover {
+    background: var(--surface2);
+  }
+  .sticky-import {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding-block: 10px calc(10px + env(safe-area-inset-bottom));
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  @media (width < 620px) {
+    .timeline-grid {
+      min-width: calc(168px + var(--weeks) * 58px + 44px);
+    }
+    .timeline-header,
+    .timeline-row {
+      grid-template-columns: 168px repeat(var(--weeks), minmax(0, 1fr)) 44px;
+    }
+  }
+</style>

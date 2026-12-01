@@ -47,13 +47,13 @@
   <header class="history-heading">
     <h1>Workout log</h1>
     {#if today && active}
-      <button class="solid accent" on:click={() => chooseSession(active!.id, today!.week, today!.day)}>
+      <button class="solid" on:click={() => chooseSession(active!.id, today!.week, today!.day)}>
         Today's session <Icon name="arrow_forward" size={18} />
       </button>
     {/if}
   </header>
   {#if history.length}
-    <div class="card table-wrap">
+    <div class="table-wrap">
       <table>
         <caption class="sr-only">Logged sessions</caption>
         <thead>
@@ -81,7 +81,7 @@
       </table>
     </div>
   {:else}
-    <section class="empty card">
+    <section class="empty">
       <h2>No workouts logged yet</h2>
       <p class="muted">Your sessions appear here after you log a set.</p>
       <a class="soft" href="/meso">Open mesocycle</a>
@@ -99,23 +99,26 @@
     gap: 12px;
     margin-bottom: 12px;
   }
-  .table-wrap { overflow-x: auto; }
+  .table-wrap { overflow-x: auto; border-block: 1px solid var(--border); }
   table { width: 100%; border-collapse: collapse; text-align: left; }
-  td, th { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  td, th { padding: 10px 12px; border-bottom: 1px solid var(--rule, var(--border)); }
   tbody tr:last-child > * { border-bottom: 0; }
-  thead { color: var(--dim); font-size: 12px; }
+  thead th { color: var(--dim); font-size: 13px; font-weight: 500; border-color: var(--border); }
   td { color: var(--dim); }
   td:first-child { white-space: nowrap; }
   th:nth-last-child(-n+2), td:nth-last-child(-n+2) { text-align: right; }
-  .session-link { justify-content: space-between; font-weight: 650; text-align: left; padding: 4px 0; gap: 12px; }
+  td:nth-last-child(-n+2) { font-family: var(--mono); }
+  .session-link { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; font-weight: 600; text-align: left; padding: 0; gap: 8px; }
   .session-link small { display: block; margin-top: 3px; font-weight: 500; color: var(--dim); white-space: nowrap; }
   .session-link .mobile-program { display: none; white-space: normal; }
-  .history .empty { min-height: 260px; }
+  .history .empty { min-height: 0; border-block: 1px solid var(--border); }
+  .history .empty h2 { font-size: 20px; }
   @media (max-width: 620px) {
+    .history-heading { flex-direction: column; align-items: stretch; }
     td, th { padding: 10px 8px; }
     td:nth-child(3), th:nth-child(3), td:nth-child(4), th:nth-child(4) { display: none; }
-    .session-link { font-size: 14px; }
+    .session-link { font-size: 15px; }
     .session-link .mobile-program { display: block; }
-    td { font-size: 12px; }
+    td { font-size: 13px; }
   }
 </style>
