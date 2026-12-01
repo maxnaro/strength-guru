@@ -60,6 +60,7 @@
       .map((entry) => `${entry.slot_id}:${entry.set_index}`),
   );
   $: firstUnfinished = planned.find((set) => !logged.has(set));
+  $: selectedSet = activeSet || firstUnfinished;
   $: plannedCount = planned.length;
   $: doneCount = planned.filter((set) => logged.has(set)).length;
 
@@ -67,6 +68,16 @@
     return entries
       .filter((entry) => entry.slot_id === slot && truth(entry.done))
       .sort((a, b) => a.set_index - b.set_index);
+  }
+
+  function revealExercise(details: HTMLDetailsElement, selected: boolean) {
+    details.open = selected;
+    return {
+      update(next: boolean) {
+        if (next && !selected) details.open = true;
+        selected = next;
+      },
+    };
   }
 
   function revealSelectedWeek(picker: HTMLDivElement, weekIndex: number) {
@@ -115,6 +126,7 @@
 
 <header class="session-header row" style={groupStyle(group)}>
   <h1 class="grow">
+    {#if effective}<Plate />{/if}
     {effective
       ? split
         ? `${split}${split.endsWith("Session") ? "" : " Session"}`
@@ -153,7 +165,7 @@
     on:touchend={finishSwipe}
     on:touchcancel={() => (touchStart = null)}
   >
-    <div class="week-picker" use:revealSelectedWeek={week}>
+    <div class="week-picker" role="group" aria-label="Week" use:revealSelectedWeek={week}>
       {#each Array(meso.num_weeks) as _, w}<button
           class:selected={w === week}
           aria-pressed={w === week}
@@ -162,7 +174,7 @@
           WEEK {w + 1}
         </button>{/each}
     </div>
-    <div class="day-picker">
+    <div class="day-picker" role="group" aria-label="Day">
       {#each days as d, di}{@const g = primary(
           plan(tables, meso.id, week, di),
         )}<button
@@ -177,42 +189,99 @@
     </div>
     <div class="session-layout">
       <div class="session-logger">
-        {#if !items.length}<div class="empty">
+        {#if !items.length}
+          <div class="empty">
             <h2>Recovery day.</h2>
             <p class="muted">Rest up.</p>
-          </div>{:else}{#key `${meso.id}:${week}:${day}`}<div
-              class="exercise-list"
-            >
-              {#each items as e (e.slotId)}{@const t = target(
-                  tables,
-                  meso.id,
-                  week,
-                  e.slotId,
-                )}{@const es = slotEntries(
-                  currentEntries,
-                  e.slotId,
-                )}{@const count = Math.max(
+          </div>
+        {:else}
+          {#key `${meso.id}:${week}:${day}`}
+            <div class="exercise-list">
+              {#each items as e (e.slotId)}
+                {@const t = target(tables, meso.id, week, e.slotId)}
+                {@const es = slotEntries(currentEntries, e.slotId)}
+                {@const count = Math.max(
                   (t?.reps.length ?? 3) + (extra[e.slotId] || 0),
-                  es.length
-                    ? Math.max(...es.map((x: Row) => x.set_index)) + 1
-                    : 0,
+                  ...es.map((entry) => entry.set_index + 1),
                 )}
-                <section class="card exercise-card" style={groupStyle(e.group)}>
-                  <header class="row">
+                <details
+                  class="exercise-card"
+                  style={groupStyle(e.group)}
+                  use:revealExercise={Boolean(
+                    selectedSet?.startsWith(`${e.slotId}:`) || es.length,
+                  )}
+                >
+                  <summary>
+                    <span class="exercise-chevron">
+                      <Icon name="chevron_right" size={18} />
+                    </span>
                     <span class="dot"></span>
-                    <h2>{e.name}</h2>
+                    <span class="exercise-summary">
+                      <strong>{e.name}</strong>
+                      {#if t}
+                        <span class="eyebrow target-description">
+                          TARGET · {formatReps(t.reps)} · {formatRir(t.rir)}
+                        </span>
+                      {/if}
+                    </span>
+                    {#if es.length >= count}<span class="eyebrow done">DONE</span>{/if}
+                    <span class="set-count">
+                      <span aria-hidden="true">{es.length}/{count}</span>
+                      <span class="sr-only">{es.length} of {count} sets logged</span>
+                    </span>
+                  </summary>
+                  <table class="set-table">
+                    <caption class="sr-only">Sets for {e.name}</caption>
+                    <colgroup>
+                      <col class="set-column" />
+                      <col class="target-column" />
+                      <col />
+                      <col />
+                      <col class="rir-column" />
+                      <col class="logged-column" />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col">Set</th>
+                        <th scope="col">Target</th>
+                        <th scope="col">kg</th>
+                        <th scope="col">Reps</th>
+                        <th scope="col">RIR</th>
+                        <th scope="col">Logged</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each Array(count) as _, i}
+                        <SetRow
+                          index={i}
+                          reps={t?.reps[i] ?? t?.reps.at(-1) ?? 10}
+                          rir={t?.rir[i] ?? t?.rir.at(-1) ?? 2}
+                          entry={es.find((entry) => entry.set_index === i)}
+                          recent={es.filter((entry) => entry.set_index < i).at(-1)}
+                          suggestion={previousSets.get(e.id)}
+                          active={selectedSet === `${e.slotId}:${i}`}
+                          activate={() => activateSet(e.slotId, i)}
+                          save={(w, r, ri) => saveSet(e, i, w, r, ri)}
+                        />
+                      {/each}
+                    </tbody>
+                  </table>
+                  <div class="exercise-actions">
                     <button
-                      class="icon push"
-                      aria-label={`Exercise guide for ${e.name}`}
-                      on:click={() => showGuides(e)}
+                      on:click={() => {
+                        extra = {
+                          ...extra,
+                          [e.slotId]: (extra[e.slotId] || 0) + 1,
+                        };
+                        activeSet = `${e.slotId}:${count}`;
+                      }}
                     >
-                      <Icon name="play_circle_outline" size={18} />
-                    </button>{#if es.length >= count}<span
-                        class="chip success-text"
-                      >
-                        DONE
-                      </span>{/if}<button
-                      class="icon"
+                      + Add set
+                    </button>
+                    <button aria-label={`Exercise guide for ${e.name}`} on:click={() => showGuides(e)}>
+                      Exercise guide
+                    </button>
+                    <button
                       aria-label={`Swap ${e.name}`}
                       on:click={() =>
                         open({
@@ -223,37 +292,14 @@
                           scope: "session",
                         })}
                     >
-                      <Icon name="swap_horiz" size={18} />
+                      Swap exercise
                     </button>
-                  </header>
-                  {#if t}<p class="eyebrow target-description">
-                      TARGET · {formatReps(t.reps)} · {formatRir(t.rir)}
-                    </p>{/if}{#each Array(count) as _, i}{@const saved =
-                      es.find((x: Row) => x.set_index === i)}<SetRow
-                      index={i}
-                      reps={t?.reps[i] ?? t?.reps.at(-1) ?? 10}
-                      rir={t?.rir[i] ?? t?.rir.at(-1) ?? 2}
-                      entry={saved}
-                      recent={es.filter((x: Row) => x.set_index < i).at(-1)}
-                      suggestion={previousSets.get(e.id)}
-                      active={(activeSet || firstUnfinished) ===
-                        `${e.slotId}:${i}`}
-                      activate={() => activateSet(e.slotId, i)}
-                      save={(w, r, ri) => saveSet(e, i, w, r, ri)}
-                    />{/each}<button
-                    class="ghost add-set"
-                    on:click={() => {
-                      extra = {
-                        ...extra,
-                        [e.slotId]: (extra[e.slotId] || 0) + 1,
-                      };
-                      activeSet = `${e.slotId}:${count}`;
-                    }}
-                  >
-                    + Add set
-                  </button>
-                </section>{/each}
-            </div>{/key}{/if}
+                  </div>
+                </details>
+              {/each}
+            </div>
+          {/key}
+        {/if}
         <footer class="session-pager two">
           <button
             class="soft"
@@ -272,7 +318,7 @@
         </footer>
       </div>
       <aside class="session-context" aria-label="Session details">
-        <section class="card session-panel">
+        <section class="session-panel">
           <h2>Session overview</h2>
           <p class="muted">{days[day]} · Week {week + 1} of {meso.num_weeks}</p>
           <p>{doneCount} of {plannedCount} planned sets logged</p>
@@ -286,7 +332,7 @@
         </section>
         <Plate calculator />
         {#if items.length}
-          <section class="card session-panel">
+          <section class="session-panel">
             <h2>Exercise history</h2>
             <table>
               <thead>
@@ -330,45 +376,188 @@
 
 <style>
   .session-header {
-    background: transparent;
-    border: 0;
     border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    padding: 8px 0 12px;
+    padding: 10px 0;
+    flex-wrap: wrap;
   }
   .session-header h1 {
-    font-size: clamp(21px, 4.8vw, 28px);
-    line-height: 1.1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: min(155px, 100%);
+    overflow-wrap: anywhere;
+    font-size: 20px;
+    line-height: 1.15;
+  }
+  .session-header button {
+    flex-shrink: 0;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .week-picker {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .week-picker::-webkit-scrollbar {
+    display: none;
+  }
+  .week-picker button {
+    flex: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border-bottom: 2px solid transparent;
+    color: var(--dim);
+    font-size: 13px;
+  }
+  .week-picker .selected {
+    border-color: var(--text);
+    color: var(--text);
+    font-weight: 700;
+  }
+  .day-picker {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    padding-block: 4px 8px;
+  }
+  .day-picker button {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 4px;
+    min-height: 44px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dim);
+  }
+  .day-picker button::after {
+    content: "";
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--group);
+  }
+  .day-picker .selected {
+    color: var(--text);
+    font-weight: 700;
+  }
+  .day-picker .selected::after {
+    width: 20px;
   }
   .exercise-card {
-    background: transparent;
-    border: 0;
     border-top: 1px solid var(--border);
-    border-radius: 0;
   }
-  .exercise-card > header .icon {
-    width: 44px;
-    height: 44px;
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    padding: 4px 0;
+    cursor: pointer;
+    list-style: none;
   }
-  .add-set {
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  .exercise-chevron {
+    display: inline-flex;
+    flex: none;
+    color: var(--dim);
+  }
+  details[open] .exercise-chevron {
+    transform: rotate(90deg);
+  }
+  .exercise-card .dot {
+    width: 12px;
+    height: 12px;
+  }
+  .exercise-summary {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .exercise-summary strong {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .eyebrow, .set-count {
+    font-size: 13px;
+  }
+  .set-count {
+    font-family: var(--mono);
+    color: var(--dim);
+  }
+  .done {
+    color: var(--success-text);
+  }
+  .set-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .set-table th {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dim);
+    text-align: left;
+    padding: 4px 0 4px 4px;
+  }
+  .set-table th:last-child {
+    text-align: center;
+  }
+  .set-column {
+    width: 28px;
+  }
+  .target-column {
+    width: 64px;
+  }
+  .rir-column {
+    width: 58px;
+  }
+  .logged-column {
+    width: 62px;
+  }
+  .exercise-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+    border-top: 1px solid var(--rule);
+  }
+  .exercise-actions button {
     min-height: 44px;
+    padding: 0 2px;
+    color: var(--primary);
+    text-decoration: underline;
+  }
+  .session-pager {
+    padding-block: 12px;
+    border-top: 1px solid var(--border);
   }
   .session-layout {
     display: grid;
     min-width: 0;
   }
-  .session-logger {
+  .session-logger,
+  .session-context {
     min-width: 0;
   }
   .session-context {
     display: none;
-    min-width: 0;
   }
   .session-panel {
-    padding: 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
   }
   .session-panel h2 {
-    font-size: 16px;
+    font-size: 17px;
     margin-bottom: 8px;
   }
   .session-panel p {
@@ -376,7 +565,7 @@
   }
   .session-panel progress {
     width: 100%;
-    accent-color: var(--group-text);
+    accent-color: var(--accent);
   }
   .session-panel table {
     width: 100%;
@@ -387,27 +576,64 @@
   .session-panel td {
     padding: 8px 0;
     text-align: left;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--rule);
   }
   .session-panel td {
     padding-left: 12px;
-    font-family: JetBrainsMono, monospace;
-    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+  }
+  @media (max-width: 639px) {
+    .session-header {
+      padding-inline: 16px;
+    }
+    .week-picker {
+      padding-inline: 8px;
+    }
+    .day-picker,
+    .session-pager {
+      padding-inline: 12px;
+    }
+    .exercise-list {
+      padding-inline: 4px;
+    }
+    summary,
+    .exercise-actions {
+      padding-inline: 12px 16px;
+    }
+    .exercise-summary {
+      display: grid;
+    }
+  }
+  @media (min-width: 640px) {
+    .session-header,
+    .log-page {
+      margin-inline: var(--workspace-gutter);
+    }
+    .session-header h1 {
+      font-size: 28px;
+    }
+    summary {
+      min-height: 44px;
+    }
+    .set-column {
+      width: 48px;
+    }
+    .target-column {
+      width: 92px;
+    }
+    .rir-column,
+    .logged-column {
+      width: 90px;
+    }
   }
   @media (min-width: 1024px) {
     .session-layout {
       grid-template-columns: minmax(0, 1.6fr) minmax(250px, 1fr);
       column-gap: 16px;
-      padding-inline: 16px;
-    }
-    .session-logger :global(.exercise-list),
-    .session-logger :global(.session-pager) {
-      padding-inline: 0;
     }
     .session-context {
       display: grid;
       align-content: start;
-      gap: 12px;
     }
   }
 </style>
