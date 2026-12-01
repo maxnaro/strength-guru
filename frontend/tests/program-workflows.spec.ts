@@ -161,6 +161,7 @@ test('populated log remains usable on desktop in light and dark modes', async ({
   const meso=state.mesocycles.find((m:any)=>m.is_active);
   await page.setViewportSize({width:1365,height:900});
   for (const colorScheme of ['light','dark'] as const) {
+    await page.addInitScript(theme => localStorage.setItem("sg-theme", theme), colorScheme);
     await page.emulateMedia({colorScheme});
     await ready(page,`/log?meso=${meso.id}&week=0&day=0`);
     await expect(page.locator('.exercise-card').first()).toBeVisible();

@@ -8,10 +8,13 @@ test('real API, direct URLs, semantic controls and missing assets', async ({ pag
   page.on('pageerror', e => errors.push(e.message));
   for (const path of ['/', '/today', '/log', '/meso', '/generate', '/import']) {
     await ready(page, path);
-    if(path==='/' || path==='/today')await expect(page).toHaveURL(/\/log$/);
-    await expect(page.getByRole('navigation', {name:'Main navigation'})).toBeVisible();
+    if(path==='/' || path==='/today')await expect(page).toHaveURL(/\/today$/);
+    const menu = page.getByRole('button', { name: 'Open navigation' });
+    if (await menu.isVisible()) await menu.click();
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expect(nav.getByRole('link')).toHaveText(['Today', 'Mesocycle', 'Log', 'Generate', 'Import']);
+    if (await menu.isVisible()) await page.keyboard.press('Escape');
   }
-  await expect(page.getByRole('navigation', {name:'Main navigation'}).getByRole('link')).toHaveText(['LOG', 'MESO']);
   expect((await request.get('/missing-file.js')).status()).toBe(404);
   expect((await request.get('/api/v1/unknown')).status()).toBe(404);
   expect((await request.post('/api/v1/commands', { headers: {origin: 'https://untrusted.example'}, data: {} })).status()).toBe(403);
@@ -40,7 +43,7 @@ test('offline set survives browser page restart and synchronizes exactly once', 
   expect(queued.outbox.some((q:any)=>q.body.type==='upsertSetEntry')).toBeTruthy();
   await page.close();
   const reopened = await context.newPage();
-  await reopened.goto('/log');
+  await reopened.goto('/today');
   await expect(reopened.locator('.sync-banner')).toContainText('pending sync');
   await reopened.getByRole('button', {name:'Monday',exact:true}).click();
   await expect(reopened.getByRole('button',{name:/Edit saved set/}).first()).toBeVisible();
@@ -98,7 +101,9 @@ test('calculator, theme and native dialogs support keyboard focus', async ({page
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();
   await expect(calculator).toBeFocused();
-  await page.getByRole('link',{name:'MESO',exact:true}).click();
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole('link',{name:'Mesocycle',exact:true}).click();
   await page.getByRole('button',{name:'About, backup and restore'}).click();
   await expect(page.getByRole('dialog',{name:'About StrengthGuru'})).toBeVisible();
   await page.keyboard.press('Escape');
@@ -194,7 +199,7 @@ test('home and legacy Today bookmarks preserve the selected set', async ({page, 
     await ready(page, `${path}?${query}`);
     await expect(page).toHaveURL(url =>
       url.pathname === '/log' && [...query].every(([key, value]) => url.searchParams.get(key) === value));
-    await expect(page.locator('.active-set').getByText('Set 2', {exact: true})).toBeVisible();
+    await expect(page.locator('.active-set').getByRole('rowheader', {name: 'Set 2', exact: true})).toBeVisible();
   }
 });
 
@@ -244,7 +249,8 @@ test('Log keeps the selected week in view and offers Today in the header', async
     })).toBe(true);
   };
 
-  await expect(header.locator('.plate, .eyebrow')).toHaveCount(0);
+  await expect(header.locator('.eyebrow')).toHaveCount(0);
+  await expect(header.locator('.plate')).toBeVisible();
   await expect(header.getByRole('button', {name: 'Rep Calculator'})).toBeVisible();
   await expect(selectedWeek).toHaveText('WEEK 9');
   await expectSelectedWeekInView();
@@ -269,10 +275,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`main screens meet automated WCAG checks in ${colorScheme} mode`, async ({ page }) => {
     test.setTimeout(60_000);
     const violations: any[] = [];
+    await page.addInitScript(theme => localStorage.setItem("sg-theme", theme), colorScheme);
     await page.emulateMedia({ colorScheme });
     for (const path of ['/', '/log', '/meso', '/generate', '/import']) {
       await ready(page, path);
-      if (path === '/log') await page.getByRole('button', { name: 'Monday', exact: true }).click();
+      if (path === '/') await page.getByRole('button', { name: 'Monday', exact: true }).click();
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
       violations.push(...results.violations.map(v => ({
         path, id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })),
@@ -281,3 +288,36 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(violations).toEqual([]);
   });
 }
+
+test('desktop header, history and mobile drawer share the session workspace', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await ready(page, '/today');
+  const header = page.getByRole('banner');
+  const navigation = header.getByRole('navigation', {name: 'Main navigation'});
+  await expect(navigation.getByRole('link', {name: 'Today', exact: true})).toHaveAttribute('aria-current', 'page');
+  await expect(header.getByRole('button', {name: 'Account'})).toBeVisible();
+  await expect(header.getByRole('button', {name: 'Open navigation'})).toBeHidden();
+  await page.getByRole('button', {name: 'Monday', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Plate calculator'})).toBeVisible();
+  await page.getByRole('button', {name: /^Log set/}).first().click();
+  await expect(page.getByRole('button', {name: /Edit saved set/}).first()).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', {name: 'Log', exact: true}).click();
+  const history = page.getByRole('table', {name: 'Logged sessions'});
+  await history.getByRole('button').first().click();
+  await expect(page).toHaveURL(/week=0&day=0/);
+  await page.setViewportSize({width: 393, height: 852});
+  await expect(page.getByRole('heading', {name: 'Plate calculator'})).toBeHidden();
+  await expect(navigation).toBeHidden();
+  const menu = page.getByRole('button', {name: 'Open navigation'});
+  await menu.click();
+  await expect(page.getByRole('dialog', {name: 'Navigation'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+
+  const weight = page.getByRole('spinbutton', {name: 'WEIGHT (KG)', exact: true});
+  const startingWeight = Number(await weight.inputValue());
+  await page.getByRole('button', {name: 'Increase WEIGHT (KG)', exact: true}).click();
+  await expect(weight).toHaveValue(String(startingWeight + 2.5));
+  await page.getByRole('button', {name: 'Decrease WEIGHT (KG)', exact: true}).click();
+  await expect(weight).toHaveValue(String(startingWeight));
+});
