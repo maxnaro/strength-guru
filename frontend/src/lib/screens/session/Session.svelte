@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getAppContext } from "$lib/app/context";
@@ -153,7 +153,10 @@
     void goto(`${path}?${q}`);
   }
 
+  // A double tap must not land on the next set after the first log re-renders the table.
+  let saving = false;
   async function log(item: SessionExercise, i: number) {
+    if (saving) return;
     const key = draftKey(item.slotId, i);
     const { weight, reps, rir } = unsaved.get(key) ?? item.sets[i].prefill;
     if (!Number.isFinite(weight) || weight < 0 || weight > 500) {
@@ -166,6 +169,7 @@
     }
     invalid = "";
     const { week, day } = selected!;
+    saving = true;
     await run(async () => {
       const s = await training.command("getOrCreateSessionLog", {
         mesoId: meso!.id,
@@ -186,6 +190,8 @@
       unsaved.delete(key);
       if (page.url.searchParams.has("set")) go(week, day);
     });
+    await tick();
+    requestAnimationFrame(() => (saving = false));
   }
 </script>
 

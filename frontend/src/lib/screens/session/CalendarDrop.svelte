@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { days, dateValue, label, plan, truth, type Row, type Tables } from "$lib/domain/training";
+  import { days, label, plan, truth, type Row, type Tables } from "$lib/domain/training";
 
   let {
     tables,
