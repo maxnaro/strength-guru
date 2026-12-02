@@ -186,6 +186,32 @@ describe("AI jobs", () => {
     expect(calls.length).toBe(count);
   });
 
+  it("keeps following the job when the cancel request fails, and retries the DELETE", async () => {
+    let deleteFails = true;
+    const { jobs, calls } = setup({
+      jobs: (path, method, body) => {
+        if (method === "POST") return { id: body.id, state: "queued" };
+        if (method === "DELETE") {
+          if (deleteFails) throw new Error("offline");
+          return { ok: true };
+        }
+        return { id: path.slice(5), state: "running" };
+      },
+    });
+    void jobs.start("generate", { description: "x" });
+    await flush();
+    const id = calls[0].body.id;
+    await expect(jobs.cancel()).rejects.toThrow("offline");
+    expect(get(jobs.state)).toMatchObject({ status: "running", error: "offline" });
+    const before = calls.filter((c) => c.path === `jobs/${id}` && !c.method).length;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(calls.filter((c) => c.path === `jobs/${id}` && !c.method).length).toBeGreaterThan(before);
+    deleteFails = false;
+    await jobs.cancel();
+    expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual([`jobs/${id}`, `jobs/${id}`]);
+    expect(get(jobs.state).status).toBe("idle");
+  });
+
   it("stops polling when disposed", async () => {
     const { jobs, calls } = setup({
       jobs: (path, method, body) =>
@@ -249,6 +275,20 @@ describe("restore", () => {
     expect(get(second.jobs.state).status).toBe("review");
     await second.jobs.discard();
     expect([...second.drafts.keys()].filter((k) => k.startsWith("active:"))).toEqual([]);
+  });
+
+  it("does not overwrite a job started while restoring", async () => {
+    const { jobs, drafts, session } = setup({
+      jobs: (path, method, body) =>
+        method === "POST" ? { id: body.id, state: "queued" } : { id: path.slice(5), state: "running" },
+    });
+    session.setItem("sg-workflow:acct", "w3");
+    drafts.set("request:w3", { id: "w3", epoch: "e1", kind: "csv", input: { csv: "x" } });
+    const restoring = jobs.restore();
+    void jobs.start("generate", { description: "new" });
+    await restoring;
+    await flush();
+    expect(get(jobs.state)).toMatchObject({ status: "running", kind: "generate" });
   });
 
   it("recovers an unsent request so retry sends the same id", async () => {

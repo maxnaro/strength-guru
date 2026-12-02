@@ -129,6 +129,7 @@ export function createJobs(ctx: JobsContext): Jobs {
   const closed = () => disposed || !!ctx.signal?.aborted;
   const set = (patch: Partial<JobState>) => state.update((s) => ({ ...s, ...patch }));
   const busy = () => ["sending", "running"].includes(get(state).status);
+  const starting = () => busy() || !!pending;
   function remember(id: string) {
     workflowId = id;
     session?.setItem(workflowKey, id);
@@ -227,6 +228,7 @@ export function createJobs(ctx: JobsContext): Jobs {
 
   async function restoreFallback() {
     const [requests, actives] = await Promise.all([drafts.listDrafts("request:"), drafts.listDrafts("active:")]);
+    if (starting()) return;
     if (requests.length) return recover(requests[0].value);
     if (!actives.length) return;
     const workflows = new Map(actives.map((d) => [d.value, d.key.slice("active:".length)]));
@@ -234,7 +236,7 @@ export function createJobs(ctx: JobsContext): Jobs {
       const list = await ctx.api<Row>("jobs");
       const js: Row[] = Array.isArray(list) ? list : list?.jobs || [];
       const job = js.find((j) => workflows.has(j.id) && ["queued", "running", "complete"].includes(j.state));
-      if (job && !closed()) {
+      if (job && !closed() && !starting()) {
         remember(workflows.get(job.id)!);
         set({ kind: job.kind });
         void poll(job.id, false);
@@ -263,10 +265,19 @@ export function createJobs(ctx: JobsContext): Jobs {
     async cancel() {
       const sent = jobId;
       const workflow = workflowId;
+      if (sent) {
+        // Keep following the job until the server confirms the cancel, so a failed
+        // request leaves it visible and a second Cancel retries the DELETE.
+        try {
+          await ctx.api(`jobs/${sent}`, "DELETE");
+        } catch (e) {
+          set({ error: message(e) });
+          throw e;
+        }
+      }
       stop();
       pending = null;
       jobId = "";
-      if (sent) await ctx.api(`jobs/${sent}`, "DELETE");
       await clearDrafts(workflow);
       settle({});
     },
@@ -292,6 +303,8 @@ export function createJobs(ctx: JobsContext): Jobs {
       stopForm = form.subscribe((f) => {
         void drafts.writeDraft(`generation:${tabId}`, { ...f, basisMode: "inspiration" }).catch(() => {});
       });
+      // A job the user started while the drafts were loading wins.
+      if (starting()) return;
       if (draft) state.set({ status: "review", review: draft });
       else if (request) recover(request);
       else if (active) void poll(active, false);

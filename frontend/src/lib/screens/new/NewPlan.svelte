@@ -47,13 +47,13 @@
     const source = active;
     // Program commands need a connection and an empty outbox; run shows why one failed.
     const ok = await run(async () => {
-      let id: string | undefined;
-      if (action === "duplicate") {
-        await training.command("duplicateMeso", { id: source!.id, name, newName: name });
-      } else {
-        id = (await training.command("createMeso", { name }))?.id;
-      }
-      id ??= ($training.tables.mesocycles || []).find((m: Row) => !before.has(m.id))?.id;
+      const result =
+        action === "duplicate"
+          ? await training.command("duplicateMeso", { id: source!.id, name, newName: name })
+          : await training.command("createMeso", { name });
+      // duplicateMeso returns no row today, so fall back to the plan that just appeared.
+      const id: string | undefined =
+        result?.id ?? ($training.tables.mesocycles || []).find((m: Row) => !before.has(m.id))?.id;
       if (!id) throw new Error(`“${name}” was saved. Open Plans to make it active.`);
       await training.command("activateMeso", { id });
     });
