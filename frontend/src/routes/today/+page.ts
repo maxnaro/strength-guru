@@ -1,5 +1,6 @@
-import { redirect } from '@sveltejs/kit';
+import { redirect } from "@sveltejs/kit";
+import { legacyTarget } from "$lib/app/legacy";
 
 export function load({ url }: { url: URL }) {
-  if (url.searchParams.has('week')) redirect(307, `/log${url.search}`);
+  redirect(307, legacyTarget(url));
 }
