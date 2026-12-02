@@ -94,6 +94,20 @@ describe('DraftEditor', () => {
     await ed.rename('New');
     expect(ed.view().name).toBe('New');
   });
+  it('draft resetDay clears exercises and label', async () => {
+    const { ed, onChange, review } = make();
+    await ed.resetDay(0);
+    expect(review.days[0].exercises).toEqual([]);
+    expect(review.days[0].label).toBeNull();
+    expect(ed.view().days[0].exercises).toEqual([]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+  it('draft swapDays(a, a) is a no-op', async () => {
+    const { ed, onChange } = make();
+    await ed.swapDays(0, 0);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(ed.view().days[0].exercises).toHaveLength(2);
+  });
   it('draft calls onChange', async () => {
     const { ed, onChange, review } = make();
     await ed.rename('X');
@@ -152,6 +166,18 @@ describe('ReplicaEditor', () => {
       ['duplicateDay', { mesoId: 'm', fromIdx: 0, toIdx: 3, dayA: 0, dayB: 3 }],
       ['clearDay', { mesoId: 'm', dayIdx: 0 }],
     ]);
+  });
+  it('replica resetDay sends clearProgramDay', async () => {
+    const { ed, calls } = rig();
+    await ed.resetDay(2);
+    expect(calls).toEqual([['clearProgramDay', { mesoId: 'm', dayIdx: 2 }]]);
+  });
+  it('replica swapDays(a, a) and deleteWeek on last week send nothing', async () => {
+    const { ed, calls } = rig();
+    await ed.swapDays(1, 1);
+    const one = new ReplicaEditor(tables, () => ({ ...meso, num_weeks: 1 }), ed['command']);
+    await one.deleteWeek(0);
+    expect(calls).toEqual([]);
   });
   it('replica addExercise issues findOrCreate, createExerciseSlot, setDayOverride', async () => {
     const { ed, calls } = rig();
