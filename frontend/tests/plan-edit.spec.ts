@@ -1,6 +1,6 @@
 import { test } from './fixtures';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { monday, offlineReady, ready } from './helpers';
+import { monday, offlineReady, ready, replica } from './helpers';
 import { progression } from '../src/lib/domain/training';
 import AxeBuilder from '@axe-core/playwright';
 import { show } from '../src/lib/screens/plan/cells';
@@ -55,9 +55,13 @@ test('editing week 2 reps persists after reload', async ({ page, request }) => {
   await openPress(page);
   await page.getByLabel('Week 2 reps').fill('11');
   await page.getByLabel('Week 2 reps').press('Tab');
+  await expect(page.getByLabel('Week 2 reps')).toHaveValue('11');
   const meso = (await snapshot(request)).mesocycles.find((m: any) => m.is_active);
   await expect.poll(async () => (await snapshot(request)).week_targets.some((t: any) =>
     t.mesocycle_id === meso.id && t.week_idx === 1 && String(t.reps).split(',').every((r: string) => r === '11'))).toBe(true);
+  // Reload only once the client has its confirmation too, not just the server.
+  await expect.poll(async () => (await replica(page)).outbox.length).toBe(0);
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   await page.reload();
   await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   await exercises(page).nth(1).click();
