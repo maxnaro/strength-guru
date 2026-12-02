@@ -1,1 +1,3 @@
-<!-- Content is preserved by the shared application shell. -->
+<main>
+  <h1>Today</h1>
+</main>

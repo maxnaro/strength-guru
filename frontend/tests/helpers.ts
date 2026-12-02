@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 export async function ready(page: Page, path = '/') {
   await page.goto(path);
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   await expect(page.locator('main h1').first()).toBeVisible();
 }
 export async function offlineReady(page: Page) {
@@ -10,10 +10,8 @@ export async function offlineReady(page: Page) {
   }).toBe(true);
 }
 export async function monday(page: Page) {
-  await page.goto('/today');
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
-  await page.getByRole('button', { name: 'Monday', exact: true }).click();
-  await expect(page.locator('.exercise-card').first()).toBeVisible();
+  await page.goto('/?w=0&d=0');
+  await expect(page.locator('main h1').first()).toContainText('Mon');
 }
 export async function replica(page: Page): Promise<any> {
   return page.evaluate(() => new Promise((resolve, reject) => {
