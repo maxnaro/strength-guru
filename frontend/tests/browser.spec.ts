@@ -267,10 +267,19 @@ test('interactive controls on Session and Plan are at least 44px', async ({ page
     for (let i = 0; i < n; i++) {
       const el = loc.nth(i);
       if (!(await el.isVisible())) continue;
+      // Centre it so points just outside the box are inside the viewport (elementFromPoint returns null off-screen).
+      await el.evaluate(b => b.scrollIntoView({ block: 'center' }));
       const box = (await el.boundingBox())!;
-      // B5 buttons are 40px tall with a ::after that extends the hit area by 2px top and bottom.
-      const hit = await el.evaluate(b => b.matches('button.secondary') ? parseFloat(getComputedStyle(b, '::after').height) : 0);
-      if (hit) box.height = hit;
+      if (await el.evaluate(b => b.matches('button.secondary'))) {
+        // B5 buttons are 40px tall; an ::after extends the hit area by about 4px each side. Hit-test just outside the box
+        // so a clipped, covered or pointer-events:none pseudo-element (or a neighbour stealing the area) fails.
+        const cx = box.x + box.width / 2;
+        for (const y of [box.y - 2, box.y + box.height + 2]) {
+          const owned = await el.evaluate((b, [px, py]) => b.contains(document.elementFromPoint(px, py)), [cx, y]);
+          if (!owned) short.push(`${label}[${i}] ${(await el.textContent())?.trim().slice(0, 20)} hit area missing at y=${Math.round(y)}`);
+        }
+        continue;
+      }
       if (box.height < 43.5 || (square && box.width < 43.5)) short.push(`${label}[${i}] ${(await el.textContent())?.trim().slice(0, 20)} ${Math.round(box.width)}x${Math.round(box.height)}`);
     }
   };
