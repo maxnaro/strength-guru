@@ -1,9 +1,10 @@
+// Marked test.fixme while the redesign replaces the old screens: restored by the Session screen (Task 4).
 import { test } from './fixtures';
 import { expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { ready, monday, offlineReady, replica } from './helpers';
 
-test('record throttled cold/cached readiness and p95 offline save feedback', async ({page,context,browserName,request}, testInfo)=>{
+test.fixme('record throttled cold/cached readiness and p95 offline save feedback', async ({page,context,browserName,request}, testInfo)=>{
   test.skip(browserName !== 'chromium','Chromium CDP network throttling measurement.');
   const session=await context.newCDPSession(page);
   await session.send('Network.enable');

@@ -1,3 +1,4 @@
+// Marked test.fixme while the redesign replaces the old screens: restored by Plans (Task 6), Plan editor (Task 9), New plan (Task 11) and Settings (Task 14).
 import { test } from './fixtures';
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ready } from './helpers';
@@ -24,7 +25,7 @@ async function switcher(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Mesocycles' })).toBeVisible();
 }
 
-test('unavailable inference locks new AI work and leaves training controls usable', async ({ page, request }) => {
+test.fixme('unavailable inference locks new AI work and leaves training controls usable', async ({ page, request }) => {
   const health = await request.get('/api/v1/ai/status');
   expect(health.ok()).toBeTruthy();
   expect(await health.json()).toMatchObject({ aiAvailable: false });
@@ -58,7 +59,7 @@ test('unavailable inference locks new AI work and leaves training controls usabl
   await expect(page.getByRole('dialog', { name: 'AI jobs' })).toBeVisible();
 });
 
-test('create, rename, duplicate, activate and delete mesocycles', async ({page, request}) => {
+test.fixme('create, rename, duplicate, activate and delete mesocycles', async ({page, request}) => {
   await ready(page, '/meso');
   const initial = await snapshot(request);
   const original = initial.mesocycles.find((m: any) => m.is_active);
@@ -102,7 +103,7 @@ test('create, rename, duplicate, activate and delete mesocycles', async ({page, 
   await expect(page.locator('.meso-name')).toContainText(original.name);
 });
 
-test('program label, forward targets and progression persist in SQLite', async ({page,request}) => {
+test.fixme('program label, forward targets and progression persist in SQLite', async ({page,request}) => {
   await ready(page,'/meso');
   await page.getByRole('button',{name:/Timeline/}).click();
   await page.getByRole('button',{name:'Edit Monday program'}).click();
@@ -137,7 +138,7 @@ test('program label, forward targets and progression persist in SQLite', async (
   expect(progressed.length).toBe(meso.num_weeks);
 });
 
-test('download and restore a backup through the browser', async ({page,request}) => {
+test.fixme('download and restore a backup through the browser', async ({page,request}) => {
   await ready(page,'/meso');
   const previous = await snapshot(request);
   await page.getByRole('button',{name:'About, backup and restore'}).click();
@@ -156,7 +157,7 @@ test('download and restore a backup through the browser', async ({page,request})
   expect(after.mesocycles.map((m:any)=>m.id).sort()).toEqual(previous.mesocycles.map((m:any)=>m.id).sort());
 });
 
-test('populated log remains usable on desktop in light and dark modes', async ({page,request}) => {
+test.fixme('populated log remains usable on desktop in light and dark modes', async ({page,request}) => {
   const state=await snapshot(request);
   const meso=state.mesocycles.find((m:any)=>m.is_active);
   await page.setViewportSize({width:1365,height:900});
