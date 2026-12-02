@@ -1,4 +1,9 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+/**
+ * Opens a path and waits until the first sync of this page load has finished.
+ * "synced" needs `connected`, which the store sets only after a completed push and pull,
+ * so a cached replica alone cannot satisfy it. It also means nothing is pending.
+ */
 export async function ready(page: Page, path = '/') {
   await page.goto(path);
   await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
@@ -30,4 +35,15 @@ export async function replica(page: Page): Promise<any> {
     };
     request.onerror = () => reject(request.error);
   }));
+}
+
+/** Restores the seeded demo program on the server, for specs that edit or log. */
+export async function reseed(request: APIRequestContext, baseURL: string) {
+  const state = await (await request.get('/api/v1/sync')).json();
+  const program = state.revisions.find((r: any) => r.resource === 'program')?.revision || 0;
+  const reset = await request.post('/api/v1/commands', {
+    headers: { origin: new URL(baseURL).origin },
+    data: { operationId: crypto.randomUUID(), epoch: state.epoch, type: 'forceReseed', payload: {}, expectedRevision: program },
+  });
+  expect(reset.ok(), await reset.text()).toBeTruthy();
 }
