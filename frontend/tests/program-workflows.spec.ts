@@ -1,4 +1,4 @@
-// Two specs stay test.fixme until their screens exist: backup download/restore (Settings, Task 14) and the populated desktop log (desktop session pass).
+// One spec stays test.fixme until its screen exists: the populated desktop log (desktop session pass).
 import { test } from './fixtures';
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ready } from './helpers';
@@ -209,12 +209,11 @@ test('program label, forward targets and progression persist in SQLite', async (
   expect(targets(await snapshot(request)).length).toBe(meso.num_weeks);
 });
 
-test.fixme('download and restore a backup through the browser', async ({page,request}) => {
-  await ready(page,'/meso');
+test('download and restore a backup through the browser', async ({page,request}) => {
+  await ready(page,'/settings');
   const previous = await snapshot(request);
-  await page.getByRole('button',{name:'About, backup and restore'}).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button',{name:/Backup/}).click();
+  await page.getByRole('button',{name:/^Save backup/}).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('strength-guru.sqlite');
   const file = await download.path();
@@ -223,7 +222,7 @@ test.fixme('download and restore a backup through the browser', async ({page,req
   await expect(page.getByRole('dialog',{name:'Restore backup'})).toBeVisible();
   await page.getByRole('button',{name:'Restore this backup'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   const after = await snapshot(request);
   expect(after.mesocycles.map((m:any)=>m.id).sort()).toEqual(previous.mesocycles.map((m:any)=>m.id).sort());
 });

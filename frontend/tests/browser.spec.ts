@@ -1,20 +1,15 @@
-// Specs marked test.fixme await their screens: Sync (Task 5), Plans (Task 6), Plan editor (Task 9), Swap/Guide (Task 13) and Settings (Task 14).
+// The desktop header and mobile drawer spec stays test.fixme until the desktop layout pass (Task 16).
 import { test, signIn } from './fixtures';
 import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ready, monday, offlineReady, replica } from './helpers';
 
-test.fixme('real API, direct URLs, semantic controls and missing assets', async ({ page, request }) => {
+test('real API, direct URLs, semantic controls and missing assets', async ({ page, request }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  for (const path of ['/', '/today', '/log', '/meso', '/generate', '/import']) {
+  for (const path of ['/', '/plans', '/history', '/settings', '/new', '/sync']) {
     await ready(page, path);
-    if(path==='/' || path==='/today')await expect(page).toHaveURL(/\/today$/);
-    const menu = page.getByRole('button', { name: 'Open navigation' });
-    if (await menu.isVisible()) await menu.click();
-    const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(nav.getByRole('link')).toHaveText(['Today', 'Mesocycle', 'Log', 'Generate', 'Import']);
-    if (await menu.isVisible()) await page.keyboard.press('Escape');
+    await expect(page.locator('main h1').first()).toBeVisible();
   }
   expect((await request.get('/missing-file.js')).status()).toBe(404);
   expect((await request.get('/api/v1/unknown')).status()).toBe(404);
@@ -93,14 +88,20 @@ test.describe('Network fault injection', () => {
   });
 });
 
-test.fixme('theme and native dialogs support keyboard focus', async ({page})=>{
+test('theme and native dialogs support keyboard focus', async ({page})=>{
   await ready(page);
   await page.getByRole('button',{name:'Open menu'}).click();
-  await page.getByRole('link',{name:'Settings',exact:true}).click();
-  await page.getByRole('button',{name:'About, backup and restore'}).click();
-  await expect(page.getByRole('dialog',{name:'About StrengthGuru'})).toBeVisible();
+  await page.getByRole('link',{name:/^Settings/}).click();
+  const theme=page.getByRole('button',{name:/^Theme/});
+  await theme.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('radio',{name:'Auto'})).toBeVisible();
+  await page.getByRole('button',{name:/^Wipe all data/}).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog',{name:'Wipe all data?'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/^Wipe all data/})).toBeFocused();
 });
 
 test('conflicting edits retain local data until explicitly discarded', async ({page,context,browser,baseURL,request})=>{
@@ -219,14 +220,13 @@ test('day buttons are 44px targets and stop at the ends of the block', async ({p
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test.fixme(`main screens meet automated WCAG checks in ${colorScheme} mode`, async ({ page }) => {
+  test(`main screens meet automated WCAG checks in ${colorScheme} mode`, async ({ page }) => {
     test.setTimeout(60_000);
     const violations: any[] = [];
     await page.addInitScript(theme => localStorage.setItem("sg-theme", theme), colorScheme);
     await page.emulateMedia({ colorScheme });
-    for (const path of ['/', '/log', '/meso', '/generate', '/import']) {
+    for (const path of ['/', '/new', '/plan', '/settings']) {
       await ready(page, path);
-      if (path === '/') await page.getByRole('button', { name: 'Monday', exact: true }).click();
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
       violations.push(...results.violations.map(v => ({
         path, id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })),
