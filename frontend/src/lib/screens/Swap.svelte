@@ -42,8 +42,11 @@
       .filter((e) => !q || String(e.name).toLowerCase().includes(q))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   });
+  // Offer Add unless the list already shows this exact name. A name from another muscle group
+  // is not listed, and findOrCreateExerciseByName reuses the existing exercise for it.
   const exists = $derived(
-    Boolean(query) && (tables.exercises as Row[]).some((e) => String(e.name).toLowerCase() === query.toLowerCase()),
+    Boolean(query) &&
+      [current, ...candidates].some((e) => String(e?.name).toLowerCase() === query.toLowerCase()),
   );
 
   const kg = (n: number) => String(Math.round(n * 10) / 10);
