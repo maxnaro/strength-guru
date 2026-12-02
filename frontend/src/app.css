@@ -39,11 +39,11 @@
 [data-theme="light"] {
   --paper: #f4f2ec;
   --ink: #1a1a1a;
-  --dim: #76736b;
+  --dim: #6a675f;
   --rule: #cfcbc0;
   --tint: #e9e6dd;
   --field: #ffffff;
-  --signal: #ff4f00;
+  --signal: #e84800;
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -109,13 +109,13 @@ td {
   font-size: 18px;
 }
 
-input,
+input:not([type="checkbox"]):not([type="radio"]),
 select {
   font: 600 18px/1.2 var(--cond);
   color: var(--ink);
   background: var(--field);
   border: 1.5px solid var(--ink);
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 8px;
 }
 

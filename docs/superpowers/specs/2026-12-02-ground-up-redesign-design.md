@@ -69,11 +69,11 @@ The owner picked **A**.
 |---|---|---|
 | paper | `#f4f2ec` | Page background |
 | ink | `#1a1a1a` | Text, rules under headers, primary button fill, input borders |
-| dim | `#76736b` | Secondary text, labels, done rows |
+| dim | `#6a675f` | Secondary text, labels, done rows |
 | rule | `#cfcbc0` | Row separators |
 | tint | `#e9e6dd` | Expanded row, warning bar, deload cells |
 | field | `#ffffff` | Input background |
-| signal | `#ff4f00` | Only for plan-target ticks and warning markers. Never decoration, never text. |
+| signal | `#e84800` | Only for plan-target ticks and warning markers. Never decoration, never text. |
 
 ### Colour (dark)
 
@@ -368,7 +368,7 @@ These parts are new rather than restyled, so they need tests:
 ## Calls made during design (not explicitly confirmed by the owner)
 
 - The History index uses option A.
-- Orange `#ff4f00` is reserved for target ticks and warnings.
+- Orange `#e84800 (light) / #ff4f00 (dark)` is reserved for target ticks and warnings.
 - Dark palette values.
 - Auto theme as the default.
 - The sync indicator appears only when there's a problem.
