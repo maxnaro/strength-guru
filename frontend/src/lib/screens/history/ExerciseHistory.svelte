@@ -107,7 +107,7 @@
 </main>
 
 {#snippet row(s: HSession)}
-  <span class="date">{when(s.date)}{#if s.deload}<b class="dl" title="Deload">DL</b>{/if}</span>
+  <span class="date">{when(s.date)}{#if s.deload}<b class="dl"><span aria-hidden="true">DL</span><span class="sr-only">Deload</span></b>{/if}</span>
   <span class="sets">{s.sets.map((x) => `${kg(x.weight)}×${x.reps}`).join(" · ")}</span>
 {/snippet}
 

@@ -13,7 +13,7 @@
   import { createServiceWorkerUpdates } from "$lib/app/update";
   import { accountDrafts } from "$lib/domain/drafts";
   import Logo from "$lib/ui/Logo.svelte";
-  import { menuLinks } from "./session/Menu.svelte";
+  import { menuLinks } from "./session/menuLinks";
   import type { GateReady } from "./Gate.svelte";
 
   let { account, training, session, signOut, children }: GateReady & { children: Snippet } =
