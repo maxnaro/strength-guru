@@ -1,7 +1,11 @@
 import { test } from './fixtures';
 import { expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ready, monday } from './helpers';
+import { ready, monday, reseed } from './helpers';
+
+// Logging edits the shared demo account, so start each test from the seed.
+test.beforeEach(async ({ request, baseURL }) => reseed(request, baseURL!));
+test.afterAll(async ({ request, baseURL }) => reseed(request, baseURL!));
 
 const weight = (page: Page) => page.getByRole('spinbutton', { name: 'Weight (kg)', exact: true });
 const reps = (page: Page) => page.getByRole('spinbutton', { name: 'Reps', exact: true });
@@ -40,6 +44,52 @@ test('double tap logs only one set', async ({ page }) => {
   await page.clock.setFixedTime(new Date(base.getTime() + 500));
   await second.click();
   await expect(page.getByRole('button', { name: 'Edit saved set 2', exact: true })).toBeVisible();
+});
+
+test('logging out of order stays in the opened exercise', async ({ page }) => {
+  await ready(page, '/?w=5&d=1');
+  const second = page.locator('main section').nth(1);
+  await second.getByRole('heading').getByRole('button').click();
+  await expect(second.getByRole('button', { name: 'Log set 1', exact: true })).toBeVisible();
+  await second.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(second.getByRole('button', { name: 'Edit saved set 1', exact: true })).toBeVisible();
+  await expect(second.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Log set \d+$/ })).toHaveCount(1);
+  await page.waitForTimeout(450); // past the post-log cooldown
+  await second.getByRole('button', { name: 'Log set 2', exact: true }).click();
+  await expect(second.getByRole('button', { name: 'Log set 3', exact: true })).toBeVisible();
+});
+
+test('editing a saved set keeps logging in that exercise', async ({ page }) => {
+  await ready(page, '/?w=5&d=1');
+  const second = page.locator('main section').nth(1);
+  await second.getByRole('heading').getByRole('button').click();
+  await second.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(second.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+  await second.getByRole('button', { name: 'Edit saved set 1', exact: true }).click();
+  await reps(page).fill('9');
+  await page.waitForTimeout(450); // past the post-log cooldown
+  await second.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(setRow(page, 1).getByRole('cell').nth(1)).toHaveText('9');
+  await expect(second.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+});
+
+test('the last set of an exercise moves on to the next exercise', async ({ page }) => {
+  await ready(page, '/?w=5&d=1');
+  const sections = page.locator('main section');
+  const second = sections.nth(1);
+  await second.getByRole('heading').getByRole('button').click();
+  const total = Number((await second.locator('.count').textContent())!.split('/')[1]);
+  for (let n = 1; n <= total; n++) {
+    await second.getByRole('button', { name: `Log set ${n}`, exact: true }).click();
+    if (n < total) {
+      await expect(second.getByRole('button', { name: `Log set ${n + 1}`, exact: true })).toBeVisible();
+      await page.waitForTimeout(450); // past the post-log cooldown
+    }
+  }
+  // Exercise 1 still has open sets, but logging continues forward with exercise 3.
+  await expect(second.locator('.count')).toHaveText(`${total}/${total}`);
+  await expect(sections.nth(2).getByRole('button', { name: 'Log set 1', exact: true })).toBeVisible();
 });
 
 test('rejects invalid reps without logging', async ({ page }) => {

@@ -140,7 +140,8 @@
     go(selected!.week, selected!.day, `${item.slotId}:${next}`);
   }
   function addSet(item: SessionExercise) {
-    extraByDay[dayKey] = { ...extraByDay[dayKey], [item.slotId]: (extraByDay[dayKey]?.[item.slotId] ?? 0) + 1 };
+    // Grow from what is shown, which can exceed the plan when logged sets go beyond it.
+    extraByDay[dayKey] = { ...extraByDay[dayKey], [item.slotId]: item.total + 1 - item.planned };
     go(selected!.week, selected!.day, `${item.slotId}:${item.total}`);
   }
   function leave(path: "/swap" | "/guide", item: SessionExercise) {
@@ -153,6 +154,18 @@
     });
     if (params.has("meso")) q.set("meso", params.get("meso")!);
     void goto(`${path}?${q}`);
+  }
+
+  /** The set to log after set `i` of `item`, from the view as it was before the log. */
+  function nextSet(item: SessionExercise, i: number) {
+    const same = item.sets.find((s) => s.index !== i && !s.done);
+    if (same) return { slotId: item.slotId, index: same.index };
+    const at = view.findIndex((e) => e.slotId === item.slotId);
+    for (const ex of view.slice(at + 1)) {
+      const open = ex.sets.find((s) => !s.done);
+      if (open) return { slotId: ex.slotId, index: open.index };
+    }
+    return null;
   }
 
   // A double tap must not land on the next set after the first log re-renders the table:
@@ -193,7 +206,12 @@
         loggedAt: new Date().toISOString(),
       });
       unsaved.delete(key);
-      if (page.url.searchParams.has("set")) go(week, day);
+      // With no set in the URL the active set already follows the day order. Otherwise stay
+      // in this exercise, then move to the next exercise with open sets, and only then wrap.
+      if (page.url.searchParams.has("set")) {
+        const next = nextSet(item, i);
+        go(week, day, next ? `${next.slotId}:${next.index}` : undefined);
+      }
     });
     loggedAt = Date.now();
     saving = false;
