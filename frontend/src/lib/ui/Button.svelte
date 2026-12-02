@@ -58,7 +58,8 @@
   .secondary::after {
     content: "";
     position: absolute;
-    inset: -2px 0;
+    /* The border (1.5px) sits outside the padding box this is measured from, so -4px gives a 44px hit area. */
+    inset: -4px 0;
   }
   .secondary:active:not(:disabled) {
     transform: translate(2px, 2px);
