@@ -1,4 +1,4 @@
-// Marked test.fixme while the redesign replaces the old screens: restored by Settings (Task 14) and the desktop session pass.
+// Two specs stay test.fixme until their screens exist: backup download/restore (Settings, Task 14) and the populated desktop log (desktop session pass).
 import { test } from './fixtures';
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ready } from './helpers';
