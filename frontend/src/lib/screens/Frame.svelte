@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { writable } from "svelte/store";
+  import { goto } from "$app/navigation";
   import {
     createAiAvailability,
     createApi,
@@ -24,6 +25,7 @@
     const api = createApi(account);
     const ai = createAiAvailability(api);
     const sw = createServiceWorkerUpdates(() => account.assertActive());
+    const drafts = accountDrafts(account.id);
     const ctx: AppContext = {
       training,
       account,
@@ -34,8 +36,16 @@
       aiAvailable: ai.aiAvailable,
       updateReady: sw.updateReady,
       applyUpdate: () => void sw.applyUpdate().catch(() => {}),
-      drafts: accountDrafts(account.id),
-      jobs: createJobs({ training }),
+      drafts,
+      jobs: createJobs({
+        training,
+        api,
+        drafts,
+        aiAvailable: ai.aiAvailable,
+        accountId: account.id,
+        signal: account.signal,
+        navigate: (path) => goto(path),
+      }),
       signOut,
     };
     return { ctx, ai, sw };
@@ -47,9 +57,13 @@
   onMount(() => {
     const stopAi = ai.start();
     const stopSw = sw.start();
+    ctx.jobs.restore().catch((e) => {
+      if (!account.signal.aborted) error.set(`Could not open saved AI jobs: ${e instanceof Error ? e.message : e}`);
+    });
     return () => {
       stopAi();
       stopSw();
+      ctx.jobs.dispose();
     };
   });
 </script>

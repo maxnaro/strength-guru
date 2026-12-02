@@ -8,6 +8,7 @@
   import Confirm from "$lib/ui/Confirm.svelte";
   import NameDialog from "$lib/ui/NameDialog.svelte";
   import ScreenHeader from "$lib/ui/ScreenHeader.svelte";
+  import WarnBar from "$lib/ui/WarnBar.svelte";
   import type { Target } from "./cells";
   import DaySwitcher, { dayName } from "./DaySwitcher.svelte";
   import ExerciseDialog from "./ExerciseDialog.svelte";
@@ -24,6 +25,8 @@
     onstart,
     ondiscard,
     onfix,
+    fixLocked = false,
+    notice,
   }: {
     editor: PlanEditor;
     mode: "review" | "edit";
@@ -31,6 +34,9 @@
     onstart?: () => void;
     ondiscard?: () => void;
     onfix?: (warnings: Row[]) => void;
+    fixLocked?: boolean;
+    /** A review-only notice above the warnings, such as a result from a restored dataset. */
+    notice?: string;
   } = $props();
 
   const { training, run } = getAppContext();
@@ -207,7 +213,10 @@
   </div>
 
   <MuscleCheck {view} weekIdx={view.currentWeek ?? 0} />
-  {#if mode === "review"}<Warnings {warnings} {onfix} />{/if}
+  {#if mode === "review"}
+    {#if notice}<div class="notice"><WarnBar>{notice}</WarnBar></div>{/if}
+    <Warnings {warnings} {onfix} {fixLocked} />
+  {/if}
   <PlanSection
     {view}
     {replica}
@@ -296,6 +305,9 @@
 />
 
 <style>
+  .notice {
+    margin: 10px 14px 0;
+  }
   main.review {
     padding-bottom: 88px;
   }

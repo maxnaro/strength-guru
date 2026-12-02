@@ -5,12 +5,17 @@
     label,
     detail,
     chevron = true,
+    disabled = false,
+    describedby,
   }: {
     href?: string;
     onclick?: (e: MouseEvent) => void;
     label: string;
     detail?: string;
     chevron?: boolean;
+    /** Renders a disabled button (links cannot be disabled). */
+    disabled?: boolean;
+    describedby?: string;
   } = $props();
 </script>
 
@@ -20,10 +25,10 @@
   {#if chevron}<span class="chev" aria-hidden="true">&rsaquo;</span>{/if}
 {/snippet}
 
-{#if href}
-  <a class="row" {href} {onclick}>{@render inner()}</a>
+{#if href && !disabled}
+  <a class="row" {href} {onclick} aria-describedby={describedby}>{@render inner()}</a>
 {:else}
-  <button class="row" type="button" {onclick}>{@render inner()}</button>
+  <button class="row" type="button" {disabled} {onclick} aria-describedby={describedby}>{@render inner()}</button>
 {/if}
 
 <style>
@@ -50,6 +55,10 @@
     font-weight: 600;
     font-size: 18px;
     text-transform: uppercase;
+  }
+  .row:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
   .detail {
     color: var(--dim);

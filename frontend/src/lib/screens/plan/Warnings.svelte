@@ -1,8 +1,18 @@
 <script lang="ts">
   import type { Row } from "$lib/domain/training";
+  import { LOCKED } from "$lib/app/jobs";
   import Button from "$lib/ui/Button.svelte";
 
-  let { warnings, onfix }: { warnings: Row[]; onfix?: (warnings: Row[]) => void } = $props();
+  let {
+    warnings,
+    onfix,
+    fixLocked = false,
+  }: {
+    warnings: Row[];
+    onfix?: (warnings: Row[]) => void;
+    /** AI inference is unavailable, so Fix is disabled and the lock is explained. */
+    fixLocked?: boolean;
+  } = $props();
   const uid = $props.id();
 
   let open = $state(false);
@@ -26,12 +36,18 @@
       >
     </div>
     {#if open}
+      {#if onfix && fixLocked}<p class="lock" id="{uid}-lock" role="status">{LOCKED}</p>{/if}
       <ul id="{uid}-list">
         {#each shown as w, i (i)}
           <li>
             <p>{w.message}</p>
             <div class="actions">
-              {#if onfix}<Button variant="secondary" label="Fix: {w.message}" onclick={() => onfix([w])}>Fix</Button>{/if}
+              {#if onfix}<Button
+                  variant="secondary"
+                  label="Fix: {w.message}"
+                  disabled={fixLocked}
+                  onclick={() => onfix([w])}>Fix</Button
+                >{/if}
               <Button
                 variant="secondary"
                 label="Dismiss: {w.message}"
@@ -93,6 +109,10 @@
   }
   p {
     margin: 0 0 10px;
+  }
+  .lock {
+    padding: 0 12px;
+    color: var(--dim);
   }
   .actions {
     display: flex;

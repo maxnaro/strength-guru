@@ -1,4 +1,4 @@
-// Marked test.fixme while the redesign replaces the old screens: restored by New plan (Task 11), Settings (Task 14) and the desktop session pass.
+// Marked test.fixme while the redesign replaces the old screens: restored by Settings (Task 14) and the desktop session pass.
 import { test } from './fixtures';
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ready } from './helpers';
@@ -15,6 +15,15 @@ test.beforeEach(async ({ request, baseURL }) => {
   expect(reset.ok(), await reset.text()).toBeTruthy();
 });
 
+test.afterAll(async ({ request, baseURL }) => {
+  const state = await (await request.get('/api/v1/sync')).json();
+  const program = state.revisions.find((r: any) => r.resource === 'program')?.revision || 0;
+  await request.post('/api/v1/commands', {
+    headers: { origin: new URL(baseURL!).origin },
+    data: { operationId: crypto.randomUUID(), epoch: state.epoch, type: 'forceReseed', payload: {}, expectedRevision: program },
+  });
+});
+
 async function snapshot(request: APIRequestContext) {
   const response = await request.get('/api/v1/sync');
   expect(response.ok()).toBeTruthy();
@@ -25,38 +34,92 @@ async function switcher(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Mesocycles' })).toBeVisible();
 }
 
-test.fixme('unavailable inference locks new AI work and leaves training controls usable', async ({ page, request }) => {
+test('unavailable inference locks new AI work and leaves the other ways to start a plan usable', async ({ page, request }) => {
   const health = await request.get('/api/v1/ai/status');
   expect(health.ok()).toBeTruthy();
   expect(await health.json()).toMatchObject({ aiAvailable: false });
   const locked = 'AI features are locked because server inference is unavailable.';
 
-  await ready(page, '/meso');
-  await switcher(page);
-  const mesos = page.getByRole('dialog', { name: 'Mesocycles' });
-  await expect(mesos.getByText(locked)).toBeVisible();
-  await expect(mesos.getByRole('button', { name: 'Import CSV' })).toBeDisabled();
-  await expect(mesos.getByRole('button', { name: 'Generate Program' })).toBeDisabled();
-  await expect(mesos.getByRole('button', { name: /New Mesocycle/ })).toBeEnabled();
-  await mesos.getByRole('button', { name: 'Close dialog' }).click();
-
-  await page.getByRole('button', { name: 'Check program volume' }).click();
-  const volume = page.getByRole('dialog', { name: 'Volume Check' });
-  await volume.getByRole('button', { name: 'Run Validation' }).click();
-  await expect(volume.getByText(locked)).toBeVisible();
-  await expect(volume.getByRole('button', { name: 'Fix with AI' })).toBeDisabled();
-
-  await ready(page, '/generate');
+  await ready(page, '/new');
+  await expect(page.locator('main h1')).toHaveText('New plan');
   await expect(page.getByText(locked)).toBeVisible();
-  await page.getByRole('textbox', { name: 'Program description' }).fill('A two-week upper block.');
-  await expect(page.getByRole('button', { name: 'Generate Program →' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Describe it/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Import/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Duplicate', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Blank/ })).toBeEnabled();
 
-  await ready(page, '/import');
+  await ready(page, '/new/describe');
   await expect(page.getByText(locked)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Import CSV' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Generate Program' })).toBeDisabled();
-  await page.getByRole('button', { name: 'AI jobs and saved results' }).click();
-  await expect(page.getByRole('dialog', { name: 'AI jobs' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Description' }).fill('A two-week upper block.');
+  await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+  await expect(page.getByRole('group', { name: /Prior mesocycle mode/ })).toHaveCount(0);
+
+  await ready(page, '/new/import');
+  await expect(page.getByText(locked)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose CSV file', exact: true })).toBeDisabled();
+
+  // Old destinations redirect into New plan.
+  await page.goto('/generate');
+  await expect(page).toHaveURL(/\/new\/describe$/);
+  await page.goto('/import');
+  await expect(page).toHaveURL(/\/new\/import$/);
+});
+
+test('a CSV import job reopens from the New plan resume row', async ({ page, context }) => {
+  const jobId = crypto.randomUUID();
+  const plan = { name: 'Imported résumé', numWeeks: 2, days: [{ label: 'Upper', exercises: [{ name: 'Resume Row', muscleGroup: 'back', weekTargets: [{ weekIdx: 0, reps: [8], rir: [2] }] }] }] };
+  let submitted: any;
+  await context.route('**/api/v1/ai/status', route => route.fulfill({ json: { ok: true, aiAvailable: true } }));
+  await context.route('**/api/v1/jobs', route => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ status: 202, json: { id: jobId, state: 'queued' } });
+  });
+  await context.route(`**/api/v1/jobs/${jobId}`, route => route.fulfill({ json: { id: jobId, kind: 'csv', state: 'complete', result: plan } }));
+
+  await ready(page, '/new/import');
+  // Windows-1252 bytes ("Café") are not valid UTF-8, so the fallback decoder reads them.
+  await page.locator('input[type=file]').setInputFiles({ name: 'plan.csv', mimeType: 'text/csv', buffer: Buffer.from([0x43, 0x61, 0x66, 0xe9, 0x0a]) });
+  await expect(page).toHaveURL(/\/plan\/review$/);
+  expect(submitted).toMatchObject({ kind: 'csv', input: { csv: 'Café\n' } });
+  await expect(page.getByRole('heading', { name: 'Imported résumé' })).toBeVisible();
+
+  // After a reload the finished job is offered again from /new.
+  await ready(page, '/new');
+  const resume = page.getByRole('link', { name: /Ready to review/ });
+  await expect(resume).toBeVisible();
+  await resume.click();
+  await expect(page).toHaveURL(/\/plan\/review$/);
+  await expect(page.getByRole('heading', { name: 'Imported résumé' })).toBeVisible();
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(page.getByRole('link', { name: /Ready to review/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('main h1')).toHaveText('New plan');
+  await expect(page.getByRole('link', { name: /Ready to review/ })).toHaveCount(0);
+});
+
+test('duplicate and blank plans open the plan editor on the new active plan', async ({ page, request }) => {
+  const stamp = Date.now().toString(36);
+  const original = (await snapshot(request)).mesocycles.find((m: any) => m.is_active);
+  const dialog = page.getByRole('dialog');
+
+  await ready(page, '/new');
+  await expect(page.getByRole('heading', { name: original.name })).toBeVisible();
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await expect(dialog.getByLabel('Name')).toHaveValue(`${original.name} copy`);
+  await dialog.getByLabel('Name').fill(`Copy ${stamp}`);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  await expect(page.getByRole('heading', { name: `Copy ${stamp}` })).toBeVisible();
+  expect((await snapshot(request)).mesocycles.find((m: any) => m.is_active).name).toBe(`Copy ${stamp}`);
+
+  await ready(page, '/new');
+  await page.getByRole('button', { name: /^Blank/ }).click();
+  await dialog.getByLabel('Name').fill(`Blank ${stamp}`);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  await expect(page.getByRole('heading', { name: `Blank ${stamp}` })).toBeVisible();
+  expect((await snapshot(request)).mesocycles.find((m: any) => m.is_active).name).toBe(`Blank ${stamp}`);
 });
 
 test('create, rename, duplicate, activate and delete plans', async ({page, request}) => {
