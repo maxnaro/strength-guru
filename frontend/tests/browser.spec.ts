@@ -103,12 +103,12 @@ test.fixme('theme and native dialogs support keyboard focus', async ({page})=>{
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test.fixme('conflicting edits retain local data until explicitly discarded', async ({page,context,browser,baseURL,request})=>{
+test('conflicting edits retain local data until explicitly discarded', async ({page,context,browser,baseURL,request})=>{
   await monday(page); await offlineReady(page);
   // Ensure this test works by itself as well as after the offline logging checks.
   if(!await page.getByRole('button',{name:/Edit saved set/}).count()) {
     await page.getByRole('button',{name:/^Log set \d+$/}).first().click();
-    await expect(page.locator('.sync-banner')).toContainText('Synced');
+    await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   }
   const remote=await browser.newContext({baseURL});
   expect((await signIn(remote.request, baseURL!)).ok()).toBeTruthy();
@@ -118,41 +118,42 @@ test.fixme('conflicting edits retain local data until explicitly discarded', asy
     await page.getByRole('button',{name:/Edit saved set/}).first().click();
     await page.getByRole('spinbutton',{name:'Weight (kg)',exact:true}).fill('82.5');
     await page.getByRole('button',{name:/^Log set \d+$/}).first().click();
-    await expect(page.locator('.sync-banner')).toContainText('pending sync');
+    await expect(page.locator('[data-sync-state="offline"]')).toContainText(/Offline · \d+/);
     await other.getByRole('button',{name:/Edit saved set/}).first().click();
     await other.getByRole('spinbutton',{name:'Weight (kg)',exact:true}).fill('90');
     await other.getByRole('button',{name:/^Log set \d+$/}).first().click();
     await expect.poll(async()=>{const s=await (await request.get('/api/v1/sync')).json();return s.snapshot.set_entries.some((e:any)=>e.weight===90);}).toBe(true);
     await context.setOffline(false);
-    await expect(page.locator('.sync-banner')).toContainText('need review',{timeout:30_000});
+    await expect(page.locator('[data-sync-state="conflict"]')).toBeVisible({timeout:30_000});
     const r=await replica(page);
     expect(r.outbox.some((q:any)=>q.state==='conflict' && q.body.payload.weight===82.5)).toBeTruthy();
-    await page.locator('.sync-banner').click();
-    await page.getByRole('button',{name:'Use server version'}).first().click();
+    await page.locator('[data-sync-state="conflict"]').click();
+    await expect(page.getByRole('heading',{name:'Sync',level:1})).toBeVisible();
+    await page.getByRole('button',{name:'Keep other'}).first().click();
     await page.getByRole('button',{name:'Confirm',exact:true}).click();
-    await expect(page.locator('.sync-banner')).toContainText('Synced');
+    await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
     expect((await replica(page)).outbox).toEqual([]);
   } finally { await remote.close(); }
 });
 
-test.fixme('server restore preserves pending local operations for export and discard', async ({page,context,request,baseURL})=>{
+test('server restore preserves pending local operations for export and discard', async ({page,context,request,baseURL})=>{
   await monday(page); await offlineReady(page);
   const backup=await request.get('/api/v1/backups'); expect(backup.ok()).toBeTruthy();
   await context.setOffline(true);
   await page.getByRole('button',{name:/^Log set \d+$/}).first().click();
-  await expect(page.locator('.sync-banner')).toContainText('pending sync');
+  await expect(page.locator('[data-sync-state="offline"]')).toContainText(/Offline · \d+/);
   const queued=await replica(page);
   const preview=await request.post('/api/v1/backups/inspect',{headers:{origin:baseURL!,'content-type':'application/vnd.sqlite3'},data:await backup.body()});
   expect(preview.ok()).toBeTruthy();
   const restored=await request.post('/api/v1/backups/restore',{headers:{origin:baseURL!},data:{token:(await preview.json()).token,confirmed:true,expectedEpoch:queued.epoch}});
   expect(restored.ok()).toBeTruthy();
   await context.setOffline(false);
-  await expect(page.locator('.sync-banner')).toContainText('pending sync');
-  await page.locator('.sync-banner').click();
-  await expect(page.getByRole('dialog')).toContainText(/restored|replaced|Export|export/);
+  await expect(page.locator('[data-sync-state="conflict"],[data-sync-state="pending"],[data-sync-state="offline"]')).toBeVisible();
+  await page.locator('[data-sync-state]').click();
+  await expect(page.getByRole('heading',{name:'Sync',level:1})).toBeVisible();
   expect((await replica(page)).outbox.map((q:any)=>q.id)).toEqual(queued.outbox.map((q:any)=>q.id));
   const download=page.waitForEvent('download');
-  await page.getByRole('button',{name:'Export pending changes',exact:true}).click();
+  await page.getByRole('button',{name:'Export pending',exact:true}).click();
   expect((await download).suggestedFilename()).toBe('strength-guru-pending.json');
 });
 
