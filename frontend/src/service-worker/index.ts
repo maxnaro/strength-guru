@@ -3,7 +3,9 @@ import { immutable, assets } from '$app/manifest';
 declare const __SG_BUILD_ID__: string;
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `strength-guru-dom-${__SG_BUILD_ID__}`;
-const ASSETS = [...new Set(['/', '/index.html', ...immutable.map(asset => '/' + asset.path.replace(/^\/+/, '')), ...assets.map(asset => '/' + asset.path.replace(/^\/+/, ''))])].filter(path => !path.endsWith('/sw.js') && !path.endsWith('/service-worker.js'));
+// The owner's source logo artwork stays in static/ but the app never loads it.
+const UNCACHED = new Set(['/icon.png']);
+const ASSETS = [...new Set(['/', '/index.html', ...immutable.map(asset => '/' + asset.path.replace(/^\/+/, '')), ...assets.map(asset => '/' + asset.path.replace(/^\/+/, ''))])].filter(path => !path.endsWith('/sw.js') && !path.endsWith('/service-worker.js') && !UNCACHED.has(path));
 worker.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
