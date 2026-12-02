@@ -27,11 +27,19 @@ test('logs a set and advances', async ({ page }) => {
 });
 
 test('double tap logs only one set', async ({ page }) => {
+  const base = new Date();
+  await page.clock.setFixedTime(base);
   await ready(page, '/?w=6&d=3');
-  await page.getByRole('button', { name: 'Log set 1', exact: true }).dblclick();
-  await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  const second = page.getByRole('button', { name: 'Log set 2', exact: true });
+  await expect(second).toBeVisible();
+  // Time is frozen, so this tap lands inside the cooldown.
+  await second.click();
   await expect(page.getByRole('button', { name: /^Edit saved set/ })).toHaveCount(1);
-  await expect(setRow(page, 2).getByRole('spinbutton').first()).toBeVisible();
+  await expect(second).toBeVisible();
+  await page.clock.setFixedTime(new Date(base.getTime() + 500));
+  await second.click();
+  await expect(page.getByRole('button', { name: 'Edit saved set 2', exact: true })).toBeVisible();
 });
 
 test('rejects invalid reps without logging', async ({ page }) => {
@@ -49,6 +57,7 @@ test('edits a saved set', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit saved set 1', exact: true }).click();
   await reps(page).fill('9');
+  await page.waitForTimeout(450); // past the post-log cooldown
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect(setRow(page, 1).getByRole('cell').nth(1)).toHaveText('9');
   await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
