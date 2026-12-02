@@ -1,4 +1,4 @@
-// Marked test.fixme while the redesign replaces the old screens: restored by Plans (Task 6), Plan editor (Task 9), New plan (Task 11) and Settings (Task 14).
+// Marked test.fixme while the redesign replaces the old screens: restored by Plan editor (Task 9), New plan (Task 11) and Settings (Task 14).
 import { test } from './fixtures';
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ready } from './helpers';
@@ -59,48 +59,50 @@ test.fixme('unavailable inference locks new AI work and leaves training controls
   await expect(page.getByRole('dialog', { name: 'AI jobs' })).toBeVisible();
 });
 
-test.fixme('create, rename, duplicate, activate and delete mesocycles', async ({page, request}) => {
-  await ready(page, '/meso');
-  const initial = await snapshot(request);
-  const original = initial.mesocycles.find((m: any) => m.is_active);
-  await switcher(page);
-  await page.getByRole('button', { name: /New Mesocycle/ }).click();
-  await page.getByLabel('Mesocycle name').fill('Browser lifecycle');
-  await page.getByRole('button', {name:'Save', exact:true}).click();
-  await expect.poll(async () => (await snapshot(request)).mesocycles.some((m:any) => m.name === 'Browser lifecycle')).toBe(true);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await switcher(page);
-  await page.getByRole('button', { name: 'Manage Browser lifecycle' }).click();
-  await page.getByRole('button', {name:'Rename',exact:true}).click();
-  await page.getByLabel('Mesocycle name').fill('Browser renamed');
-  await page.getByRole('button', {name:'Save',exact:true}).click();
-  await expect.poll(async () => (await snapshot(request)).mesocycles.some((m:any) => m.name === 'Browser renamed')).toBe(true);
-  await switcher(page);
-  await page.getByRole('button', {name:'Manage Browser renamed'}).click();
-  await page.getByRole('button', {name:'Duplicate',exact:true}).click();
-  await page.getByLabel('Mesocycle name').fill('Browser duplicate');
-  await page.getByRole('button', {name:'Save',exact:true}).click();
-  await expect.poll(async () => (await snapshot(request)).mesocycles.some((m:any) => m.name === 'Browser duplicate')).toBe(true);
-  await switcher(page);
-  await page.getByRole('dialog',{name:'Mesocycles'}).getByRole('button', {name:new RegExp(original.name)}).first().click();
-  await expect(page.locator('.meso-name')).toContainText(original.name);
-  await switcher(page);
-  await page.getByRole('dialog',{name:'Mesocycles'}).getByRole('button', {name:/Browser duplicate/}).first().click();
-  await expect(page.locator('.meso-name')).toContainText('Browser duplicate');
-  await expect.poll(async () => (await snapshot(request)).mesocycles.find((m:any) => m.name === 'Browser duplicate')?.is_active).toBe(1);
-  await switcher(page);
-  await page.getByRole('button', {name:`Manage Browser duplicate`}).click();
-  await page.getByRole('button', {name:'Delete mesocycle'}).click();
-  await page.getByRole('button', {name:'Confirm',exact:true}).click();
-  await expect.poll(async () => (await snapshot(request)).mesocycles.some((m:any) => m.name === 'Browser duplicate')).toBe(false);
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
-  // Restore the seeded active block for the following workflows.
-  await page.goto('/meso');
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
-  if (await page.locator('.meso-name').count()) await switcher(page);
-  else await page.getByRole('button', {name:/New Mesocycle/}).click();
-  await page.getByRole('dialog',{name:'Mesocycles'}).getByRole('button', {name:new RegExp(original.name)}).first().click();
-  await expect(page.locator('.meso-name')).toContainText(original.name);
+test('create, rename, duplicate, activate and delete plans', async ({page, request}) => {
+  const stamp = Date.now().toString(36);
+  const names = { created: `Lifecycle ${stamp}`, renamed: `Renamed ${stamp}`, copy: `Copy ${stamp}` };
+  const has = async (name: string) => (await snapshot(request)).mesocycles.some((m:any) => m.name === name);
+  const original = (await snapshot(request)).mesocycles.find((m:any) => m.is_active);
+  const dialog = page.getByRole('dialog');
+  const save = async (name: string) => {
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByRole('button', {name:'Save', exact:true}).click();
+  };
+
+  await ready(page, '/plans');
+  await expect(page.locator('main h1')).toHaveText('Plans');
+  await expect(page.getByRole('button', {name: new RegExp(`^${original.name}.*Active`, 's')})).toBeVisible();
+
+  await page.getByRole('button', {name:'New plan', exact:true}).click();
+  await save(names.created);
+  await expect.poll(() => has(names.created)).toBe(true);
+
+  await page.getByRole('button', {name:`Manage ${names.created}`}).click();
+  await page.getByRole('button', {name:'Rename', exact:true}).click();
+  await save(names.renamed);
+  await expect.poll(() => has(names.renamed)).toBe(true);
+  await expect(page.getByRole('button', {name:`Manage ${names.renamed}`})).toBeVisible();
+
+  await page.getByRole('button', {name:`Manage ${names.renamed}`}).click();
+  await page.getByRole('button', {name:'Duplicate', exact:true}).click();
+  await save(names.copy);
+  await expect.poll(() => has(names.copy)).toBe(true);
+
+  await page.getByRole('button', {name: new RegExp(`^${names.copy}`)}).click();
+  await expect.poll(async () => (await snapshot(request)).mesocycles.find((m:any) => m.name === names.copy)?.is_active).toBe(1);
+  await expect(page.getByRole('button', {name: new RegExp(`^${names.copy}.*Active`, 's')})).toBeVisible();
+
+  for (const name of [names.copy, names.renamed]) {
+    await page.getByRole('button', {name:`Manage ${name}`}).click();
+    await page.getByRole('button', {name:'Delete', exact:true}).click();
+    await page.getByRole('button', {name:'Delete plan', exact:true}).click();
+    await expect.poll(() => has(name)).toBe(false);
+  }
+
+  // Restore the seeded active plan for the following workflows.
+  await page.getByRole('button', {name: new RegExp(`^${original.name}`)}).click();
+  await expect.poll(async () => (await snapshot(request)).mesocycles.find((m:any) => m.id === original.id)?.is_active).toBe(1);
 });
 
 test.fixme('program label, forward targets and progression persist in SQLite', async ({page,request}) => {
