@@ -25,6 +25,8 @@ export type SessionExercise = {
   sets: SetView[];
   done: number;
   total: number;
+  /** Sets the plan asks for, before extra sets and logged sets beyond the target. */
+  planned: number;
 };
 
 /** Latest done set-0 entry per exercise, by logged_at. */
@@ -56,7 +58,15 @@ export function sessionView(
     const tgt = target(t, meso.id, week, slotId);
     const slotEntries = logged.filter((e) => e.slot_id === slotId);
     const prev = previous.get(exercise.id);
-    const total = (tgt?.reps.length ?? 3) + (extra[slotId] ?? 0);
+    // Without a target row the default is 3 sets. Logged sets beyond the plan (extra sets
+    // from an earlier visit, or a plan later cut short) stay visible, and an exercise
+    // always has at least one set so it can be opened.
+    const planned = tgt ? tgt.reps.length : 3;
+    const lastLogged = Math.max(
+      -1,
+      ...slotEntries.map((e) => Number(e.set_index)).filter(Number.isInteger),
+    );
+    const total = Math.max(planned + (extra[slotId] ?? 0), lastLogged + 1, 1);
     const sets: SetView[] = Array.from({ length: total }, (_, index) => {
       const entry = slotEntries.find((e) => e.set_index === index) ?? null;
       const recent = slotEntries
@@ -84,6 +94,7 @@ export function sessionView(
       sets,
       done: sets.filter((s) => s.done).length,
       total,
+      planned,
     };
   });
 }

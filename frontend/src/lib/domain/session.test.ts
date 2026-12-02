@@ -81,3 +81,24 @@ it('previousSetIndex picks latest done set 0; dayTitle falls back to weekday', (
   expect(dayTitle(base(), meso, 1)).toBe('Push');
   expect(dayTitle(base(), meso, 2)).toBe('Wednesday');
 });
+
+it('keeps logged sets beyond the target visible without extra sets', () => {
+  const t = base();
+  t.set_entries.push({ session_id: 'cur', exercise_id: 'e2', slot_id: 's2', set_index: 3, done: 1, weight: 40, reps: 10, rir: 1, logged_at: 400 });
+  const s2 = sessionView(t, meso, 0, 1, {})[1];
+  expect(s2.total).toBe(4);
+  expect(s2.sets[3]).toMatchObject({ done: true, entry: { weight: 40 } });
+  expect(s2.planned).toBe(2);
+  // An extra set on top of logged ones still adds a row.
+  expect(sessionView(t, meso, 0, 1, { s2: 3 })[1].total).toBe(5);
+});
+
+it('an empty reps target still gives one set', () => {
+  const t = base();
+  t.week_targets[1].reps = '';
+  t.week_targets[1].rir = '';
+  const s2 = sessionView(t, meso, 0, 1, {})[1];
+  expect(s2.total).toBe(1);
+  expect(s2.sets).toHaveLength(1);
+  expect(firstOpenSet([s2])).toEqual({ slotId: 's2', index: 0 });
+});
