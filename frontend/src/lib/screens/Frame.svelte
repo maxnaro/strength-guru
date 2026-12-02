@@ -11,7 +11,6 @@
   import { createServiceWorkerUpdates } from "$lib/app/update";
   import { accountDrafts } from "$lib/domain/drafts";
   import Logo from "$lib/ui/Logo.svelte";
-  import SyncIndicator from "./session/SyncIndicator.svelte";
   import { menuLinks } from "./session/Menu.svelte";
   import type { GateReady } from "./Gate.svelte";
 
@@ -59,8 +58,6 @@
     {#each menuLinks as link (link.href)}<a href={link.href}>{link.label}</a>{/each}
   </nav>
 </header>
-
-<SyncIndicator />
 
 {#if $error}
   <div class="error" role="alert">

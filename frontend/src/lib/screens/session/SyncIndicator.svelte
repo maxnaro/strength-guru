@@ -16,31 +16,32 @@
 </script>
 
 <a class="sync" href="/sync" data-sync-state={view.state}>
-  {#if view.text}<span class="visible">{view.text}</span>{:else}<span class="sr-only">Synced</span>{/if}
+  {#if view.text}
+    {#if view.state === "conflict"}<span class="mark" aria-hidden="true">&#9650;</span>{/if}
+    <span class="visible">{view.text}</span>
+  {:else}
+    <span class="sr-only">Synced</span>
+  {/if}
 </a>
 
 <style>
   .sync {
-    position: fixed;
-    top: 10px;
-    right: max(64px, calc(50vw - 256px));
-    z-index: 5;
     display: inline-flex;
     align-items: center;
+    gap: 4px;
+    min-width: 44px;
     min-height: 44px;
+    padding: 0 6px;
     color: var(--ink);
     font-family: var(--cond);
     font-weight: 600;
     font-size: 15px;
     text-transform: uppercase;
     text-decoration: none;
+    white-space: nowrap;
   }
-  .sync[data-sync-state="synced"] {
-    min-height: 0;
-    width: 0;
-    overflow: hidden;
-  }
-  .sync[data-sync-state="conflict"] {
+  .mark {
     color: var(--signal);
+    font-size: 12px;
   }
 </style>

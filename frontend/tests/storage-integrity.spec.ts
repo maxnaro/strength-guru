@@ -1,19 +1,18 @@
-// Marked test.fixme while the redesign replaces the old screens: restored by the Session screen (Task 4).
 import { test } from './fixtures';
 import { expect } from '@playwright/test';
 import { ready, monday, replica } from './helpers';
 
-test.fixme('invalid fractional reps stay in the form without creating an operation', async ({ page }) => {
+test('invalid fractional reps stay in the form without creating an operation', async ({ page }) => {
   await ready(page);
   await monday(page);
   const before = await replica(page);
-  await page.getByRole('spinbutton', { name: 'REPS', exact: true }).fill('8.5');
+  await page.getByRole('spinbutton', { name: 'Reps', exact: true }).fill('8.5');
   await page.getByRole('button', { name: /^Log set/ }).first().click();
   await expect(page.getByRole('alert')).toContainText('whole number of reps');
   expect((await replica(page)).outbox).toEqual(before.outbox);
 });
 
-test.fixme('a failed IndexedDB transaction never reports a successful local save', async ({ page }) => {
+test('a failed IndexedDB transaction never reports a successful local save', async ({ page }) => {
   await ready(page);
   await monday(page);
   const before = await replica(page);
@@ -43,7 +42,7 @@ test.fixme('a failed IndexedDB transaction never reports a successful local save
 test.describe('Network fault injection', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test.fixme('local logging does not wait for a stalled synchronization request', async ({ page, context }) => {
+  test('local logging does not wait for a stalled synchronization request', async ({ page, context }) => {
     await ready(page);
     await monday(page);
     let release!: () => void;
@@ -66,6 +65,6 @@ test.describe('Network fault injection', () => {
     } finally {
       release();
     }
-    await expect(page.locator('.sync-banner')).toContainText('Synced', { timeout: 30_000 });
+    await expect(page.locator('[data-sync-state="synced"]')).toBeAttached({ timeout: 30_000 });
   });
 });

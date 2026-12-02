@@ -70,8 +70,7 @@ test('sign-in isolates training and backups across accounts', async ({ browser, 
   }
 });
 
-// Needs the Session screen's empty state (Task 4 restores this test).
-test.fixme('an invited account with no plan sees the empty state', async ({ browser, baseURL }) => {
+test('an invited account with no plan sees the empty state', async ({ browser, baseURL }) => {
   const origin = baseURL!;
   const owner = await browser.newContext({ baseURL });
   const guest = await browser.newContext({ baseURL });
