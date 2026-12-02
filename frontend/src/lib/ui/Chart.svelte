@@ -117,6 +117,7 @@
   {#if points.length === 0}
     {#if !spark}<p class="empty">No data in range</p>{/if}
   {:else}
+    <!-- The svg is a deliberate keyboard target (arrow keys move the focused point); its value is announced through the aria-live mirror. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <svg
       width={W}

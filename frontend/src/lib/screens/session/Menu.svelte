@@ -1,15 +1,6 @@
-<script lang="ts" module>
-export const menuLinks = [
-  { href: "/new", label: "New plan", detail: "Describe it, import it or start blank" },
-  { href: "/plan", label: "Edit plan", detail: "Change the exercises and targets in your active plan" },
-  { href: "/plans", label: "Plans", detail: "Switch between your plans" },
-  { href: "/history", label: "History", detail: "See your progress for each exercise" },
-  { href: "/settings", label: "Settings", detail: "Appearance, sync and your account" },
-];
-</script>
-
 <script lang="ts">
   import Logo from "$lib/ui/Logo.svelte";
+  import { menuLinks } from "./menuLinks";
 
   let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
@@ -44,6 +35,8 @@ export const menuLinks = [
 
 <svelte:window onkeydown={keydown} />
 
+<!-- Pointer-only dismissal; keyboard and AT users close the menu with Escape or the close button. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" class:open onclick={onclose} aria-hidden="true"></div>
 <nav
   bind:this={panel}
