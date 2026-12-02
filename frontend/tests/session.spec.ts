@@ -26,6 +26,14 @@ test('logs a set and advances', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
 });
 
+test('double tap logs only one set', async ({ page }) => {
+  await ready(page, '/?w=6&d=3');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).dblclick();
+  await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Edit saved set/ })).toHaveCount(1);
+  await expect(setRow(page, 2).getByRole('spinbutton').first()).toBeVisible();
+});
+
 test('rejects invalid reps without logging', async ({ page }) => {
   await ready(page, '/?w=5&d=4');
   await reps(page).fill('8.5');
