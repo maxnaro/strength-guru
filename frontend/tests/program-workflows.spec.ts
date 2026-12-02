@@ -1,4 +1,4 @@
-// Marked test.fixme while the redesign replaces the old screens: restored by Plan editor (Task 9), New plan (Task 11) and Settings (Task 14).
+// Marked test.fixme while the redesign replaces the old screens: restored by New plan (Task 11), Settings (Task 14) and the desktop session pass.
 import { test } from './fixtures';
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { ready } from './helpers';
@@ -105,39 +105,45 @@ test('create, rename, duplicate, activate and delete plans', async ({page, reque
   await expect.poll(async () => (await snapshot(request)).mesocycles.find((m:any) => m.id === original.id)?.is_active).toBe(1);
 });
 
-test.fixme('program label, forward targets and progression persist in SQLite', async ({page,request}) => {
-  await ready(page,'/meso');
-  await page.getByRole('button',{name:/Timeline/}).click();
-  await page.getByRole('button',{name:'Edit Monday program'}).click();
-  await page.getByLabel('Split name').fill('Browser training day');
-  await page.getByRole('button',{name:'Save Changes'}).click();
-  const confirm = page.getByRole('dialog',{name:'Overwrite week overrides?'});
-  if (await confirm.isVisible()) await confirm.getByRole('button',{name:'Confirm'}).click();
-  await expect(page.getByRole('heading',{name:'BROWSER TRAINING DAY'})).toBeVisible();
+test('program label, forward targets and progression persist in SQLite', async ({page,request}) => {
+  await ready(page,'/plan');
+  await expect(page.getByRole('heading',{level:2,name:/^Mon · /})).toBeVisible();
+  await page.getByRole('button',{name:'Rename day',exact:true}).click();
+  const naming = page.getByRole('dialog',{name:'Rename day'});
+  await naming.getByLabel('Name').fill('Browser training day');
+  await naming.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByRole('heading',{level:2,name:'Mon · Browser training day'})).toBeVisible();
   const before = await snapshot(request);
   const meso = before.mesocycles.find((m:any) => m.is_active);
   expect(before.program_days.some((d:any) => d.mesocycle_id === meso.id && d.day_idx === 0 && d.label === 'Browser training day')).toBe(true);
-  const row = page.locator('.timeline-day').first().locator('.timeline-row').first();
-  const name = (await row.locator('.exercise-name').innerText()).trim();
-  await row.locator('.timeline-cell').first().click();
-  const target = page.getByRole('dialog',{name:'Week 1 target'});
-  await target.getByRole('spinbutton',{name:'REPS'}).first().fill('13');
-  await target.getByRole('button',{name:/Apply from week 1 onward/}).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const after = await snapshot(request);
-  const day = after.day_overrides.find((d:any) => d.mesocycle_id === meso.id && d.week_idx === 0 && d.day_idx === 0);
+  const day = before.day_overrides.find((d:any) => d.mesocycle_id === meso.id && d.week_idx === 0 && d.day_idx === 0);
   const slot = day.exercise_ids_csv.split(',')[0];
-  const targets = after.week_targets.filter((t:any) => t.mesocycle_id === meso.id && t.slot_id === slot && t.week_idx >= 0 && t.week_idx < meso.num_weeks);
-  expect(targets.length).toBe(meso.num_weeks);
-  expect(targets.every((t:any) => String(t.reps).split(',')[0] === '13')).toBe(true);
-  await row.getByRole('button',{name,exact:true}).click();
-  await page.getByRole('button',{name:/Set progression arc/}).click();
-  const arc = page.getByRole('dialog',{name:'Progression arc'});
-  await expect(arc.getByText('PREVIEW')).toBeVisible();
-  await arc.getByRole('button',{name:'Apply Arc'}).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const progressed = (await snapshot(request)).week_targets.filter((t:any) => t.mesocycle_id === meso.id && t.slot_id === slot && t.week_idx >= 0 && t.week_idx < meso.num_weeks);
-  expect(progressed.length).toBe(meso.num_weeks);
+  const targets = (s:any) => s.week_targets.filter((t:any) => t.mesocycle_id === meso.id && t.slot_id === slot && t.week_idx >= 0 && t.week_idx < meso.num_weeks);
+
+  // Reordering a day whose later weeks have their own exercise lists asks first.
+  const row = page.getByRole('list',{name:'Exercises'}).locator('button[aria-expanded]').first();
+  await row.click();
+  await page.getByRole('button',{name:'Move down',exact:true}).click();
+  const overwrite = page.getByRole('dialog',{name:'Overwrite week overrides?'});
+  await expect(overwrite).toBeVisible();
+  await overwrite.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(overwrite).toBeHidden();
+
+  // "This week onward": edit week 1, then fill down over the later weeks' own targets.
+  await page.getByLabel('Week 1 reps').fill('13');
+  await page.getByLabel('Week 1 reps').press('Tab');
+  await expect.poll(async () => String(targets(await snapshot(request)).find((t:any) => t.week_idx === 0)?.reps ?? '').split(',').every(r => r === '13')).toBe(true);
+  await page.getByLabel('Week 1 reps').focus();
+  await page.getByRole('button',{name:'Fill down',exact:true}).click();
+  await expect(overwrite).toBeVisible();
+  await overwrite.getByRole('button',{name:'Overwrite',exact:true}).click();
+  await expect.poll(async () => targets(await snapshot(request)).every((t:any) => String(t.reps).split(',')[0] === '13')).toBe(true);
+  expect(targets(await snapshot(request)).length).toBe(meso.num_weeks);
+
+  await page.getByRole('group',{name:'Progression arc'}).getByLabel('End reps').fill('9');
+  await page.getByRole('button',{name:'Apply progression',exact:true}).click();
+  await expect.poll(async () => targets(await snapshot(request)).some((t:any) => String(t.reps).split(',')[0] !== '13')).toBe(true);
+  expect(targets(await snapshot(request)).length).toBe(meso.num_weeks);
 });
 
 test.fixme('download and restore a backup through the browser', async ({page,request}) => {
