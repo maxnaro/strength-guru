@@ -58,6 +58,16 @@ test('search adds a custom exercise', async ({ page }) => {
   await expect(names(page).first()).toHaveText('Zercher box squat');
 });
 
+test('adds an exercise whose name exists in another group', async ({ page, request }) => {
+  const { original } = await openSwap(page);
+  const { snapshot } = await (await request.get('/api/v1/sync')).json();
+  const group = snapshot.exercises.find((e: any) => e.name === original).group;
+  const other = snapshot.exercises.find((e: any) => e.group !== group && e.name).name;
+  await page.getByLabel('Search or add exercise').fill(other);
+  await page.getByRole('button', { name: `Add “${other}”` }).click();
+  await expect(names(page).first()).toHaveText(other);
+});
+
 test('keeps unsaved inputs across guide', async ({ page }) => {
   await ready(page, '/?w=0&d=0');
   await weight(page).fill('97.5');
