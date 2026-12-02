@@ -306,11 +306,10 @@ export function normalizePlan(p: Row) {
     advisories: p.advisories || [],
   };
 }
-export function validateVolume(
-  data: Row,
-  experience = "intermediate",
-  goal = "hypertrophy",
-) {
+export function volumeLimits(
+  experience: string,
+  goal: string,
+): Record<string, { min: number; max: number }> {
   const mev: Row = {
     chest: 8,
     back: 10,
@@ -337,6 +336,20 @@ export function validateVolume(
   };
   const scale =
     experience === "beginner" ? 0.7 : experience === "advanced" ? 1.15 : 1;
+  void goal;
+  return Object.fromEntries(
+    Object.keys(mev).map((g) => [
+      g,
+      { min: Math.round(mev[g] * scale), max: Math.round(mrv[g] * scale) },
+    ]),
+  );
+}
+export function validateVolume(
+  data: Row,
+  experience = "intermediate",
+  goal = "hypertrophy",
+) {
+  const limits = volumeLimits(experience, goal);
   const result: Row[] = [];
   if (!data.days.length) return result;
   const sets: Row[] = [],
@@ -347,7 +360,7 @@ export function validateVolume(
     for (const d of data.days)
       for (const e of d.exercises) {
         const g = groupName(e.muscleGroup);
-        if (!(g in mev)) continue;
+        if (!(g in limits)) continue;
         const n = importTarget(e, w).reps.length;
         s[g] = (s[g] || 0) + n;
         if (n) (f[g] ??= new Set()).add(d.dayIdx);
@@ -363,9 +376,9 @@ export function validateVolume(
         : ` in week${ws.length === 1 ? "" : "s"} ${ws.map((w) => w + 1).join(", ")}`;
   const add = (severity: string, scope: string, message: string) =>
     result.push({ severity, scope, message, source: "volume" });
-  for (const g of Object.keys(mev)) {
-    const lo = Math.round(mev[g] * scale),
-      hi = Math.round(mrv[g] * scale);
+  for (const g of Object.keys(limits)) {
+    const lo = limits[g].min,
+      hi = limits[g].max;
     const zero: number[] = [],
       below: number[] = [],
       above: number[] = [];
