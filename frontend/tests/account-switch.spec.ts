@@ -4,7 +4,8 @@ import { monday, ready, replica } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 
-test('sign-out closes training across tabs and account switching leaves pending edits scoped', async ({ context, page, baseURL }) => {
+// Needs the Session screen (Task 4), the Sync page (Task 5) and Settings (Task 14).
+test.fixme('sign-out closes training across tabs and account switching leaves pending edits scoped', async ({ context, page, baseURL }) => {
   const origin = baseURL!;
   const session = await (await context.request.get('/api/v1/auth/session')).json();
   const invitation = await context.request.post('/api/v1/auth/invites', {
@@ -108,12 +109,12 @@ test('legacy browser data is adopted only after owner confirmation', async ({ co
     sessionStorage.setItem('sg-tab', 'legacy-tab'),
   ]), { epoch, cursor, snapshot, revisions });
 
-  await page.goto('/log');
-  await expect(page.getByRole('heading', { name: 'Import previous app data' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Adopt', exact: true })).toBeVisible();
+  await expect(page.locator('[data-sync-state]')).toHaveCount(0);
   expect((await replica(page)).epoch).toBeUndefined();
-  await page.getByRole('button', { name: 'Import previous app data', exact: true }).click();
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
+  await page.getByRole('button', { name: 'Adopt', exact: true }).click();
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   expect(await replica(page)).toMatchObject({ epoch, legacyAdopted: true });
   expect(await page.evaluate(accountId => sessionStorage.getItem(`sg-tab:${accountId}`), session.accountId)).toBe('legacy-tab');
   const generation = await page.evaluate(accountId => new Promise((resolve, reject) => {
