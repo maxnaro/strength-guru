@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import SyncIndicator from "$lib/screens/session/SyncIndicator.svelte";
   let {
     back,
     title,
@@ -19,7 +20,10 @@
     <h1>{title}</h1>
     {#if sub}<div class="sub">{sub}</div>{/if}
   </div>
-  {#if right}<div class="right">{@render right()}</div>{/if}
+  <div class="right">
+    {#if right}{@render right()}{/if}
+    <SyncIndicator />
+  </div>
 </header>
 
 <style>
@@ -50,6 +54,8 @@
     font-size: 13px;
   }
   .right {
+    display: flex;
+    align-items: center;
     flex: none;
   }
 </style>
