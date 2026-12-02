@@ -139,3 +139,22 @@ export function weeklySets(e: PlanExercise, numWeeks: number): number[] {
   );
 }
 
+
+/**
+ * Weeks after `fromWeek` whose target differs from `fromWeek`'s: the targets
+ * a "this week onward" edit would overwrite. A missing week counts as empty.
+ */
+export function laterTargetWeeks(
+  e: PlanExercise,
+  fromWeek: number,
+  numWeeks: number,
+): number[] {
+  const key = (w: number) => {
+    const t = e.weeks.find((x) => x.weekIdx === w);
+    return JSON.stringify([t?.reps ?? [], t?.rir ?? []]);
+  };
+  const from = key(fromWeek);
+  const out: number[] = [];
+  for (let w = fromWeek + 1; w < numWeeks; w++) if (key(w) !== from) out.push(w);
+  return out;
+}

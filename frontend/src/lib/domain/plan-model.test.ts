@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fromDraft, fromReplica, setsPerMuscle, weeklySets, type PlanExercise } from './plan-model';
+import { fromDraft, fromReplica, laterTargetWeeks, setsPerMuscle, weeklySets, type PlanExercise } from './plan-model';
 import { validateVolume, volumeLimits, normalizePlan, type Tables } from './training';
 
 const meso = { id: 'm', name: 'Block', num_weeks: 3, deload_weeks: '2' };
@@ -99,4 +99,19 @@ it('volumeLimits matches previous validateVolume thresholds', () => {
   const msgs = validateVolume(data).map((m) => m.message);
   expect(msgs).toContain('Chest: 30 sets — above MRV (~22).');
   expect(msgs).toContain('No Back work.');
+});
+
+it('laterTargetWeeks lists later weeks whose targets differ from the source week', () => {
+  const e: PlanExercise = {
+    key: 'k', exerciseId: null, name: 'Row', group: 'back',
+    weeks: [
+      { weekIdx: 0, reps: [8, 8], rir: [2, 2] },
+      { weekIdx: 1, reps: [8, 8], rir: [2, 2] },
+      { weekIdx: 2, reps: [8, 8], rir: [1, 1] },
+      { weekIdx: 4, reps: [9, 8], rir: [2, 2] },
+    ],
+  };
+  expect(laterTargetWeeks(e, 0, 5)).toEqual([2, 3, 4]);
+  expect(laterTargetWeeks(e, 2, 5)).toEqual([3, 4]);
+  expect(laterTargetWeeks(e, 4, 5)).toEqual([]);
 });
