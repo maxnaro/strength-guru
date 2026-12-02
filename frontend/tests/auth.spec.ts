@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { signIn } from './fixtures';
 
 const accountHeaders = (accountId: string, origin: string) => ({
@@ -95,3 +96,25 @@ test('an invited account with no plan sees the empty state', async ({ browser, b
     await owner.close();
   }
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`sign-in errors meet automated WCAG checks in ${colorScheme} mode`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, colorScheme });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(theme => localStorage.setItem('sg-theme', theme), colorScheme);
+      for (const [code, text] of [
+        ['invalid_invitation', 'This invitation has expired or has already been used.'],
+        ['invitation_required', 'An invitation is required to create an account.'],
+        ['x', 'Sign-in failed. Please try again.'],
+      ]) {
+        await page.goto(`/?authError=${code}`);
+        await expect(page.getByRole('alert')).toHaveText(text);
+        const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+        expect(scan.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))).toEqual([]);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}

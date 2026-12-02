@@ -409,8 +409,14 @@
     width: min(100%, 22rem);
     margin-top: 8px;
   }
+  /* Same as WarnBar: ink text on tint with an ink left edge (signal is never text). */
   .error {
-    color: var(--signal);
+    width: min(100%, 22rem);
+    padding: 10px 16px;
+    background: var(--tint);
+    border-left: 4px solid var(--ink);
+    color: var(--ink);
     font-weight: 500;
+    text-align: left;
   }
 </style>
