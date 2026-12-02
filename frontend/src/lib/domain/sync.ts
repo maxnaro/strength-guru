@@ -37,3 +37,20 @@ export const keepBlocked = ["program_changed", "dataset_changed", "deleted_refer
 
 export const updateWarning =
   "Sync or export and resolve pending changes before updating. Your unsynced changes stay on this device after the reload.";
+
+/**
+ * Right-hand text for the Settings "Sync now" row. Anything still waiting outranks the time of
+ * the last sync, because a sync can finish while a conflict or a queued change remains.
+ */
+export function syncDetail(
+  s: { conflicts: unknown[]; connected: boolean; pending: number },
+  lastSync: number | undefined,
+  now: number,
+): string {
+  if (s.conflicts.length > 0) return `${s.conflicts.length} to review`;
+  if (!s.connected) return s.pending > 0 ? `Offline · ${s.pending}` : "Offline";
+  if (s.pending > 0) return `${s.pending} pending`;
+  if (lastSync === undefined) return "synced";
+  const minutes = Math.floor((now - lastSync) / 60000);
+  return `synced ${minutes < 1 ? "just now" : `${minutes} min ago`}`;
+}
