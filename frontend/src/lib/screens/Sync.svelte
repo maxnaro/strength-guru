@@ -60,6 +60,7 @@
     v ? `${v.weight ?? "—"} kg · ${v.reps ?? "—"} reps · RIR ${v.rir ?? "—"}` : "";
 </script>
 
+<main>
 <ScreenHeader back="/" title="Sync" />
 
 <div class="page">
@@ -133,6 +134,7 @@
     </section>
   {/if}
 </div>
+</main>
 
 <Confirm
   open={discarding !== null}

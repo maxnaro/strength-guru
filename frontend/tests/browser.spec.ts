@@ -129,6 +129,7 @@ test('conflicting edits retain local data until explicitly discarded', async ({p
     expect(r.outbox.some((q:any)=>q.state==='conflict' && q.body.payload.weight===82.5)).toBeTruthy();
     await page.locator('[data-sync-state="conflict"]').click();
     await expect(page.getByRole('heading',{name:'Sync',level:1})).toBeVisible();
+    await expect(page.locator('main h1')).toHaveText('Sync');
     await page.getByRole('button',{name:'Keep other'}).first().click();
     await page.getByRole('button',{name:'Confirm',exact:true}).click();
     await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();

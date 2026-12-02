@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from "./Button.svelte";
   import Field from "./Field.svelte";
+  const uid = $props.id();
   let {
     open,
     title,
@@ -33,9 +34,9 @@
   }
 </script>
 
-<dialog bind:this={dlg} aria-labelledby="name-dialog-title" oncancel={(e) => { e.preventDefault(); oncancel(); }}>
+<dialog bind:this={dlg} aria-labelledby="{uid}-title" oncancel={(e) => { e.preventDefault(); oncancel(); }}>
   <form onsubmit={submit}>
-    <h2 id="name-dialog-title">{title}</h2>
+    <h2 id="{uid}-title">{title}</h2>
     <Field label="Name" bind:value={draft} />
     <div class="actions">
       <Button variant="secondary" onclick={oncancel}>Cancel</Button>
