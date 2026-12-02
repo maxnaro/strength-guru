@@ -37,3 +37,14 @@ export function setTheme(t: Theme): void {
   }
   applyTheme(t);
 }
+
+/** Re-applies the Auto theme when the system colour scheme changes. Returns a stop function. */
+export function followSystemTheme(): () => void {
+  if (typeof matchMedia !== "function") return () => {};
+  const query = matchMedia("(prefers-color-scheme: dark)");
+  const change = () => {
+    if (getTheme() === "auto") applyTheme("auto");
+  };
+  query.addEventListener?.("change", change);
+  return () => query.removeEventListener?.("change", change);
+}

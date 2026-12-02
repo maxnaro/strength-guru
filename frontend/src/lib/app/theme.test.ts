@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, getTheme, setTheme } from "./theme";
+import { applyTheme, followSystemTheme, getTheme, setTheme } from "./theme";
 
 function mockMedia(dark: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -48,5 +48,28 @@ describe("theme", () => {
     expect(meta?.getAttribute("content")).toBe("#141311");
     applyTheme("light");
     expect(meta?.getAttribute("content")).toBe("#f4f2ec");
+  });
+
+  it("re-resolves auto when the system scheme changes, and only then", () => {
+    let listener: (() => void) | undefined;
+    let dark = false;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+        return dark && query.includes("dark");
+      },
+      media: query,
+      addEventListener: (_: string, fn: () => void) => (listener = fn),
+      removeEventListener: () => (listener = undefined),
+    }));
+    const stop = followSystemTheme();
+    dark = true;
+    listener?.();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    setTheme("light");
+    dark = true;
+    listener?.();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    stop();
+    expect(listener).toBeUndefined();
   });
 });
