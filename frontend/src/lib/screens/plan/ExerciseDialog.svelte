@@ -78,7 +78,6 @@
     background: var(--paper);
     color: var(--ink);
     border: 1.5px solid var(--ink);
-    box-shadow: 2px 2px 0 var(--ink);
   }
   dialog::backdrop {
     background: rgb(0 0 0 / 0.5);
