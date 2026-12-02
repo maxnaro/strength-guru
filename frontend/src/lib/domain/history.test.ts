@@ -118,6 +118,17 @@ describe('history', () => {
     expect(historyIndex(mk([100, 110, 105, 110, 108]), 'all', now)[0].spark).toHaveLength(5)
   })
 
+  it('index shows the latest e1RM when nothing falls in the range', () => {
+    const t = fixture()
+    const all = historyIndex(t, 'all', now).find((r) => r.exerciseId === 'e1')!
+    const later = new Date(now.getTime() + 2 * 365 * 24 * 3600 * 1000)
+    const old = historyIndex(t, '9w', later).find((r) => r.exerciseId === 'e1')!
+    expect(old.e1rm).toBe(all.e1rm)
+    expect(old.e1rm).not.toBeNull()
+    expect(old.changePct).toBeNull()
+    expect(old.spark).toEqual([])
+  })
+
   it('merges across plans by exercise_id', () => {
     const s = exerciseSessions(fixture(), 'e1')
     expect(new Set(s.map((x) => x.mesoId))).toEqual(new Set(['m1', 'm2']))
