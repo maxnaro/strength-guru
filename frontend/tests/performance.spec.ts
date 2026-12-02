@@ -30,6 +30,7 @@ test('record throttled cold/cached readiness and p95 offline save feedback', asy
   for(let i=0;i<20;i++){
     const edit=page.getByRole('button',{name:/^Edit saved set/});
     if(await edit.count())await edit.first().click();
+    await page.waitForTimeout(450); // past the post-log cooldown
     await page.evaluate(()=>{
       const button=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>/^Log set \d+$/.test(b.textContent?.trim()||''))!;
       (window as any).saveFeedback=new Promise<number>(resolve=>{
