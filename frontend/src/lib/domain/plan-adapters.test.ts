@@ -197,6 +197,37 @@ describe('ReplicaEditor', () => {
     await b.ed.moveExercise(0, 's1', 1);
     expect(b.calls.at(-1)).toEqual(['setDayOverride', { mesoId: 'm', weekIdx: -1, dayIdx: 0, slotIds: ['s2', 's1'] }]);
   });
+  it('replica edits the week-1 list the view shows, not the most common list', async () => {
+    const t = tables();
+    t.day_overrides = [
+      { mesocycle_id: 'm', week_idx: 0, day_idx: 0, exercise_ids_csv: 's2,s1' },
+      { mesocycle_id: 'm', week_idx: 1, day_idx: 0, exercise_ids_csv: 's1,s2' },
+      { mesocycle_id: 'm', week_idx: 2, day_idx: 0, exercise_ids_csv: 's1,s2' },
+    ];
+    const calls: [string, any][] = [];
+    const ed = new ReplicaEditor(() => t, () => meso, async (type, payload) => {
+      calls.push([type, payload]);
+      return { id: type === 'createExerciseSlot' ? 's9' : 'e9' };
+    });
+    expect(ed.view().days[0].exercises.map((e) => e.key)).toEqual(['s2', 's1']);
+    await ed.addExercise(0, { name: 'Fly', group: 'chest' });
+    expect(calls.at(-1)).toEqual(['setDayOverride', { mesoId: 'm', weekIdx: -1, dayIdx: 0, slotIds: ['s2', 's1', 's9'] }]);
+  });
+  it('replica customListWeeks lists later weeks with their own exercise list', () => {
+    const t = tables();
+    t.day_overrides = [
+      { mesocycle_id: 'm', week_idx: -1, day_idx: 0, exercise_ids_csv: 's1,s2' },
+      { mesocycle_id: 'm', week_idx: 0, day_idx: 0, exercise_ids_csv: 's1,s2' },
+      { mesocycle_id: 'm', week_idx: 1, day_idx: 0, exercise_ids_csv: 's1,s2' },
+      { mesocycle_id: 'm', week_idx: 2, day_idx: 0, exercise_ids_csv: 's2' },
+      { mesocycle_id: 'm', week_idx: 2, day_idx: 1, exercise_ids_csv: 's2' },
+      { mesocycle_id: 'other', week_idx: 1, day_idx: 0, exercise_ids_csv: 's2' },
+    ];
+    const ed = new ReplicaEditor(() => t, () => meso, async () => {});
+    expect(ed.customListWeeks(0)).toEqual([2]);
+    expect(ed.customListWeeks(1)).toEqual([2]);
+    expect(ed.customListWeeks(3)).toEqual([]);
+  });
   it('replica setTarget week and forward, fillDown', async () => {
     const { ed, calls } = rig();
     await ed.setTarget(0, 's1', 1, [8], [2], 'week');

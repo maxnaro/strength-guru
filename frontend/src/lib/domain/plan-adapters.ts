@@ -5,8 +5,8 @@ import {
   importTarget,
   list,
   normalizePlan,
+  plan,
   progression,
-  program,
   target,
   type Row,
   type Tables,
@@ -27,6 +27,8 @@ export interface PlanEditor {
   toggleDeload(weekIdx: number): Promise<void>;
   deleteWeek(weekIdx: number): Promise<void>;
   setCurrentWeek?(weekIdx: number): Promise<void>;
+  /** Later weeks (0-based) whose own exercise list for the day a day-list edit would replace. */
+  customListWeeks?(dayIdx: number): number[];
   renameDay(dayIdx: number, label: string | null): Promise<void>;
   swapDays(a: number, b: number): Promise<void>;
   duplicateDay(from: number, to: number): Promise<void>;
@@ -257,8 +259,25 @@ export class ReplicaEditor implements PlanEditor {
   private get numWeeks(): number {
     return this.meso().num_weeks;
   }
+  // The list the view shows (week 1, day overrides applied), so edits act on what the user sees.
   private slotIds(dayIdx: number): string[] {
-    return program(this.t(), this.id, dayIdx).map((e) => e.slotId);
+    return plan(this.t(), this.id, 0, dayIdx).map((e) => e.slotId);
+  }
+  customListWeeks(dayIdx: number): number[] {
+    const base = this.slotIds(dayIdx).join(",");
+    const weeks = new Set<number>();
+    for (const o of this.t().day_overrides || [])
+      if (
+        o.mesocycle_id === this.id &&
+        o.day_idx === dayIdx &&
+        o.week_idx > 0 &&
+        o.week_idx < this.numWeeks &&
+        plan(this.t(), this.id, o.week_idx, dayIdx)
+          .map((e) => e.slotId)
+          .join(",") !== base
+      )
+        weeks.add(o.week_idx);
+    return [...weeks].sort((a, b) => a - b);
   }
   private async setSlots(dayIdx: number, slotIds: string[]) {
     await this.command("setWeekForwardOverride", {
