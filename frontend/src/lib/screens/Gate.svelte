@@ -16,7 +16,7 @@
   import Button from "$lib/ui/Button.svelte";
   import Logo from "$lib/ui/Logo.svelte";
   import { Training as TrainingReplica, exportLegacyReplica } from "$lib/data";
-  import { adoptLegacyDrafts, legacyDrafts } from "$lib/domain/drafts";
+  import { adoptLegacyDrafts } from "$lib/domain/drafts";
   import {
     AccountConnection as Connection,
     cachedSession,
@@ -25,7 +25,6 @@
     validUntil,
     type CachedSession,
   } from "$lib/data/account";
-  import { download } from "$lib/domain/training";
 
   let { ready }: { ready: Snippet<[GateReady]> } = $props();
 
@@ -130,7 +129,7 @@
       if (adopt) {
         if (!(await replica.migrateLegacy(() => adoptLegacyDrafts(current.id)))) {
           error =
-            "This account already has a local snapshot or the server data changed. You can export your previous app data.";
+            "This account already has a local snapshot or the server data changed.";
           return;
         }
       }
@@ -323,18 +322,6 @@
     }
   }
 
-  async function exportLegacy() {
-    const current = connection;
-    if (!cache?.session.legacyOwner || !current) return;
-    try {
-      const [replica, drafts] = await Promise.all([exportLegacyReplica(), legacyDrafts()]);
-      current.assertActive();
-      download(JSON.stringify({ replica, drafts }, null, 2), "strength-guru-legacy.json");
-    } catch (e) {
-      if (!current.signal.aborted) error = e instanceof Error ? e.message : String(e);
-    }
-  }
-
 </script>
 
 <svelte:head><title>StrengthGuru</title></svelte:head>
@@ -357,7 +344,6 @@
     <p>Training edits and drafts saved in this browser can be added to your account.</p>
     <div class="actions">
       <Button disabled={busy} onclick={() => finishMigration(true)}>Adopt</Button>
-      <Button variant="secondary" disabled={busy} onclick={exportLegacy}>Export previous app data</Button>
       <Button variant="secondary" disabled={busy} onclick={() => finishMigration(false)}>Continue without importing</Button>
       <Button variant="secondary" disabled={busy} onclick={signOut}>Sign out</Button>
     </div>

@@ -4,8 +4,7 @@ import { monday, ready, replica } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 
-// Needs the Session screen (Task 4), the Sync page (Task 5) and Settings (Task 14).
-test.fixme('sign-out closes training across tabs and account switching leaves pending edits scoped', async ({ context, page, baseURL }) => {
+test('sign-out closes training across tabs and account switching leaves pending edits scoped', async ({ context, page, baseURL }) => {
   const origin = baseURL!;
   const session = await (await context.request.get('/api/v1/auth/session')).json();
   const invitation = await context.request.post('/api/v1/auth/invites', {
@@ -16,29 +15,28 @@ test.fixme('sign-out closes training across tabs and account switching leaves pe
   const token = new URL((await invitation.json()).url).hash.slice(1);
 
   const other = await context.newPage();
-  await ready(other, '/meso');
+  await ready(other, '/plans');
   await monday(page);
   await context.route('**/api/v1/commands', route => route.abort());
   await page.getByRole('button', { name: /^Log set/ }).first().click();
-  await expect(page.locator('.sync-banner')).toContainText('pending sync');
+  await expect(page.locator('[data-sync-state="pending"], [data-sync-state="offline"]')).toBeAttached();
   const ownerOutbox = (await replica(page)).outbox;
   expect(ownerOutbox.some((change: any) => change.body.type === 'upsertSetEntry')).toBe(true);
 
-  await page.locator('.sync-banner').click();
-  await page.getByRole('dialog', { name: 'Sync and pending changes' })
-    .getByRole('button', { name: 'Account', exact: true }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.goto('/settings');
+  await expect(page.locator('main h1')).toHaveText('Settings');
+  await page.getByRole('button', { name: /^Sign out/ }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
   await expect(other.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-  await expect(other.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+  await expect(other.locator('[data-sync-state]')).toHaveCount(0);
 
   const guestSession = await signIn(context.request, origin, 'account-switch-guest', token);
   expect(guestSession.ok()).toBeTruthy();
-  await ready(other, '/meso');
-  await expect(other.getByText('No active mesocycle.')).toBeVisible();
+  await ready(other, '/plans');
+  await expect(other.getByText('No plans yet.')).toBeVisible();
   expect((await replica(other)).outbox).toEqual([]);
   await context.unroute('**/api/v1/commands');
-  await expect(page.locator('.sync-banner')).toHaveText('Synced');
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   expect((await replica(page)).outbox).toEqual([]);
 
   const retained = await page.evaluate(accountId => new Promise((resolve, reject) => {
