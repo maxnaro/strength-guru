@@ -115,8 +115,9 @@
 
 <div class="chart" bind:clientWidth={box} style:height="{height}px">
   {#if points.length === 0}
-    <p class="empty">No data in range</p>
+    {#if !spark}<p class="empty">No data in range</p>{/if}
   {:else}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <svg
       width={W}
       {height}
@@ -246,6 +247,7 @@
     font-weight: 600;
     font-size: 14px;
     white-space: nowrap;
+    outline: 2px solid var(--paper);
     pointer-events: none;
     z-index: 1;
   }
