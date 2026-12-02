@@ -32,7 +32,6 @@ test('sign-in isolates training and backups across accounts', async ({ browser, 
     await page.goto(link.toString());
     await expect(page.getByText('Sign in to accept your invitation.')).toBeVisible();
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    // Task 4 restores the "No active plan." assertion once the session screen exists.
     await expect(page.locator('[data-sync-state]')).toBeAttached();
     const guestSession = await guest.request.get('/api/v1/auth/session');
     expect(guestSession.ok()).toBeTruthy();
@@ -65,6 +64,33 @@ test('sign-in isolates training and backups across accounts', async ({ browser, 
 
     expect((await guest.request.post('/api/v1/auth/logout', { headers: guestHeaders, data: {} })).ok()).toBeTruthy();
     expect((await signIn(guest.request, origin, 'invited-guest')).ok()).toBeTruthy();
+  } finally {
+    await guest.close();
+    await owner.close();
+  }
+});
+
+// Needs the Session screen's empty state (Task 4 restores this test).
+test.fixme('an invited account with no plan sees the empty state', async ({ browser, baseURL }) => {
+  const origin = baseURL!;
+  const owner = await browser.newContext({ baseURL });
+  const guest = await browser.newContext({ baseURL });
+  try {
+    const a = await (await signIn(owner.request, origin)).json();
+    const created = await owner.request.post('/api/v1/auth/invites', {
+      headers: accountHeaders(a.accountId, origin),
+      data: {},
+    });
+    const link = new URL((await created.json()).url);
+    await guest.route('**/authorize?*', route => {
+      const destination = new URL(route.request().url());
+      destination.searchParams.set('test_subject', 'empty-plan-guest');
+      return route.continue({ url: destination.toString() });
+    });
+    const page = await guest.newPage();
+    await page.goto(link.toString());
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByText('No active plan.')).toBeVisible();
   } finally {
     await guest.close();
     await owner.close();

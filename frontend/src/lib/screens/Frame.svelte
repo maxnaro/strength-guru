@@ -8,6 +8,7 @@
     setAppContext,
     type AppContext,
   } from "$lib/app/context";
+  import { createServiceWorkerUpdates } from "$lib/app/update";
   import { accountDrafts } from "$lib/domain/drafts";
   import Logo from "$lib/ui/Logo.svelte";
   import SyncIndicator from "./session/SyncIndicator.svelte";
@@ -22,6 +23,7 @@
     const error = writable("");
     const api = createApi(account);
     const ai = createAiAvailability(api);
+    const sw = createServiceWorkerUpdates(() => account.assertActive());
     const ctx: AppContext = {
       training,
       account,
@@ -30,21 +32,24 @@
       run: createRun(account, error),
       error,
       aiAvailable: ai.aiAvailable,
+      updateReady: sw.updateReady,
+      applyUpdate: () => void sw.applyUpdate().catch(() => {}),
       drafts: accountDrafts(account.id),
       signOut,
     };
-    return { ctx, ai };
+    return { ctx, ai, sw };
   }
-  const { ctx, ai } = build();
+  const { ctx, ai, sw } = build();
   const error = ctx.error;
   setAppContext(ctx);
 
   onMount(() => {
     const stopAi = ai.start();
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { type: "module" }).catch(() => {});
-    }
-    return stopAi;
+    const stopSw = sw.start();
+    return () => {
+      stopAi();
+      stopSw();
+    };
   });
 </script>
 

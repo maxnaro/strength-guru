@@ -16,6 +16,8 @@ export interface AppContext {
   run(fn: () => Promise<unknown>): Promise<boolean>;
   error: Writable<string>;
   aiAvailable: Readable<boolean>;
+  updateReady: Readable<boolean>;
+  applyUpdate(): void;
   drafts: ReturnType<typeof accountDrafts>;
   signOut(): Promise<void>;
 }
