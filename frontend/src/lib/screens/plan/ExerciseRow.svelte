@@ -5,6 +5,7 @@
   import Button from "$lib/ui/Button.svelte";
   import Spark from "$lib/ui/Spark.svelte";
   import type { Target } from "./cells";
+  import Progression from "./Progression.svelte";
   import WeekTable from "./WeekTable.svelte";
 
   let {
@@ -42,35 +43,10 @@
   const uid = $props.id();
 
   let fromWeek = $state(0);
-  let arc = $state({ startReps: 8, endReps: 10, startRir: 3, endRir: 1 });
-
-  function defaults() {
-    const working = exercise.weeks.filter((w) => !deloads.includes(w.weekIdx) && w.reps.length);
-    const a = working[0],
-      b = working.at(-1);
-    const startReps = a?.reps[0] ?? 8;
-    const startRir = a?.rir[0] ?? 3;
-    return { startReps, endReps: b?.reps[0] ?? startReps, startRir, endRir: b?.rir[0] ?? startRir };
-  }
+  // A row opens with Fill down starting at week 1.
   $effect(() => {
-    if (open)
-      untrack(() => {
-        arc = defaults();
-        fromWeek = 0;
-      });
+    if (open) untrack(() => (fromWeek = 0));
   });
-
-  function apply() {
-    const sets = Math.max(1, exercise.weeks.find((w) => w.weekIdx === 0)?.reps.length ?? 0);
-    const n = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
-    const one = {
-      startReps: n(arc.startReps, 1, 99),
-      endReps: n(arc.endReps, 1, 99),
-      startRir: n(arc.startRir, 0, 10),
-      endRir: n(arc.endRir, 0, 10),
-    };
-    onprogress(Array.from({ length: sets }, () => ({ ...one })));
-  }
 </script>
 
 <li class:open>
@@ -87,16 +63,7 @@
         >
         <span class="hint">From week {fromWeek + 1}</span>
       </div>
-      <fieldset>
-        <legend>Progression arc</legend>
-        <div class="arc">
-          <label><span class="lbl">Start reps</span><input type="number" min="1" max="99" bind:value={arc.startReps} /></label>
-          <label><span class="lbl">End reps</span><input type="number" min="1" max="99" bind:value={arc.endReps} /></label>
-          <label><span class="lbl">Start RIR</span><input type="number" min="0" max="10" bind:value={arc.startRir} /></label>
-          <label><span class="lbl">End RIR</span><input type="number" min="0" max="10" bind:value={arc.endRir} /></label>
-        </div>
-        <Button variant="secondary" onclick={apply}>Apply progression</Button>
-      </fieldset>
+      <Progression week1={exercise.weeks.find((w) => w.weekIdx === 0)} onapply={onprogress} />
       <div class="actions">
         <Button variant="secondary" disabled={first} onclick={() => onmove(-1)}>Move up</Button>
         <Button variant="secondary" disabled={last} onclick={() => onmove(1)}>Move down</Button>
@@ -151,35 +118,5 @@
   .hint {
     color: var(--dim);
     font-size: 13px;
-  }
-  fieldset {
-    margin: 14px 0 0;
-    padding: 10px 0 0;
-    border: 0;
-    border-top: 1px solid var(--rule);
-  }
-  legend,
-  .lbl {
-    padding: 0;
-    color: var(--dim);
-    font-family: var(--cond);
-    font-weight: 600;
-    font-size: 13px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .arc {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-    margin: 6px 0 12px;
-  }
-  .lbl {
-    display: block;
-    margin-bottom: 4px;
-  }
-  .arc input {
-    width: 100%;
-    min-width: 0;
   }
 </style>

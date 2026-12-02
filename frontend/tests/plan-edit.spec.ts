@@ -3,6 +3,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { monday, offlineReady, ready } from './helpers';
 import { progression } from '../src/lib/domain/training';
 import AxeBuilder from '@axe-core/playwright';
+import { show } from '../src/lib/screens/plan/cells';
 
 // Every spec here edits the seeded plan, so reseed before and after to leave other specs unaffected.
 async function reseed(request: APIRequestContext, baseURL: string) {
@@ -112,22 +113,56 @@ test('blocks plan edits while sets are pending', async ({ page, context }) => {
 
 test('progression arc applies', async ({ page, request }) => {
   await openPress(page);
-  const sets = (await page.getByLabel('Week 1 sets').inputValue());
+  await expect(page.getByLabel('Week 1 sets')).toHaveValue('2');
   const arc = page.getByRole('group', { name: 'Progression arc' });
-  await arc.getByLabel('Start reps').fill('8');
-  await arc.getByLabel('End reps').fill('12');
-  await arc.getByLabel('Start RIR').fill('3');
-  await arc.getByLabel('End RIR').fill('1');
+  // One row per set, seeded from week 1; sets can be added and removed.
+  await expect(arc.getByLabel(/^Set \d+ start reps$/)).toHaveCount(2);
+  await expect(arc.getByLabel('Set 1 start reps')).toHaveValue(await page.getByLabel('Week 1 reps').inputValue());
+  await arc.getByRole('button', { name: '+ Set', exact: true }).click();
+  await expect(arc.getByLabel(/^Set \d+ start reps$/)).toHaveCount(3);
+  await arc.getByRole('button', { name: 'Remove set 3', exact: true }).click();
+  await expect(arc.getByLabel(/^Set \d+ start reps$/)).toHaveCount(2);
+  const config = [
+    { startReps: 8, endReps: 12, startRir: 3, endRir: 1 },
+    { startReps: 10, endReps: 10, startRir: 2, endRir: 0 },
+  ];
+  for (const [i, c] of config.entries()) {
+    await arc.getByLabel(`Set ${i + 1} start reps`).fill(String(c.startReps));
+    await arc.getByLabel(`Set ${i + 1} end reps`).fill(String(c.endReps));
+    await arc.getByLabel(`Set ${i + 1} start RIR`).fill(String(c.startRir));
+    await arc.getByLabel(`Set ${i + 1} end RIR`).fill(String(c.endRir));
+  }
   await page.getByRole('button', { name: 'Apply progression', exact: true }).click();
-  const expected = progression(Array.from({ length: Number(sets) }, () => ({ startReps: 8, endReps: 12, startRir: 3, endRir: 1 })), 9, [3, 8]);
+  const expected = progression(config, 9, [3, 8]);
   for (const w of [0, 3, 6, 8]) {
-    await expect(page.getByLabel(`Week ${w + 1} reps`)).toHaveValue(String(expected[w].reps[0]));
-    await expect(page.getByLabel(`Week ${w + 1} RIR`)).toHaveValue(String(expected[w].rir[0]));
+    await expect(page.getByLabel(`Week ${w + 1} reps`)).toHaveValue(show(expected[w].reps));
+    await expect(page.getByLabel(`Week ${w + 1} RIR`)).toHaveValue(show(expected[w].rir));
   }
   const s = await snapshot(request);
   const meso = s.mesocycles.find((m: any) => m.is_active);
-  expect(s.week_targets.some((t: any) => t.mesocycle_id === meso.id && t.week_idx === 0 &&
-    String(t.reps).split(',')[0] === String(expected[0].reps[0]) && String(t.rir).split(',')[0] === '3')).toBe(true);
+  for (const w of [0, 6]) expect(s.week_targets.some((t: any) => t.mesocycle_id === meso.id && t.week_idx === w &&
+    String(t.reps) === expected[w].reps.join(',') && String(t.rir) === expected[w].rir.join(','))).toBe(true);
+});
+
+test('a rest day can become a training day', async ({ page, request }) => {
+  await ready(page, '/plan');
+  await page.getByLabel('Go to day').selectOption({ label: 'Wed · Rest' });
+  await expect(page.getByRole('heading', { level: 2, name: /^Wed/ })).toBeVisible();
+  await expect(page.getByText('Rest day')).toBeVisible();
+  await page.getByRole('button', { name: '+ Exercise', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add exercise' });
+  await dialog.getByLabel('Exercise').fill('Dips');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  const rows = exercises(page);
+  await expect(rows).toHaveText(['Dips']);
+  // The last command of the edit sets the base list; wait for it before reloading.
+  const meso = (await snapshot(request)).mesocycles.find((m: any) => m.is_active);
+  await expect.poll(async () => (await snapshot(request)).day_overrides.some((d: any) =>
+    d.mesocycle_id === meso.id && d.week_idx === -1 && d.day_idx === 2 && d.exercise_ids_csv)).toBe(true);
+  await page.reload();
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
+  await page.getByLabel('Go to day').selectOption({ label: 'Wed · Rest' });
+  await expect(rows).toHaveText(['Dips']);
 });
 
 test('swap days and duplicate day', async ({ page, request }) => {
