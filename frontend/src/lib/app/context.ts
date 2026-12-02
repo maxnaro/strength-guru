@@ -7,6 +7,7 @@ import {
   type AccountSession,
 } from "$lib/data/account";
 import type { accountDrafts } from "$lib/domain/drafts";
+import type { Jobs } from "./jobs";
 
 export interface AppContext {
   training: Training;
@@ -19,6 +20,8 @@ export interface AppContext {
   updateReady: Readable<boolean>;
   applyUpdate(): void;
   drafts: ReturnType<typeof accountDrafts>;
+  /** AI job workflow and review draft, created once per signed-in account by Frame. */
+  jobs: Jobs;
   signOut(): Promise<void>;
 }
 

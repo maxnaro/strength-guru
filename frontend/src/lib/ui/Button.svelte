@@ -4,18 +4,24 @@
     variant = "primary",
     type = "button",
     disabled = false,
+    label,
+    pressed,
     onclick,
     children,
   }: {
     variant?: "primary" | "secondary";
     type?: "button" | "submit" | "reset";
     disabled?: boolean;
+    /** Accessible name when the visible text needs context; it must contain the visible text. */
+    label?: string;
+    /** Makes the button a toggle (aria-pressed); pressed toggles are filled ink. */
+    pressed?: boolean;
     onclick?: (e: MouseEvent) => void;
     children: Snippet;
   } = $props();
 </script>
 
-<button class={variant} {type} {disabled} {onclick}>{@render children()}</button>
+<button class={variant} class:on={pressed} {type} {disabled} aria-label={label} aria-pressed={pressed} {onclick}>{@render children()}</button>
 
 <style>
   button {
@@ -44,6 +50,10 @@
     box-shadow: 2px 2px 0 var(--ink);
     font-size: 16px;
     letter-spacing: 0.04em;
+  }
+  .secondary.on {
+    background: var(--ink);
+    color: var(--paper);
   }
   .secondary::after {
     content: "";
