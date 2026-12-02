@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "./Button.svelte";
+  const uid = $props.id();
   let {
     open,
     title,
@@ -25,8 +26,8 @@
   });
 </script>
 
-<dialog bind:this={dlg} oncancel={(e) => { e.preventDefault(); oncancel(); }}>
-  <h2>{title}</h2>
+<dialog bind:this={dlg} aria-labelledby="{uid}-title" oncancel={(e) => { e.preventDefault(); oncancel(); }}>
+  <h2 id="{uid}-title">{title}</h2>
   <p>{message}</p>
   <div class="actions">
     <Button variant="secondary" onclick={oncancel}>Cancel</Button>

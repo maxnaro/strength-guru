@@ -8,6 +8,7 @@
     setAppContext,
     type AppContext,
   } from "$lib/app/context";
+  import { createJobs } from "$lib/app/jobs";
   import { createServiceWorkerUpdates } from "$lib/app/update";
   import { accountDrafts } from "$lib/domain/drafts";
   import Logo from "$lib/ui/Logo.svelte";
@@ -34,6 +35,7 @@
       updateReady: sw.updateReady,
       applyUpdate: () => void sw.applyUpdate().catch(() => {}),
       drafts: accountDrafts(account.id),
+      jobs: createJobs({ training }),
       signOut,
     };
     return { ctx, ai, sw };
