@@ -31,6 +31,7 @@ export interface PlanEditor {
   swapDays(a: number, b: number): Promise<void>;
   duplicateDay(from: number, to: number): Promise<void>;
   clearDay(dayIdx: number): Promise<void>;
+  resetDay(dayIdx: number): Promise<void>;
   addExercise(
     dayIdx: number,
     exercise: { name: string; group: string },
@@ -148,10 +149,18 @@ export class DraftEditor implements PlanEditor {
   }
 
   async swapDays(a: number, b: number) {
+    if (a === b) return;
     const da = this.day(a),
       db = this.day(b);
     [da.label, db.label] = [db.label, da.label];
     [da.exercises, db.exercises] = [db.exercises, da.exercises];
+    this.done();
+  }
+
+  async resetDay(dayIdx: number) {
+    const d = this.day(dayIdx);
+    d.exercises = [];
+    d.label = null;
     this.done();
   }
 
@@ -281,6 +290,7 @@ export class ReplicaEditor implements PlanEditor {
     await this.command("toggleDeloadWeek", { mesoId: this.id, weekIdx });
   }
   async deleteWeek(weekIdx: number) {
+    if (this.numWeeks <= 1) return;
     await this.command("deleteWeek", { mesoId: this.id, weekIdx });
   }
   async setCurrentWeek(weekIdx: number) {
@@ -297,6 +307,7 @@ export class ReplicaEditor implements PlanEditor {
     });
   }
   async swapDays(a: number, b: number) {
+    if (a === b) return;
     await this.command("swapDays", {
       mesoId: this.id,
       fromIdx: a,
@@ -316,6 +327,9 @@ export class ReplicaEditor implements PlanEditor {
   }
   async clearDay(dayIdx: number) {
     await this.command("clearDay", { mesoId: this.id, dayIdx });
+  }
+  async resetDay(dayIdx: number) {
+    await this.command("clearProgramDay", { mesoId: this.id, dayIdx });
   }
 
   async addExercise(dayIdx: number, exercise: { name: string; group: string }) {
