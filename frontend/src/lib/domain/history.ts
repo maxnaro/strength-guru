@@ -188,7 +188,9 @@ export function historyIndex(t: Tables, range: Range, now: Date): HistoryRow[] {
       exerciseId: ex.id,
       name: ex.name,
       group: ex.group,
-      e1rm: st.now,
+      // Current e1RM is the latest one ever, so an exercise not done lately still shows it;
+      // change, stalled and the sparkline stay within the range.
+      e1rm: st.now ?? series(sessions, "e1rm", "all", now, active).at(-1)?.y ?? null,
       changePct: st.changePct,
       stalled: isStalled(pts),
       spark: pts.slice(-9).map((p) => p.y),
