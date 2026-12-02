@@ -241,6 +241,44 @@ Handler accountApplication({
   };
 }
 
+const _exactReturnPaths = {
+  '/',
+  '/today',
+  '/log',
+  '/meso',
+  '/import',
+  '/generate',
+};
+
+const _nestedReturnPrefixes = [
+  '/plan',
+  '/plans',
+  '/new',
+  '/history',
+  '/settings',
+  '/sync',
+  '/swap',
+  '/guide',
+];
+
+String safeReturnPath(Object? value) {
+  if (value is! String ||
+      !value.startsWith('/') ||
+      value.startsWith('//') ||
+      value.contains('\\') ||
+      value.contains(RegExp(r'[\x00-\x20]')))
+    return '/';
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.hasAuthority || uri.hasScheme) return '/';
+  final path = uri.path;
+  final allowed =
+      _exactReturnPaths.contains(path) ||
+      _nestedReturnPrefixes.any(
+        (prefix) => path == prefix || path.startsWith('$prefix/'),
+      );
+  return allowed ? value : '/';
+}
+
 Handler application({
   required Accounts accounts,
   required AuthRegistry auth,
@@ -266,30 +304,6 @@ Handler application({
   String setCookie(String name, String value, int seconds) =>
       '$name=$value; Path=/; HttpOnly; SameSite=Lax; Max-Age=$seconds'
       '${secure ? '; Secure' : ''}';
-
-  String safeReturn(Object? value) {
-    if (value is! String ||
-        !value.startsWith('/') ||
-        value.startsWith('//') ||
-        value.contains('\\') ||
-        value.contains(RegExp(r'[\x00-\x20]')))
-      return '/';
-    final uri = Uri.tryParse(value);
-    if (uri == null ||
-        uri.hasAuthority ||
-        uri.hasScheme ||
-        !{
-          '/',
-          '/today',
-          '/log',
-          '/meso',
-          '/import',
-          '/generate',
-        }.contains(uri.path)) {
-      return '/';
-    }
-    return value;
-  }
 
   Response authError(String code, String message, int status) =>
       jsonResponse({'code': code, 'message': message}, status);
@@ -322,7 +336,7 @@ Handler application({
         final body = await readJson(request);
         final start = await auth.begin(
           invite: body['invite'] as String?,
-          returnTo: safeReturn(body['returnTo']),
+          returnTo: safeReturnPath(body['returnTo']),
         );
         return jsonResponse({'authorizationUrl': start.url.toString()}).change(
           headers: {'set-cookie': setCookie(flowCookie, start.binding, 600)},
@@ -338,7 +352,7 @@ Handler application({
           );
           auth.logout(token);
           return Response.seeOther(
-            safeReturn(login.returnTo),
+            safeReturnPath(login.returnTo),
             headers: {
               'cache-control': 'no-store',
               'referrer-policy': 'no-referrer',
