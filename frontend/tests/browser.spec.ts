@@ -18,7 +18,8 @@ test('real API, direct URLs, semantic controls and missing assets', async ({ pag
   const immutable=metrics.assets.find((a:any)=>a.path.startsWith('_app/immutable/')&&a.path.endsWith('.js'));
   expect((await request.get('/'+immutable.path)).headers()['cache-control']).toContain('immutable');
   expect((await (await request.get('/manifest.json')).json()).display).toBe('standalone');
-  expect((await request.get('/icon.png')).ok()).toBeTruthy();
+  expect((await request.get('/logo.svg')).ok()).toBeTruthy();
+  expect((await request.get('/apple-touch-icon.png')).ok()).toBeTruthy();
   await ready(page);
   await expect(page.locator('canvas, flutter-view, flt-glass-pane')).toHaveCount(0);
   const results = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
