@@ -13,7 +13,7 @@ const review = () => ({
   numWeeks: 3,
   deloadWeeks: [2],
   days: [
-    { label: "Push", exercises: [{ name: "Bench", muscleGroup: "chest", weekTargets: [0, 1, 2].map((w) => ({ weekIdx: w, reps: [8, 8], rir: [2, 2] })) }] },
+    { label: "Push", exercises: ["Bench", "Fly"].map((name) => ({ name, muscleGroup: "chest", weekTargets: [0, 1, 2].map((w) => ({ weekIdx: w, reps: [8, 8], rir: [2, 2] })) })) },
     { label: "Rest", exercises: [] },
   ],
 });
@@ -43,7 +43,7 @@ describe("PlanEditor in review mode", () => {
   it("shows the draft, warnings and the review actions", () => {
     const { button, onstart, ondiscard, onfix } = setup();
     expect(document.querySelector("h1")!.textContent).toBe("Review plan");
-    expect(document.body.textContent).toContain("3 weeks · 1 day · 1 exercise · W3 deload");
+    expect(document.body.textContent).toContain("3 weeks · 1 day · 2 exercises · W3 deload");
     expect(document.body.textContent).toContain("1 warning");
     button("View").click();
     flushSync();
@@ -70,5 +70,30 @@ describe("PlanEditor in review mode", () => {
     await vi.waitFor(() => expect(draft.days[0].exercises[0].weekTargets[2].reps).toEqual([10, 10]));
     expect(document.querySelector("dialog[open]")).toBeNull();
     await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('input[aria-label="Week 3 reps"]')!.value).toBe("10"));
+  });
+
+  it("keeps a moved row open", async () => {
+    const { button, draft } = setup();
+    button("Bench").click();
+    flushSync();
+    button("Move down").click();
+    await vi.waitFor(() => expect(draft.days[0].exercises.map((e: any) => e.name)).toEqual(["Fly", "Bench"]));
+    await vi.waitFor(() => expect(button("Bench").getAttribute("aria-expanded")).toBe("true"));
+    expect(button("Fly").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("applies a per-set progression arc seeded from week 1", async () => {
+    const { button, draft } = setup();
+    button("Bench").click();
+    flushSync();
+    const input = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    expect(input("Set 1 start reps").value).toBe("8");
+    expect(input("Set 2 start RIR").value).toBe("2");
+    const set = (label: string, v: string) => { input(label).value = v; input(label).dispatchEvent(new Event("input", { bubbles: true })); };
+    set("Set 2 start reps", "12");
+    set("Set 2 end reps", "12");
+    flushSync();
+    button("Apply progression").click();
+    await vi.waitFor(() => expect(draft.days[0].exercises[0].weekTargets[0].reps).toEqual([8, 12]));
   });
 });

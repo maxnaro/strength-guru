@@ -98,7 +98,9 @@
       () => void act(fn),
     );
 
-  const rowKey = (e: PlanExercise, i: number) => `${day}:${e.key}:${i}`;
+  // The open row is tracked by exercise key; the index only keeps {#each} keys unique.
+  const rowId = (e: PlanExercise) => `${day}:${e.key}`;
+  const rowKey = (e: PlanExercise, i: number) => `${rowId(e)}:${i}`;
   const setTarget = (e: PlanExercise, w: number, t: Target) =>
     act(() => editor.setTarget(day, e.key, w, t.reps, t.rir, "week"));
   const fill = (e: PlanExercise, from: number) =>
@@ -110,7 +112,13 @@
   const progress = (e: PlanExercise, sets: ProgressionSet[]) =>
     void act(() => editor.applyProgression(day, e.key, sets));
   const move = (e: PlanExercise, i: number, by: -1 | 1) =>
-    listEdit(() => editor.moveExercise(day, e.key, i + by));
+    listEdit(async () => {
+      const wasOpen = openRow === rowId(e);
+      await editor.moveExercise(day, e.key, i + by);
+      // Draft keys follow the index, so find the moved exercise at its new place.
+      const moved = editor.view().days.find((d) => d.dayIdx === day)?.exercises[i + by];
+      if (wasOpen && moved) openRow = rowId(moved);
+    });
   function remove(e: PlanExercise) {
     const weeks = mode === "edit" ? (editor.customListWeeks?.(day) ?? []) : [];
     if (weeks.length) return listEdit(() => editor.removeExercise(day, e.key));
@@ -220,16 +228,16 @@
 
   <ul class="exercises" aria-label="Exercises">
     {#each current?.exercises ?? [] as e, i (rowKey(e, i))}
-      {@const key = rowKey(e, i)}
+      {@const id = rowId(e)}
       <ExerciseRow
         exercise={e}
         numWeeks={view.numWeeks}
         deloads={view.deloadWeeks}
-        open={openRow === key}
+        open={openRow === id}
         first={i === 0}
         last={i === (current?.exercises.length ?? 0) - 1}
         {replica}
-        ontoggle={() => (openRow = openRow === key ? null : key)}
+        ontoggle={() => (openRow = openRow === id ? null : id)}
         onset={(w, t) => setTarget(e, w, t)}
         onfill={(from) => fill(e, from)}
         onprogress={(sets) => progress(e, sets)}

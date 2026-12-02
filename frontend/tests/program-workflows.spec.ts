@@ -140,7 +140,7 @@ test('program label, forward targets and progression persist in SQLite', async (
   await expect.poll(async () => targets(await snapshot(request)).every((t:any) => String(t.reps).split(',')[0] === '13')).toBe(true);
   expect(targets(await snapshot(request)).length).toBe(meso.num_weeks);
 
-  await page.getByRole('group',{name:'Progression arc'}).getByLabel('End reps').fill('9');
+  await page.getByRole('group',{name:'Progression arc'}).getByLabel('Set 1 end reps').fill('9');
   await page.getByRole('button',{name:'Apply progression',exact:true}).click();
   await expect.poll(async () => targets(await snapshot(request)).some((t:any) => String(t.reps).split(',')[0] !== '13')).toBe(true);
   expect(targets(await snapshot(request)).length).toBe(meso.num_weeks);

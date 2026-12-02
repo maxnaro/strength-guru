@@ -12,7 +12,10 @@
 <script lang="ts">
   let { all, day = $bindable() }: { all: PlanDay[]; day: number } = $props();
 
-  // Rest days (no exercises) are skipped, but the shown day stays reachable after it is cleared.
+  const option = (d: PlanDay) =>
+    d.exercises.length || /^rest$/i.test(d.label) ? dayName(d) : `${dayName(d)} (rest)`;
+
+  // ‹ › skip rest days (no exercises); "Go to day" reaches any day. Rest days are skipped, but the shown day stays reachable after it is cleared.
   const stops = $derived(all.filter((d) => d.exercises.length > 0 || d.dayIdx === day));
   const at = $derived(Math.max(0, stops.findIndex((d) => d.dayIdx === day)));
   const current = $derived(all.find((d) => d.dayIdx === day));
@@ -32,6 +35,12 @@
     >&rsaquo;</button
   >
 </div>
+<label class="goto">
+  <span class="lbl">Go to day</span>
+  <select value={day} onchange={(e) => (day = Number(e.currentTarget.value))}>
+    {#each all as d (d.dayIdx)}<option value={d.dayIdx}>{option(d)}</option>{/each}
+  </select>
+</label>
 
 <style>
   .switch {
@@ -40,6 +49,25 @@
     gap: 4px;
     padding: 4px 2px;
     border-bottom: 1.5px solid var(--ink);
+  }
+  .goto {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 8px 14px 0;
+  }
+  .lbl {
+    color: var(--dim);
+    font-family: var(--cond);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  select {
+    min-width: 0;
+    max-width: 65%;
   }
   h2 {
     flex: 1;
