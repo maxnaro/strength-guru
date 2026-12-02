@@ -3,6 +3,7 @@
   import metadata from "../../../package.json";
   import { getAppContext } from "$lib/app/context";
   import { getTheme, setTheme, type Theme } from "$lib/app/theme";
+  import { syncDetail } from "$lib/domain/sync";
   import Confirm from "$lib/ui/Confirm.svelte";
   import LinkRow from "$lib/ui/LinkRow.svelte";
   import ScreenHeader from "$lib/ui/ScreenHeader.svelte";
@@ -42,23 +43,17 @@
     setTheme(theme as Theme);
   });
 
-  function ago(at: number) {
-    const minutes = Math.floor((Date.now() - at) / 60000);
-    return minutes < 1 ? "just now" : `${minutes} min ago`;
-  }
-  const syncDetail = $derived(
-    lastSync
-      ? `synced ${ago(lastSync)}`
-      : !s.connected
-        ? "offline"
-        : s.pending > 0
-          ? `${s.pending} pending`
-          : "synced",
-  );
+  // Tick so "synced N min ago" stays current while the screen is open.
+  let now = $state(Date.now());
+  onMount(() => {
+    const timer = setInterval(() => (now = Date.now()), 30_000);
+    return () => clearInterval(timer);
+  });
+  const syncText = $derived(syncDetail(s, lastSync, now));
 
   async function syncNow() {
     busy = true;
-    if (await run(() => training.sync())) lastSync = Date.now();
+    if (await run(() => training.sync())) lastSync = now = Date.now();
     busy = false;
   }
 
@@ -142,7 +137,7 @@
           />
         </div>
       {/if}
-      <LinkRow label="Sync now" detail={syncDetail} chevron={false} disabled={busy} onclick={syncNow} />
+      <LinkRow label="Sync now" detail={syncText} chevron={false} disabled={busy} onclick={syncNow} />
       <LinkRow
         label="Save backup"
         detail={lastBackup ? `last ${lastBackup}` : undefined}
