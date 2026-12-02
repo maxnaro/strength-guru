@@ -17,7 +17,7 @@
   - Barlow 400/500/600 for body text.
   - Barlow Condensed 500/600/700 for titles, exercise names, buttons, labels and all table and input numerals. Titles, names, buttons and labels are UPPERCASE.
   - `font-variant-numeric: tabular-nums` on `body`.
-- Light tokens: paper `#f4f2ec`, ink `#1a1a1a`, dim `#76736b`, rule `#cfcbc0`, tint `#e9e6dd`, field `#ffffff`, signal `#ff4f00`.
+- Light tokens: paper `#f4f2ec`, ink `#1a1a1a`, dim `#6a675f`, rule `#cfcbc0`, tint `#e9e6dd`, field `#ffffff`, signal `#e84800`.
 - Dark tokens: paper `#141311`, ink `#ece8de`, dim `#8f8a7e`, rule `#2e2c27`, tint `#1d1c19`, field `#1d1c19`, signal `#ff4f00`.
 - Signal orange is used only for target ticks and warning markers. Never for text, never decoration.
 - Primary button: full-width ink fill, paper text, Barlow Condensed caps 18px. At most one per screen.
