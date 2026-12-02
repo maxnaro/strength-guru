@@ -4,14 +4,14 @@ The static DOM frontend preserves the existing `/api/v1` service and the server'
 
 | Area | Automated evidence | Release/device review |
 | --- | --- | --- |
-| Today, Log, Meso and import/generation direct URLs | Production-browser route checks, real Dart API | Compare information hierarchy and navigation with the original app |
+| Session, Plan, History and New plan direct URLs (legacy `/today`, `/log`, `/meso`, `/generate`, `/import` redirect) | Production-browser route checks, real Dart API | Compare information hierarchy and navigation with the original app |
 | Offline sets and reconnect | Browser offline save, page and full browser-process restart, stable queued IDs, exactly-once server count | Terminate iOS Home Screen app with a pending set; reopen offline and reconnect |
 | Concurrent tabs / lost acknowledgements | Browser shared IndexedDB queue, two tabs, accepted response loss/retry, real conflict review/discard | Two physical devices, conflict resolution and pending export |
 | Progression arcs | 96 checked-in fixtures from the shared Dart `applyExerciseProgression`, including short blocks and consecutive deloads | Inspect multi-set arc preview and apply behavior |
-| Rep calculator | 108 Epley/Brzycki boundary fixtures | Keyboard entry, stepping and sheet presentation |
+| Estimated 1RM | 108 Epley/Brzycki boundary fixtures (the rep calculator UI was removed; the fixtures still back e1RM) | Chart and history figures match logged sets |
 | Program editing, swaps, targets and deloads | Dart command tests; browser label/target-forward/progression persistence | Exercise/day reorder, duplicate exercises, all swap scopes, target-forward overwrite confirmation |
 | Mesocycle lifecycle | Browser create/rename/duplicate/activate/delete plus Dart command tests | Length and current-week changes |
-| AI jobs and import review | Server job tests; fixed AI output through browser review and real import command with acknowledgement loss | GPU generation, CSV import, advisory fixes, day/exercise review edits, saved-job resume and cancellation |
+| New plan: describe, import and review (AI jobs resume inside New plan) | Server job tests; fixed AI output through browser review and real import command with acknowledgement loss | GPU generation, CSV import, advisory fixes, day/exercise review edits, saved-job resume and cancellation |
 | Backups and restore | Server backup tests; browser download/inspect/restore and retained pending export | Recovery snapshot on deployment |
 | Accessibility | Automated WCAG A/AA audits across five screens in both themes; keyboard dialog dismissal | VoiceOver labels, focus return, zoom, touch targets and contrast in both themes |
 | Service worker updates | Same `/sw.js` URL, explicit activation, asset-cache isolation | Install previous release, update online, keep pending operations, apply explicitly, reopen offline |
@@ -25,9 +25,9 @@ No automated Chromium check establishes physical iOS behavior, actual GPU infere
 
 The production build passed all 19 Chromium browser checks. Firefox 159 passed 17 checks; the Chromium CDP performance test and Chromium persistent-profile restart fixture are explicitly skipped there. Both engines exercised the real Dart API, offline queues, concurrent tabs, acknowledgement loss, conflict resolution, backup restore, program editing and storage failure handling. The full five-run history performance suite passed separately.
 
-Dart server tests and shared calculation fixtures passed. The compiled Dart AOT bundle also started against disposable data and served both `/api/v1/health` and the production `/today` route with HTTP 200, then shut down cleanly. This exercises the native server artifact without claiming a Docker image build.
+Dart server tests and shared calculation fixtures passed. The compiled Dart AOT bundle also started against disposable data and served both `/api/v1/health` and the production `/` route with HTTP 200, then shut down cleanly. This exercises the native server artifact without claiming a Docker image build.
 
-Screenshots and reports are available under `frontend/test-results/chromium`, `frontend/test-results/firefox`, `frontend/playwright-report/chromium` and `frontend/playwright-report/firefox`. Populated desktop Today and mobile Log screenshots were inspected directly.
+Screenshots and reports are available under `frontend/test-results/chromium`, `frontend/test-results/firefox`, `frontend/playwright-report/chromium` and `frontend/playwright-report/firefox`. Populated desktop and mobile Session screenshots were inspected directly.
 
 ## Recorded performance
 
