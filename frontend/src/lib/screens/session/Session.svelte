@@ -148,6 +148,8 @@
       w: String(selected!.week),
       d: String(selected!.day),
       slot: item.slotId,
+      // Back returns to this set so its unsaved inputs restore.
+      set: `${item.slotId}:${active?.slotId === item.slotId ? active.index : (item.sets.find((s) => !s.done)?.index ?? 0)}`,
     });
     if (params.has("meso")) q.set("meso", params.get("meso")!);
     void goto(`${path}?${q}`);
