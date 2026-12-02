@@ -1,6 +1,5 @@
-// The desktop header and mobile drawer spec stays test.fixme until the desktop layout pass (Task 16).
 import { test, signIn } from './fixtures';
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ready, monday, offlineReady, replica } from './helpers';
 
@@ -221,37 +220,102 @@ test('day buttons are 44px targets and stop at the ends of the block', async ({p
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`main screens meet automated WCAG checks in ${colorScheme} mode`, async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const violations: any[] = [];
     await page.addInitScript(theme => localStorage.setItem("sg-theme", theme), colorScheme);
     await page.emulateMedia({ colorScheme });
-    for (const path of ['/', '/new', '/plan', '/settings']) {
-      await ready(page, path);
+    const scan = async (label: string) => {
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
       violations.push(...results.violations.map(v => ({
-        path, id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })),
+        path: label, id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })),
       })));
+    };
+    for (const path of ['/', '/new', '/new/describe', '/new/import', '/plan', '/plans', '/history', '/sync', '/settings', '/settings/invitations']) {
+      await ready(page, path);
+      await scan(path);
     }
+    // Swap and guide for a real slot, reached the way people reach them. Detail history is covered in history.spec.ts.
+    await ready(page, '/?w=0&d=0');
+    await page.getByRole('button', { name: 'Swap', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Exercises' })).toBeVisible();
+    await scan('/swap');
+    await ready(page, '/?w=0&d=0');
+    await page.getByRole('button', { name: 'Guide', exact: true }).click();
+    await expect(page).toHaveURL(/\/guide\?/);
+    await expect(page.locator('main h1').first()).toBeVisible();
+    await scan('/guide');
+    // Open dialogs.
+    await ready(page, '/?w=0&d=0');
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    await scan('/ with menu open');
+    await page.keyboard.press('Escape');
+    await ready(page, '/settings');
+    await page.getByRole('button', { name: /^Wipe all data/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Wipe all data?' })).toBeVisible();
+    await scan('/settings with confirm open');
+    await page.getByRole('button', { name: 'Cancel' }).click();
     expect(violations).toEqual([]);
   });
 }
 
-test.fixme('desktop header and mobile drawer share the session workspace', async ({page}) => {
-  await page.setViewportSize({width: 1280, height: 900});
-  await ready(page, '/today');
-  const header = page.getByRole('banner');
-  const navigation = header.getByRole('navigation', {name: 'Main navigation'});
-  await expect(navigation.getByRole('link', {name: 'Today', exact: true})).toHaveAttribute('aria-current', 'page');
-  await expect(header.getByRole('button', {name: 'Account'})).toBeVisible();
-  await expect(header.getByRole('button', {name: 'Open navigation'})).toBeHidden();
-  await page.getByRole('button', {name: 'Monday', exact: true}).click();
-  await page.getByRole('button', {name: /^Log set \d+$/}).first().click();
-  await expect(page.getByRole('button', {name: /Edit saved set/}).first()).toBeVisible();
-  await page.setViewportSize({width: 393, height: 852});
-  await expect(navigation).toBeHidden();
-  const menu = page.getByRole('button', {name: 'Open navigation'});
-  await menu.click();
-  await expect(page.getByRole('dialog', {name: 'Navigation'})).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeFocused();
+test('interactive controls on Session and Plan are at least 44px', async ({ page }) => {
+  const short: string[] = [];
+  const check = async (label: string, loc: Locator, square = false) => {
+    const n = await loc.count();
+    if (n === 0) short.push(`${label}: none found`);
+    for (let i = 0; i < n; i++) {
+      const el = loc.nth(i);
+      if (!(await el.isVisible())) continue;
+      const box = (await el.boundingBox())!;
+      // B5 buttons are 40px tall with a ::after that extends the hit area by 2px top and bottom.
+      const hit = await el.evaluate(b => b.matches('button.secondary') ? parseFloat(getComputedStyle(b, '::after').height) : 0);
+      if (hit) box.height = hit;
+      if (box.height < 43.5 || (square && box.width < 43.5)) short.push(`${label}[${i}] ${(await el.textContent())?.trim().slice(0, 20)} ${Math.round(box.width)}x${Math.round(box.height)}`);
+    }
+  };
+  await ready(page, '/?w=0&d=0');
+  await check('set input', page.getByRole('spinbutton'));
+  await check('Log', page.getByRole('button', { name: /^Log set \d+$/ }));
+  await check('previous day', page.getByRole('button', { name: 'Previous day' }), true);
+  await check('next day', page.getByRole('button', { name: 'Next day' }), true);
+  await check('menu', page.getByRole('button', { name: 'Open menu' }), true);
+  await check('calendar toggle', page.getByRole('button', { name: 'Open calendar' }));
+  await check('sync indicator', page.locator('a[data-sync-state]'));
+  await ready(page, '/plan');
+  const row = page.getByRole('list', { name: 'Exercises' }).locator('button[aria-expanded]').nth(1);
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await check('plan inputs', page.locator('main input:not([type=hidden]), main select'));
+  await check('plan buttons', page.locator('main button'));
+  expect(short).toEqual([]);
+});
+
+test.describe('Desktop layout', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+
+  test('desktop top bar replaces the menu and the session stays in a centred 640px column', async ({ page }) => {
+    await ready(page, '/?w=0&d=0');
+    const bar = page.getByRole('banner');
+    const nav = bar.getByRole('navigation', { name: 'Main' });
+    for (const name of ['New plan', 'Edit plan', 'Plans', 'History', 'Settings'])
+      await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden();
+    const column = (await page.locator('main').first().boundingBox())!;
+    expect(column.width).toBeLessThanOrEqual(640);
+    expect(Math.abs(column.x + column.width / 2 - 640)).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    await nav.getByRole('link', { name: 'History', exact: true }).click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(bar).toBeVisible();
+    // Narrowing the window swaps the bar back for the menu button.
+    await page.setViewportSize({ width: 393, height: 852 });
+    await ready(page, '/?w=0&d=0');
+    await expect(nav).toBeHidden();
+    const menu = page.getByRole('button', { name: 'Open menu' });
+    await menu.click();
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+  });
 });
