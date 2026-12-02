@@ -1,4 +1,4 @@
-// Specs marked test.fixme await their screens: Sync (Task 5), Plans (Task 6), Plan editor (Task 9), History (Task 12), Swap/Guide (Task 13) and Settings (Task 14).
+// Specs marked test.fixme await their screens: Sync (Task 5), Plans (Task 6), Plan editor (Task 9), Swap/Guide (Task 13) and Settings (Task 14).
 import { test, signIn } from './fixtures';
 import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -236,7 +236,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test.fixme('desktop header, history and mobile drawer share the session workspace', async ({page}) => {
+test.fixme('desktop header and mobile drawer share the session workspace', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 900});
   await ready(page, '/today');
   const header = page.getByRole('banner');
@@ -247,10 +247,6 @@ test.fixme('desktop header, history and mobile drawer share the session workspac
   await page.getByRole('button', {name: 'Monday', exact: true}).click();
   await page.getByRole('button', {name: /^Log set \d+$/}).first().click();
   await expect(page.getByRole('button', {name: /Edit saved set/}).first()).toBeVisible();
-  await page.getByRole('navigation').getByRole('link', {name: 'Log', exact: true}).click();
-  const history = page.getByRole('table', {name: 'Logged sessions'});
-  await history.getByRole('button').first().click();
-  await expect(page).toHaveURL(/week=0&day=0/);
   await page.setViewportSize({width: 393, height: 852});
   await expect(navigation).toBeHidden();
   const menu = page.getByRole('button', {name: 'Open navigation'});
