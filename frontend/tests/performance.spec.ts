@@ -1,10 +1,9 @@
-// Marked test.fixme while the redesign replaces the old screens: restored by the Session screen (Task 4).
 import { test } from './fixtures';
 import { expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { ready, monday, offlineReady, replica } from './helpers';
 
-test.fixme('record throttled cold/cached readiness and p95 offline save feedback', async ({page,context,browserName,request}, testInfo)=>{
+test('record throttled cold/cached readiness and p95 offline save feedback', async ({page,context,browserName,request}, testInfo)=>{
   test.skip(browserName !== 'chromium','Chromium CDP network throttling measurement.');
   const session=await context.newCDPSession(page);
   await session.send('Network.enable');
@@ -17,7 +16,7 @@ test.fixme('record throttled cold/cached readiness and p95 offline save feedback
   const datasetCounts=Object.fromEntries(Object.entries(initial.tables).map(([table,rows])=>[table,(rows as any[]).length]));
   await offlineReady(page);
   const startCached=Date.now(); await page.reload();
-  await expect(page.locator('.sync-banner')).toContainText('Synced');
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
   const cachedReadyMs=Date.now()-startCached;
   await monday(page);
   await context.setOffline(true);
@@ -29,20 +28,23 @@ test.fixme('record throttled cold/cached readiness and p95 offline save feedback
   if(process.env.TEST_CPU_PROFILE==='1'){await session.send('Profiler.enable');await session.send('Profiler.start');}
   const samples:number[]=[];
   for(let i=0;i<20;i++){
-    if(i>0)await page.getByRole('button',{name:/Edit saved set/}).first().click();
+    const edit=page.getByRole('button',{name:/^Edit saved set/});
+    if(await edit.count())await edit.first().click();
     await page.evaluate(()=>{
-      const button=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.trim().startsWith('Log set'))!;
+      const button=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>/^Log set \d+$/.test(b.textContent?.trim()||''))!;
       (window as any).saveFeedback=new Promise<number>(resolve=>{
         button.addEventListener('click',()=>{
           const start=performance.now();
+          const before=button.textContent;
+          // Saved feedback: the set row turns into a saved row (the Log button changes or leaves).
           const observer=new MutationObserver(()=>{
-            if(!button.isConnected){observer.disconnect();resolve(performance.now()-start);}
+            if(!button.isConnected||button.textContent!==before){observer.disconnect();resolve(performance.now()-start);}
           });
-          observer.observe(document.body,{childList:true,subtree:true});
+          observer.observe(document.body,{childList:true,subtree:true,characterData:true});
         },{once:true});
       });
     });
-    await page.getByRole('button',{name:/^Log set/}).first().click();
+    await page.getByRole('button',{name:/^Log set \d+$/}).click();
     samples.push(await page.evaluate(()=>(window as any).saveFeedback));
   }
   if(process.env.TEST_CPU_PROFILE==='1'){const {profile}=await session.send('Profiler.stop');await writeFile(testInfo.outputPath('cpu-profile.json'),JSON.stringify(profile));}

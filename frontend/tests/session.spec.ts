@@ -1,0 +1,121 @@
+import { test } from './fixtures';
+import { expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { ready, monday } from './helpers';
+
+const weight = (page: Page) => page.getByRole('spinbutton', { name: 'Weight (kg)', exact: true });
+const reps = (page: Page) => page.getByRole('spinbutton', { name: 'Reps', exact: true });
+const setRow = (page: Page, n: number) =>
+  page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: `Set ${n}`, exact: true }) });
+
+test('opens on today with first open set ready', async ({ page }) => {
+  const now = new Date();
+  const mondayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+  await page.clock.setFixedTime(mondayNoon);
+  await ready(page);
+  await expect(page.locator('main h1').first()).toContainText('Mon');
+  await expect(page.getByRole('button', { name: /^Log set \d+$/ })).toBeVisible();
+  await expect(weight(page)).toHaveValue(/\d/);
+});
+
+test('logs a set and advances', async ({ page }) => {
+  await ready(page, '/?w=5&d=1');
+  await reps(page).fill('7');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(setRow(page, 1).getByRole('cell').nth(1)).toHaveText('7');
+  await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+});
+
+test('rejects invalid reps without logging', async ({ page }) => {
+  await ready(page, '/?w=5&d=4');
+  await reps(page).fill('8.5');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('whole number of reps');
+  await expect(page.getByRole('button', { name: /Edit saved set/ })).toHaveCount(0);
+});
+
+test('edits a saved set', async ({ page }) => {
+  await ready(page, '/?w=5&d=3');
+  await reps(page).fill('8');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit saved set 1', exact: true }).click();
+  await reps(page).fill('9');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(setRow(page, 1).getByRole('cell').nth(1)).toHaveText('9');
+  await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+});
+
+test('keeps unsaved inputs while the url set stays the same', async ({ page }) => {
+  await ready(page, '/?w=6&d=1');
+  await reps(page).fill('11');
+  await page.getByRole('button', { name: 'Next day', exact: true }).click();
+  await page.getByRole('button', { name: 'Previous day', exact: true }).click();
+  await expect(reps(page)).toHaveValue('11');
+});
+
+test('next and previous day', async ({ page }) => {
+  await monday(page);
+  await expect(page.getByRole('button', { name: 'Previous day', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next day', exact: true }).click();
+  await expect(page.locator('main h1').first()).toContainText('Tue');
+  await expect(page).toHaveURL(/w=0&d=1/);
+  await page.getByRole('button', { name: 'Previous day', exact: true }).click();
+  await expect(page.locator('main h1').first()).toContainText('Mon');
+});
+
+test('shows rest days with a link to the next training day', async ({ page }) => {
+  await ready(page, '/?w=0&d=2');
+  await expect(page.getByText('Rest', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: /Next training day/ }).click();
+  await expect(page.locator('main h1').first()).toContainText('Thu');
+});
+
+test('calendar jumps to a day and shows a check after logging', async ({ page }) => {
+  await monday(page);
+  await page.getByRole('button', { name: 'Open calendar', exact: true }).click();
+  const thursday = page.getByRole('region', { name: 'Week 3' }).getByRole('button', { name: /^Thu/ });
+  await expect(thursday).not.toContainText('✓');
+  await thursday.click();
+  await expect(page).toHaveURL(/w=2&d=3/);
+  await expect(page.locator('main h1').first()).toContainText('Thu');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit saved set 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open calendar', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Week 3' }).getByRole('button', { name: /^Thu/ })).toContainText('✓');
+});
+
+test('shows block complete when today is past the block', async ({ page }) => {
+  await ready(page);
+  // The session cookie expires within days, so move the clock only after sign-in and refocus the window.
+  await page.clock.setFixedTime(new Date(Date.now() + 80 * 24 * 3600 * 1000));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { name: 'Block complete' })).toBeVisible();
+  await page.getByRole('link', { name: /nearest session/i }).click();
+  await expect(page).toHaveURL(/w=\d+&d=\d+/);
+  await expect(page.getByRole('button', { name: /^Log set \d+$/ })).toBeVisible();
+});
+
+test('redirects old paths', async ({ page }) => {
+  await ready(page, '/today');
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await ready(page, '/log?week=1&day=1');
+  await expect(page).toHaveURL(/^[^?]*\/\?w=1&d=1$/);
+  await ready(page, '/meso?week=2&day=0');
+  await expect(page).toHaveURL(/^[^?]*\/\?w=2&d=0$/);
+  await ready(page, '/today?week=3&day=3');
+  await expect(page).toHaveURL(/^[^?]*\/\?w=3&d=3$/);
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`session meets automated WCAG checks in ${colorScheme} mode`, async ({ page }) => {
+    await page.addInitScript(theme => localStorage.setItem('sg-theme', theme), colorScheme);
+    await page.emulateMedia({ colorScheme });
+    await monday(page);
+    const scan = () => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const found = (await scan()).violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }));
+    await page.getByRole('button', { name: 'Open calendar', exact: true }).click();
+    found.push(...(await scan()).violations.map(v => ({ id: `calendar ${v.id}`, nodes: v.nodes.map(n => n.target) })));
+    expect(found).toEqual([]);
+  });
+}
