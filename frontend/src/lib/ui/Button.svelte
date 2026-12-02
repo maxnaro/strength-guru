@@ -58,7 +58,7 @@
   .secondary::after {
     content: "";
     position: absolute;
-    /* The border (1.5px) sits outside the padding box this is measured from, so -4px gives a 44px hit area. */
+    /* Absolute insets are measured from the padding box (37px: 40px minus the 1.5px borders), so -4px each side gives a hit area of about 45px. */
     inset: -4px 0;
   }
   .secondary:active:not(:disabled) {

@@ -228,19 +228,20 @@ test('download and restore a backup through the browser', async ({page,request})
 
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
-  test('log a set on desktop in light and dark modes', async ({ page }) => {
-    for (const colorScheme of ['light', 'dark'] as const) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`log a set on desktop in ${colorScheme} mode`, async ({ page }) => {
       await page.addInitScript(theme => localStorage.setItem('sg-theme', theme), colorScheme);
       await page.emulateMedia({ colorScheme });
       await ready(page, '/?w=0&d=0');
       const column = (await page.locator('main').first().boundingBox())!;
       expect(column.width).toBeLessThanOrEqual(640);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
-      await expect(page.getByRole('button', { name: /^Log set \d+$/ })).toBeVisible();
-    }
-    await page.getByRole('spinbutton', { name: 'Weight (kg)', exact: true }).fill('50');
-    await page.getByRole('spinbutton', { name: 'Reps', exact: true }).fill('8');
-    await page.getByRole('button', { name: /^Log set \d+$/ }).click();
-    await expect(page.getByRole('button', { name: /^Edit saved set 1$/ })).toBeVisible();
-  });
+      // Scope to the one open exercise (the section holding the Log button) so the inputs are unambiguous.
+      const row = page.locator('section').filter({ has: page.getByRole('button', { name: /^Log set \d+$/ }) });
+      await row.getByRole('spinbutton', { name: 'Weight (kg)', exact: true }).fill('50');
+      await row.getByRole('spinbutton', { name: 'Reps', exact: true }).fill('8');
+      await row.getByRole('button', { name: /^Log set \d+$/ }).click();
+      await expect(page.getByRole('button', { name: /^Edit saved set 1$/ })).toBeVisible();
+    });
+  }
 });
