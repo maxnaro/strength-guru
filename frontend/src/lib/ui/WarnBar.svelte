@@ -9,7 +9,7 @@
   .warn {
     padding: 10px 16px;
     background: var(--tint);
-    border-left: 4px solid var(--signal);
+    border-left: 4px solid var(--ink);
     color: var(--ink);
     font-weight: 500;
   }
