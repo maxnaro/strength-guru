@@ -94,6 +94,24 @@ test('sync now runs and a pending backup is refused', async ({ page, context }) 
   await expect(page.locator('[data-sync-state="synced"]')).toBeAttached({ timeout: 30_000 });
 });
 
+test('a screen error clears when leaving that screen', async ({ page, context }) => {
+  await context.route('**/api/v1/commands', route => route.abort());
+  await ready(page, '/?w=0&d=1');
+  await page.getByRole('button', { name: /^Log set \d+$/ }).first().click();
+  await expect(page.locator('[data-sync-state="pending"], [data-sync-state="offline"]')).toBeAttached();
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: /^Sync now/ })).toContainText(/\d+ pending|Offline · \d+/);
+  await page.getByRole('button', { name: /^Save backup/ }).click();
+  await expect(page.getByRole('alert')).toContainText('Sync or resolve pending changes before backing up.');
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page.locator('main h1').first()).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await context.unroute('**/api/v1/commands');
+  await page.goto('/settings');
+  await page.getByRole('button', { name: /^Sync now/ }).click();
+  await expect(page.locator('[data-sync-state="synced"]')).toBeAttached({ timeout: 30_000 });
+});
+
 test('owner creates, copies and revokes an invitation', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await ready(page, '/settings');

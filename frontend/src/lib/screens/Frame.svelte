@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { writable } from "svelte/store";
-  import { goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
+  import { page } from "$app/state";
   import {
     createAiAvailability,
     createApi,
@@ -54,13 +55,27 @@
   const error = ctx.error;
   setAppContext(ctx);
 
+  // A screen's error belongs to that screen: clear it when the path changes. Query-only changes
+  // (such as moving between sets or days) keep it, and so does an error not tied to a screen.
+  let errorPath: string | null = null;
+  const stopErrorPath = error.subscribe((message) => {
+    if (message && errorPath !== "*") errorPath = page.url.pathname;
+    if (!message) errorPath = null;
+  });
+  afterNavigate(({ to }) => {
+    if (errorPath && errorPath !== "*" && to?.url.pathname !== errorPath) error.set("");
+  });
+
   onMount(() => {
     const stopAi = ai.start();
     const stopSw = sw.start();
     ctx.jobs.restore().catch((e) => {
-      if (!account.signal.aborted) error.set(`Could not open saved AI jobs: ${e instanceof Error ? e.message : e}`);
+      if (account.signal.aborted) return;
+      errorPath = "*";
+      error.set(`Could not open saved AI jobs: ${e instanceof Error ? e.message : e}`);
     });
     return () => {
+      stopErrorPath();
       stopAi();
       stopSw();
       ctx.jobs.dispose();
