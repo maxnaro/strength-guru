@@ -58,6 +58,36 @@ export function accountDrafts(accountId: string) {
         key: key.slice(namespace.length),
         value,
       })),
+    async recoverArchivedJobs(ids: string[]) {
+      const db = await database();
+      return new Promise<number>((resolve, reject) => {
+        const tx = db.transaction("drafts", "readwrite");
+        const store = tx.objectStore("drafts");
+        let recovered = 0;
+        for (const id of new Set(ids)) {
+          if (!/^[a-z0-9_-]{1,100}$/i.test(id)) continue;
+          const [marker, active, request, review] =
+            ["archivedFlutterJob", "active", "request", "review"].map(
+              prefix => `${namespace}${prefix}:${id}`,
+            );
+          const reads = [marker, active, request, review].map(key => store.getKey(key));
+          let remaining = reads.length;
+          for (const read of reads) {
+            read.onsuccess = () => {
+              if (--remaining) return;
+              if (reads[0].result !== undefined) return;
+              if (reads.every(item => item.result === undefined)) {
+                store.put(id, active);
+                recovered++;
+              }
+              store.put(true, marker);
+            };
+          }
+        }
+        tx.oncomplete = () => resolve(recovered);
+        tx.onabort = () => reject(tx.error ?? new Error("Could not recover archived jobs."));
+      });
+    },
   };
 }
 
