@@ -172,3 +172,33 @@ Physical-device release checks remain necessary: iOS 18+ Safari and Home Screen 
 Acceptance targets: interactive Today screen within 5 seconds cold / 2 seconds cached at 10 Mbps and 50 ms RTT, with p95 local-save feedback below 100 ms. Chromium emulation measurements do not establish iPhone performance.
 
 Measured local results and remaining release checks are recorded in [the frontend parity evidence](frontend-parity.md).
+
+### Mobile frontend comparison
+
+Build the opt-in image from the same commit for both frontends.
+
+```sh
+docker build --target comparison -t strength-guru:comparison .
+APP_IMAGE=strength-guru:comparison docker compose up --pull never -d app
+```
+
+Rehearse on a separate Compose project and training volume with a private
+HTTPS hostname and an OIDC client registered for that hostname. Sign in,
+bookmark `/` for SvelteKit and `/flutter/` for Flutter, and open each online
+once to initialize its local replica and install its service worker.
+
+Log a set in one client, wait for sync, and verify it in the other. Repeat
+with an edit and with an offline set that survives closing and reopening the
+browser. Confirm that reconnecting records the set once. Check the keyboard,
+scrolling, and past sessions on the phone before using the live account.
+
+Before deploying the comparison image on the live hostname, sync pending
+edits and back up the training volume. Apply the SvelteKit app update before
+opening Flutter. Both clients use the same server account. Switch after
+syncing when you want the last edits to appear in the other client. For
+rollback, sync or export Flutter’s pending edits, use the SvelteKit bookmark,
+and redeploy the previous image against the same volume.
+
+Compare four similar workouts in SvelteKit, Flutter, Flutter, SvelteKit order
+on the same phone. Note startup time, taps or mistakes, keyboard friction, and
+which client you would choose for the next workout.
