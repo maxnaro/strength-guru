@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api.dart';
 
-class GuideSheet extends StatefulWidget {
+class GuideSheet extends ConsumerStatefulWidget {
   final String exerciseName;
   const GuideSheet({super.key, required this.exerciseName});
   static Future<void> show(BuildContext context, String exerciseName) =>
@@ -12,11 +13,12 @@ class GuideSheet extends StatefulWidget {
         builder: (_) => GuideSheet(exerciseName: exerciseName),
       );
   @override
-  State<GuideSheet> createState() => _GuideSheetState();
+  ConsumerState<GuideSheet> createState() => _GuideSheetState();
 }
 
-class _GuideSheetState extends State<GuideSheet> {
-  late final Future<Map<String, dynamic>> videos = appApi.json(
+class _GuideSheetState extends ConsumerState<GuideSheet> {
+  late final api = ref.read(apiProvider);
+  late final Future<Map<String, dynamic>> videos = api.json(
     'GET',
     'guides?exercise=${Uri.encodeComponent(widget.exerciseName)}',
   );
@@ -47,7 +49,7 @@ class _GuideSheetState extends State<GuideSheet> {
                       leading: const Icon(Icons.play_circle_outline),
                       title: Text(video['title'] as String),
                       onTap: () => launchUrl(
-                        appApi.origin.resolve('/guide/${video['id']}'),
+                        api.origin.resolve('/guide/${video['id']}'),
                         webOnlyWindowName: '_blank',
                       ),
                     ),

@@ -167,7 +167,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           .map((line) => line.replaceAll('~', '').replaceAll('approx', ''))
           .join('\n');
 
-      final data = await LlmService().interpretPlan(
+      final data = await ref.read(llmServiceProvider).interpretPlan(
         cleanedCsv,
         apiUrl: LlmService.defaultUrl,
         onProgress: (done, total) {
@@ -218,7 +218,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
               final lib = exercises
                   .map((e) => (name: e.name, group: e.group))
                   .toList();
-              return LlmService().fixPlanAdvisories(
+              return ref.read(llmServiceProvider).fixPlanAdvisories(
                 data,
                 data.advisories,
                 apiUrl: LlmService.defaultUrl,

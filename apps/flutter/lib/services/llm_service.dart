@@ -4,12 +4,15 @@ import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import '../models/meso_import_data.dart';
 import '../models/plan_advisory.dart';
-import 'api.dart';
+import 'package:strength_guru_core/sync/client.dart';
 export 'package:strength_guru_core/services/llm_service.dart' show LlmException;
 
 class LlmService {
   static const defaultUrl = '/api/v1';
-  static AppDatabase? database;
+  LlmService(this._api, this._db);
+
+  final ApiClient _api;
+  final AppDatabase _db;
   static List<Map<String, dynamic>> splitJsonObjects(String text) =>
       core.LlmService.splitJsonObjects(text);
   static MesoImportData mergeFixedDaysForTest(
@@ -84,20 +87,17 @@ class LlmService {
     void Function(int, int)? onProgress,
     void Function(String)? onReasoning,
   }) async {
-    final job = await appApi.json(
+    final job = await _api.json(
       'POST',
       'jobs',
       body: {'kind': kind, 'input': input},
     );
-    final db = database;
-    if (db != null) {
-      final ids = (await readMeta(db, 'ai_jobs') ?? '')
-          .split(',')
-          .where((s) => s.isNotEmpty)
-          .toList();
-      ids.insert(0, job['id'] as String);
-      await writeMeta(db, 'ai_jobs', ids.take(30).join(','));
-    }
+    final ids = (await readMeta(_db, 'ai_jobs') ?? '')
+        .split(',')
+        .where((s) => s.isNotEmpty)
+        .toList();
+    ids.insert(0, job['id'] as String);
+    await writeMeta(_db, 'ai_jobs', ids.take(30).join(','));
     return resumeJob(
       job['id'] as String,
       onProgress: onProgress,
@@ -112,7 +112,7 @@ class LlmService {
   }) async {
     String? lastStatus;
     while (true) {
-      final job = await appApi.json('GET', 'jobs/$id');
+      final job = await _api.json('GET', 'jobs/$id');
       final status = job['progress'] as String;
       if (status != lastStatus) {
         onReasoning?.call('$status\n');

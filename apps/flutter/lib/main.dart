@@ -1,8 +1,13 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import 'platform/lifecycle.dart';
-import 'services/llm_service.dart';
+import 'services/account_session.dart';
+import 'services/api.dart';
 import 'widgets/sync_status.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'providers.dart';
@@ -14,11 +19,94 @@ import 'screens/log_screen.dart';
 import 'screens/meso_screen.dart';
 
 void main() {
-  runApp(const ProviderScope(child: StrengthGuruApp()));
+  runApp(
+    kIsWeb
+        ? const _AccountGate()
+        : const ProviderScope(child: StrengthGuruApp()),
+  );
+}
+
+class _AccountGate extends StatefulWidget {
+  const _AccountGate();
+
+  @override
+  State<_AccountGate> createState() => _AccountGateState();
+}
+
+class _AccountGateState extends State<_AccountGate> {
+  late final AccountSession session;
+
+  @override
+  void initState() {
+    super.initState();
+    session = AccountSession()..addListener(_changed);
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    session.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connection = session.connection;
+    if (connection != null) {
+      return ProviderScope(
+        key: ObjectKey(connection),
+        overrides: [
+          accountIdProvider.overrideWithValue(connection.id),
+          apiProvider.overrideWithValue(connection.api),
+        ],
+        child: StrengthGuruApp(signOut: session.signOut),
+      );
+    }
+    return MaterialApp(
+      title: 'Strength Guru',
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      home: session.checking
+          ? const _SplashScreen()
+          : Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Strength Guru',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      if (session.error case final error?) ...[
+                        const SizedBox(height: 12),
+                        Text(error, textAlign: TextAlign.center),
+                      ],
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: session.busy
+                            ? null
+                            : session.logoutPending
+                            ? session.signOut
+                            : session.signIn,
+                        child: Text(
+                          session.logoutPending ? 'Retry sign-out' : 'Sign in',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
 }
 
 class StrengthGuruApp extends ConsumerStatefulWidget {
-  const StrengthGuruApp({super.key});
+  const StrengthGuruApp({super.key, this.signOut});
+  final Future<void> Function()? signOut;
   @override
   ConsumerState<StrengthGuruApp> createState() => _StrengthGuruAppState();
 }
@@ -39,7 +127,6 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
   void initState() {
     super.initState();
     final db = ref.read(dbProvider);
-    LlmService.database = db;
     final sync = ref.read(syncClientProvider);
     _seedFuture = sync == null ? Seeder.seedIfEmpty(db) : sync.initialize();
     if (sync != null) {
@@ -91,12 +178,17 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
                       }),
                       child: const Text('Retry'),
                     ),
+                    if (widget.signOut != null)
+                      TextButton(
+                        onPressed: widget.signOut,
+                        child: const Text('Sign out'),
+                      ),
                   ],
                 ),
               ),
             );
           }
-          return const RootScaffold();
+          return RootScaffold(signOut: widget.signOut);
         },
       ),
     );
@@ -116,7 +208,8 @@ class _SplashScreen extends StatelessWidget {
 }
 
 class RootScaffold extends ConsumerWidget {
-  const RootScaffold({super.key});
+  const RootScaffold({super.key, this.signOut});
+  final Future<void> Function()? signOut;
 
   static const _screens = [TodayScreen(), LogScreen(), MesoScreen()];
 
@@ -132,7 +225,7 @@ class RootScaffold extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            const SyncStatus(),
+            SyncStatus(signOut: signOut),
             Expanded(child: _LazyTabs(index: idx)),
           ],
         ),
