@@ -40,6 +40,7 @@ Future<void> main() async {
       auth: auth,
       origin: origin,
       webRoot: env['WEB_ROOT'] ?? '/app/web',
+      flutterWebRoot: env['FLUTTER_WEB_ROOT'],
     ),
     InternetAddress.anyIPv4,
     int.parse(env['PORT'] ?? '8080'),

@@ -28,13 +28,13 @@
       if (loading) loading.innerHTML = 'Could not load the app. Connect to your private server and try again.<p><button onclick="location.reload()">Retry</button></p>';
     });
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(console.error);
+      navigator.serviceWorker.register('/flutter/sw.js', {scope: '/flutter/'}).catch(console.error);
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (window.sgApplyUpdate) location.reload();
       });
       window.sgActivateUpdate = () => {
         window.sgApplyUpdate = true;
-        navigator.serviceWorker.getRegistration('/').then(reg => {
+        navigator.serviceWorker.getRegistration('/flutter/').then(reg => {
           if (reg?.waiting) reg.waiting.postMessage('activate'); else location.reload();
         });
       };

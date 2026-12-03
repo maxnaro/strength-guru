@@ -10,6 +10,6 @@ digest = hashlib.sha256()
 for path in files:
     digest.update(str(path.relative_to(root)).encode())
     digest.update(path.read_bytes())
-(root / 'precache.json').write_text(json.dumps(['/' + str(p.relative_to(root)) for p in files]))
+(root / 'precache.json').write_text(json.dumps(['/flutter/' + str(p.relative_to(root)) for p in files]))
 (root / 'sw.js').write_text(Path('web/sw.js').read_text().replace('__BUILD_ID__', digest.hexdigest()[:16]))
 print(f'Prepared {len(files)} offline assets, build {digest.hexdigest()[:16]}')
