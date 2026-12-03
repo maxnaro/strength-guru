@@ -174,6 +174,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
 
   Future<void> _onFixRequested() async {
     final db = ref.read(dbProvider);
+    final llm = ref.read(llmServiceProvider);
     final url = await db.getSetting('llm_api_url') ?? LlmService.defaultUrl;
     final importData = await db.exportMesoToImportData(widget.meso.id);
     final exercises = await db.allExercises();
@@ -184,7 +185,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MesoImportScreen(
-          dataProducer: (onProgress, onReasoning) => LlmService().fixPlanAdvisories(
+          dataProducer: (onProgress, onReasoning) => llm.fixPlanAdvisories(
             importData,
             _advisories!,
             apiUrl: url,
@@ -195,7 +196,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
             onReasoning: onReasoning,
           ),
           fixProducer: (currentData, advisories, onReasoning) =>
-              LlmService().fixPlanAdvisories(
+              llm.fixPlanAdvisories(
             currentData,
             advisories,
             apiUrl: url,

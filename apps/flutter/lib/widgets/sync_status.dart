@@ -9,7 +9,8 @@ import '../theme/tokens.dart';
 import 'ai_jobs_sheet.dart';
 
 class SyncStatus extends ConsumerWidget {
-  const SyncStatus({super.key});
+  const SyncStatus({super.key, this.signOut});
+  final Future<void> Function()? signOut;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(syncClientProvider);
@@ -43,6 +44,12 @@ class SyncStatus extends ConsumerWidget {
                     child: Text(label, style: const TextStyle(fontSize: 12)),
                   ),
                   const Icon(Icons.chevron_right, size: 16),
+                  if (signOut != null)
+                    IconButton(
+                      tooltip: 'Sign out',
+                      icon: const Icon(Icons.logout, size: 18),
+                      onPressed: signOut,
+                    ),
                 ],
               ),
             ),

@@ -61,6 +61,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     if (desc.isEmpty) return;
 
     final url = LlmService.defaultUrl;
+    final llm = ref.read(llmServiceProvider);
     final db = ref.read(dbProvider);
     final exercises = await db.allExercises();
 
@@ -81,7 +82,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MesoImportScreen(
-          dataProducer: (onProgress, onReasoning) => LlmService().interpretDescription(
+          dataProducer: (onProgress, onReasoning) => llm.interpretDescription(
             desc,
             weeks,
             apiUrl: url,
@@ -96,7 +97,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
             onReasoning: onReasoning,
           ),
           fixProducer: (currentData, advisories, onReasoning) =>
-              LlmService().fixPlanAdvisories(
+              llm.fixPlanAdvisories(
             currentData,
             advisories,
             apiUrl: url,

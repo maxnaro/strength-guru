@@ -13,8 +13,16 @@ import 'storage.dart';
 class ApiClient {
   final Uri origin;
   final http.Client httpClient;
-  ApiClient(this.origin, {http.Client? client})
-    : httpClient = client ?? http.Client();
+  final String? accountId;
+  final void Function()? assertActive;
+  final void Function()? onSessionInvalidated;
+  ApiClient(
+    this.origin, {
+    http.Client? client,
+    this.accountId,
+    this.assertActive,
+    this.onSessionInvalidated,
+  }) : httpClient = client ?? http.Client();
   Uri uri(String path) => origin.resolve('/api/v1/$path');
   Future<http.Response> request(
     String method,
@@ -22,8 +30,15 @@ class ApiClient {
     Object? body,
     List<int>? bytes,
   }) async {
+    assertActive?.call();
     final request = http.Request(method, uri(path));
-    request.headers['origin'] = origin.origin;
+    if (!const bool.fromEnvironment('dart.library.js_interop')) {
+      request.headers['origin'] = origin.origin;
+    }
+    if (accountId case final id?) {
+      request.headers['X-Strength-Guru-Account'] = id;
+    }
+    request.headers['cache-control'] = 'no-cache';
     request.headers['content-type'] = bytes == null
         ? 'application/json'
         : 'application/octet-stream';
@@ -35,6 +50,7 @@ class ApiClient {
     final response = await http.Response.fromStream(
       await httpClient.send(request).timeout(const Duration(seconds: 15)),
     ).timeout(const Duration(seconds: 20));
+    assertActive?.call();
     if (response.statusCode >= 400) {
       Map<String, dynamic> data;
       try {
@@ -42,8 +58,13 @@ class ApiClient {
       } catch (_) {
         data = {};
       }
+      final code = data['code'] as String? ?? 'server_error';
+      if (response.statusCode == 401 ||
+          (response.statusCode == 409 && code == 'account_changed')) {
+        onSessionInvalidated?.call();
+      }
       throw ProtocolException(
-        data['code'] as String? ?? 'server_error',
+        code,
         data['message'] as String? ??
             'Server request failed (${response.statusCode}).',
         response.statusCode,
@@ -80,7 +101,9 @@ class SyncClient {
   SyncClient(this.db, this.api);
 
   Future<void> initialize() async {
+    _assertActive();
     await initializeSyncStorage(db);
+    _assertActive();
     _partialPull = await readMeta(db, 'sync_incomplete') == '1';
     db.mutationDispatcher = dispatch;
     await refreshStatus();
@@ -89,6 +112,7 @@ class SyncClient {
     } else {
       unawaited(synchronize().catchError((Object _) {}));
     }
+    _assertActive();
     _timer?.cancel();
     _timer = Timer.periodic(
       const Duration(seconds: 15),
@@ -106,6 +130,7 @@ class SyncClient {
   }
 
   Future<dynamic> _dispatch(String type, Map<String, dynamic> payload) async {
+    _assertActive();
     if (loggingCommands.contains(type)) {
       // A program revision must describe the materialized program, not an
       // acknowledgement or a partially applied multi-page pull.
@@ -123,6 +148,7 @@ class SyncClient {
           'Reconnect to finish updating the program before logging.',
         );
       }
+      _assertActive();
       if (type == 'getOrCreateSessionLog') {
         final existing = await db.getSessionLog(
           payload['mesoId'] as String,
@@ -135,6 +161,7 @@ class SyncClient {
       if (type == 'upsertSetEntry')
         payload['loggedAt'] ??= DateTime.now().toUtc().toIso8601String();
       final result = await db.transaction(() async {
+        _assertActive();
         final resource = await commandResource(db, type, payload);
         if (type == 'deleteSetEntry') payload['resource'] = resource;
         final epoch = await readMeta(db, 'epoch');
@@ -152,6 +179,7 @@ class SyncClient {
           'expectedProgramRevision': await revisionFor(db, 'program'),
         };
         final result = await executeCommand(db, type, payload);
+        _assertActive();
         await db.customStatement(
           'INSERT INTO sg_outbox (id, resource, body) VALUES (?, ?, ?)',
           [body['operationId'], resource, jsonEncode(body)],
@@ -163,6 +191,7 @@ class SyncClient {
       return result;
     }
     await synchronize();
+    _assertActive();
     if (pending > 0 || conflicts > 0)
       throw const ProtocolException(
         'pending_changes',
@@ -175,6 +204,7 @@ class SyncClient {
       'payload': payload,
       'expectedRevision': await revisionFor(db, 'program'),
     };
+    _assertActive();
     // Persist online commands too: a lost acknowledgement must not repeat an edit.
     await db.customStatement(
       'INSERT INTO sg_outbox (id, resource, body) VALUES (?, ?, ?)',
@@ -224,7 +254,9 @@ class SyncClient {
         );
         try {
           final response = await api.json('POST', 'commands', body: body);
+          _assertActive();
           await db.transaction(() async {
+            _assertActive();
             if (response['resource'] != 'program') {
               await upsertRawRow(db, 'sg_revisions', {
                 'resource': response['resource'],
@@ -261,7 +293,10 @@ class SyncClient {
             }
           });
         } on ProtocolException catch (e) {
-          if (e.status != 409 && e.status != 400) rethrow;
+          if (e.code == 'account_changed' ||
+              (e.status != 409 && e.status != 400)) {
+            rethrow;
+          }
           await db.customStatement(
             "UPDATE sg_outbox SET state = 'conflict', error = ? WHERE id = ?",
             [e.message, row.read<String>('id')],
@@ -292,6 +327,7 @@ class SyncClient {
         },
       ).query;
       page = await api.json('GET', 'sync?$query');
+      _assertActive();
       final queued = await db
           .customSelect('SELECT * FROM sg_outbox ORDER BY rowid')
           .get();
@@ -306,6 +342,7 @@ class SyncClient {
         continue;
       _partialPull = true;
       await db.transaction(() async {
+        _assertActive();
         await writeMeta(db, 'sync_incomplete', '1');
         await applySyncPage(db, page);
         // Keep unsynced edits visible after server changes are materialized.
@@ -356,6 +393,7 @@ class SyncClient {
       {...r.data, 'body': jsonDecode(r.read<String>('body'))},
   ]);
   Future<void> discard(String id) async {
+    _assertActive();
     await db.customStatement('DELETE FROM sg_outbox WHERE id = ?', [id]);
     // Full refresh removes the locally overlaid version while preserving other edits.
     await db.customStatement("DELETE FROM sg_meta WHERE key = 'cursor'");
@@ -363,6 +401,7 @@ class SyncClient {
   }
 
   Future<void> keepLocal(String id) async {
+    _assertActive();
     final row = await db
         .customSelect(
           'SELECT * FROM sg_outbox WHERE id = ?',
@@ -397,6 +436,7 @@ class SyncClient {
   }
 
   Future<void> refreshStatus() async {
+    if (closed) return;
     final counts = await db
         .customSelect(
           "SELECT COUNT(*) AS n, COALESCE(SUM(state = 'conflict'), 0) AS c FROM sg_outbox",
@@ -410,8 +450,12 @@ class SyncClient {
   void close() {
     closed = true;
     _timer?.cancel();
-    db.mutationDispatcher = null;
     api.close();
     unawaited(events.close());
+  }
+
+  void _assertActive() {
+    if (closed) throw StateError('The training connection is closed.');
+    api.assertActive?.call();
   }
 }
