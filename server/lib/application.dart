@@ -47,6 +47,7 @@ Handler accountApplication({
   Future<bool> Function()? sessionActive,
   required String origin,
   required String webRoot,
+  String? flutterWebRoot,
 }) {
   final router = Router();
   router.get('/api/v1/health', (_) => jsonResponse({'ok': true}));
@@ -176,6 +177,9 @@ Handler accountApplication({
     );
   });
   final static = createStaticHandler(webRoot, defaultDocument: 'index.html');
+  final flutterStatic = flutterWebRoot == null
+      ? null
+      : createStaticHandler(flutterWebRoot, defaultDocument: 'index.html');
   return (Request request) async {
     try {
       if (!['GET', 'HEAD'].contains(request.method)) {
@@ -191,12 +195,29 @@ Handler accountApplication({
           return jsonResponse({'message': 'JSON required.'}, 415);
       }
       var response = await router.call(request);
-      if (response.statusCode == 404 && !request.url.path.startsWith('api/'))
+      final path = request.url.path;
+      final isFlutter = path == 'flutter' || path.startsWith('flutter/');
+      if (response.statusCode == 404 && isFlutter && flutterStatic != null) {
+        if (path == 'flutter') {
+          return Response.seeOther('/flutter/');
+        }
+        final flutterRequest = request.change(path: 'flutter/');
+        response = await flutterStatic(flutterRequest);
+        if (response.statusCode == 404 &&
+            !flutterRequest.url.path.contains('.')) {
+          response = Response.ok(
+            await File('$flutterWebRoot/index.html').readAsBytes(),
+            headers: {'content-type': 'text/html'},
+          );
+        }
+      }
+      if (response.statusCode == 404 && !isFlutter && !path.startsWith('api/'))
         response = await static(request);
       // Missing compiled assets must stay 404, rather than becoming HTML.
       if (response.statusCode == 404 &&
-          !request.url.path.startsWith('api/') &&
-          !request.url.path.contains('.'))
+          !isFlutter &&
+          !path.startsWith('api/') &&
+          !path.contains('.'))
         response = Response.ok(
           await File('$webRoot/index.html').readAsBytes(),
           headers: {'content-type': 'text/html'},
@@ -205,16 +226,14 @@ Handler accountApplication({
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'strict-origin-when-cross-origin',
       };
-      if (!request.url.path.startsWith('guide/'))
+      if (!path.startsWith('guide/'))
         headers.addAll({
           'cross-origin-opener-policy': 'same-origin',
           'cross-origin-embedder-policy': 'credentialless',
         });
-      if (!request.url.path.startsWith('api/') &&
-          !request.url.path.startsWith('guide/'))
+      if (!path.startsWith('api/') && !path.startsWith('guide/'))
         headers['cache-control'] =
-            response.statusCode == 200 &&
-                request.url.path.startsWith('_app/immutable/')
+            response.statusCode == 200 && path.startsWith('_app/immutable/')
             ? 'public, max-age=31536000, immutable'
             : 'no-cache';
       return response.change(headers: headers);
@@ -251,6 +270,7 @@ const _exactReturnPaths = {
 };
 
 const _nestedReturnPrefixes = [
+  '/flutter',
   '/plan',
   '/plans',
   '/new',
@@ -284,11 +304,16 @@ Handler application({
   required AuthRegistry auth,
   required String origin,
   required String webRoot,
+  String? flutterWebRoot,
 }) {
   final secure = Uri.parse(origin).scheme == 'https';
   final sessionCookie = secure ? '__Host-sg_session' : 'sg_session';
   final flowCookie = secure ? '__Host-sg_oidc' : 'sg_oidc';
-  final public = accountApplication(origin: origin, webRoot: webRoot);
+  final public = accountApplication(
+    origin: origin,
+    webRoot: webRoot,
+    flutterWebRoot: flutterWebRoot,
+  );
   const privatePaths = {'sync', 'commands', 'jobs', 'backups', 'guides', 'ai'};
   const accountHeader = 'x-strength-guru-account';
 
@@ -423,6 +448,7 @@ Handler application({
         backups: data.backups,
         origin: origin,
         webRoot: webRoot,
+        flutterWebRoot: flutterWebRoot,
         sessionActive: () async =>
             auth.session(token)?.account.id == account.id,
       )(request);
