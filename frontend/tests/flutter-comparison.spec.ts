@@ -10,7 +10,7 @@ test.describe('optional Flutter browser comparison', () => {
   test.beforeEach(async ({ request, baseURL }) => reseed(request, baseURL!));
   test.afterAll(async ({ request, baseURL }) => reseed(request, baseURL!));
 
-  test('shares the signed-in account and synchronized set with Svelte', async ({ page, context, request }) => {
+  test('shares the signed-in account and synchronized set with Svelte', async ({ page, context, request, browserName }) => {
     test.setTimeout(120_000);
     const now = new Date();
     const mondayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
@@ -19,7 +19,7 @@ test.describe('optional Flutter browser comparison', () => {
 
     const reps = page.getByRole('spinbutton', { name: 'Reps', exact: true });
     await reps.fill('17');
-    await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Log set 1', exact: true }).click({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: 'Edit saved set 1', exact: true })).toBeVisible();
     await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
 
@@ -45,15 +45,14 @@ test.describe('optional Flutter browser comparison', () => {
     });
     expect(flutterSession?.accountId).toBe(session.accountId);
 
-    await flutter.getByLabel('LOG', { exact: true }).click();
-    await expect(flutter.locator('[aria-label="Set 1 saved"]')).toBeAttached({ timeout: 15_000 });
-    await expect(flutter.getByLabel(/17/)).toBeAttached();
+    await flutter.getByText('LOG', { exact: true }).click({ timeout: 10_000 });
+    await expect(flutter.getByText(/Set 1 saved.*REPS\s+17/s)).toBeAttached();
 
     await expect.poll(() => flutter.evaluate(() =>
       navigator.serviceWorker.controller?.scriptURL,
     )).toMatch(/\/flutter\/sw\.js$/);
     await context.setOffline(true);
-    await flutter.getByLabel('Log set', { exact: true }).first().click();
+    await flutter.getByText(/^Log set\b/).first().click({ timeout: 10_000 });
     await expect(flutter.getByLabel(/changes? pending sync/)).toBeAttached();
     await flutter.close();
 
@@ -65,11 +64,27 @@ test.describe('optional Flutter browser comparison', () => {
     if (await reopenedSemantics.count()) await reopenedSemantics.evaluate(element => (element as HTMLElement).click());
     await expect(reopened.getByLabel(/changes? pending sync/)).toBeAttached();
 
+    let acknowledgementLost = false;
+    if (browserName === 'chromium') {
+      await reopened.route('**/api/v1/commands', async route => {
+        if (acknowledgementLost) {
+          await route.continue();
+          return;
+        }
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        acknowledgementLost = true;
+        await route.abort('failed');
+      });
+    }
     await context.setOffline(false);
-    await expect(reopened.getByLabel('Synced', { exact: true })).toBeAttached();
+    await expect(reopened.getByLabel('Synced', { exact: true })).toBeAttached({ timeout: 35_000 });
+    if (browserName === 'chromium') expect(acknowledgementLost).toBe(true);
     await expect.poll(async () => {
       const data = await (await request.get('/api/v1/sync')).json();
       return data.snapshot.set_entries.length;
     }).toBe(sync.snapshot.set_entries.length + 1);
+    await monday(page);
+    await expect(page.getByRole('button', { name: 'Edit saved set 2', exact: true })).toBeVisible();
   });
 });
