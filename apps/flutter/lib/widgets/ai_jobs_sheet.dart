@@ -1,26 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import '../screens/meso_import_screen.dart';
-import '../services/llm_service.dart';
+import '../providers.dart';
 import '../services/api.dart';
 
-class AiJobsSheet extends StatefulWidget {
+class AiJobsSheet extends ConsumerStatefulWidget {
   const AiJobsSheet({super.key});
   @override
-  State<AiJobsSheet> createState() => _AiJobsSheetState();
+  ConsumerState<AiJobsSheet> createState() => _AiJobsSheetState();
 }
 
-class _AiJobsSheetState extends State<AiJobsSheet> {
+class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
   Future<List<Map<String, dynamic>>> load() async {
-    final db = LlmService.database;
-    if (db == null) return [];
+    final db = ref.read(dbProvider);
+    final api = ref.read(apiProvider);
     final ids = (await readMeta(db, 'ai_jobs') ?? '')
         .split(',')
         .where((s) => s.isNotEmpty);
     return Future.wait(
       ids.map((id) async {
         try {
-          return await appApi.json('GET', 'jobs/$id');
+          return await api.json('GET', 'jobs/$id');
         } catch (_) {
           return <String, dynamic>{
             'id': id,
@@ -69,12 +70,13 @@ class _AiJobsSheetState extends State<AiJobsSheet> {
                           title: Text('${job['kind']} · ${job['state']}'),
                           subtitle: Text(job['progress'] as String? ?? ''),
                           onTap: () {
+                            final llm = ref.read(llmServiceProvider);
                             Navigator.pop(context);
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => MesoImportScreen(
                                   dataProducer: (progress, status) =>
-                                      LlmService().resumeJob(
+                                      llm.resumeJob(
                                         job['id'] as String,
                                         onProgress: progress,
                                         onReasoning: status,
@@ -87,7 +89,7 @@ class _AiJobsSheetState extends State<AiJobsSheet> {
                               ? IconButton(
                                   icon: const Icon(Icons.cancel_outlined),
                                   onPressed: () async {
-                                    await appApi.json(
+                                    await ref.read(apiProvider).json(
                                       'DELETE',
                                       'jobs/${job['id']}',
                                     );

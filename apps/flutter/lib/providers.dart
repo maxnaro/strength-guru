@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:strength_guru_core/sync/client.dart';
 import 'db/open.dart';
 import 'services/api.dart';
+import 'services/llm_service.dart';
 import 'platform/lifecycle.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -95,9 +96,17 @@ class ProgramDayKey {
 // ── Core providers ────────────────────────────────────────────────────────────
 
 final dbProvider = Provider<AppDatabase>((ref) {
-  final db = openDatabase();
+  final accountId = ref.watch(accountIdProvider);
+  if (kIsWeb && accountId == null) {
+    throw StateError('Sign in before opening training data.');
+  }
+  final db = openDatabase(accountId: accountId);
   ref.onDispose(db.close);
   return db;
+});
+
+final llmServiceProvider = Provider<LlmService>((ref) {
+  return LlmService(ref.watch(apiProvider), ref.watch(dbProvider));
 });
 
 final tabIndexProvider = StateProvider<int>((ref) => 0);
@@ -339,7 +348,7 @@ final mesoSessionLogsProvider = FutureProvider.family<List<SessionLog>, String>(
 
 final syncClientProvider = Provider<SyncClient?>((ref) {
   if (!kIsWeb) return null;
-  final sync = SyncClient(ref.watch(dbProvider), appApi);
+  final sync = SyncClient(ref.watch(dbProvider), ref.watch(apiProvider));
   final stop = watchConnectivity(() {
     sync.synchronize(afterCurrent: true).catchError((Object _) {});
   });

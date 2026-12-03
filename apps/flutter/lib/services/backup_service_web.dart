@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../platform/download.dart';
 import '../providers.dart';
-import 'api.dart';
 
 class BackupService {
   static Future<void> backup([WidgetRef? ref]) async {
@@ -14,7 +13,7 @@ class BackupService {
       throw StateError(
         'Resolve or export pending changes before creating a server backup.',
       );
-    final response = await appApi.request('GET', 'backups');
+    final response = await sync.api.request('GET', 'backups');
     await downloadBytes(
       response.bodyBytes,
       'strength-guru.sqlite',
@@ -31,7 +30,7 @@ class BackupService {
       );
     final result = await FilePicker.pickFiles(withData: true);
     if (result == null || result.files.single.bytes == null) return false;
-    final inspected = await appApi.request(
+    final inspected = await sync.api.request(
       'POST',
       'backups/inspect',
       bytes: result.files.single.bytes,
@@ -64,7 +63,7 @@ class BackupService {
     await sync.synchronize();
     if (sync.pending > 0)
       throw StateError('Resolve pending changes before restoring.');
-    await appApi.json(
+    await sync.api.json(
       'POST',
       'backups/restore',
       body: {'token': preview['token'], 'confirmed': true},
