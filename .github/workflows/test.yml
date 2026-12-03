@@ -122,6 +122,43 @@ jobs:
         working-directory: server
       - run: dart run tool/browser_fixtures.dart --check && dart analyze && dart test && dart build cli --target=bin/server.dart --output=build
         working-directory: server
+  comparison:
+    needs: frontend-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.14.0'
+      - run: dart pub get --enforce-lockfile
+        working-directory: server
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.frontend-build.outputs.artifact-id }}
+          path: frontend/build
+      - name: Build Flutter assets
+        run: |
+          docker build --target flutter-build -t strength-guru-flutter:ci .
+          mkdir -p apps/flutter/build/web
+          docker run --rm strength-guru-flutter:ci tar -C build/web -cf - . | tar -x -C apps/flutter/build/web
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: frontend
+      - run: npm run test:browser -- flutter-comparison.spec.ts
+        working-directory: frontend
+        env:
+          TEST_BROWSER: ${{ matrix.browser }}
+          FLUTTER_WEB_ROOT: ${{ github.workspace }}/apps/flutter/build/web
   publish:
     name: Publish to Docker Hub
     needs: [frontend, api]
