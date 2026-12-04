@@ -20,7 +20,6 @@ class SetRowActive extends ConsumerStatefulWidget {
   final SetEntry? recentSessionEntry;
   final SetDraft? draft;
   final ValueChanged<SetDraft> onDraft;
-  final VoidCallback? onSkip;
   final MuscleGroup group;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
 
@@ -36,7 +35,6 @@ class SetRowActive extends ConsumerStatefulWidget {
     this.recentSessionEntry,
     this.draft,
     required this.onDraft,
-    this.onSkip,
     required this.group,
     required this.onLogSet,
   });
@@ -295,17 +293,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             Semantics(
               liveRegion: true,
               child: Text(error, style: SGText.body(13, color: p.warn)),
-            ),
-          if (widget.onSkip case final skip?)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _logging ? null : skip,
-                child: Text(
-                  'Skip set',
-                  style: SGText.body(13, color: p.textDim),
-                ),
-              ),
             ),
         ],
       ),
