@@ -40,6 +40,31 @@ Future<Map<String, dynamic>> readJson(Request request) async =>
       jsonDecode(utf8.decode(await readBytes(request))) as Map,
     );
 
+const _compressedAssetMime = {
+  'js': 'text/javascript',
+  'mjs': 'text/javascript',
+  'wasm': 'application/wasm',
+  'ttf': 'font/ttf',
+  'otf': 'font/otf',
+};
+
+bool _acceptsGzip(String? header) {
+  double? gzip;
+  double? wildcard;
+  for (final encoding in (header ?? '').toLowerCase().split(',')) {
+    final parts = encoding.trim().split(';');
+    final name = parts.first.trim();
+    final quality = parts
+        .skip(1)
+        .map((part) => part.trim())
+        .firstWhere((part) => part.startsWith('q='), orElse: () => 'q=1');
+    final value = double.tryParse(quality.substring(2)) ?? 0;
+    if (name == 'gzip') gzip = value;
+    if (name == '*') wildcard = value;
+  }
+  return (gzip ?? wildcard ?? 0) > 0;
+}
+
 Handler accountApplication({
   Store? store,
   Jobs? jobs,
@@ -54,15 +79,24 @@ Handler accountApplication({
     '/api/v1/ai/status',
     (_) async => jsonResponse({'aiAvailable': await jobs!.available()}),
   );
-  router.get(
-    '/api/v1/sync',
-    (Request r) async => jsonResponse(
-      await store!.sync(
-        since: int.tryParse(r.url.queryParameters['cursor'] ?? ''),
-        epoch: r.url.queryParameters['epoch'],
-      ),
-    ),
-  );
+  router.get('/api/v1/sync', (Request r) async {
+    final result = await store!.sync(
+      since: int.tryParse(r.url.queryParameters['cursor'] ?? ''),
+      epoch: r.url.queryParameters['epoch'],
+    );
+    final json = jsonEncode(result);
+    final compressible = json.length >= 32 * 1024;
+    final compress = compressible && _acceptsGzip(r.headers['accept-encoding']);
+    return Response.ok(
+      compress ? GZipCodec(level: 3).encode(utf8.encode(json)) : json,
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        if (compressible) 'vary': 'Accept-Encoding',
+        if (compress) 'content-encoding': 'gzip',
+      },
+    );
+  });
   router.post(
     '/api/v1/commands',
     (Request r) async => jsonResponse(await store!.command(await readJson(r))),
@@ -175,7 +209,51 @@ Handler accountApplication({
       },
     );
   });
-  final static = createStaticHandler(webRoot, defaultDocument: 'index.html');
+  Handler appFiles(String root) {
+    final files = createStaticHandler(root, defaultDocument: 'index.html');
+    // Flutter's build emits sidecars next to its offline asset manifest.
+    final hasCompressedAssets = File('$root/precache.json').existsSync();
+    return (request) async {
+      final path = request.url.path;
+      final mime = hasCompressedAssets
+          ? _compressedAssetMime[path.split('.').last]
+          : null;
+      const vary = {'vary': 'Accept-Encoding'};
+      if (mime != null &&
+          !request.headers.containsKey('range') &&
+          _acceptsGzip(request.headers['accept-encoding'])) {
+        final segments = [...request.url.pathSegments];
+        segments.last += '.gz';
+        final sidecar = await files(
+          Request(
+            request.method,
+            request.requestedUri.replace(pathSegments: segments),
+            headers: request.headersAll,
+          ),
+        );
+        if (sidecar.statusCode == 200 || sidecar.statusCode == 304) {
+          return sidecar.change(
+            headers: {
+              ...vary,
+              'content-encoding': 'gzip',
+              'content-type': mime,
+            },
+          );
+        }
+      }
+      final plain = await files(request);
+      final response = mime == null ? plain : plain.change(headers: vary);
+      if (response.statusCode != 404 || path.contains('.')) {
+        return response;
+      }
+      return Response.ok(
+        await File('$root/index.html').readAsBytes(),
+        headers: {'content-type': 'text/html'},
+      );
+    };
+  }
+
+  final rootFiles = appFiles(webRoot);
   return (Request request) async {
     try {
       if (!['GET', 'HEAD'].contains(request.method)) {
@@ -191,32 +269,25 @@ Handler accountApplication({
           return jsonResponse({'message': 'JSON required.'}, 415);
       }
       var response = await router.call(request);
-      if (response.statusCode == 404 && !request.url.path.startsWith('api/'))
-        response = await static(request);
-      // Missing compiled assets must stay 404, rather than becoming HTML.
+      final path = request.url.path;
       if (response.statusCode == 404 &&
-          !request.url.path.startsWith('api/') &&
-          !request.url.path.contains('.'))
-        response = Response.ok(
-          await File('$webRoot/index.html').readAsBytes(),
-          headers: {'content-type': 'text/html'},
-        );
+          (request.method == 'GET' || request.method == 'HEAD') &&
+          path != 'api' &&
+          !path.startsWith('api/') &&
+          !path.startsWith('guide/')) {
+        response = await rootFiles(request);
+      }
       final headers = <String, String>{
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'strict-origin-when-cross-origin',
       };
-      if (!request.url.path.startsWith('guide/'))
+      if (!path.startsWith('guide/'))
         headers.addAll({
           'cross-origin-opener-policy': 'same-origin',
           'cross-origin-embedder-policy': 'credentialless',
         });
-      if (!request.url.path.startsWith('api/') &&
-          !request.url.path.startsWith('guide/'))
-        headers['cache-control'] =
-            response.statusCode == 200 &&
-                request.url.path.startsWith('_app/immutable/')
-            ? 'public, max-age=31536000, immutable'
-            : 'no-cache';
+      if (!path.startsWith('api/') && !path.startsWith('guide/'))
+        headers['cache-control'] = 'no-cache';
       return response.change(headers: headers);
     } on ProtocolException catch (e) {
       return jsonResponse({'code': e.code, 'message': e.message}, e.status);
@@ -239,6 +310,45 @@ Handler accountApplication({
       }, 500);
     }
   };
+}
+
+const _exactReturnPaths = {
+  '/',
+  '/today',
+  '/overview',
+  '/log',
+  '/meso',
+  '/import',
+  '/generate',
+};
+
+const _nestedReturnPrefixes = [
+  '/plan',
+  '/plans',
+  '/new',
+  '/history',
+  '/settings',
+  '/sync',
+  '/swap',
+  '/guide',
+];
+
+bool _allowedReturnPath(String path) =>
+    _exactReturnPaths.contains(path) ||
+    _nestedReturnPrefixes.any(
+      (prefix) => path == prefix || path.startsWith('$prefix/'),
+    );
+
+String safeReturnPath(Object? value) {
+  if (value is! String ||
+      !value.startsWith('/') ||
+      value.startsWith('//') ||
+      value.contains('\\') ||
+      value.contains(RegExp(r'[\x00-\x20]')))
+    return '/';
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.hasAuthority || uri.hasScheme) return '/';
+  return _allowedReturnPath(uri.path) ? value : '/';
 }
 
 Handler application({
@@ -266,30 +376,6 @@ Handler application({
   String setCookie(String name, String value, int seconds) =>
       '$name=$value; Path=/; HttpOnly; SameSite=Lax; Max-Age=$seconds'
       '${secure ? '; Secure' : ''}';
-
-  String safeReturn(Object? value) {
-    if (value is! String ||
-        !value.startsWith('/') ||
-        value.startsWith('//') ||
-        value.contains('\\') ||
-        value.contains(RegExp(r'[\x00-\x20]')))
-      return '/';
-    final uri = Uri.tryParse(value);
-    if (uri == null ||
-        uri.hasAuthority ||
-        uri.hasScheme ||
-        !{
-          '/',
-          '/today',
-          '/log',
-          '/meso',
-          '/import',
-          '/generate',
-        }.contains(uri.path)) {
-      return '/';
-    }
-    return value;
-  }
 
   Response authError(String code, String message, int status) =>
       jsonResponse({'code': code, 'message': message}, status);
@@ -322,7 +408,7 @@ Handler application({
         final body = await readJson(request);
         final start = await auth.begin(
           invite: body['invite'] as String?,
-          returnTo: safeReturn(body['returnTo']),
+          returnTo: safeReturnPath(body['returnTo']),
         );
         return jsonResponse({'authorizationUrl': start.url.toString()}).change(
           headers: {'set-cookie': setCookie(flowCookie, start.binding, 600)},
@@ -338,7 +424,7 @@ Handler application({
           );
           auth.logout(token);
           return Response.seeOther(
-            safeReturn(login.returnTo),
+            safeReturnPath(login.returnTo),
             headers: {
               'cache-control': 'no-store',
               'referrer-policy': 'no-referrer',

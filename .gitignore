@@ -35,3 +35,5 @@ migrate_working_dir/
 
 # Deployment configuration
 .env
+
+.superpowers/

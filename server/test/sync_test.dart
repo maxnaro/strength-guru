@@ -211,6 +211,21 @@ void main() {
     },
   );
 
+  test('sync compresses a large response when requested', () async {
+    await server.setSetting('large_test_setting', 'a' * 40000);
+    final uri = Uri.parse('https://gym.example/api/v1/sync');
+    final plain = await handler(Request('GET', uri));
+    final compressed = await handler(
+      Request('GET', uri, headers: {'accept-encoding': 'gzip'}),
+    );
+    expect(plain.headers['content-encoding'], isNull);
+    expect(compressed.headers['content-encoding'], 'gzip');
+    expect(compressed.headers['vary'], 'Accept-Encoding');
+    expect(compressed.headers['cache-control'], 'no-store');
+    final bytes = await compressed.read().expand((chunk) => chunk).toList();
+    expect(utf8.decode(gzip.decode(bytes)), await plain.readAsString());
+  });
+
   test('cross-origin mutations and malformed JSON are rejected', () async {
     var response = await handler(
       Request(

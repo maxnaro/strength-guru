@@ -73,13 +73,52 @@ Future<void> upsertRawRow(
   String table,
   Map<String, dynamic> row,
 ) async {
-  final keys = table == 'sg_revisions' ? ['resource'] : trainingKeys[table];
-  if (keys == null) throw ArgumentError('Unknown table');
+  final columns =
+      _columnCache[db]?[table] ?? await _rawUpsertColumns(db, table);
+  final sql = _rawUpsertSql(table, columns, row);
+  await db.customStatement(sql, row.values.toList());
+}
+
+Future<void> upsertRawRows(
+  AppDatabase db,
+  Batch batch,
+  String table,
+  Iterable<Map<String, dynamic>> rows,
+) async {
+  final iterator = rows.iterator;
+  if (!iterator.moveNext()) return;
+  final columns = await _rawUpsertColumns(db, table);
+  final statements = <String, String>{};
+  do {
+    final row = iterator.current;
+    final layout = jsonEncode(row.keys.toList());
+    final sql = statements.putIfAbsent(
+      layout,
+      () => _rawUpsertSql(table, columns, row),
+    );
+    batch.customStatement(sql, row.values.toList());
+  } while (iterator.moveNext());
+}
+
+List<String> _rawUpsertKeys(String table) =>
+    (table == 'sg_revisions' ? ['resource'] : trainingKeys[table]) ??
+    (throw ArgumentError('Unknown table'));
+
+Future<Set<String>> _rawUpsertColumns(AppDatabase db, String table) async {
+  _rawUpsertKeys(table);
   final cache = _columnCache[db] ??= <String, Set<String>>{};
-  final columns = cache[table] ??=
+  return cache[table] ??=
       (await db.customSelect('PRAGMA table_info("$table")').get())
           .map((r) => r.read<String>('name'))
           .toSet();
+}
+
+String _rawUpsertSql(
+  String table,
+  Set<String> columns,
+  Map<String, dynamic> row,
+) {
+  final keys = _rawUpsertKeys(table);
   if (row.isEmpty || row.keys.any((k) => !columns.contains(k)))
     throw ArgumentError('Invalid row');
   final names = row.keys.map((k) => '"$k"').join(',');
@@ -87,10 +126,7 @@ Future<void> upsertRawRow(
       .where((k) => !keys.contains(k))
       .map((k) => '"$k" = excluded."$k"')
       .join(',');
-  await db.customStatement(
-    'INSERT INTO "$table" ($names) VALUES (${List.filled(row.length, '?').join(',')}) ON CONFLICT (${keys.map((k) => '"$k"').join(',')}) DO ${updates.isEmpty ? 'NOTHING' : 'UPDATE SET $updates'}',
-    row.values.toList(),
-  );
+  return 'INSERT INTO "$table" ($names) VALUES (${List.filled(row.length, '?').join(',')}) ON CONFLICT (${keys.map((k) => '"$k"').join(',')}) DO ${updates.isEmpty ? 'NOTHING' : 'UPDATE SET $updates'}';
 }
 
 Future<void> applySyncPage(AppDatabase db, Map<String, dynamic> page) async {
