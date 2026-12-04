@@ -53,7 +53,6 @@ test.describe('Flutter staging hosting', () => {
     const origin = new URL(baseURL!);
     origin.port = String(Number(origin.port) + 2);
     const workout = origin.origin + '/?w=0&d=0';
-    const commands = origin.origin + '/api/v1/commands';
     const snapshot = origin.origin + '/api/v1/sync';
     const waitForUpdate = async () => {
       await page.evaluate(async () => {
@@ -92,6 +91,16 @@ test.describe('Flutter staging hosting', () => {
         };
         const initialCount = (await entries()).length;
 
+        await page.addInitScript(() => {
+          const request = window.fetch.bind(window);
+          window.fetch = (input, init) => {
+            const url = new URL(input instanceof Request ? input.url : input, location.href);
+            if (url.pathname === '/api/v1/commands' && sessionStorage.getItem('sg-test-hold-commands')) {
+              return Promise.reject(new TypeError('Command transport paused for cutover rehearsal'));
+            }
+            return request(input, init);
+          };
+        });
         await page.goto(workout);
         await expect(page.locator('[data-sync-state="synced"]')).toBeAttached();
         await offlineReady(page);
@@ -103,19 +112,23 @@ test.describe('Flutter staging hosting', () => {
         const operationIds = (value: { outbox: { id: string }[] }) => value.outbox.map(entry => entry.id);
         const pending = operationIds(await replica(page));
         expect(pending.length).toBeGreaterThan(0);
-        await context.route(commands, route => route.abort('failed'));
+        await page.evaluate(() => sessionStorage.setItem('sg-test-hold-commands', '1'));
         await context.setOffline(false);
 
         await rename(active, svelte);
         await rename(flutter, active);
         await page.goto(origin.origin + '/sync');
         await waitForUpdate();
+        await expect(page.locator('p.status')).toContainText(
+          new RegExp(`\\b${pending.length} changes? waiting\\b`),
+        );
         await page.getByRole('button', { name: 'Apply app update' }).click();
         await page.getByRole('button', { name: 'Apply update', exact: true }).click();
         await expect(page.locator('flutter-view')).toBeAttached({ timeout: 45_000 });
 
         await page.goto(workout);
         await expect(page.locator('flutter-view')).toBeAttached();
+        await expect(page.locator('flt-semantics-placeholder, flt-semantics').first()).toBeAttached();
         const semantics = page.locator('flt-semantics-placeholder');
         if (await semantics.count()) await semantics.evaluate(element => (element as HTMLElement).click());
         await expect(page.getByLabel(`${pending.length} changes pending sync`, { exact: true }))
@@ -133,7 +146,7 @@ test.describe('Flutter staging hosting', () => {
         await expect(page.getByRole('button', { name: 'Edit saved set 1', exact: true })).toBeVisible({ timeout: 45_000 });
         expect(operationIds(await replica(page))).toEqual(pending);
 
-        await context.unroute(commands);
+        await page.evaluate(() => sessionStorage.removeItem('sg-test-hold-commands'));
         await page.locator('[data-sync-state]').click();
         await page.getByRole('button', { name: 'Retry now', exact: true }).click();
         await expect(page.locator('[data-sync-state="synced"]')).toBeAttached({ timeout: 30_000 });

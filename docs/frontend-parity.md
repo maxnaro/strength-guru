@@ -51,4 +51,16 @@ The checked-in [performance evidence](frontend-performance.json) preserves the s
 
 WebKit 27.2 was downloaded, but launch was blocked by missing local runtime libraries: libicu74, libxml2, libavif16, libharfbuzz-icu0, libmanette-0.2-0 and libhyphen0. CI installs browser dependencies on Ubuntu and is configured to run Chromium, Firefox and WebKit separately. The local Docker and Flutter executables are unavailable, so container and native Flutter checks were not run here. The Node frontend build and the real Dart server were exercised directly.
 
-Physical iOS Safari/Home Screen behavior, GPU inference and a Flutter startup/memory baseline remain unmeasured. Automated accessibility checks do not replace VoiceOver and device review. No live deployment was performed.
+Physical iOS Safari/Home Screen behavior, GPU inference and a Flutter memory baseline remain unmeasured. Automated accessibility checks do not replace VoiceOver and device review. No live deployment was performed.
+
+## Flutter staging
+
+The staging image serves Flutter at `/` and the recovery client at
+`/legacy/`. Chromium, Firefox, and WebKit passed offline reload, archived job
+recovery, and a same-origin upgrade and rollback with a pending set.
+
+Two Chromium runs on the 4,635-set fixture measured 4.61 and 5.27 s
+cold, and 0.71 and 0.69 s cached at 10 Mbps and 50 ms RTT. Timing from
+the browser click to the saved-row update gave a p95 of 179 ms over
+20 local saves. The 5 s cold-start and 100 ms feedback targets still
+need to pass. Physical iPhone Safari and Home Screen checks are pending.
