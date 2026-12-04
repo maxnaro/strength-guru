@@ -101,13 +101,13 @@ class _BrowserSync extends BrowserSync {
                     row,
             },
         };
-        await db.transaction(() async {
+        await db.batch((batch) async {
           for (final table in trainingKeys.keys.toList().reversed) {
             final keys = trainingKeys[table]!;
             for (final previous
                 in _projectedTables[table]?.entries ?? const []) {
               if (!incoming[table]!.containsKey(previous.key)) {
-                await db.customStatement(
+                batch.customStatement(
                   'DELETE FROM "$table" WHERE ${keys.map((key) => '"$key" = ?').join(' AND ')}',
                   [for (final key in keys) previous.value[key]],
                 );
@@ -115,14 +115,14 @@ class _BrowserSync extends BrowserSync {
             }
           }
           for (final table in trainingKeys.keys) {
-            for (final row in incoming[table]!.entries) {
-              if (!const MapEquality<String, dynamic>().equals(
-                _projectedTables[table]?[row.key],
-                row.value,
-              )) {
-                await upsertRawRow(db, table, row.value);
-              }
-            }
+            await upsertRawRows(db, batch, table, [
+              for (final row in incoming[table]!.entries)
+                if (!const MapEquality<String, dynamic>().equals(
+                  _projectedTables[table]?[row.key],
+                  row.value,
+                ))
+                  row.value,
+            ]);
           }
         });
         _projectedTables = incoming;
