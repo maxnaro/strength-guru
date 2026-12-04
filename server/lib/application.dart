@@ -81,15 +81,24 @@ Handler accountApplication({
     '/api/v1/ai/status',
     (_) async => jsonResponse({'aiAvailable': await jobs!.available()}),
   );
-  router.get(
-    '/api/v1/sync',
-    (Request r) async => jsonResponse(
-      await store!.sync(
-        since: int.tryParse(r.url.queryParameters['cursor'] ?? ''),
-        epoch: r.url.queryParameters['epoch'],
-      ),
-    ),
-  );
+  router.get('/api/v1/sync', (Request r) async {
+    final result = await store!.sync(
+      since: int.tryParse(r.url.queryParameters['cursor'] ?? ''),
+      epoch: r.url.queryParameters['epoch'],
+    );
+    final json = jsonEncode(result);
+    final compressible = json.length >= 32 * 1024;
+    final compress = compressible && _acceptsGzip(r.headers['accept-encoding']);
+    return Response.ok(
+      compress ? GZipCodec(level: 3).encode(utf8.encode(json)) : json,
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        if (compressible) 'vary': 'Accept-Encoding',
+        if (compress) 'content-encoding': 'gzip',
+      },
+    );
+  });
   router.post(
     '/api/v1/commands',
     (Request r) async => jsonResponse(await store!.command(await readJson(r))),
