@@ -224,8 +224,8 @@ class SGTabBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _TabItem(
-                icon: Icons.local_fire_department_outlined,
-                activeIcon: Icons.local_fire_department,
+                icon: Icons.fitness_center_outlined,
+                activeIcon: Icons.fitness_center,
                 label: 'LOG',
                 index: 0,
                 currentIndex: currentIndex,
@@ -233,31 +233,13 @@ class SGTabBar extends StatelessWidget {
                 onTap: () => onTabChanged(0),
               ),
               _TabItem(
-                icon: Icons.fitness_center_outlined,
-                activeIcon: Icons.fitness_center,
-                label: 'TODAY',
+                icon: Icons.loop_outlined,
+                activeIcon: Icons.loop,
+                label: 'MESO',
                 index: 1,
                 currentIndex: currentIndex,
                 palette: p,
                 onTap: () => onTabChanged(1),
-              ),
-              _TabItem(
-                icon: Icons.loop_outlined,
-                activeIcon: Icons.loop,
-                label: 'MESO',
-                index: 2,
-                currentIndex: currentIndex,
-                palette: p,
-                onTap: () => onTabChanged(2),
-              ),
-              _TabItem(
-                icon: Icons.show_chart,
-                activeIcon: Icons.show_chart,
-                label: 'HISTORY',
-                index: 3,
-                currentIndex: currentIndex,
-                palette: p,
-                onTap: () => onTabChanged(3),
               ),
             ],
           ),
@@ -429,7 +411,10 @@ class SGStat extends StatelessWidget {
 // ── SGStepper ─────────────────────────────────────────────────────────────────
 
 class SGStepper extends StatefulWidget {
-  final num value;
+  final num? value;
+  final bool enabled;
+  final String? Function(String)? validateInput;
+  final VoidCallback? onClear;
   final num min;
   final num max;
   final num step;
@@ -445,6 +430,9 @@ class SGStepper extends StatefulWidget {
     required this.step,
     required this.onChanged,
     this.label,
+    this.enabled = true,
+    this.validateInput,
+    this.onClear,
     this.accentColor,
   });
 
@@ -462,55 +450,97 @@ class _SGStepperState extends State<SGStepper> {
 
   Future<void> _showDirectInput(BuildContext context) async {
     final p = pal(context);
-    final ctrl = TextEditingController(text: _format(widget.value));
-    ctrl.selection =
-        TextSelection(baseOffset: 0, extentOffset: ctrl.text.length);
-
-    final result = await showDialog<num>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.surface,
-        title: widget.label != null
-            ? Text(widget.label!, style: SGText.mono(11, color: p.textDim))
-            : null,
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(
-              decimal: true, signed: false),
-          style: SGText.display(22, color: p.text),
-          textAlign: TextAlign.center,
-          decoration: InputDecoration(
-            enabledBorder:
-                OutlineInputBorder(borderSide: BorderSide(color: p.border)),
-            focusedBorder:
-                OutlineInputBorder(borderSide: BorderSide(color: p.accent)),
-          ),
-          onSubmitted: (s) => Navigator.pop(ctx, num.tryParse(s)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: SGText.body(14, color: p.textDim)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, num.tryParse(ctrl.text)),
-            child: Text('OK',
-                style: SGText.body(14,
-                    color: p.accent, weight: FontWeight.bold)),
-          ),
-        ],
-      ),
+    final value = widget.value;
+    final ctrl = TextEditingController(
+      text: value == null ? '' : _format(value),
+    );
+    ctrl.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: ctrl.text.length,
     );
 
-    if (result != null) {
-      widget.onChanged(result.clamp(widget.min, widget.max));
+    String? error;
+    final route = DialogRoute<({num? value})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          void submit(String input) {
+            final raw = input.trim();
+            final problem = widget.validateInput?.call(raw);
+            if (problem != null) {
+              setDialogState(() => error = problem);
+              return;
+            }
+            final parsed = num.tryParse(raw);
+            if (parsed != null && parsed.isFinite) {
+              Navigator.pop(ctx, (value: parsed.clamp(widget.min, widget.max)));
+            } else if (raw.isEmpty && widget.onClear != null) {
+              Navigator.pop(ctx, (value: null as num?));
+            } else {
+              Navigator.pop(ctx);
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: p.surface,
+            title: widget.label != null
+                ? Text(widget.label!, style: SGText.mono(11, color: p.textDim))
+                : null,
+            content: TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: false,
+              ),
+              style: SGText.display(22, color: p.text),
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                errorText: error,
+                enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: p.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: p.accent),
+                ),
+              ),
+              onSubmitted: submit,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancel', style: SGText.body(14, color: p.textDim)),
+              ),
+              TextButton(
+                onPressed: () => submit(ctrl.text),
+                child: Text(
+                  'OK',
+                  style: SGText.body(
+                    14,
+                    color: p.accent,
+                    weight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    final result = await Navigator.of(context, rootNavigator: true).push(route);
+    route.completed.whenComplete(ctrl.dispose);
+    if (!mounted || !widget.enabled || result == null) return;
+    if (result.value case final value?) {
+      widget.onChanged(value);
+    } else {
+      widget.onClear?.call();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
+    final value = widget.value ?? widget.min;
     return Container(
       decoration: BoxDecoration(
         color: p.inputBg,
@@ -530,36 +560,45 @@ class _SGStepperState extends State<SGStepper> {
             children: [
               _StepBtn(
                 icon: Icons.remove,
-                onTap: widget.value > widget.min
+                label: 'Decrease ${widget.label ?? "value"}',
+                onTap: widget.enabled && value > widget.min
                     ? () => widget.onChanged(
-                          (widget.value - widget.step)
-                              .clamp(widget.min, widget.max),
-                        )
+                        (value - widget.step).clamp(widget.min, widget.max),
+                      )
                     : null,
                 palette: p,
               ),
               Expanded(
-                child: GestureDetector(
-                  onTap: () => _showDirectInput(context),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.center,
-                    child: Text(
-                      _format(widget.value),
-                      style: SGText.display(22,
-                          color: widget.accentColor ?? p.text, ls: -0.2),
-                      maxLines: 1,
+                child: Semantics(
+                  button: true,
+                  label: 'Edit ${widget.label ?? "value"}',
+                  child: GestureDetector(
+                    onTap: widget.enabled
+                        ? () => _showDirectInput(context)
+                        : null,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: Text(
+                        widget.value == null ? '—' : _format(value),
+                        style: SGText.display(
+                          22,
+                          color: widget.accentColor ?? p.text,
+                          ls: -0.2,
+                        ),
+                        maxLines: 1,
+                      ),
                     ),
                   ),
                 ),
               ),
               _StepBtn(
                 icon: Icons.add,
-                onTap: widget.value < widget.max
+                label: 'Increase ${widget.label ?? "value"}',
+                onTap: widget.enabled && value < widget.max
                     ? () => widget.onChanged(
-                          (widget.value + widget.step)
-                              .clamp(widget.min, widget.max),
-                        )
+                        (value + widget.step).clamp(widget.min, widget.max),
+                      )
                     : null,
                 palette: p,
               ),
@@ -573,25 +612,37 @@ class _SGStepperState extends State<SGStepper> {
 
 class _StepBtn extends StatelessWidget {
   final IconData icon;
+  final String label;
   final VoidCallback? onTap;
   final SGPalette palette;
 
-  const _StepBtn({required this.icon, required this.onTap, required this.palette});
+  const _StepBtn({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: palette.chipBg,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon,
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: palette.chipBg,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            icon,
             size: 18,
-            color: onTap == null ? palette.textFaint : palette.text),
+            color: onTap == null ? palette.textFaint : palette.text,
+          ),
+        ),
       ),
     );
   }

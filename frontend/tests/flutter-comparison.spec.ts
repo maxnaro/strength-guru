@@ -58,7 +58,7 @@ test.describe('optional Flutter browser comparison', () => {
       navigator.serviceWorker.controller?.scriptURL,
     )).toMatch(/\/flutter\/sw\.js$/);
     await context.setOffline(true);
-    await flutter.getByText(/^Log set\b/).first().click({ timeout: 10_000 });
+    await flutter.getByRole('button', { name: 'Log set 2', exact: true }).click({ timeout: 10_000 });
     await expect(flutter.getByLabel(/changes? pending sync/)).toBeAttached();
     await flutter.close();
 
@@ -91,65 +91,69 @@ test.describe('optional Flutter browser comparison', () => {
     await monday(page);
     await expect(page.getByRole('button', { name: 'Edit saved set 2', exact: true })).toBeVisible();
   });
-  test('opens a legacy workout, preserves a draft on Back, then links to the saved session from history', async ({ page, request }) => {
+  test('preserves a stepper draft across day and week navigation', async ({ page, request }) => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(10_000);
     const initial = await (await request.get('/api/v1/sync')).json();
-    const active = initial.snapshot.mesocycles.find((plan: any) => plan.is_active);
     await page.goto('/flutter/log?week=0&day=0');
     await enableFlutterSemantics(page);
-    await expect(page.getByText('Log set 1', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
-    const reps = page.getByRole('textbox', { name: 'Reps', exact: true }).first();
-    // Focus Flutter's platform text editor before sending input events.
-    const enterReps = async (value: string) => {
-      await reps.click();
-      const editor = page.locator('input:focus');
-      await editor.fill(value);
-      await expect(editor).toHaveValue(value);
-    };
-    await enterReps('11.5');
-    await page.getByText('Log set 1', { exact: true }).first().click();
-    await expect(page.getByRole('group', {
-      name: /Enter a whole number of reps between 1 and 50/,
-    })).toBeAttached();
+    const editReps = page.getByRole('button', { name: /^Edit REPS/ }).first();
+    const editor = page.locator('input:focus');
+    const accept = page.getByRole('button', { name: 'OK', exact: true });
+    await editReps.click();
+    await editor.fill('11.5');
+    await accept.click();
+    await expect(page.getByText('Enter a whole number of reps between 1 and 50.')).toBeAttached();
     const synced = await (await request.get('/api/v1/sync')).json();
     expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
-    await enterReps('11');
-    await page.getByRole('textbox', { name: 'RIR', exact: true }).first().click();
+    await page.getByRole('textbox').click();
+    await editor.fill('11');
+    await accept.click();
     await page.getByRole('button', { name: /^Tue,/ }).click();
-    await expect(page).toHaveURL(/d=1(?:&|$)/);
+    await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
+    await page.getByRole('button', { name: 'WEEK 2', exact: true }).click();
+    await expect(page).toHaveURL(/w=1&d=1(?:&|$)/);
+    await expect(page.getByText(/WEEK 2 · Tuesday/)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
+    await page.goForward();
+    await expect(page).toHaveURL(/w=1&d=1(?:&|$)/);
+    await page.goBack();
     await page.goBack();
     await expect(page).toHaveURL(/week=0&day=0/);
     await expect(page.getByText(/WEEK 1 · Monday/)).toBeVisible();
-    await reps.click();
-    await expect(page.locator('input:focus')).toHaveValue('11');
+    await editReps.click();
+    await expect(editor).toHaveValue('11');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/session'));
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     expect((await refreshed).ok()).toBeTruthy();
-    await page.getByRole('textbox', { name: 'RIR', exact: true }).first().click();
-    await page.locator('input:focus').fill('2');
+    await page.getByRole('button', { name: 'Adjust RIR', exact: true }).click();
+    await page.getByRole('button', { name: 'RIR 2', exact: true }).click();
     await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
     await expect.poll(async () => {
       const state = await (await request.get('/api/v1/sync')).json();
-      return state.snapshot.set_entries.find((entry: any) => entry.reps === 11)?.exercise_id;
-    }).toBeTruthy();
-    const state = await (await request.get('/api/v1/sync')).json();
-    const saved = state.snapshot.set_entries.find((entry: any) => entry.reps === 11);
-    const exercise = state.snapshot.exercises.find((entry: any) => entry.id === saved.exercise_id);
-    await page.getByText('HISTORY', { exact: true }).click();
-    await page.getByRole('button', { name: new RegExp(exercise.name) }).click();
-    await expect(page).toHaveURL(/history\//);
-    await expect(page.getByText('Est. 1RM', { exact: true })).toBeVisible();
-    const sessionLink = page.getByRole('button', { name: new RegExp(active.name + ' · 1 sets?') });
-    await expect(sessionLink).toBeVisible();
-    await sessionLink.evaluate(element => (element as HTMLElement).click());
-    await expect(page).toHaveURL(/\?.*w=0&d=0/);
-    await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
+      return state.snapshot.set_entries.some((entry: any) => entry.reps === 11 && entry.rir === 2);
+    }).toBe(true);
+    await page.getByRole('button', { name: /^Set 1 saved/ }).click();
+    await expect(page.getByRole('button', { name: 'Save set 1', exact: true })).toBeVisible();
   });
+
+  test('retires Overview and History inside the Flutter mount', async ({ page, baseURL }) => {
+    for (const retired of ['today', 'overview', 'history/exercise']) {
+      await page.goto(`/flutter/${retired}?week=0&day=0`);
+      await enableFlutterSemantics(page);
+      await expect(page).toHaveURL(new URL('/flutter/?week=0&day=0', baseURL).toString());
+      await expect(page.getByRole('button', { name: 'LOG', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'MESO', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(TODAY|HISTORY)$/ })).toHaveCount(0);
+    }
+  });
+
   test('owners create, copy, and revoke invitations and an invited guest opens a separate account', async ({ page, browser, baseURL, browserName }) => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(10_000);

@@ -21,9 +21,7 @@ import 'providers.dart';
 import 'seed/seeder.dart';
 import 'theme/tokens.dart';
 import 'theme/sg_atoms.dart';
-import 'screens/today_screen.dart';
 import 'screens/log_screen.dart';
-import 'screens/history_screen.dart';
 import 'screens/invitations_screen.dart';
 import 'screens/meso_screen.dart';
 
@@ -368,9 +366,9 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
   @override
   void initState() {
     super.initState();
-    _route = WorkoutRoute(workoutLocation());
+    _route = _readRoute();
     _stopWatching = watchWorkoutLocation(() {
-      final route = WorkoutRoute(workoutLocation());
+      final route = _readRoute();
       setState(() => _route = route);
       ref.read(tabIndexProvider.notifier).state = route.tab;
     });
@@ -385,12 +383,18 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     super.dispose();
   }
 
+  WorkoutRoute _readRoute() {
+    final route = WorkoutRoute(workoutLocation());
+    final redirect = route.retiredDestination;
+    if (redirect == null) return route;
+    writeWorkoutLocation(redirect, replace: true);
+    return WorkoutRoute(redirect);
+  }
+
   Uri _tabLocation(int index) => Uri(
     path: switch (index) {
-      1 => '/overview',
-      2 => '/plan',
-      3 => '/history',
-      4 => '/settings/invitations',
+      1 => '/plan',
+      2 => '/settings/invitations',
       _ => '/',
     },
   );
@@ -405,25 +409,15 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final index = ref.watch(tabIndexProvider);
+    final index = _route.tab;
     ref.listen(tabIndexProvider, (_, next) {
-      if (_route.tab != next) {
-        final selected = ref.read(selectedLogDayProvider);
-        _navigate(
-          next == 0 ? WorkoutRoute.session(selected) : _tabLocation(next),
-        );
-      }
-    });
-    ref.listen(selectedLogDayProvider, (_, day) {
-      if (_route.tab == 0) _navigate(WorkoutRoute.session(day));
+      if (_route.tab != next) _navigate(_tabLocation(next));
     });
     final p = pal(context);
     _visited.add(index);
     final screens = [
       LogScreen(route: _route, onNavigate: _navigate),
-      const TodayScreen(),
-      const MesoScreen(),
-      HistoryScreen(route: _route, onNavigate: _navigate),
+      MesoScreen(onOpenLog: (day) => _navigate(WorkoutRoute.session(day))),
       const InvitationsScreen(),
     ];
 
@@ -441,7 +435,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
                   IconButton(
                     tooltip: 'Invitations',
                     icon: const Icon(Icons.person_add_outlined),
-                    onPressed: () => _navigate(_tabLocation(4)),
+                    onPressed: () => _navigate(_tabLocation(2)),
                   ),
                 if (kIsWeb) widget.themeControl,
               ],
@@ -451,7 +445,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
                 index: index,
                 children: [
                   for (var i = 0; i < screens.length; i++)
-                    (i == 4 ? index == i : _visited.contains(i))
+                    (i == 2 ? index == i : _visited.contains(i))
                         ? screens[i]
                         : const SizedBox.shrink(),
                 ],

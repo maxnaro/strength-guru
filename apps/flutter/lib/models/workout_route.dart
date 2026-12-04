@@ -6,15 +6,18 @@ class WorkoutRoute {
   final Uri uri;
 
   int get tab => switch (uri.pathSegments.firstOrNull) {
-    'plan' || 'plans' => 2,
-    'history' => 3,
-    'settings' when uri.pathSegments.skip(1).firstOrNull == 'invitations' => 4,
-    'overview' => 1,
+    'plan' || 'plans' => 1,
+    'settings' when uri.pathSegments.skip(1).firstOrNull == 'invitations' => 2,
     _ => 0,
   };
 
-  String? get exerciseId =>
-      tab == 3 ? uri.pathSegments.skip(1).firstOrNull : null;
+  Uri? get retiredDestination => switch (uri.pathSegments.firstOrNull) {
+    'today' ||
+    'overview' ||
+    'history' => Uri(path: '/', query: uri.hasQuery ? uri.query : null),
+    _ => null,
+  };
+
   String? get mesoId => uri.queryParameters['meso'];
   String? get panel => switch (uri.path) {
     '/guide' => 'guide',

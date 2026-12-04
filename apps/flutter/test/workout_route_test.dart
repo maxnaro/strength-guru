@@ -3,6 +3,24 @@ import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
 
 void main() {
+  test(
+    'retired screen links replace the path and preserve workout parameters',
+    () {
+      for (final path in [
+        '/today',
+        '/overview',
+        '/history',
+        '/history/squat',
+      ]) {
+        final route = WorkoutRoute(Uri.parse('$path?meso=old&w=2&d=3'));
+        expect(route.retiredDestination, Uri.parse('/?meso=old&w=2&d=3'));
+      }
+      expect(WorkoutRoute(Uri.parse('/log')).retiredDestination, isNull);
+      expect(WorkoutRoute(Uri.parse('/plan')).tab, 1);
+      expect(WorkoutRoute(Uri.parse('/settings/invitations')).tab, 2);
+    },
+  );
+
   test('legacy session links preserve their day and active saved set', () {
     final route = WorkoutRoute(
       Uri.parse('/log?meso=old&week=2&day=3&slot=bench:1'),
@@ -23,7 +41,7 @@ void main() {
     expect(route.set, isNull);
   });
 
-  test('history links round-trip to a session in an inactive plan', () {
+  test('session links round-trip to a session in an inactive plan', () {
     final route = WorkoutRoute(
       WorkoutRoute.session(
         const DayKey('old plan', 4, 6),
