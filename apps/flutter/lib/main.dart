@@ -88,6 +88,23 @@ class _AccountGateState extends State<_AccountGate> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            width: 72,
+                            height: 96,
+                            fit: BoxFit.contain,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Text(
                         'Strength Guru',
                         style: Theme.of(context).textTheme.headlineMedium,
