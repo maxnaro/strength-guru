@@ -19,9 +19,14 @@ test('preserves a stepper draft across day and week navigation', async ({ page, 
   const synced = await (await request.get('/api/v1/sync')).json();
   expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
-  await page.getByRole('textbox').click();
-  await editor.fill('11');
+  const dialog = page.getByRole('alertdialog');
+  const textbox = dialog.getByRole('textbox');
+  await textbox.click();
+  await textbox.press('ControlOrMeta+a');
+  await textbox.pressSequentially('11');
+  await expect(textbox).toHaveValue('11');
   await accept.click();
+  await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: /^Tue,/ }).click();
   await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
   await page.getByRole('button', { name: 'WEEK 2', exact: true }).click();
@@ -137,6 +142,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect(page.getByLabel(/changes? pending sync/)).toBeAttached();
+  await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
   await page.close();
 
   const reopened = await context.newPage();
