@@ -32,7 +32,8 @@
       const register = () => navigator.serviceWorker
         .register(new URL('sw.js', scope), {scope, type: 'module'}).catch(console.error);
       if (navigator.serviceWorker.controller?.scriptURL === new URL('sw.js', scope).href) register();
-      else window.addEventListener('flutter-first-frame', register, {once: true});
+      // Let the initial replica download finish before precaching the offline app.
+      else window.addEventListener('sg-replica-ready', register, {once: true});
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (window.sgApplyUpdate) location.reload();
       });

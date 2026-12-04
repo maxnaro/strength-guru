@@ -45,11 +45,16 @@ export function open(
   const drafts = accountDrafts(accountId);
   let lastTables = "";
   let draftTabId = "";
+  let announcedReady = false;
   const unsubscribe = replica.subscribe(({ tables, ...state }) => {
     const encoded = state.ready ? JSON.stringify(tables) : "";
     const nextTables = encoded !== lastTables ? tables : undefined;
     lastTables = encoded;
     changed(JSON.stringify({ ...state, tables: nextTables }));
+    if (state.ready && !announcedReady) {
+      announcedReady = true;
+      window.dispatchEvent(new Event("sg-replica-ready"));
+    }
   });
   const assertActive = () => account.verifiedSession();
   const legacyStatus = async () => {
