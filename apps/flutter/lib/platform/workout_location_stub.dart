@@ -1,0 +1,3 @@
+Uri workoutLocation() => Uri(path: '/');
+void writeWorkoutLocation(Uri location, {bool replace = false}) {}
+void Function() watchWorkoutLocation(void Function() changed) => () {};

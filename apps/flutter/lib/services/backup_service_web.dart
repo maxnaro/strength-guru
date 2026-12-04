@@ -1,7 +1,9 @@
 import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../platform/download.dart';
 import '../providers.dart';
 
@@ -63,12 +65,7 @@ class BackupService {
     await sync.synchronize();
     if (sync.pending > 0)
       throw StateError('Resolve pending changes before restoring.');
-    await sync.api.json(
-      'POST',
-      'backups/restore',
-      body: {'token': preview['token'], 'confirmed': true},
-    );
-    await sync.synchronize();
+    await sync.restore(preview['token'] as String);
     ref.invalidate(activeMesoProvider);
     ref.invalidate(allMesosProvider);
     return true;

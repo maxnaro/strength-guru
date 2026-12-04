@@ -284,6 +284,13 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     try {
       final db = ref.read(dbProvider);
       await db.importMesoFromPlan(data);
+      if (mounted) {
+        try {
+          await ref.read(llmServiceProvider).completeImport(data);
+        } catch (_) {
+          // The program is already durable even if its draft cannot be removed.
+        }
+      }
       ref.invalidate(activeMesoProvider);
       ref.invalidate(allMesosProvider);
       if (mounted) {

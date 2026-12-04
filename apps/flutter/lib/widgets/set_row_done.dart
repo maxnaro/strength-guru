@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../db/database.dart';
 import '../theme/tokens.dart';
 
@@ -26,6 +27,7 @@ class SetRowDone extends StatelessWidget {
 
     return Semantics(
       label: 'Set ${setIndex + 1} saved',
+      button: onTap != null,
       child: GestureDetector(
         onTap: onTap,
         child: Padding(

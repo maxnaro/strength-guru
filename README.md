@@ -2,11 +2,11 @@
 
 Strength Guru is a private, self-hosted strength tracker for desktop and mobile. Plan training blocks, log sets at the gym, and use reps in reserve (RIR) to guide progression.
 
-| Session with a logged set | Calendar dropdown |
+| Session with a logged set | Mesocycle calendar |
 | --- | --- |
-| <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="260" alt="Session screen showing a logged set and the next set ready"></a> | <a href="docs/screenshots/session-calendar.png"><img src="docs/screenshots/session-calendar.png" width="260" alt="Calendar dropdown showing the week with a check mark on the completed Monday session"></a> |
+| <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="260" alt="Session screen showing a logged set and the next set ready"></a> | <a href="docs/screenshots/session-calendar.png"><img src="docs/screenshots/session-calendar.png" width="260" alt="Mesocycle calendar with a check mark on the Monday session after logging a set"></a> |
 
-*Screenshots from an emulated iPhone 16.*
+*Flutter staging screenshots from an emulated iPhone 16.*
 
 - Log sets offline and sync them when you reconnect.
 - Plan multiweek blocks with per-set targets and deload weeks.

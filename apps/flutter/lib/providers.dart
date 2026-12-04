@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:strength_guru_core/sync/client.dart';
+
+import 'db/browser_projection_native.dart'
+    if (dart.library.js_interop) 'db/browser_projection.dart';
 import 'db/open.dart';
 import 'services/api.dart';
+import 'services/browser_sync.dart';
 import 'services/llm_service.dart';
 import 'platform/lifecycle.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -100,13 +104,15 @@ final dbProvider = Provider<AppDatabase>((ref) {
   if (kIsWeb && accountId == null) {
     throw StateError('Sign in before opening training data.');
   }
-  final db = openDatabase(accountId: accountId);
+  final db = kIsWeb
+      ? openBrowserProjection()
+      : openDatabase(accountId: accountId);
   ref.onDispose(db.close);
   return db;
 });
 
 final llmServiceProvider = Provider<LlmService>((ref) {
-  return LlmService(ref.watch(apiProvider), ref.watch(dbProvider));
+  return LlmService(ref.watch(apiProvider), ref.watch(syncClientProvider));
 });
 
 final tabIndexProvider = StateProvider<int>((ref) => 0);
@@ -152,11 +158,11 @@ final isDeloadWeekProvider = Provider.family<bool, WeekKey>((ref, k) {
 final todayKeyProvider = Provider<DayKey?>((ref) {
   final mesoAsync = ref.watch(activeMesoProvider);
   return mesoAsync.whenOrNull(
-    data: (meso) => meso == null ? null : _computeTodayKey(meso),
+    data: (meso) => meso == null ? null : todayKeyFor(meso),
   );
 });
 
-DayKey? _computeTodayKey(Mesocycle meso) {
+DayKey? todayKeyFor(Mesocycle meso) {
   final now = DateTime.now();
   final start = meso.startDate;
   // Normalize to date-only (no time component) for day difference calc.
@@ -346,16 +352,18 @@ final mesoSessionLogsProvider = FutureProvider.family<List<SessionLog>, String>(
   },
 );
 
-final syncClientProvider = Provider<SyncClient?>((ref) {
+final invalidateBrowserAccountProvider = Provider<void Function()>(
+  (ref) => () {},
+);
+
+final syncClientProvider = Provider<BrowserSync?>((ref) {
   if (!kIsWeb) return null;
-  final sync = SyncClient(ref.watch(dbProvider), ref.watch(apiProvider));
-  final stop = watchConnectivity(() {
-    sync.synchronize(afterCurrent: true).catchError((Object _) {});
-  });
-  ref.onDispose(() {
-    stop();
-    sync.close();
-  });
+  final sync = BrowserSync.open(
+    ref.watch(dbProvider),
+    ref.watch(apiProvider),
+    ref.watch(invalidateBrowserAccountProvider),
+  );
+  ref.onDispose(sync.close);
   return sync;
 });
 final activateUpdateProvider = Provider<void Function()>(
