@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:strength_guru_core/sync/storage.dart';
+
 import '../screens/meso_import_screen.dart';
 import '../providers.dart';
 import '../services/api.dart';
@@ -13,21 +13,42 @@ class AiJobsSheet extends ConsumerStatefulWidget {
 
 class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
   Future<List<Map<String, dynamic>>> load() async {
-    final db = ref.read(dbProvider);
+    final sync = ref.read(syncClientProvider)!;
     final api = ref.read(apiProvider);
-    final ids = (await readMeta(db, 'ai_jobs') ?? '')
-        .split(',')
-        .where((s) => s.isNotEmpty);
+    final drafts = await Future.wait([
+      sync.listDrafts('active:'),
+      sync.listDrafts('request:'),
+      sync.listDrafts('review:'),
+    ]);
+    final entries = <String, Map<String, dynamic>>{};
+    for (final rows in drafts) {
+      for (final row in rows) {
+        final key = row['key'] as String;
+        final separator = key.indexOf(':');
+        final prefix = key.substring(0, separator);
+        final id = key.substring(separator + 1);
+        entries.putIfAbsent(id, () => {})[prefix] = row['value'];
+      }
+    }
     return Future.wait(
-      ids.map((id) async {
+      entries.entries.map((entry) async {
+        final active = entry.value['active'] as String?;
+        final request = entry.value['request'] as Map<String, dynamic>?;
+        final fallback = <String, dynamic>{
+          'workflow': entry.key,
+          'kind': request?['kind'] ?? 'AI job',
+          'state': entry.value.containsKey('review')
+              ? 'saved review'
+              : active == null
+              ? 'saved request'
+              : 'unavailable',
+        };
+        if (active == null) return fallback;
         try {
-          return await api.json('GET', 'jobs/$id');
+          final job = await api.json('GET', 'jobs/$active');
+          return {...job, 'workflow': entry.key};
         } catch (_) {
-          return <String, dynamic>{
-            'id': id,
-            'state': 'unavailable',
-            'kind': 'AI job',
-          };
+          return fallback;
         }
       }),
     );
@@ -76,8 +97,8 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                               MaterialPageRoute<void>(
                                 builder: (_) => MesoImportScreen(
                                   dataProducer: (progress, status) =>
-                                      llm.resumeJob(
-                                        job['id'] as String,
+                                      llm.resumeWorkflow(
+                                        job['workflow'] as String,
                                         onProgress: progress,
                                         onReasoning: status,
                                       ),
@@ -89,10 +110,11 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                               ? IconButton(
                                   icon: const Icon(Icons.cancel_outlined),
                                   onPressed: () async {
-                                    await ref.read(apiProvider).json(
-                                      'DELETE',
-                                      'jobs/${job['id']}',
-                                    );
+                                    final llm = ref.read(llmServiceProvider);
+                                    await ref
+                                        .read(apiProvider)
+                                        .json('DELETE', 'jobs/${job['id']}');
+                                    await llm.clearWorkflow(job['workflow'] as String);
                                     if (mounted) setState(() {});
                                   },
                                 )

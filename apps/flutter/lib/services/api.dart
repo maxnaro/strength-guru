@@ -11,6 +11,7 @@ final apiOrigin = Uri.base.hasAuthority
       );
 
 final accountIdProvider = Provider<String?>((ref) => null);
+final accountOwnerProvider = Provider<bool>((_) => false);
 
 final apiProvider = Provider<ApiClient>((ref) {
   final api = ApiClient(apiOrigin);

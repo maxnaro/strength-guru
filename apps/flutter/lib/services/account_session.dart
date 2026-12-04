@@ -8,6 +8,8 @@ import 'package:strength_guru_core/sync/protocol.dart';
 
 import '../platform/account_browser.dart';
 import '../platform/lifecycle.dart';
+import '../platform/web_mount.dart';
+import '../platform/workout_location.dart';
 import 'api.dart';
 
 const _sessionKey = 'strength-guru-account-session';
@@ -50,7 +52,7 @@ class _VerifiedSession {
 }
 
 class AccountConnection {
-  AccountConnection(this._session, void Function() invalidate) {
+  AccountConnection._(this._session, this.invalidate) {
     api = ApiClient(
       apiOrigin,
       accountId: id,
@@ -64,9 +66,11 @@ class AccountConnection {
 
   _VerifiedSession _session;
   late final ApiClient api;
+  final VoidCallback invalidate;
   bool _closed = false;
 
   String get id => _session.id;
+  bool get isOwner => _session.session['owner'] == true;
 
   void _close() {
     _closed = true;
@@ -75,8 +79,16 @@ class AccountConnection {
 }
 
 class AccountSession extends ChangeNotifier {
-  AccountSession() {
+  AccountSession() : _entry = workoutLocation() {
     _browser = AccountBrowser(_crossTabChange);
+    error = switch (_entry.queryParameters['authError']) {
+      'invitation_required' =>
+        'An invitation is required to create an account.',
+      'invalid_invitation' =>
+        'This invitation has expired or has already been used.',
+      final String _ => 'Sign-in failed. Please try again.',
+      null => null,
+    };
     _stopConnectivity = watchConnectivity(() => unawaited(refresh()));
     _periodic = Timer.periodic(
       const Duration(seconds: 15),
@@ -92,6 +104,7 @@ class AccountSession extends ChangeNotifier {
   }
 
   final _auth = ApiClient(apiOrigin);
+  final Uri _entry;
   late final AccountBrowser _browser;
   late final void Function() _stopConnectivity;
   late final Timer _periodic;
@@ -106,6 +119,18 @@ class AccountSession extends ChangeNotifier {
   bool busy = false;
   String? error;
   bool get logoutPending => _logoutAccount != null;
+  bool get isInvitation => _entry.path == '/invite';
+
+  String? get inviteToken {
+    if (!isInvitation) return null;
+    final fragment = _entry.fragment;
+    final token = fragment.startsWith('token=')
+        ? Uri.tryParse('?$fragment')?.queryParameters['token']
+        : fragment;
+    return token == null || token.isEmpty ? null : token;
+  }
+
+  void openTraining() => _browser.navigate(webMount);
 
   Future<void> refresh() async {
     if (_disposed || _refreshing || _signingOut || logoutPending) return;
@@ -167,7 +192,7 @@ class AccountSession extends ChangeNotifier {
     if (connection?.id != session.id) {
       _closeAccount();
       late final AccountConnection next;
-      next = AccountConnection(session, () {
+      next = AccountConnection._(session, () {
         if (connection == next) _invalidate();
       });
       connection = next;
@@ -219,15 +244,23 @@ class AccountSession extends ChangeNotifier {
   }
 
   Future<void> signIn() async {
-    if (busy || logoutPending) return;
+    final invite = inviteToken;
+    if (busy || logoutPending || (isInvitation && invite == null)) return;
     busy = true;
     error = null;
     notifyListeners();
     try {
+      final url = Uri.base;
+      final returnTo = kIsWeb && !isInvitation
+          ? url.path +
+                (url.hasQuery && !url.queryParameters.containsKey('authError')
+                    ? '?${url.query}'
+                    : '')
+          : webMount;
       final result = await _auth.json(
         'POST',
         'auth/login',
-        body: {'returnTo': '/flutter/'},
+        body: {'returnTo': returnTo, 'invite': ?invite},
       );
       if (!_disposed) _browser.navigate(result['authorizationUrl'] as String);
     } catch (_) {

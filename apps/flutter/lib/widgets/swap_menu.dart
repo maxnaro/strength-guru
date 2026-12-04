@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
@@ -15,7 +16,8 @@ class SwapMenu extends ConsumerStatefulWidget {
   final String slotId;
   final DayKey dayKey;
   final Mesocycle meso;
-  final VoidCallback onSwapped;
+  final ValueChanged<String> onSwapped;
+  final VoidCallback onCancel;
 
   const SwapMenu({
     super.key,
@@ -24,6 +26,7 @@ class SwapMenu extends ConsumerStatefulWidget {
     required this.dayKey,
     required this.meso,
     required this.onSwapped,
+    required this.onCancel,
   });
 
   @override
@@ -32,22 +35,25 @@ class SwapMenu extends ConsumerStatefulWidget {
 
 class _SwapMenuState extends ConsumerState<SwapMenu> {
   SwapScope _scope = SwapScope.sessionOnly;
+  bool _swapping = false;
+  String? _error;
 
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
     final currentGroup = MuscleGroupX.fromString(widget.currentExercise.group);
-    
-    // In the new slot-based architecture, we don't necessarily need to exclude 
-    // the same exercise because we allow duplicates. 
-    // However, for the picker, excluding the *exact* same exercise is still reasonable.
-    final excludeIds = <String>{}; 
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Swap Exercise', style: SGText.display(20, color: p.text)),
+        Text(
+          'Swap ${widget.currentExercise.name}',
+          style: SGText.display(20, color: p.text),
+        ),
+        const Text('Sets already logged stay as they are.'),
+        if (_error case final error?)
+          Text(error, style: SGText.body(13, color: p.warn)),
         const SizedBox(height: 12),
         _ScopeToggle(
           selected: _scope,
@@ -57,20 +63,37 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
         const SizedBox(height: 16),
         ExercisePicker(
           defaultGroup: currentGroup,
-          excludeIds: excludeIds,
+          excludeIds: {widget.currentExercise.id},
+          showLastDone: true,
           onSelected: _handleSwap,
         ),
         const SizedBox(height: 16),
         SGButton.ghost(
           label: 'Cancel',
           fullWidth: true,
-          onTap: () => Navigator.of(context).pop(),
+          onTap: _swapping ? null : widget.onCancel,
         ),
       ],
     );
   }
 
   Future<void> _handleSwap(Exercise newExercise) async {
+    if (_swapping) return;
+    final scope = _scope;
+    setState(() {
+      _swapping = true;
+      _error = null;
+    });
+    try {
+      await _swap(newExercise, scope);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _swapping = false);
+    }
+  }
+
+  Future<void> _swap(Exercise newExercise, SwapScope scope) async {
     final db = ref.read(dbProvider);
     final key = widget.dayKey;
 
@@ -78,9 +101,13 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     final newSlot = await db.createExerciseSlot(widget.meso.id, newExercise.id);
 
     // 2. Baseline targets from the old slot
-    final oldTarget = await db.getWeekTarget(widget.meso.id, key.weekIdx, widget.slotId);
+    final oldTarget = await db.getWeekTarget(
+      widget.meso.id,
+      key.weekIdx,
+      widget.slotId,
+    );
     if (oldTarget != null) {
-      if (_scope == SwapScope.sessionOnly) {
+      if (scope == SwapScope.sessionOnly) {
         await db.upsertWeekTarget(
           mesoId: widget.meso.id,
           weekIdx: key.weekIdx,
@@ -103,26 +130,34 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     // 3. Fetch current slot list for this day and swap the ID
     final currentItems = await ref.read(dayPlanProvider(key).future);
     final newSlotIds = currentItems
-        .map((item) => item.slot.id == widget.slotId ? newSlot.id : item.slot.id)
+        .map(
+          (item) => item.slot.id == widget.slotId ? newSlot.id : item.slot.id,
+        )
         .toList();
 
-    if (_scope == SwapScope.sessionOnly) {
+    if (scope == SwapScope.sessionOnly) {
       await db.setDayOverride(key.mesoId, key.weekIdx, key.dayIdx, newSlotIds);
     } else {
       await db.setWeekForwardOverride(
-          key.mesoId, key.weekIdx, widget.meso.numWeeks, key.dayIdx, newSlotIds);
+        key.mesoId,
+        key.weekIdx,
+        widget.meso.numWeeks,
+        key.dayIdx,
+        newSlotIds,
+      );
       if (key.weekIdx == 0) {
         await db.setDayOverride(key.mesoId, -1, key.dayIdx, newSlotIds);
       }
     }
 
-    if (_scope == SwapScope.sessionOnly) {
+    if (scope == SwapScope.sessionOnly) {
       ref.invalidate(dayPlanProvider(key));
       ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, key.weekIdx)));
     } else {
       // Invalidate the timeline program view
-      ref.invalidate(programDayExercisesProvider(
-          ProgramDayKey(key.mesoId, key.dayIdx)));
+      ref.invalidate(
+        programDayExercisesProvider(ProgramDayKey(key.mesoId, key.dayIdx)),
+      );
 
       // Invalidate all forward weeks
       for (int w = key.weekIdx; w < widget.meso.numWeeks; w++) {
@@ -132,8 +167,7 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     }
 
     if (mounted) {
-      Navigator.of(context).pop();
-      widget.onSwapped();
+      widget.onSwapped(newSlot.id);
     }
   }
 }
@@ -168,7 +202,7 @@ class _ScopeToggle extends StatelessWidget {
             onTap: () => onChanged(SwapScope.sessionOnly),
           ),
           _ToggleItem(
-            label: 'Week + forward',
+            label: 'Rest of plan',
             selected: selected == SwapScope.weekForward,
             palette: palette,
             onTap: () => onChanged(SwapScope.weekForward),
@@ -205,10 +239,14 @@ class _ToggleItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           child: Center(
-            child: Text(label,
-                style: SGText.body(13,
-                    weight: FontWeight.w600,
-                    color: selected ? palette.text : palette.textDim)),
+            child: Text(
+              label,
+              style: SGText.body(
+                13,
+                weight: FontWeight.w600,
+                color: selected ? palette.text : palette.textDim,
+              ),
+            ),
           ),
         ),
       ),

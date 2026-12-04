@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,7 @@ import '../db/queries.dart';
 import '../models/meso_import_data.dart';
 import '../providers.dart';
 import '../screens/meso_import_screen.dart';
+import '../services/browser_sync.dart';
 import '../services/llm_service.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
@@ -32,11 +35,18 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   List<Mesocycle> _mesocycles = [];
   String? _basisMesoId;
   String _basisMode = 'inspiration';
+  BrowserSync? _drafts;
+  String? _draftKey;
+  bool _draftEdited = false;
+  bool _loadingDraft = false;
 
   @override
   void initState() {
     super.initState();
+    _descriptionController.addListener(_saveDraft);
+    _sportController.addListener(_saveDraft);
     _loadSettings();
+    _loadDraft();
   }
 
   @override
@@ -54,6 +64,63 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
         _mesocycles = mesos;
       });
     }
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final drafts = ref.read(syncClientProvider);
+      if (drafts == null) return;
+      _drafts = drafts;
+      final key = _draftKey = drafts.generationDraftKey();
+      final saved = await drafts.readDraft(key);
+      if (!mounted || _draftEdited || saved is! Map<String, dynamic>) return;
+      _loadingDraft = true;
+      setState(() {
+        _descriptionController.text = saved['description'] as String? ?? '';
+        _sportController.text = saved['sport'] as String? ?? '';
+        _numWeeks = (saved['numWeeks'] as num? ?? _numWeeks).clamp(1, 16).toInt();
+        _trainingDays =
+            (saved['trainingDays'] as num? ?? _trainingDays).clamp(1, 7).toInt();
+        _experience = _ExperienceLevel.values
+                .where((value) => value.name == saved['experience'])
+                .firstOrNull ??
+            _experience;
+        _goal = _Goal.values
+                .where((value) => value.name == saved['goal'])
+                .firstOrNull ??
+            _goal;
+        final basis = saved['basis'] as String?;
+        _basisMesoId = basis == null || basis.isEmpty ? null : basis;
+        _basisMode = saved['basisMode'] == 'progress' ? 'progress' : 'inspiration';
+      });
+    } catch (_) {
+      // The form is still available when drafts cannot be read.
+    } finally {
+      _loadingDraft = false;
+    }
+  }
+
+  void _saveDraft() {
+    if (_loadingDraft) return;
+    _draftEdited = true;
+    final drafts = _drafts;
+    final key = _draftKey;
+    if (drafts == null || key == null) return;
+    unawaited(drafts.writeDraft(key, {
+      'description': _descriptionController.text,
+      'sport': _sportController.text,
+      'numWeeks': _numWeeks,
+      'trainingDays': _trainingDays,
+      'experience': _experience.name,
+      'goal': _goal.name,
+      'basis': _basisMesoId ?? '',
+      'basisMode': _basisMode,
+    }).catchError((Object _) {}));
+  }
+
+  void _updateDraft(VoidCallback update) {
+    setState(update);
+    _saveDraft();
   }
 
   Future<void> _onGenerate() async {
@@ -159,14 +226,14 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                         mesocycles: _mesocycles,
                         selectedId: _basisMesoId,
                         palette: p,
-                        onChanged: (id) => setState(() => _basisMesoId = id),
+                        onChanged: (id) => _updateDraft(() => _basisMesoId = id),
                       ),
                       if (_basisMesoId != null) ...[
                         const SizedBox(height: 12),
                         _BasisModePicker(
                           value: _basisMode,
                           palette: p,
-                          onChanged: (v) => setState(() => _basisMode = v),
+                          onChanged: (v) => _updateDraft(() => _basisMode = v),
                         ),
                       ],
                       const SizedBox(height: 24),
@@ -199,7 +266,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                     _ExperiencePicker(
                       value: _experience,
                       palette: p,
-                      onChanged: (v) => setState(() => _experience = v),
+                      onChanged: (v) => _updateDraft(() => _experience = v),
                     ),
                     const SizedBox(height: 24),
                     Text('Goal', style: SGText.body(13, color: p.textDim)),
@@ -207,7 +274,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                     _GoalPicker(
                       value: _goal,
                       palette: p,
-                      onChanged: (v) => setState(() => _goal = v),
+                      onChanged: (v) => _updateDraft(() => _goal = v),
                     ),
                     const SizedBox(height: 24),
                     IgnorePointer(
@@ -222,7 +289,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                           label: 'TRAINING DAYS / WEEK',
                           accentColor: p.accent,
                           onChanged: (v) =>
-                              setState(() => _trainingDays = v.toInt()),
+                              _updateDraft(() => _trainingDays = v.toInt()),
                         ),
                       ),
                     ),
@@ -239,7 +306,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                           label: 'WEEKS',
                           accentColor: p.accent,
                           onChanged: (v) =>
-                              setState(() => _numWeeks = v.toInt()),
+                              _updateDraft(() => _numWeeks = v.toInt()),
                         ),
                       ),
                     ),

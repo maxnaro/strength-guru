@@ -392,7 +392,7 @@ class _HeroCard extends ConsumerWidget {
     await db.getOrCreateSessionLog(
         heroKey.mesoId, heroKey.weekIdx, heroKey.dayIdx);
     ref.invalidate(sessionLogProvider(heroKey));
-    ref.read(tabIndexProvider.notifier).state = 1;
+    ref.read(tabIndexProvider.notifier).state = 0;
   }
 
   static String _dayLabel(int dayIdx) {
@@ -501,7 +501,7 @@ class _PlanList extends ConsumerWidget {
             return Column(
               children: [
                 InkWell(
-                  onTap: () => ref.read(tabIndexProvider.notifier).state = 1,
+                  onTap: () => ref.read(tabIndexProvider.notifier).state = 0,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 14),

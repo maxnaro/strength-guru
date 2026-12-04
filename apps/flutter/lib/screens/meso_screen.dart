@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../seed/seeder.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
@@ -176,7 +177,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                   label: "Today's Session →",
                   color: p.text,
                   fullWidth: true,
-                  onTap: () => ref.read(tabIndexProvider.notifier).state = 1,
+                  onTap: () => ref.read(tabIndexProvider.notifier).state = 0,
                 ),
               ],
             ),
@@ -298,6 +299,15 @@ class _CalendarView extends ConsumerStatefulWidget {
 
 class _CalendarViewState extends ConsumerState<_CalendarView> {
   static const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  static const _dayNames = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
   static const _dayIndices = [0, 1, 2, 3, 4, 5, 6];
 
   final Set<int> _locallyDeletedWeeks = {};
@@ -400,44 +410,49 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                           (s) => s.weekIdx == weekIdx && s.dayIdx == dayIdx);
 
                       return Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            ref.read(selectedLogDayProvider.notifier).state =
-                                DayKey(widget.meso.id, weekIdx, dayIdx);
-                            ref.read(tabIndexProvider.notifier).state = 1;
-                          },
-                          child: AspectRatio(
-                            aspectRatio: 1 / 1.1,
-                            child: Container(
-                              margin: const EdgeInsets.all(1.5),
-                              decoration: BoxDecoration(
-                                color: isRest
-                                    ? p.railBg
-                                    : (isDeload && !isRest)
-                                        ? group.color.withValues(alpha: 0.25)
-                                        : group.color
-                                            .withValues(alpha: isPast ? 0.35 : 0.6),
-                                borderRadius: BorderRadius.circular(6),
-                                border: isToday
-                                    ? Border.all(color: p.text, width: 2)
-                                    : null,
-                              ),
-                              child: Stack(
-                                children: [
-                                  if (isDeload && !isRest && !sessionExists)
-                                    const Center(
-                                      child: Text('D',
-                                          style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w800,
-                                              color: Colors.white)),
-                                    ),
-                                  if (sessionExists)
-                                    const Center(
-                                      child: Icon(Icons.check,
-                                          size: 16, color: Colors.white),
-                                    ),
-                                ],
+                        child: Semantics(
+                          button: true,
+                          label: 'Week ${weekIdx + 1}, ${_dayNames[dayIdx]}, '
+                              '${sessionExists ? 'sets logged' : group.label}',
+                          child: GestureDetector(
+                            onTap: () {
+                              ref.read(selectedLogDayProvider.notifier).state =
+                                  DayKey(widget.meso.id, weekIdx, dayIdx);
+                              ref.read(tabIndexProvider.notifier).state = 0;
+                            },
+                            child: AspectRatio(
+                              aspectRatio: 1 / 1.1,
+                              child: Container(
+                                margin: const EdgeInsets.all(1.5),
+                                decoration: BoxDecoration(
+                                  color: isRest
+                                      ? p.railBg
+                                      : (isDeload && !isRest)
+                                          ? group.color.withValues(alpha: 0.25)
+                                          : group.color
+                                              .withValues(alpha: isPast ? 0.35 : 0.6),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: isToday
+                                      ? Border.all(color: p.text, width: 2)
+                                      : null,
+                                ),
+                                child: Stack(
+                                  children: [
+                                    if (isDeload && !isRest && !sessionExists)
+                                      const Center(
+                                        child: Text('D',
+                                            style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                                color: Colors.white)),
+                                      ),
+                                    if (sessionExists)
+                                      const Center(
+                                        child: Icon(Icons.check,
+                                            size: 16, color: Colors.white),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1298,7 +1313,12 @@ class _SettingsRow extends ConsumerWidget {
     );
     if (confirm != true) return;
     final db = ref.read(dbProvider);
-    await db.wipeAllData();
+    if (db.hasDispatcher) {
+      await db.dispatch<void>('forceReseed', {});
+    } else {
+      await Seeder.forceReseed(db);
+    }
+    if (!context.mounted) return;
     ref.invalidate(activeMesoProvider);
     ref.invalidate(allMesosProvider);
   }

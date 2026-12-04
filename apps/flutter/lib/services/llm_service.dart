@@ -1,18 +1,26 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
 import 'package:strength_guru_core/services/llm_service.dart' as core;
-import 'package:strength_guru_core/db/database.dart';
-import 'package:strength_guru_core/sync/storage.dart';
+
 import '../models/meso_import_data.dart';
 import '../models/plan_advisory.dart';
+
 import 'package:strength_guru_core/sync/client.dart';
+
+import 'browser_sync.dart';
+
 export 'package:strength_guru_core/services/llm_service.dart' show LlmException;
 
 class LlmService {
   static const defaultUrl = '/api/v1';
-  LlmService(this._api, this._db);
+  LlmService(this._api, this._drafts);
 
   final ApiClient _api;
-  final AppDatabase _db;
+  final BrowserSync? _drafts;
+  final _workflows = Expando<String>();
+  final _retryJobs = <String, String>{};
   static List<Map<String, dynamic>> splitJsonObjects(String text) =>
       core.LlmService.splitJsonObjects(text);
   static MesoImportData mergeFixedDaysForTest(
@@ -87,22 +95,91 @@ class LlmService {
     void Function(int, int)? onProgress,
     void Function(String)? onReasoning,
   }) async {
-    final job = await _api.json(
-      'POST',
-      'jobs',
-      body: {'kind': kind, 'input': input},
-    );
-    final ids = (await readMeta(_db, 'ai_jobs') ?? '')
-        .split(',')
-        .where((s) => s.isNotEmpty)
-        .toList();
-    ids.insert(0, job['id'] as String);
-    await writeMeta(_db, 'ai_jobs', ids.take(30).join(','));
-    return resumeJob(
-      job['id'] as String,
-      onProgress: onProgress,
-      onReasoning: onReasoning,
-    );
+    final drafts = _drafts;
+    if (drafts == null) {
+      final job = await _api.json(
+        'POST',
+        'jobs',
+        body: {'kind': kind, 'input': input},
+      );
+      return resumeJob(
+        job['id'] as String,
+        onProgress: onProgress,
+        onReasoning: onReasoning,
+      );
+    }
+    final encodedInput = jsonEncode(input);
+    final signature = jsonEncode([kind, drafts.epoch, encodedInput]);
+    var id = _retryJobs[signature];
+    if (id == null) {
+      for (final row in await drafts.listDrafts('request:')) {
+        final request = row['value'];
+        if (request is Map<String, dynamic> &&
+            request['kind'] == kind &&
+            request['epoch'] == drafts.epoch &&
+            jsonEncode(request['input']) == encodedInput) {
+          id = request['id'] as String;
+          break;
+        }
+      }
+    }
+    if (id == null) {
+      id = const Uuid().v4();
+      await drafts.writeDraft('request:$id', {
+        'id': id,
+        'epoch': drafts.epoch,
+        'kind': kind,
+        'input': input,
+      });
+    }
+    _retryJobs[signature] = id;
+    try {
+      final plan = await resumeWorkflow(
+        id,
+        onProgress: onProgress,
+        onReasoning: onReasoning,
+      );
+      _retryJobs.remove(signature);
+      return plan;
+    } on core.LlmException {
+      _retryJobs.remove(signature);
+      rethrow;
+    }
+  }
+
+  Future<MesoImportData> resumeWorkflow(
+    String workflowId, {
+    void Function(int, int)? onProgress,
+    void Function(String)? onReasoning,
+  }) async {
+    final drafts = _drafts!;
+    final review = await drafts.readDraft('review:$workflowId');
+    final MesoImportData plan;
+    if (review is Map<String, dynamic>) {
+      plan = _decodePlan(review);
+    } else {
+      final jobId = await drafts.submitJob(workflowId);
+      plan = await resumeJob(
+        jobId,
+        onProgress: onProgress,
+        onReasoning: onReasoning,
+      );
+    }
+    _workflows[plan] = workflowId;
+    return plan;
+  }
+
+  Future<void> completeImport(MesoImportData plan) async {
+    final id = _workflows[plan];
+    if (id != null) await clearWorkflow(id);
+  }
+
+  Future<void> clearWorkflow(String id) async {
+    await Future.wait([
+      for (final prefix in ['request', 'active', 'review'])
+        _drafts!.writeDraft('$prefix:$id', null),
+    ]);
+    _retryJobs.removeWhere((_, workflow) => workflow == id);
   }
 
   Future<MesoImportData> resumeJob(
@@ -122,23 +199,33 @@ class LlmService {
         lastStatus = status;
       }
       if (job['state'] == 'complete') {
-        final raw = Map<String, dynamic>.from(job['result'] as Map);
-        final plan = MesoImportData.fromJson(raw);
-        plan.advisories.addAll(
-          (raw['advisories'] as List? ?? []).map(
-            (v) => PlanAdvisory(
-              severity: AdvisorySeverity.values.byName(v['severity'] as String),
-              scope: v['scope'] as String,
-              message: v['message'] as String,
-              source: v['source'] as String?,
-            ),
-          ),
-        );
-        return plan;
+        if (_drafts != null &&
+            job['dataset_epoch'] != null &&
+            job['dataset_epoch'] != _drafts.epoch) {
+          throw core.LlmException(
+            'This job belongs to a previous training dataset.',
+          );
+        }
+        return _decodePlan(Map<String, dynamic>.from(job['result'] as Map));
       }
       if (job['state'] == 'failed' || job['state'] == 'cancelled')
         throw core.LlmException(job['error'] as String? ?? 'AI job cancelled.');
       await Future<void>.delayed(const Duration(seconds: 2));
     }
+  }
+
+  MesoImportData _decodePlan(Map<String, dynamic> raw) {
+    final plan = MesoImportData.fromJson(raw);
+    plan.advisories.addAll(
+      (raw['advisories'] as List? ?? []).map(
+        (v) => PlanAdvisory(
+          severity: AdvisorySeverity.values.byName(v['severity'] as String),
+          scope: v['scope'] as String,
+          message: v['message'] as String,
+          source: v['source'] as String?,
+        ),
+      ),
+    );
+    return plan;
   }
 }

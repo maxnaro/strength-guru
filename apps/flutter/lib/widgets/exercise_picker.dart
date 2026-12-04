@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
@@ -12,11 +13,13 @@ class ExercisePicker extends ConsumerStatefulWidget {
   final MuscleGroup defaultGroup;
   final Set<String> excludeIds;
   final ValueChanged<Exercise> onSelected;
+  final bool showLastDone;
 
   const ExercisePicker({
     super.key,
     required this.defaultGroup,
     this.excludeIds = const {},
+    this.showLastDone = false,
     required this.onSelected,
   });
 
@@ -28,6 +31,7 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
   final _nameCtrl = TextEditingController();
   late MuscleGroup _pickedGroup = widget.defaultGroup;
   String? _addError;
+  bool _adding = false;
 
   @override
   void initState() {
@@ -46,14 +50,21 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
 
   Future<void> _handleAddCustom() async {
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || _adding) return;
+    setState(() => _adding = true);
 
-    final db = ref.read(dbProvider);
-    final ex = await db.findOrCreateExerciseByName(name, _pickedGroup.name);
-
-    ref.invalidate(allExercisesProvider);
-    setState(() => _addError = null);
-    widget.onSelected(ex);
+    try {
+      final ex = await ref
+          .read(dbProvider)
+          .findOrCreateExerciseByName(name, _pickedGroup.name);
+      if (!mounted) return;
+      ref.invalidate(allExercisesProvider);
+      widget.onSelected(ex);
+    } catch (error) {
+      if (mounted) setState(() => _addError = '$error');
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
   }
 
   @override
@@ -96,12 +107,16 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
                         style: SGText.body(15, color: p.text),
                         textAlignVertical: TextAlignVertical.center,
                         decoration: InputDecoration(
-                          hintText: 'Exercise name...',
+                          hintText: widget.showLastDone
+                              ? 'Search or add exercise'
+                              : 'Exercise name...',
                           hintStyle: SGText.body(15, color: p.textFaint),
                           isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
                           border: InputBorder.none,
-                          fillColor: Colors.transparent
+                          fillColor: Colors.transparent,
                         ),
                       ),
                     ),
@@ -109,8 +124,12 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
                   const SizedBox(width: 8),
                   SGButton.soft(
                     label: 'Add',
-                    color: (_nameCtrl.text.isNotEmpty && !isDuplicate) ? null : p.textFaint,
-                    onTap: (_nameCtrl.text.isNotEmpty && !isDuplicate) ? _handleAddCustom : null,
+                    color: (_nameCtrl.text.isNotEmpty && !isDuplicate)
+                        ? null
+                        : p.textFaint,
+                    onTap: (!_adding && query.isNotEmpty && !isDuplicate)
+                        ? _handleAddCustom
+                        : null,
                   ),
                 ],
               ),
@@ -125,23 +144,29 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
                 children: MuscleGroup.values
                     .where((g) => g != MuscleGroup.rest)
                     .map((g) {
-                  final active = _pickedGroup == g;
-                  return GestureDetector(
-                    onTap: () => setState(() => _pickedGroup = g),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: active ? g.color : p.chipBg,
-                        borderRadius: BorderRadius.circular(SGRadius.chip),
-                      ),
-                      child: Text(
-                        g.label.toUpperCase(),
-                        style: SGText.mono(10,
-                            color: active ? Colors.black : p.textDim),
-                      ),
-                    ),
-                  );
-                }).toList(),
+                      final active = _pickedGroup == g;
+                      return GestureDetector(
+                        onTap: () => setState(() => _pickedGroup = g),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active ? g.color : p.chipBg,
+                            borderRadius: BorderRadius.circular(SGRadius.chip),
+                          ),
+                          child: Text(
+                            g.label.toUpperCase(),
+                            style: SGText.mono(
+                              10,
+                              color: active ? Colors.black : p.textDim,
+                            ),
+                          ),
+                        ),
+                      );
+                    })
+                    .toList(),
               ),
             ],
           ),
@@ -156,24 +181,45 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
                 .where((e) => e.name.toLowerCase().contains(query))
                 .toList();
 
-            final sameGroup = filtered.where((e) => e.group == _pickedGroup.name).toList();
-            final otherGroup = filtered.where((e) => e.group != _pickedGroup.name).toList();
+            final sameGroup = filtered
+                .where((e) => e.group == _pickedGroup.name)
+                .toList();
+            final otherGroup = filtered
+                .where((e) => e.group != _pickedGroup.name)
+                .toList();
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (sameGroup.isNotEmpty) ...[
-                  Text('${_pickedGroup.label.toUpperCase()} EXERCISES', style: SGText.mono(10, color: p.textFaint)),
+                  Text(
+                    '${_pickedGroup.label.toUpperCase()} EXERCISES',
+                    style: SGText.mono(10, color: p.textFaint),
+                  ),
                   const SizedBox(height: 12),
-                  ...sameGroup.map((e) => _ExerciseRow(e, onTap: () => widget.onSelected(e))),
+                  ...sameGroup.map(
+                    (e) => _ExerciseRow(
+                      e,
+                      showLastDone: widget.showLastDone,
+                      onTap: () => widget.onSelected(e),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                 ],
                 if (query.isNotEmpty && otherGroup.isNotEmpty) ...[
-                  if (sameGroup.isNotEmpty)
-                    const SizedBox(height: 8),
-                  Text('OTHER GROUPS', style: SGText.mono(10, color: p.textFaint)),
+                  if (sameGroup.isNotEmpty) const SizedBox(height: 8),
+                  Text(
+                    'OTHER GROUPS',
+                    style: SGText.mono(10, color: p.textFaint),
+                  ),
                   const SizedBox(height: 12),
-                  ...otherGroup.map((e) => _ExerciseRow(e, onTap: () => widget.onSelected(e))),
+                  ...otherGroup.map(
+                    (e) => _ExerciseRow(
+                      e,
+                      showLastDone: widget.showLastDone,
+                      onTap: () => widget.onSelected(e),
+                    ),
+                  ),
                 ],
               ],
             );
@@ -186,16 +232,26 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
   }
 }
 
-class _ExerciseRow extends StatelessWidget {
+class _ExerciseRow extends ConsumerWidget {
   final Exercise exercise;
   final VoidCallback onTap;
 
-  const _ExerciseRow(this.exercise, {required this.onTap});
+  final bool showLastDone;
+
+  const _ExerciseRow(
+    this.exercise, {
+    required this.onTap,
+    required this.showLastDone,
+  });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
     final group = MuscleGroupX.fromString(exercise.group);
+    final last = showLastDone
+        ? ref.watch(suggestedSetProvider(PrevSetKey(exercise.id, 0)))
+        : null;
+    final done = last?.value;
 
     return InkWell(
       onTap: onTap,
@@ -206,13 +262,26 @@ class _ExerciseRow extends StatelessWidget {
             SGGroupDot(group, size: 10),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                exercise.name,
-                style: SGText.body(16, color: p.text),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(exercise.name, style: SGText.body(16, color: p.text)),
+                  if (last?.hasValue ?? false)
+                    Text(
+                      done == null
+                          ? 'Never done'
+                          : 'Last ${done.weight ?? 0} kg × ${done.reps ?? 0}',
+                      style: SGText.body(12, color: p.textDim),
+                    ),
+                ],
               ),
             ),
             IconButton(
-              icon: Icon(Icons.play_circle_outline, color: p.textFaint, size: 20),
+              icon: Icon(
+                Icons.play_circle_outline,
+                color: p.textFaint,
+                size: 20,
+              ),
               onPressed: () => GuideSheet.show(context, exercise.name),
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,

@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers.dart';
 import '../platform/download.dart';
+import '../services/browser_sync.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 import 'ai_jobs_sheet.dart';
@@ -68,9 +71,7 @@ class SyncStatus extends ConsumerWidget {
         builder: (sheetContext, setState) {
           final p = pal(sheetContext);
           return FutureBuilder(
-            future: sync.db
-                .customSelect('SELECT * FROM sg_outbox ORDER BY rowid')
-                .get(),
+            future: sync.pendingRows(),
             builder: (context, snapshot) => Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,40 +119,38 @@ class SyncStatus extends ConsumerWidget {
                 const SizedBox(height: 12),
                 SGButton.soft(
                   label: 'Apply app update',
-                  color: sync.pending == 0 ? p.accent : p.textFaint,
+                  color: p.accent,
                   leadingIcon: Icon(
                     Icons.system_update_alt,
                     size: 18,
-                    color: sync.pending == 0 ? p.accent : p.textFaint,
+                    color: p.accent,
                   ),
                   fullWidth: true,
-                  onTap: sync.pending == 0
-                      ? () {
-                          Navigator.pop(sheetContext);
-                          showDialog<void>(
-                            context: parentContext,
-                            builder: (context) => AlertDialog(
-                              title: const Text('Reload app update?'),
-                              content: const Text(
-                                'Your synced changes are safe. This will reload the app.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text('Cancel'),
-                                ),
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    ref.read(activateUpdateProvider)();
-                                  },
-                                  child: const Text('Reload'),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-                      : null,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    showDialog<void>(
+                      context: parentContext,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Reload app update?'),
+                        content: Text(
+                          sync.pending == 0 ? 'This will reload the app.' : 'Pending changes are saved on this device. This will reload the app.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              ref.read(activateUpdateProvider)();
+                            },
+                            child: const Text('Reload'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
                 SGButton.ghost(
@@ -167,12 +166,24 @@ class SyncStatus extends ConsumerWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 12),
+                SGButton.ghost(
+                  label: 'Recover comparison app data',
+                  color: p.textDim,
+                  fullWidth: true,
+                  onTap: () => showArchivedFlutterRecovery(sheetContext, sync),
+                ),
                 const SizedBox(height: 24),
                 Text(
                   'PENDING CHANGES',
                   style: SGText.mono(11, color: p.textFaint, ls: 1.2),
                 ),
                 const SizedBox(height: 12),
+                if (snapshot.hasError)
+                  Text(
+                    'Could not read pending changes.',
+                    style: SGText.body(14, color: p.textDim),
+                  ),
                 if (snapshot.hasData && snapshot.data!.isEmpty)
                   Text(
                     'No pending changes.',
@@ -182,7 +193,7 @@ class SyncStatus extends ConsumerWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      row.read<String>('resource'),
+                      row['resource'] as String,
                       style: SGText.body(
                         15,
                         weight: FontWeight.w700,
@@ -190,7 +201,7 @@ class SyncStatus extends ConsumerWidget {
                       ),
                     ),
                     subtitle: Text(
-                      row.data['error'] as String? ??
+                      row['error'] as String? ??
                           'Waiting for server acknowledgement',
                       style: SGText.body(13, color: p.textDim),
                     ),
@@ -200,7 +211,7 @@ class SyncStatus extends ConsumerWidget {
                       onSelected: (value) async {
                         if (value == 'keep') {
                           try {
-                            await sync.keepLocal(row.read<String>('id'));
+                            await sync.keepLocal(row['id'] as String);
                           } catch (_) {}
                         } else {
                           final confirm = await showDialog<bool>(
@@ -225,14 +236,16 @@ class SyncStatus extends ConsumerWidget {
                           );
                           if (confirm == true) {
                             try {
-                              await sync.discard(row.read<String>('id'));
+                              await sync.discard(row['id'] as String);
                             } catch (_) {}
                           }
                         }
                         if (sheetContext.mounted) setState(() {});
                       },
                       itemBuilder: (_) => [
-                        if (row.data['state'] == 'conflict')
+                        if (row['state'] == 'conflict' &&
+                            row['code'] != 'result_unconfirmed' &&
+                            row['code'] != 'dataset_changed')
                           PopupMenuItem(
                             value: 'keep',
                             child: Text(
@@ -257,4 +270,85 @@ class SyncStatus extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<void> showArchivedFlutterRecovery(
+  BuildContext context,
+  BrowserSync sync,
+) async {
+  final loading = sync.archivedFlutter();
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => FutureBuilder(
+      future: loading,
+      builder: (context, snapshot) {
+        final archive = snapshot.data;
+        final hasData =
+            archive != null &&
+            (archive.operationCount > 0 ||
+                archive.resultCount > 0 ||
+                archive.jobIds.isNotEmpty);
+        return AlertDialog(
+          title: const Text('Recover comparison app data'),
+          content: snapshot.connectionState != ConnectionState.done
+              ? const LinearProgressIndicator()
+              : snapshot.hasError
+              ? Text('Could not read saved comparison data. ${snapshot.error}')
+              : !hasData
+              ? const Text(
+                  'No comparison app changes or saved jobs were found for this account.',
+                )
+              : Text(
+                  '${archive.operationCount} pending changes, '
+                  '${archive.resultCount} saved command results, and '
+                  '${archive.jobIds.length} saved jobs. '
+                  'Download workout changes to review their stored request details. '
+                  'Recovered jobs appear under AI jobs and saved results.',
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+            if (hasData)
+              TextButton(
+                onPressed: () async {
+                  final data = await sync.archivedFlutter();
+                  await downloadBytes(
+                    Uint8List.fromList(utf8.encode(data.export())),
+                    'strength-guru-comparison-recovery.json',
+                    'application/json',
+                  );
+                },
+                child: const Text('Download recovery data'),
+              ),
+            if (archive?.jobIds.isNotEmpty == true)
+              FilledButton(
+                onPressed: () async {
+                  try {
+                    final count = await sync.recoverArchivedJobs(archive!);
+                    if (!dialogContext.mounted) return;
+                    Navigator.pop(dialogContext);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Recovered $count saved jobs.')),
+                      );
+                    }
+                  } catch (error) {
+                    if (dialogContext.mounted) {
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
+                        SnackBar(
+                          content: Text('Could not recover saved jobs. $error'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Recover saved jobs'),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }

@@ -226,7 +226,7 @@ class SGTabBar extends StatelessWidget {
               _TabItem(
                 icon: Icons.local_fire_department_outlined,
                 activeIcon: Icons.local_fire_department,
-                label: 'TODAY',
+                label: 'LOG',
                 index: 0,
                 currentIndex: currentIndex,
                 palette: p,
@@ -235,7 +235,7 @@ class SGTabBar extends StatelessWidget {
               _TabItem(
                 icon: Icons.fitness_center_outlined,
                 activeIcon: Icons.fitness_center,
-                label: 'LOG',
+                label: 'TODAY',
                 index: 1,
                 currentIndex: currentIndex,
                 palette: p,
@@ -249,6 +249,15 @@ class SGTabBar extends StatelessWidget {
                 currentIndex: currentIndex,
                 palette: p,
                 onTap: () => onTabChanged(2),
+              ),
+              _TabItem(
+                icon: Icons.show_chart,
+                activeIcon: Icons.show_chart,
+                label: 'HISTORY',
+                index: 3,
+                currentIndex: currentIndex,
+                palette: p,
+                onTap: () => onTabChanged(3),
               ),
             ],
           ),
