@@ -59,8 +59,9 @@ The staging image serves Flutter at `/` and the recovery client at
 `/legacy/`. Chromium, Firefox, and WebKit passed offline reload, archived job
 recovery, and a same-origin upgrade and rollback with a pending set.
 
-Two Chromium runs on the 4,635-set fixture measured 4.61 and 5.27 s
-cold, and 0.71 and 0.69 s cached at 10 Mbps and 50 ms RTT. Timing from
-the browser click to the saved-row update gave a p95 of 179 ms over
-20 local saves. The 5 s cold-start and 100 ms feedback targets still
-need to pass. Physical iPhone Safari and Home Screen checks are pending.
+Five Chromium runs on the final staging candidate and the 4,635-set
+fixture measured 4.45–5.015 s cold and 0.61–0.76 s cached at 10 Mbps and
+50 ms RTT. Timing from the browser click to the saved-row update gave
+a p95 of 130 ms over 20 offline local saves. The 5 s cold-start and
+100 ms feedback targets still need to pass. Physical iPhone Safari and
+Home Screen checks are pending.
