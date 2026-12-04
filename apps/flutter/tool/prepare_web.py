@@ -7,7 +7,13 @@ from pathlib import Path
 
 root = Path('build/web')
 
-files = sorted(p for p in root.rglob('*') if p.is_file() and p.name not in {'sw.js', 'precache.json'} and not p.name.endswith(('.gz', '.map', '.dart', '.deps', '.symbols')))
+files = sorted(
+    path for path in root.rglob('*')
+    if path.is_file()
+    and not any(part.startswith('.') for part in path.relative_to(root).parts)
+    and path.name not in {'sw.js', 'precache.json'}
+    and not path.name.endswith(('.gz', '.map', '.dart', '.deps', '.symbols'))
+)
 digest = hashlib.sha256()
 for path in files:
     digest.update(str(path.relative_to(root)).encode())
