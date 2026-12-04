@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import Logo from "$lib/ui/Logo.svelte";
   import { menuLinks } from "./menuLinks";
 
@@ -53,7 +54,7 @@
   <ul>
     {#each menuLinks as link (link.href)}
       <li>
-        <a href={link.href} onclick={onclose}>
+        <a href={appPath(link.href)} onclick={onclose}>
           <span class="label">{link.label}</span>
           <span class="detail">{link.detail}</span>
         </a>

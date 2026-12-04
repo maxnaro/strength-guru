@@ -28,18 +28,23 @@
       if (loading) loading.innerHTML = 'Could not load the app. Connect to your private server and try again.<p><button onclick="location.reload()">Retry</button></p>';
     });
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/flutter/sw.js', {scope: '/flutter/'}).catch(console.error);
+      const scope = document.baseURI;
+      const register = () => navigator.serviceWorker
+        .register(new URL('sw.js', scope), {scope, type: 'module'}).catch(console.error);
+      if (navigator.serviceWorker.controller?.scriptURL === new URL('sw.js', scope).href) register();
+      else window.addEventListener('flutter-first-frame', register, {once: true});
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (window.sgApplyUpdate) location.reload();
       });
       window.sgActivateUpdate = () => {
         window.sgApplyUpdate = true;
-        navigator.serviceWorker.getRegistration('/flutter/').then(reg => {
+        navigator.serviceWorker.getRegistration(scope).then(reg => {
           if (reg?.waiting) reg.waiting.postMessage('activate'); else location.reload();
         });
       };
     }
   </script>
+  <script src="replica-bridge.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

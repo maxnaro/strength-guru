@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -114,7 +115,7 @@
     q.set("w", String(week));
     q.set("d", String(day));
     if (set) q.set("set", set);
-    return `/?${q}`;
+    return appPath(`/?${q}`);
   }
   function go(week: number, day: number, set?: string) {
     void goto(href(week, day, set), { replaceState: true, reset: false });
@@ -153,7 +154,7 @@
       set: `${item.slotId}:${active?.slotId === item.slotId ? active.index : (item.sets.find((s) => !s.done)?.index ?? 0)}`,
     });
     if (params.has("meso")) q.set("meso", params.get("meso")!);
-    void goto(`${path}?${q}`);
+    void goto(appPath(`${path}?${q}`));
   }
 
   /** The set to log after set `i` of `item`, from the view as it was before the log. */
@@ -224,7 +225,7 @@
     <Logo size={150} />
     <h1 class="word">Strength Guru</h1>
     <p>No active plan.</p>
-    <div class="cta"><Button onclick={() => goto("/new")}>New plan</Button></div>
+    <div class="cta"><Button onclick={() => goto(appPath("/new"))}>New plan</Button></div>
   </main>
 {:else}
   <Menu open={menuOpen} onclose={() => (menuOpen = false)} />

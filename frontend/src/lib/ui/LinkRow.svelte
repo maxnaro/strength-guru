@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   let {
     href,
     onclick,
@@ -26,7 +27,7 @@
 {/snippet}
 
 {#if href && !disabled}
-  <a class="row" {href} {onclick} aria-describedby={describedby}>{@render inner()}</a>
+  <a class="row" href={appPath(href)} {onclick} aria-describedby={describedby}>{@render inner()}</a>
 {:else}
   <button class="row" type="button" {disabled} {onclick} aria-describedby={describedby}>{@render inner()}</button>
 {/if}

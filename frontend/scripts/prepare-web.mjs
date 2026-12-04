@@ -3,6 +3,14 @@ import { resolve, relative } from 'node:path';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
 const root = resolve('build');
 await copyFile(resolve(root, 'service-worker.js'), resolve(root, 'sw.js'));
+if (process.env.SG_WEB_BASE === '/legacy') {
+  const path = resolve(root, 'manifest.json');
+  const manifest = JSON.parse(await readFile(path, 'utf8'));
+  for (const key of ['id', 'start_url', 'scope']) manifest[key] = '/legacy/';
+  manifest.name = manifest.short_name = 'Strength Guru Legacy';
+  for (const icon of manifest.icons) icon.src = '/legacy' + icon.src;
+  await writeFile(path, JSON.stringify(manifest));
+}
 async function walk(dir) {
   const out = [];
   for (const entry of await readdir(dir)) {

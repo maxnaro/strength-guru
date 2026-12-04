@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { page } from "$app/state";
   import { getAppContext } from "$lib/app/context";
   import {
@@ -94,7 +95,7 @@
         {#each sessions as s (s.sessionId)}
           {@const to = href(s)}
           <li>
-            {#if to}<a href={to}>{@render row(s)}<span class="chev" aria-hidden="true">&rsaquo;</span></a>
+            {#if to}<a href={appPath(to)}>{@render row(s)}<span class="chev" aria-hidden="true">&rsaquo;</span></a>
             {:else}<div class="plain">{@render row(s)}</div>{/if}
           </li>
         {/each}

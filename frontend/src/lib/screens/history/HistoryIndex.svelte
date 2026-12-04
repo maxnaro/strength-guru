@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { getAppContext } from "$lib/app/context";
   import { historyIndex } from "$lib/domain/history";
   import Chart from "$lib/ui/Chart.svelte";
@@ -41,7 +42,7 @@
       <ul aria-label="Exercises">
         {#each shown as r (r.exerciseId)}
           <li>
-            <a href="/history/{encodeURIComponent(r.exerciseId)}">
+            <a href={appPath(`/history/${encodeURIComponent(r.exerciseId)}`)}>
               <span class="who">
                 <span class="name">{r.name}</span>
                 <span class="group">{r.group}</span>

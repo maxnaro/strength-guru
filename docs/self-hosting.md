@@ -173,6 +173,35 @@ Acceptance targets: interactive Today screen within 5 seconds cold / 2 seconds c
 
 Measured local results and remaining release checks are recorded in [the frontend parity evidence](frontend-parity.md).
 
+### Flutter cutover rehearsal
+
+Build the staging image to serve Flutter at `/` and Svelte at `/legacy/`.
+Rehearse with a disposable volume and a private HTTPS origin registered with
+your OIDC provider.
+
+```sh
+docker build --target flutter-staging -t strength-guru:flutter-staging .
+APP_IMAGE=strength-guru:flutter-staging docker compose up --pull never -d app
+```
+
+Start by running the pinned Svelte release on the rehearsal origin. With Svelte
+open, log a set offline. Reconnect without clearing site data, switch the host
+to the staging image, and apply the waiting update in the sync panel. Verify the
+set appears in Flutter and synchronizes once. Repeat with a set saved in Flutter,
+then switch back to the pinned Svelte image on the same volume and apply its
+browser update. Confirm the set in Svelte. During staging, `/legacy/` can open
+the shared account replica directly.
+
+If you used the opt-in A/B image, open Flutter's sync panel and choose
+**Recover comparison data** in the same browser profile and account. Saved job
+IDs can be recovered into Flutter. Export any remaining workout commands. To
+sync the archived workout queue, reopen the prior comparison image at the same
+origin and use its original `/flutter/` client. After it syncs, return to the
+staged image and verify the sets in Flutter.
+
+Repeat the worker update and offline launch in Safari and Home Screen mode on a
+physical iPhone. Record the result before switching the production image.
+
 ### Mobile frontend comparison
 
 Build the opt-in image from the same commit for both frontends.

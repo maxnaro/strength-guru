@@ -1,8 +1,20 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { monday, reseed } from './helpers';
 
 const flutterWebAvailable = Boolean(process.env.FLUTTER_WEB_ROOT);
+
+async function enableFlutterSemantics(page: Page) {
+  await expect(page.locator('flutter-view')).toBeAttached();
+  await page.locator('flt-semantics-placeholder, flt-semantics').first().waitFor({
+    state: 'attached',
+    timeout: 30_000,
+  });
+  const placeholder = page.locator('flt-semantics-placeholder');
+  if (await placeholder.count()) {
+    await placeholder.evaluate(element => (element as HTMLElement).click());
+  }
+}
 
 test.describe('optional Flutter browser comparison', () => {
   test.skip(!flutterWebAvailable, 'Set FLUTTER_WEB_ROOT to a Flutter web build to enable comparison.');
@@ -31,12 +43,7 @@ test.describe('optional Flutter browser comparison', () => {
     const flutter = await context.newPage();
     await flutter.clock.setFixedTime(mondayNoon);
     await flutter.goto('/flutter/');
-    await expect(flutter.locator('flutter-view')).toBeAttached();
-
-    // Flutter exposes its canvas controls to browser automation through the
-    // standard accessibility placeholder. Activate it when the engine offers it.
-    const semanticsPlaceholder = flutter.locator('flt-semantics-placeholder');
-    if (await semanticsPlaceholder.count()) await semanticsPlaceholder.evaluate(element => (element as HTMLElement).click());
+    await enableFlutterSemantics(flutter);
     await expect(flutter.getByLabel('Synced', { exact: true })).toBeVisible({ timeout: 30_000 });
 
     const flutterSession = await flutter.evaluate(async () => {
@@ -45,8 +52,7 @@ test.describe('optional Flutter browser comparison', () => {
     });
     expect(flutterSession?.accountId).toBe(session.accountId);
 
-    await flutter.getByText('LOG', { exact: true }).click({ timeout: 10_000 });
-    await expect(flutter.getByText(/Set 1 saved.*REPS\s+17/s)).toBeAttached();
+    await expect(flutter.getByRole('button', { name: /Set 1 saved.*REPS\s+17/s })).toBeAttached();
 
     await expect.poll(() => flutter.evaluate(() =>
       navigator.serviceWorker.controller?.scriptURL,
@@ -59,9 +65,7 @@ test.describe('optional Flutter browser comparison', () => {
     const reopened = await context.newPage();
     await reopened.clock.setFixedTime(mondayNoon);
     await reopened.goto('/flutter/', { waitUntil: 'domcontentloaded' });
-    const reopenedSemantics = reopened.locator('flt-semantics-placeholder');
-    await expect(reopened.locator('flutter-view')).toBeAttached();
-    if (await reopenedSemantics.count()) await reopenedSemantics.evaluate(element => (element as HTMLElement).click());
+    await enableFlutterSemantics(reopened);
     await expect(reopened.getByLabel(/changes? pending sync/)).toBeAttached();
 
     let acknowledgementLost = false;
@@ -87,4 +91,112 @@ test.describe('optional Flutter browser comparison', () => {
     await monday(page);
     await expect(page.getByRole('button', { name: 'Edit saved set 2', exact: true })).toBeVisible();
   });
+  test('opens a legacy workout, preserves a draft on Back, then links to the saved session from history', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(10_000);
+    const initial = await (await request.get('/api/v1/sync')).json();
+    const active = initial.snapshot.mesocycles.find((plan: any) => plan.is_active);
+    await page.goto('/flutter/log?week=0&day=0');
+    await enableFlutterSemantics(page);
+    await expect(page.getByText('Log set 1', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+
+    const reps = page.getByRole('textbox', { name: 'Reps', exact: true }).first();
+    // Focus Flutter's platform text editor before sending input events.
+    const enterReps = async (value: string) => {
+      await reps.click();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.insertText(value);
+    };
+    await enterReps('11.5');
+    await page.getByText('Log set 1', { exact: true }).first().click();
+    await expect(page.getByRole('group', {
+      name: /Enter a whole number of reps between 1 and 50/,
+    })).toBeAttached();
+    const synced = await (await request.get('/api/v1/sync')).json();
+    expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
+
+    await enterReps('11');
+    await page.getByRole('button', { name: /^Tue,/ }).click();
+    await expect(page).toHaveURL(/d=1(?:&|$)/);
+    await page.goBack();
+    await expect(page).toHaveURL(/week=0&day=0/);
+    await reps.click();
+    await expect(page.locator('input:focus')).toHaveValue('11');
+
+    const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/session'));
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    expect((await refreshed).ok()).toBeTruthy();
+    await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
+    await expect.poll(async () => {
+      const state = await (await request.get('/api/v1/sync')).json();
+      return state.snapshot.set_entries.find((entry: any) => entry.reps === 11)?.exercise_id;
+    }).toBeTruthy();
+    const state = await (await request.get('/api/v1/sync')).json();
+    const saved = state.snapshot.set_entries.find((entry: any) => entry.reps === 11);
+    const exercise = state.snapshot.exercises.find((entry: any) => entry.id === saved.exercise_id);
+    await page.getByText('HISTORY', { exact: true }).click();
+    await page.getByRole('button', { name: new RegExp(exercise.name) }).click();
+    await expect(page).toHaveURL(/history\//);
+    await expect(page.getByText('Est. 1RM', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: new RegExp(active.name + ' · 1 sets?') }).click();
+    await expect(page).toHaveURL(/\?.*w=0&d=0/);
+    await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
+  });
+  test('owners create, copy, and revoke invitations and an invited guest opens a separate account', async ({ page, browser, baseURL, browserName }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(10_000);
+    await page.goto('/flutter/settings/invitations');
+    await enableFlutterSemantics(page);
+
+    const create = async () => {
+      const response = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/invites') && r.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
+      const created = await response;
+      expect(created.status()).toBe(201);
+      const url = new URL((await created.json()).url);
+      url.pathname = '/flutter/invite';
+      return url;
+    };
+    const firstLink = await create();
+    await expect(page.getByRole('button', { name: 'Copy invitation link', exact: true })).toBeEnabled();
+    if (browserName === 'chromium') {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL! });
+      await page.getByRole('button', { name: 'Copy invitation link', exact: true }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(firstLink.toString());
+    }
+    await page.getByRole('button', { name: 'Revoke invitation', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+    await expect(page.getByText(/^revoked ·/).or(
+      page.getByRole('group', { name: /^revoked ·/ }),
+    ).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy invitation link' })).toHaveCount(0);
+
+    const secondLink = await create();
+    const guest = await browser.newContext({ baseURL });
+    try {
+      await guest.route('**/authorize?*', route => {
+        const destination = new URL(route.request().url());
+        destination.searchParams.set('test_subject', 'flutter-invited-guest');
+        return route.continue({ url: destination.toString() });
+      });
+      const invite = await guest.newPage();
+      await invite.goto(secondLink.toString());
+      await enableFlutterSemantics(invite);
+      await expect(invite.getByText('Sign in to accept your invitation.')).toBeVisible();
+      await invite.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(invite).toHaveURL(new URL('/flutter/', baseURL).toString(), { timeout: 30_000 });
+      await enableFlutterSemantics(invite);
+      await expect(invite.getByText('No active plan.')).toBeVisible({ timeout: 30_000 });
+      const guestSession = await (await guest.request.get('/api/v1/auth/session')).json();
+      expect(guestSession.owner).toBe(false);
+      await invite.goto('/flutter/settings/invitations');
+      await enableFlutterSemantics(invite);
+      await expect(invite.getByText('Only the account owner can invite people.')).toBeVisible();
+      await expect(invite.getByRole('button', { name: 'Create invitation' })).toHaveCount(0);
+    } finally {
+      await guest.close();
+    }
+  });
+
 });
