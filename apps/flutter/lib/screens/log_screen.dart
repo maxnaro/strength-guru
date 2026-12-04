@@ -33,7 +33,6 @@ class LogScreen extends ConsumerStatefulWidget {
 
 class _LogScreenState extends ConsumerState<LogScreen> {
   final _extras = <DayKey, Map<String, int>>{};
-  final _skipped = <DayKey, Set<String>>{};
   Map<DayKey, Map<(String, int), SetDraft>> get _drafts =>
       ref.read(_setDraftsProvider);
 
@@ -341,7 +340,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                   bottomPad: bottomPad,
                   userActiveSet: pageKey == effective ? widget.route.set : null,
                   extraSetsBySlotId: _extras[pageKey] ?? const {},
-                  locallySkippedSetKeys: _skipped[pageKey] ?? const {},
                   drafts: _drafts.putIfAbsent(pageKey, () => {}),
                   nextTrainingDay: () => _nearestSession(
                     meso,
@@ -375,22 +373,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                     widget.route.openPanel(panel, pageKey, slot),
                   ),
                   onDeleteSet: _deleteSet,
-                  onSkipSet: (slotId, setIndex) {
-                    setState(() {
-                      _skipped
-                          .putIfAbsent(pageKey, () => {})
-                          .add('$slotId-$setIndex');
-                    });
-                    widget.onNavigate(
-                      WorkoutRoute.session(pageKey),
-                      replace: true,
-                    );
-                  },
-                  onRestoreSet: (slotId, setIndex) {
-                    setState(
-                      () => _skipped[pageKey]?.remove('$slotId-$setIndex'),
-                    );
-                  },
                 );
               },
             ),
@@ -452,7 +434,6 @@ class _DayView extends ConsumerWidget {
   final double bottomPad;
   final ({String slotId, int setIndex})? userActiveSet;
   final Map<String, int> extraSetsBySlotId;
-  final Set<String> locallySkippedSetKeys;
   final Map<(String, int), SetDraft> drafts;
   final VoidCallback nextTrainingDay;
 
@@ -470,8 +451,6 @@ class _DayView extends ConsumerWidget {
   final void Function(String slotId) onRemoveSet;
   final void Function(String panel, String slotId) onOpenPanel;
   final void Function(String exId, String entryId) onDeleteSet;
-  final void Function(String slotId, int setIndex) onSkipSet;
-  final void Function(String slotId, int setIndex) onRestoreSet;
 
   const _DayView({
     required this.meso,
@@ -479,7 +458,6 @@ class _DayView extends ConsumerWidget {
     required this.bottomPad,
     required this.userActiveSet,
     required this.extraSetsBySlotId,
-    required this.locallySkippedSetKeys,
     required this.drafts,
     required this.nextTrainingDay,
     required this.onLogSet,
@@ -488,8 +466,6 @@ class _DayView extends ConsumerWidget {
     required this.onRemoveSet,
     required this.onOpenPanel,
     required this.onDeleteSet,
-    required this.onSkipSet,
-    required this.onRestoreSet,
   });
 
   @override
@@ -531,7 +507,6 @@ class _DayView extends ConsumerWidget {
       items,
       entriesBySlot,
       targets,
-      locallySkippedSetKeys,
       extraSetsBySlotId,
     );
     final explicit = userActiveSet;
@@ -549,9 +524,6 @@ class _DayView extends ConsumerWidget {
                           (count, entry) => max(count, entry.setIndex + 1),
                         ),
                       ),
-            ) &&
-            !locallySkippedSetKeys.contains(
-              '${explicit.slotId}-${explicit.setIndex}',
             )
         ? explicit
         : implicitActive;
@@ -602,13 +574,6 @@ class _DayView extends ConsumerWidget {
                   onAddSet: () => onAddSet(item.slot.id),
                   onRemoveSet: () => onRemoveSet(item.slot.id),
                   onDeleteSet: (entryId) => onDeleteSet(ex.id, entryId),
-                  onSkipSet: (setIndex) => onSkipSet(item.slot.id, setIndex),
-                  onRestoreSet: (setIndex) =>
-                      onRestoreSet(item.slot.id, setIndex),
-                  skippedSetIndices: locallySkippedSetKeys
-                      .where((k) => k.startsWith('${item.slot.id}-'))
-                      .map((k) => int.parse(k.split('-').last))
-                      .toSet(),
                   drafts: drafts,
                   onGuide: () => onOpenPanel('guide', item.slot.id),
                   onSwap: () => onOpenPanel('swap', item.slot.id),
@@ -626,7 +591,6 @@ class _DayView extends ConsumerWidget {
     List<ExerciseSlotWithExercise> items,
     Map<String, List<SetEntry>> entriesBySlot,
     Map<String, WeekTarget> targets,
-    Set<String> skipped,
     Map<String, int> extras,
   ) {
     for (final item in items) {
@@ -635,7 +599,6 @@ class _DayView extends ConsumerWidget {
       final setsCount =
           (target?.reps.length ?? 3) + (extras[item.slot.id] ?? 0);
       for (var i = 0; i < setsCount; i++) {
-        if (skipped.contains('${item.slot.id}-$i')) continue;
         final done = entries.firstWhereOrNull((e) => e.setIndex == i && e.done);
         if (done == null) return (slotId: item.slot.id, setIndex: i);
       }
@@ -966,9 +929,6 @@ class _ExerciseCard extends ConsumerWidget {
   final VoidCallback onAddSet;
   final VoidCallback onRemoveSet;
   final void Function(String entryId) onDeleteSet;
-  final void Function(int setIndex) onSkipSet;
-  final void Function(int setIndex) onRestoreSet;
-  final Set<int> skippedSetIndices;
   final VoidCallback onGuide;
   final VoidCallback onSwap;
   final Map<(String, int), SetDraft> drafts;
@@ -987,9 +947,6 @@ class _ExerciseCard extends ConsumerWidget {
     required this.onAddSet,
     required this.onRemoveSet,
     required this.onDeleteSet,
-    required this.onSkipSet,
-    required this.onRestoreSet,
-    required this.skippedSetIndices,
     required this.onGuide,
     required this.onSwap,
     required this.drafts,
@@ -1005,7 +962,7 @@ class _ExerciseCard extends ConsumerWidget {
         : entries.map((e) => e.setIndex).reduce(max);
     final numSets = max(baseNumSets + extraSets, entriesMaxIdx + 1);
     final doneCount = entries.where((e) => e.done).length;
-    final isDone = doneCount + skippedSetIndices.length >= numSets;
+    final isDone = doneCount >= numSets;
 
     return Container(
       decoration: BoxDecoration(
@@ -1067,16 +1024,6 @@ class _ExerciseCard extends ConsumerWidget {
             ),
           // Set rows
           ...List.generate(numSets, (i) {
-            if (skippedSetIndices.contains(i)) {
-              return ListTile(
-                title: Text('Set ${i + 1} skipped'),
-                trailing: TextButton(
-                  onPressed: () => onRestoreSet(i),
-                  child: const Text('Undo skip'),
-                ),
-              );
-            }
-
             final entry = entries.firstWhereOrNull(
               (e) => e.setIndex == i && e.done,
             );
@@ -1112,7 +1059,6 @@ class _ExerciseCard extends ConsumerWidget {
                 recentSessionEntry: recentSessionEntry,
                 group: group,
                 onLogSet: (w, r, ri) => onLogSet(i, w, r, ri),
-                onSkip: entry == null ? () => onSkipSet(i) : null,
               );
             } else if (entry != null) {
               return Row(
