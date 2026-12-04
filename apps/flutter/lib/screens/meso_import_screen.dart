@@ -295,7 +295,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       ref.invalidate(allMesosProvider);
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
-        ref.read(tabIndexProvider.notifier).state = 2;
+        ref.read(tabIndexProvider.notifier).state = 1;
       }
     } catch (e) {
       if (!mounted) return;

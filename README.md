@@ -11,7 +11,7 @@ Strength Guru is a private, self-hosted strength tracker for desktop and mobile.
 - Log sets offline and sync them when you reconnect.
 - Plan multiweek blocks with per-set targets and deload weeks.
 - Start a new plan by describing it (optional AI inference on your own server), importing a CSV, or building it by hand.
-- Review progress in History and edit the program in Plan.
+- Revisit logged sessions from the calendar and edit the program in Meso.
 
 ## Workflow demo
 

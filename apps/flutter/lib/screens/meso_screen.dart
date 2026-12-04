@@ -22,7 +22,9 @@ import '../widgets/volume_validation_sheet.dart';
 enum _MesoViz { calendar, timeline }
 
 class MesoScreen extends ConsumerStatefulWidget {
-  const MesoScreen({super.key});
+  const MesoScreen({super.key, required this.onOpenLog});
+
+  final ValueChanged<DayKey?> onOpenLog;
 
   @override
   ConsumerState<MesoScreen> createState() => _MesoScreenState();
@@ -38,13 +40,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     final bottomPad =
         MediaQuery.of(context).padding.bottom + SGTabBar.kBaseHeight + 16;
     final mesoAsync = ref.watch(activeMesoProvider);
-
-    // Listen for cross-screen navigation requests
-    ref.listen(timelineRequestedWeekProvider, (prev, next) {
-      if (next != null) {
-        setState(() => _viz = _MesoViz.timeline);
-      }
-    });
 
     return Scaffold(
       backgroundColor: p.bg,
@@ -157,7 +152,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
           const SizedBox(height: 16),
           // ── Viz content ────────────────────────────────────────
           if (_viz == _MesoViz.calendar)
-            _CalendarView(meso: meso)
+            _CalendarView(meso: meso, onOpenLog: widget.onOpenLog)
           else
             _TimelineView(meso: meso),
           const SizedBox(height: 20),
@@ -177,7 +172,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                   label: "Today's Session →",
                   color: p.text,
                   fullWidth: true,
-                  onTap: () => ref.read(tabIndexProvider.notifier).state = 0,
+                  onTap: () => widget.onOpenLog(null),
                 ),
               ],
             ),
@@ -291,7 +286,9 @@ class _VizItem extends StatelessWidget {
 class _CalendarView extends ConsumerStatefulWidget {
   final Mesocycle meso;
 
-  const _CalendarView({required this.meso});
+  final ValueChanged<DayKey> onOpenLog;
+
+  const _CalendarView({required this.meso, required this.onOpenLog});
 
   @override
   ConsumerState<_CalendarView> createState() => _CalendarViewState();
@@ -415,11 +412,9 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                           label: 'Week ${weekIdx + 1}, ${_dayNames[dayIdx]}, '
                               '${sessionExists ? 'sets logged' : group.label}',
                           child: GestureDetector(
-                            onTap: () {
-                              ref.read(selectedLogDayProvider.notifier).state =
-                                  DayKey(widget.meso.id, weekIdx, dayIdx);
-                              ref.read(tabIndexProvider.notifier).state = 0;
-                            },
+                            onTap: () => widget.onOpenLog(
+                              DayKey(widget.meso.id, weekIdx, dayIdx),
+                            ),
                             child: AspectRatio(
                               aspectRatio: 1 / 1.1,
                               child: Container(
@@ -545,91 +540,28 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
 
 // ── Timeline view ─────────────────────────────────────────────────────────────
 
-class _TimelineView extends ConsumerStatefulWidget {
+class _TimelineView extends ConsumerWidget {
   final Mesocycle meso;
 
   const _TimelineView({required this.meso});
 
-  @override
-  ConsumerState<_TimelineView> createState() => _TimelineViewState();
-}
-
-class _TimelineViewState extends ConsumerState<_TimelineView>
-    with SingleTickerProviderStateMixin {
-  late final ScrollController _scrollController;
-  int? _highlightedWeekIdx;
-  late final AnimationController _highlightController;
-  late final Animation<double> _highlightAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController = ScrollController();
-    _highlightController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    );
-    _highlightAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(parent: _highlightController, curve: Curves.easeInCubic),
-    );
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final req = ref.read(timelineRequestedWeekProvider);
-      if (req != null) {
-        _scrollToAndHighlight(req);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _highlightController.dispose();
-    super.dispose();
-  }
-
-  void _scrollToAndHighlight(int weekIdx) {
-    setState(() => _highlightedWeekIdx = weekIdx);
-    
-    final offset = weekIdx * 70.0;
-    _scrollController.animateTo(
-      offset,
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeOutCubic,
-    );
-
-    _highlightController.forward(from: 0).then((_) {
-      if (mounted) {
-        setState(() => _highlightedWeekIdx = null);
-        ref.read(timelineRequestedWeekProvider.notifier).state = null;
-      }
-    });
-  }
-
   static const _trainingDays = [0, 1, 2, 3, 4, 5, 6]; // Mon-Sun
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
     final brightness = Theme.of(context).brightness;
 
-    ref.listen(timelineRequestedWeekProvider, (prev, next) {
-      if (next != null && next != _highlightedWeekIdx) {
-        _scrollToAndHighlight(next);
-      }
-    });
-
     // Load all week targets for all weeks
     final allTargets = <int, Map<String, WeekTarget>>{};
-    for (var w = 0; w < widget.meso.numWeeks; w++) {
-      final t = ref.watch(weekTargetsProvider(WeekKey(widget.meso.id, w)));
+    for (var w = 0; w < meso.numWeeks; w++) {
+      final t = ref.watch(weekTargetsProvider(WeekKey(meso.id, w)));
       allTargets[w] = t.value ?? {};
     }
 
     return Stack(
       children: [
         SingleChildScrollView(
-          controller: _scrollController,
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
@@ -639,31 +571,17 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
               Row(
                 children: [
                   const SizedBox(width: kTimelineNameColW),
-                  ...List.generate(widget.meso.numWeeks, (w) {
+                  ...List.generate(meso.numWeeks, (w) {
                     final isDeload =
-                        ref.watch(isDeloadWeekProvider(WeekKey(widget.meso.id, w)));
-                    final isHighlighted = _highlightedWeekIdx == w;
+                        ref.watch(isDeloadWeekProvider(WeekKey(meso.id, w)));
                     return GestureDetector(
                       onTap: () =>
-                          ref.read(dbProvider).toggleDeloadWeek(widget.meso.id, w),
+                          ref.read(dbProvider).toggleDeloadWeek(meso.id, w),
                       behavior: HitTestBehavior.opaque,
-                      child: AnimatedBuilder(
-                        animation: _highlightAnimation,
-                        builder: (context, child) {
-                          return Container(
-                            width: kTimelineCellW,
-                            margin: const EdgeInsets.symmetric(horizontal: 1),
-                            alignment: Alignment.center,
-                            decoration: isHighlighted
-                                ? BoxDecoration(
-                                    color: p.accent.withValues(
-                                        alpha: 0.2 * _highlightAnimation.value),
-                                    borderRadius: BorderRadius.circular(4),
-                                  )
-                                : null,
-                            child: child,
-                          );
-                        },
+                      child: Container(
+                        width: kTimelineCellW,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        alignment: Alignment.center,
                         child: Text(
                           isDeload ? 'DELOAD' : 'W${w + 1}',
                           style: SGText.mono(9,
@@ -678,12 +596,12 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
               // Day sections
               ..._trainingDays.map((dayIdx) {
                 final groupAsync =
-                    ref.watch(dayGroupProvider(DayKey(widget.meso.id, 0, dayIdx)));
+                    ref.watch(dayGroupProvider(DayKey(meso.id, 0, dayIdx)));
                 final group = groupAsync.value ?? MuscleGroup.rest;
                 final itemsAsync = ref.watch(
-                    programDayExercisesProvider(ProgramDayKey(widget.meso.id, dayIdx)));
+                    programDayExercisesProvider(ProgramDayKey(meso.id, dayIdx)));
                 final daySettingsAsync = ref
-                    .watch(programDayProvider(ProgramDayKey(widget.meso.id, dayIdx)));
+                    .watch(programDayProvider(ProgramDayKey(meso.id, dayIdx)));
                 final customLabel = daySettingsAsync.value?.label;
 
                 return Padding(
@@ -715,7 +633,7 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
                                 size: 16, color: p.textFaint),
                             visualDensity: VisualDensity.compact,
                             onPressed: () =>
-                                _showSwapPicker(context, ref, widget.meso.id, dayIdx),
+                                _showSwapPicker(context, ref, meso.id, dayIdx),
                           ),
                           IconButton(
                             icon: Icon(Icons.edit, size: 14, color: p.textFaint),
@@ -725,10 +643,10 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
                               isScrollControlled: true,
                               maxHeightFraction: 0.9,
                               child: DayProgramEditor(
-                                  meso: widget.meso, dayIdx: dayIdx),
+                                  meso: meso, dayIdx: dayIdx),
                             ),
                           ),
-                          _DayActionMenu(meso: widget.meso, dayIdx: dayIdx),
+                          _DayActionMenu(meso: meso, dayIdx: dayIdx),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -738,14 +656,12 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
                           children: items.map((item) {
                             return _TimelineRow(
                               item: item,
-                              mesoId: widget.meso.id,
+                              mesoId: meso.id,
                               group: group,
-                              numWeeks: widget.meso.numWeeks,
+                              numWeeks: meso.numWeeks,
                               allTargets: allTargets,
                               palette: p,
                               brightness: brightness,
-                              highlightedWeekIdx: _highlightedWeekIdx,
-                              highlightAnimation: _highlightAnimation,
                               onNameTap: () =>
                                   _showExerciseActions(context, ref, group, item, dayIdx, allTargets[0]),
                               onCellTap: (weekIdx, target) => _editCell(
@@ -905,13 +821,13 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
               Navigator.pop(context);
               showExerciseProgressionWizard(
                 context,
-                mesoId: widget.meso.id,
-                numWeeks: widget.meso.numWeeks,
+                mesoId: meso.id,
+                numWeeks: meso.numWeeks,
                 slotId: item.slot.id,
                 exerciseName: item.name,
                 group: group,
                 initialTarget: week0Targets?[item.slot.id],
-                deloadWeeks: widget.meso.deloadWeeks
+                deloadWeeks: meso.deloadWeeks
                     .split(',')
                     .where((s) => s.isNotEmpty)
                     .map(int.parse)
@@ -947,18 +863,18 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
         excludeIds: const {}, // Allow duplicate exercises in a program swap too
         onSelected: (newEx) async {
           final db = ref.read(dbProvider);
-          final key = ProgramDayKey(widget.meso.id, dayIdx);
+          final key = ProgramDayKey(meso.id, dayIdx);
 
           // Create a NEW slot for the new exercise
-          final newSlot = await db.createExerciseSlot(widget.meso.id, newEx.id);
+          final newSlot = await db.createExerciseSlot(meso.id, newEx.id);
 
           // Baseline targets from the old slot (Week 1 usually has them in a program swap)
-          final oldTarget = await db.getWeekTarget(widget.meso.id, 0, item.slot.id);
+          final oldTarget = await db.getWeekTarget(meso.id, 0, item.slot.id);
           if (oldTarget != null) {
             await db.applyWeekTargetForward(
-              mesoId: widget.meso.id,
+              mesoId: meso.id,
               fromWeekIdx: 0,
-              numWeeks: widget.meso.numWeeks,
+              numWeeks: meso.numWeeks,
               slotId: newSlot.id,
               reps: oldTarget.reps,
               rir: oldTarget.rir,
@@ -973,18 +889,18 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
               .toList();
 
           await db.setWeekForwardOverride(
-            widget.meso.id,
+            meso.id,
             0,
-            widget.meso.numWeeks,
+            meso.numWeeks,
             dayIdx,
             slotIds,
           );
-          await db.setDayOverride(widget.meso.id, -1, dayIdx, slotIds);
+          await db.setDayOverride(meso.id, -1, dayIdx, slotIds);
 
           ref.invalidate(programDayExercisesProvider(key));
-          for (int w = 0; w < widget.meso.numWeeks; w++) {
-            ref.invalidate(dayPlanProvider(DayKey(widget.meso.id, w, dayIdx)));
-            ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, w)));
+          for (int w = 0; w < meso.numWeeks; w++) {
+            ref.invalidate(dayPlanProvider(DayKey(meso.id, w, dayIdx)));
+            ref.invalidate(weekTargetsProvider(WeekKey(meso.id, w)));
           }
           if (!context.mounted) return;
           Navigator.pop(context);
@@ -1006,9 +922,9 @@ class _TimelineViewState extends ConsumerState<_TimelineView>
       isScrollControlled: true,
       maxHeightFraction: 0.9,
       child: MesoEditSheet(
-        mesoId: widget.meso.id,
+        mesoId: meso.id,
         weekIdx: weekIdx,
-        numWeeks: widget.meso.numWeeks,
+        numWeeks: meso.numWeeks,
         slotId: item.slot.id,
         exerciseName: item.name,
         group: group,
@@ -1026,8 +942,6 @@ class _TimelineRow extends StatelessWidget {
   final Map<int, Map<String, WeekTarget>> allTargets;
   final SGPalette palette;
   final Brightness brightness;
-  final int? highlightedWeekIdx;
-  final Animation<double> highlightAnimation;
   final VoidCallback onNameTap;
   final void Function(int weekIdx, WeekTarget? target) onCellTap;
 
@@ -1039,8 +953,6 @@ class _TimelineRow extends StatelessWidget {
     required this.allTargets,
     required this.palette,
     required this.brightness,
-    required this.highlightedWeekIdx,
-    required this.highlightAnimation,
     required this.onNameTap,
     required this.onCellTap,
   });
@@ -1067,29 +979,19 @@ class _TimelineRow extends StatelessWidget {
           // Week cells
           ...List.generate(numWeeks, (w) {
             final target = allTargets[w]?[item.slot.id];
-            final isHighlighted = highlightedWeekIdx == w;
             return Consumer(builder: (context, ref, _) {
               final isDeload =
                   ref.watch(isDeloadWeekProvider(WeekKey(mesoId, w)));
-              return AnimatedBuilder(
-                animation: highlightAnimation,
-                builder: (context, _) {
-                  return TimelineCell(
-                    reps: target?.reps,
-                    rir: target?.rir,
-                    bgColor: isDeload
-                        ? palette.warn.withValues(alpha: 0.08)
-                        : group.tint(brightness).withValues(alpha: 0.5),
-                    borderColor: isHighlighted
-                        ? palette.accent
-                            .withValues(alpha: 0.8 * highlightAnimation.value)
-                        : palette.border,
-                    borderWidth:
-                        isHighlighted ? 1.5 * highlightAnimation.value : 0.5,
-                    palette: palette,
-                    onTap: () => onCellTap(w, target),
-                  );
-                },
+              return TimelineCell(
+                reps: target?.reps,
+                rir: target?.rir,
+                bgColor: isDeload
+                    ? palette.warn.withValues(alpha: 0.08)
+                    : group.tint(brightness).withValues(alpha: 0.5),
+                borderColor: palette.border,
+                borderWidth: 0.5,
+                palette: palette,
+                onTap: () => onCellTap(w, target),
               );
             });
           }),

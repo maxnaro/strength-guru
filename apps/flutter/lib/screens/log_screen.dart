@@ -38,7 +38,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       ref.read(_setDraftsProvider);
 
   late PageController _pageController;
-  bool _isAnimatingPage = false;
+  Uri? _animatedLocation;
+  bool _jumpingPage = false;
   bool _saving = false;
   final _afterSave = Stopwatch();
 
@@ -108,16 +109,37 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     }
   }
 
-  void _onPageChanged(int page, Mesocycle meso) {
-    if (_isAnimatingPage) return;
-    final weekIdx = page ~/ 7;
-    final dayIdx = page % 7;
-    // Defer the provider update to avoid 'modifying provider during build' if triggered by layout
+  void _selectDay(DayKey day, Uri location) {
+    if (_pageController.hasClients &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _animatedLocation = location;
+      _pageController
+          .animateToPage(
+            day.weekIdx * 7 + day.dayIdx,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+          )
+          .whenComplete(() {
+            if (identical(_animatedLocation, location)) {
+              _animatedLocation = null;
+              if (mounted) setState(() {});
+            }
+          });
+    }
+    widget.onNavigate(location);
+  }
+
+  void _onPageChanged(int page, Mesocycle meso, DayKey effective) {
+    final day = DayKey(meso.id, page ~/ 7, page % 7);
+    if (_animatedLocation != null || _jumpingPage || day == effective) return;
+    final route = widget.route;
+    // Defer the route update if page selection was reported during layout.
     Future.microtask(() {
-      if (mounted) {
-        widget.onNavigate(
-          WorkoutRoute.session(DayKey(meso.id, weekIdx, dayIdx)),
-        );
+      if (mounted &&
+          identical(route, widget.route) &&
+          _pageController.hasClients &&
+          _pageController.page?.round() == page) {
+        widget.onNavigate(WorkoutRoute.session(day));
       }
     });
   }
@@ -227,16 +249,21 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       return _exercisePanel(meso, effective, panel);
     }
 
+    final interrupted =
+        _animatedLocation != null && _animatedLocation != widget.route.uri;
+    if (interrupted) _animatedLocation = null;
+    final route = widget.route;
     // Sync PageController with effective DayKey AFTER build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (!identical(route, widget.route)) return;
       final targetPage = effective.weekIdx * 7 + effective.dayIdx;
       if (_pageController.hasClients &&
-          _pageController.page?.round() != targetPage &&
-          !_isAnimatingPage) {
-        _isAnimatingPage = true;
+          (interrupted || _pageController.page?.round() != targetPage) &&
+          _animatedLocation == null) {
+        _jumpingPage = true;
         _pageController.jumpToPage(targetPage);
-        _isAnimatingPage = false;
+        _jumpingPage = false;
       }
     });
 
@@ -281,7 +308,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
             onTapToday: today == null
                 ? null
                 : () {
-                    widget.onNavigate(
+                    _selectDay(
+                      today,
                       WorkoutRoute.session(meso.isActive ? null : today),
                     );
                   },
@@ -289,14 +317,18 @@ class _LogScreenState extends ConsumerState<LogScreen> {
           _DayPickerStrip(
             meso: meso,
             effective: effective,
-            onDaySelected: (weekIdx, dayIdx) => widget.onNavigate(
-              WorkoutRoute.session(DayKey(meso.id, weekIdx, dayIdx)),
-            ),
+            onDaySelected: (weekIdx, dayIdx) {
+              final day = DayKey(meso.id, weekIdx, dayIdx);
+              if (day != effective) _selectDay(day, WorkoutRoute.session(day));
+            },
           ),
           Expanded(
             child: PageView.builder(
               controller: _pageController,
-              onPageChanged: (page) => _onPageChanged(page, meso),
+              physics: _animatedLocation == null
+                  ? null
+                  : const NeverScrollableScrollPhysics(),
+              onPageChanged: (page) => _onPageChanged(page, meso, effective),
               itemCount: meso.numWeeks * 7,
               itemBuilder: (context, index) {
                 final pageWeekIdx = index ~/ 7;
@@ -694,30 +726,36 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
                 itemCount: widget.meso.numWeeks,
                 itemBuilder: (ctx, i) {
                   final active = widget.effective.weekIdx == i;
-                  return GestureDetector(
+                  return Semantics(
                     key: _weekKeys[i],
-                    onTap: () =>
-                        widget.onDaySelected(i, widget.effective.dayIdx),
-                    child: Container(
-                      margin: const EdgeInsets.only(
-                        right: 8,
-                        top: 8,
-                        bottom: 8,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: active ? p.text : p.chipBg,
-                        borderRadius: BorderRadius.circular(SGRadius.chip),
-                      ),
-                      child: Center(
-                        child: Text(
-                          'WEEK ${i + 1}',
-                          style: SGText.mono(
-                            11,
-                            color: active ? p.bg : p.textDim,
-                            weight: active
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                    label: 'WEEK ${i + 1}',
+                    button: true,
+                    selected: active,
+                    child: GestureDetector(
+                      onTap: () =>
+                          widget.onDaySelected(i, widget.effective.dayIdx),
+                      child: Container(
+                        margin: const EdgeInsets.only(
+                          right: 8,
+                          top: 8,
+                          bottom: 8,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        decoration: BoxDecoration(
+                          color: active ? p.text : p.chipBg,
+                          borderRadius: BorderRadius.circular(SGRadius.chip),
+                        ),
+                        child: Center(
+                          child: Text(
+                            'WEEK ${i + 1}',
+                            semanticsLabel: '',
+                            style: SGText.mono(
+                              11,
+                              color: active ? p.bg : p.textDim,
+                              weight: active
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
                           ),
                         ),
                       ),

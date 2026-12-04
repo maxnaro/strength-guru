@@ -117,10 +117,6 @@ final llmServiceProvider = Provider<LlmService>((ref) {
 
 final tabIndexProvider = StateProvider<int>((ref) => 0);
 
-final selectedLogDayProvider = StateProvider<DayKey?>((ref) => null);
-
-final timelineRequestedWeekProvider = StateProvider<int?>((ref) => null);
-
 // ── Meso providers ────────────────────────────────────────────────────────────
 
 final activeMesoProvider = StreamProvider<Mesocycle?>((ref) {
@@ -175,15 +171,6 @@ DayKey? todayKeyFor(Mesocycle meso) {
   final dayIdx = (now.weekday - 1) % 7; // 0=Mon, 6=Sun
   return DayKey(meso.id, weekIdx, dayIdx);
 }
-
-// ── Hero key (Sticky to today) ───────────────────────────────────────────────
-
-final heroKeyProvider = Provider<DayKey?>((ref) {
-  final selectedLogDay = ref.watch(selectedLogDayProvider);
-  if (selectedLogDay != null) return selectedLogDay;
-
-  return ref.watch(todayKeyProvider);
-});
 
 // ── Day plan provider ─────────────────────────────────────────────────────────
 
