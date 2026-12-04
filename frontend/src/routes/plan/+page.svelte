@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { getAppContext } from "$lib/app/context";
   import { ReplicaEditor } from "$lib/domain/plan-adapters";
   import { truth, type Row } from "$lib/domain/training";
@@ -27,7 +28,7 @@
 {:else}
   <main>
     <ScreenHeader back="/" title="Edit plan" />
-    <p class="empty">There is no active plan. Choose one in <a href="/plans">Plans</a>.</p>
+    <p class="empty">There is no active plan. Choose one in <a href={appPath("/plans")}>Plans</a>.</p>
   </main>
 {/if}
 

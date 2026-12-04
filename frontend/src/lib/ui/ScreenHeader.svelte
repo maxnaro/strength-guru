@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import type { Snippet } from "svelte";
   import SyncIndicator from "$lib/screens/session/SyncIndicator.svelte";
   let {
@@ -15,7 +16,7 @@
 </script>
 
 <header>
-  {#if back}<a class="back" href={back} aria-label="Back">&larr;</a>{/if}
+  {#if back}<a class="back" href={appPath(back)} aria-label="Back">&larr;</a>{/if}
   <div class="text">
     <h1>{title}</h1>
     {#if sub}<div class="sub">{sub}</div>{/if}

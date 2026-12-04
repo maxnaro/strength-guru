@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { getAppContext } from "$lib/app/context";
   const { training } = getAppContext();
 
@@ -15,7 +16,7 @@
   });
 </script>
 
-<a class="sync" href="/sync" data-sync-state={view.state}>
+<a class="sync" href={appPath("/sync")} data-sync-state={view.state}>
   {#if view.text}
     {#if view.state === "conflict"}<span class="mark" aria-hidden="true">&#9650;</span>{/if}
     <span class="visible">{view.text}</span>

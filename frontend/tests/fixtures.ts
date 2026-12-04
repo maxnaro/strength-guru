@@ -6,7 +6,7 @@ export async function signIn(
   subject = 'demo-owner',
   invite?: string,
 ) {
-  const start = await request.post('/api/v1/auth/login', {
+  const start = await request.post(new URL('/api/v1/auth/login', origin).href, {
     headers: { origin },
     data: { invite },
   });
@@ -15,7 +15,7 @@ export async function signIn(
   if (target.hostname !== '127.0.0.1') throw new Error('Expected disposable test issuer');
   target.searchParams.set('test_subject', subject);
   await request.get(target.toString());
-  return request.get('/api/v1/auth/session');
+  return request.get(new URL('/api/v1/auth/session', origin).href);
 }
 
 export const test = base.extend({

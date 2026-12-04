@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { goto } from "$app/navigation";
   import { getAppContext } from "$lib/app/context";
   import { DraftEditor } from "$lib/domain/plan-adapters";
@@ -25,7 +26,7 @@
   const start = () => void run(() => jobs.importReview());
   async function discard() {
     await run(() => jobs.discard());
-    await goto("/new");
+    await goto(appPath("/new"));
   }
   const fix = (selected: Row[]) => void run(() => jobs.fix(selected));
 </script>
@@ -52,7 +53,7 @@
   <main>
     <ScreenHeader back="/new" title="Review plan" />
     <p class="empty">There is no plan to review. Describe or import one to start.</p>
-    <div class="new"><Button onclick={() => goto("/new")}>New plan</Button></div>
+    <div class="new"><Button onclick={() => goto(appPath("/new"))}>New plan</Button></div>
   </main>
 {/if}
 

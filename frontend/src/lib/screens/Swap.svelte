@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getAppContext } from "$lib/app/context";
@@ -100,7 +101,7 @@
         await training.command("setDayOverride", { mesoId: meso!.id, weekIdx: -1, dayIdx: day!, slotIds: ids });
       slotId = created.id;
     });
-    if (ok) void goto(back(`${slotId}:0`), { replaceState: true });
+    if (ok) void goto(appPath(back(`${slotId}:0`)), { replaceState: true });
   }
   const choose = (e: Row) => swap(async () => e);
   const addCustom = () =>

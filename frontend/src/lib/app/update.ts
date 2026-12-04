@@ -1,4 +1,5 @@
 import { writable, type Readable } from "svelte/store";
+import { appPath } from "./paths";
 
 /**
  * Service-worker registration and update tracking, moved from TrainingApp.
@@ -12,7 +13,7 @@ export function createServiceWorkerUpdates(assertActive: () => void = () => {}) 
   function start(): () => void {
     if (!("serviceWorker" in navigator)) return () => {};
     navigator.serviceWorker
-      .register("/sw.js", { type: "module" })
+      .register(appPath("/sw.js"), { type: "module" })
       .then((r) => {
         worker = r;
         ready.set(!!r.waiting);

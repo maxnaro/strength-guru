@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from "$lib/app/paths";
   import { goto } from "$app/navigation";
   import { getAppContext } from "$lib/app/context";
   import { LOCKED, jobPage, type JobState } from "$lib/app/jobs";
@@ -58,7 +59,7 @@
       await training.command("activateMeso", { id });
     });
     busy = false;
-    if (ok) await goto("/plan");
+    if (ok) await goto(appPath("/plan"));
   }
 </script>
 

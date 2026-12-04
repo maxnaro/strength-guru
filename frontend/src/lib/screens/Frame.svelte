@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath, appRoute } from "$lib/app/paths";
   import { onMount, type Snippet } from "svelte";
   import { writable } from "svelte/store";
   import { afterNavigate, goto } from "$app/navigation";
@@ -45,7 +46,8 @@
         aiAvailable: ai.aiAvailable,
         accountId: account.id,
         signal: account.signal,
-        navigate: (path) => goto(path),
+        here: () => appRoute(page.url.pathname),
+        navigate: (path) => goto(appPath(path)),
       }),
       signOut,
     };
@@ -84,9 +86,9 @@
 </script>
 
 <header class="bar">
-  <a class="brand" href="/" aria-label="Strength Guru home"><Logo size={24} wordmark /></a>
+  <a class="brand" href={appPath("/")} aria-label="Strength Guru home"><Logo size={24} wordmark /></a>
   <nav aria-label="Main">
-    {#each menuLinks as link (link.href)}<a href={link.href}>{link.label}</a>{/each}
+    {#each menuLinks as link (link.href)}<a href={appPath(link.href)}>{link.label}</a>{/each}
   </nav>
 </header>
 

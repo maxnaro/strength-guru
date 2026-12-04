@@ -35,7 +35,10 @@ const child = spawn(dart, ['run', 'bin/server.dart'], {
   env: {
     ...process.env,
     DATA_DIR: data,
-    WEB_ROOT: resolve('build'),
+    WEB_ROOT: resolve(process.env.STAGING_FLUTTER_WEB_ROOT || 'build'),
+    ...(process.env.STAGING_LEGACY_WEB_ROOT && {
+      LEGACY_WEB_ROOT: resolve(process.env.STAGING_LEGACY_WEB_ROOT),
+    }),
     PORT: port,
     APP_ORIGIN: appOrigin,
     OIDC_ISSUER: issuer,

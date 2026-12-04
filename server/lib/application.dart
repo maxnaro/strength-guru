@@ -40,6 +40,31 @@ Future<Map<String, dynamic>> readJson(Request request) async =>
       jsonDecode(utf8.decode(await readBytes(request))) as Map,
     );
 
+const _compressedAssetMime = {
+  'js': 'text/javascript',
+  'mjs': 'text/javascript',
+  'wasm': 'application/wasm',
+  'ttf': 'font/ttf',
+  'otf': 'font/otf',
+};
+
+bool _acceptsGzip(String? header) {
+  double? gzip;
+  double? wildcard;
+  for (final encoding in (header ?? '').toLowerCase().split(',')) {
+    final parts = encoding.trim().split(';');
+    final name = parts.first.trim();
+    final quality = parts
+        .skip(1)
+        .map((part) => part.trim())
+        .firstWhere((part) => part.startsWith('q='), orElse: () => 'q=1');
+    final value = double.tryParse(quality.substring(2)) ?? 0;
+    if (name == 'gzip') gzip = value;
+    if (name == '*') wildcard = value;
+  }
+  return (gzip ?? wildcard ?? 0) > 0;
+}
+
 Handler accountApplication({
   Store? store,
   Jobs? jobs,
@@ -48,6 +73,7 @@ Handler accountApplication({
   required String origin,
   required String webRoot,
   String? flutterWebRoot,
+  String? legacyWebRoot,
 }) {
   final router = Router();
   router.get('/api/v1/health', (_) => jsonResponse({'ok': true}));
@@ -176,10 +202,53 @@ Handler accountApplication({
       },
     );
   });
-  final static = createStaticHandler(webRoot, defaultDocument: 'index.html');
-  final flutterStatic = flutterWebRoot == null
-      ? null
-      : createStaticHandler(flutterWebRoot, defaultDocument: 'index.html');
+  Handler appFiles(String root) {
+    final files = createStaticHandler(root, defaultDocument: 'index.html');
+    // Flutter's build emits sidecars next to its offline asset manifest.
+    final hasCompressedAssets = File('$root/precache.json').existsSync();
+    return (request) async {
+      final path = request.url.path;
+      final mime = hasCompressedAssets
+          ? _compressedAssetMime[path.split('.').last]
+          : null;
+      const vary = {'vary': 'Accept-Encoding'};
+      if (mime != null &&
+          !request.headers.containsKey('range') &&
+          _acceptsGzip(request.headers['accept-encoding'])) {
+        final segments = [...request.url.pathSegments];
+        segments.last += '.gz';
+        final sidecar = await files(
+          Request(
+            request.method,
+            request.requestedUri.replace(pathSegments: segments),
+            headers: request.headersAll,
+          ),
+        );
+        if (sidecar.statusCode == 200 || sidecar.statusCode == 304) {
+          return sidecar.change(
+            headers: {
+              ...vary,
+              'content-encoding': 'gzip',
+              'content-type': mime,
+            },
+          );
+        }
+      }
+      final plain = await files(request);
+      final response = mime == null ? plain : plain.change(headers: vary);
+      if (response.statusCode != 404 || path.contains('.')) {
+        return response;
+      }
+      return Response.ok(
+        await File('$root/index.html').readAsBytes(),
+        headers: {'content-type': 'text/html'},
+      );
+    };
+  }
+
+  final rootFiles = appFiles(webRoot);
+  final flutterFiles = flutterWebRoot == null ? null : appFiles(flutterWebRoot);
+  final legacyFiles = legacyWebRoot == null ? null : appFiles(legacyWebRoot);
   return (Request request) async {
     try {
       if (!['GET', 'HEAD'].contains(request.method)) {
@@ -196,32 +265,22 @@ Handler accountApplication({
       }
       var response = await router.call(request);
       final path = request.url.path;
-      final isFlutter = path == 'flutter' || path.startsWith('flutter/');
-      if (response.statusCode == 404 && isFlutter && flutterStatic != null) {
-        if (path == 'flutter') {
-          return Response.seeOther('/flutter/');
-        }
-        final flutterRequest = request.change(path: 'flutter/');
-        response = await flutterStatic(flutterRequest);
-        if (response.statusCode == 404 &&
-            !flutterRequest.url.path.contains('.')) {
-          response = Response.ok(
-            await File('$flutterWebRoot/index.html').readAsBytes(),
-            headers: {'content-type': 'text/html'},
-          );
+      final mount = path.split('/').first;
+      if (response.statusCode == 404 &&
+          (request.method == 'GET' || request.method == 'HEAD')) {
+        if (mount == 'flutter' || mount == 'legacy') {
+          final files = mount == 'legacy' ? legacyFiles : flutterFiles;
+          if (files != null) {
+            if (path == mount) {
+              final query = request.url.hasQuery ? '?${request.url.query}' : '';
+              return Response.seeOther('/$mount/$query');
+            }
+            response = await files(request.change(path: '$mount/'));
+          }
+        } else if (mount != 'api' && !path.startsWith('guide/')) {
+          response = await rootFiles(request);
         }
       }
-      if (response.statusCode == 404 && !isFlutter && !path.startsWith('api/'))
-        response = await static(request);
-      // Missing compiled assets must stay 404, rather than becoming HTML.
-      if (response.statusCode == 404 &&
-          !isFlutter &&
-          !path.startsWith('api/') &&
-          !path.contains('.'))
-        response = Response.ok(
-          await File('$webRoot/index.html').readAsBytes(),
-          headers: {'content-type': 'text/html'},
-        );
       final headers = <String, String>{
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'strict-origin-when-cross-origin',
@@ -233,7 +292,9 @@ Handler accountApplication({
         });
       if (!path.startsWith('api/') && !path.startsWith('guide/'))
         headers['cache-control'] =
-            response.statusCode == 200 && path.startsWith('_app/immutable/')
+            response.statusCode == 200 &&
+                (path.startsWith('_app/immutable/') ||
+                    path.startsWith('legacy/_app/immutable/'))
             ? 'public, max-age=31536000, immutable'
             : 'no-cache';
       return response.change(headers: headers);
@@ -263,6 +324,7 @@ Handler accountApplication({
 const _exactReturnPaths = {
   '/',
   '/today',
+  '/overview',
   '/log',
   '/meso',
   '/import',
@@ -281,6 +343,12 @@ const _nestedReturnPrefixes = [
   '/guide',
 ];
 
+bool _allowedReturnPath(String path) =>
+    _exactReturnPaths.contains(path) ||
+    _nestedReturnPrefixes.any(
+      (prefix) => path == prefix || path.startsWith('$prefix/'),
+    );
+
 String safeReturnPath(Object? value) {
   if (value is! String ||
       !value.startsWith('/') ||
@@ -292,10 +360,9 @@ String safeReturnPath(Object? value) {
   if (uri == null || uri.hasAuthority || uri.hasScheme) return '/';
   final path = uri.path;
   final allowed =
-      _exactReturnPaths.contains(path) ||
-      _nestedReturnPrefixes.any(
-        (prefix) => path == prefix || path.startsWith('$prefix/'),
-      );
+      _allowedReturnPath(path) ||
+      path.startsWith('/legacy/') &&
+          _allowedReturnPath(path.substring('/legacy'.length));
   return allowed ? value : '/';
 }
 
@@ -305,6 +372,7 @@ Handler application({
   required String origin,
   required String webRoot,
   String? flutterWebRoot,
+  String? legacyWebRoot,
 }) {
   final secure = Uri.parse(origin).scheme == 'https';
   final sessionCookie = secure ? '__Host-sg_session' : 'sg_session';
@@ -313,6 +381,7 @@ Handler application({
     origin: origin,
     webRoot: webRoot,
     flutterWebRoot: flutterWebRoot,
+    legacyWebRoot: legacyWebRoot,
   );
   const privatePaths = {'sync', 'commands', 'jobs', 'backups', 'guides', 'ai'};
   const accountHeader = 'x-strength-guru-account';
@@ -449,6 +518,7 @@ Handler application({
         origin: origin,
         webRoot: webRoot,
         flutterWebRoot: flutterWebRoot,
+        legacyWebRoot: legacyWebRoot,
         sessionActive: () async =>
             auth.session(token)?.account.id == account.id,
       )(request);

@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { appPath, appRoute } from "$lib/app/paths";
   import { onMount, type Snippet } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
@@ -48,7 +49,7 @@
   let expiryTimer: ReturnType<typeof setTimeout>;
   let bus: BroadcastChannel | undefined;
 
-  const pathname = $derived(page.url.pathname);
+  const pathname = $derived(appRoute(page.url.pathname));
   const fragment = $derived(pathname === "/invite" ? page.url.hash.slice(1) : "");
   const token = $derived(
     fragment.startsWith("token=")
@@ -271,8 +272,8 @@
     try {
       const url = page.url;
       const returnTo =
-        url.pathname === "/invite"
-          ? "/"
+        appRoute(url.pathname) === "/invite"
+          ? appPath("/")
           : url.pathname + (url.searchParams.has("authError") ? "" : url.search);
       const response = await fetch("/api/v1/auth/login", {
         method: "POST",
@@ -331,7 +332,7 @@
     <Logo size={150} />
     <h1 class="word">Strength Guru</h1>
     <p>You are signed in.</p>
-    <div class="actions"><Button onclick={() => goto("/")}>Open training</Button></div>
+    <div class="actions"><Button onclick={() => goto(appPath("/"))}>Open training</Button></div>
   </main>
 {:else if connection && training && loaded && cache}
   {#key connection}
@@ -376,7 +377,7 @@
       <div class="actions"><Button disabled={busy} onclick={signOut}>Retry sign-out</Button></div>
     {:else if pathname === "/invite" && !token}
       <p>This invitation link is incomplete.</p>
-      <div class="actions"><Button onclick={() => goto("/")}>Return to sign in</Button></div>
+      <div class="actions"><Button onclick={() => goto(appPath("/"))}>Return to sign in</Button></div>
     {:else}
       {#if token}<p>Sign in to accept your invitation.</p>{/if}
       <div class="actions"><Button disabled={busy} onclick={signIn}>Sign in</Button></div>
