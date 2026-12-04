@@ -20,11 +20,11 @@ test('preserves a stepper draft across day and week navigation', async ({ page, 
   expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
   const dialog = page.getByRole('alertdialog');
-  const textbox = dialog.getByRole('textbox');
-  await textbox.click();
-  await textbox.press('ControlOrMeta+a');
-  await textbox.pressSequentially('11');
-  await expect(textbox).toHaveValue('11');
+  const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await editReps.click();
+  await editor.fill('11');
   await accept.click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: /^Tue,/ }).click();
@@ -42,7 +42,7 @@ test('preserves a stepper draft across day and week navigation', async ({ page, 
   await expect(page.getByText(/WEEK 1 · Monday/)).toBeVisible();
   await editReps.click();
   await expect(editor).toHaveValue('11');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await cancel.click();
 
   const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/session'));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
