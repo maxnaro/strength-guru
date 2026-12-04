@@ -1,1 +1,6 @@
 /web/drift_worker.dart.js*
+
+# Web tooling
+/node_modules/
+/test-results/
+/playwright-report/

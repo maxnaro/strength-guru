@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../platform/web_mount.dart';
 import '../services/api.dart';
 
 class InvitationsScreen extends ConsumerStatefulWidget {
@@ -54,8 +53,7 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
     final api = ref.read(apiProvider);
     final result = await api.json('POST', 'auth/invites', body: {});
     if (!mounted) return;
-    final issued = Uri.parse(result['url'] as String);
-    final url = issued.replace(path: '${webMount}invite').toString();
+    final url = result['url'] as String;
     setState(() => _url = url);
     final list = await _fetchInvitations();
     if (!mounted) return;

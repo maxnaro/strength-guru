@@ -20,15 +20,11 @@ updates:
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "npm"
-    directory: "/frontend"
+    directory: "/apps/flutter"
     schedule:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
-    ignore:
-      # svelte-check currently requires TypeScript 5 or 6.
-      - dependency-name: "typescript"
-        versions: [">=7"]
     groups:
-      frontend-minor-and-patch:
+      web-tooling-minor-and-patch:
         update-types: ["minor", "patch"]

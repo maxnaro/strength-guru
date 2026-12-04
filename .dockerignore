@@ -8,8 +8,6 @@
 .env
 docs
 
-frontend/node_modules
-frontend/.svelte-kit
-frontend/build
-frontend/test-results
-frontend/playwright-report
+**/node_modules
+**/test-results
+**/playwright-report
