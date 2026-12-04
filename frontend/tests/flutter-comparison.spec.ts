@@ -70,7 +70,7 @@ test.describe('optional Flutter browser comparison', () => {
 
     let acknowledgementLost = false;
     if (browserName === 'chromium') {
-      await reopened.route('**/api/v1/commands', async route => {
+      await context.route('**/api/v1/commands', async route => {
         if (acknowledgementLost) {
           await route.continue();
           return;
@@ -104,8 +104,9 @@ test.describe('optional Flutter browser comparison', () => {
     // Focus Flutter's platform text editor before sending input events.
     const enterReps = async (value: string) => {
       await reps.click();
-      await page.keyboard.press('ControlOrMeta+A');
-      await page.keyboard.insertText(value);
+      const editor = page.locator('input:focus');
+      await editor.fill(value);
+      await expect(editor).toHaveValue(value);
     };
     await enterReps('11.5');
     await page.getByText('Log set 1', { exact: true }).first().click();
@@ -116,16 +117,20 @@ test.describe('optional Flutter browser comparison', () => {
     expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
     await enterReps('11');
+    await page.getByRole('textbox', { name: 'RIR', exact: true }).first().click();
     await page.getByRole('button', { name: /^Tue,/ }).click();
     await expect(page).toHaveURL(/d=1(?:&|$)/);
     await page.goBack();
     await expect(page).toHaveURL(/week=0&day=0/);
+    await expect(page.getByText(/WEEK 1 · Monday/)).toBeVisible();
     await reps.click();
     await expect(page.locator('input:focus')).toHaveValue('11');
 
     const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/session'));
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     expect((await refreshed).ok()).toBeTruthy();
+    await page.getByRole('textbox', { name: 'RIR', exact: true }).first().click();
+    await page.locator('input:focus').fill('2');
     await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
     await expect.poll(async () => {
@@ -139,7 +144,9 @@ test.describe('optional Flutter browser comparison', () => {
     await page.getByRole('button', { name: new RegExp(exercise.name) }).click();
     await expect(page).toHaveURL(/history\//);
     await expect(page.getByText('Est. 1RM', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: new RegExp(active.name + ' · 1 sets?') }).click();
+    const sessionLink = page.getByRole('button', { name: new RegExp(active.name + ' · 1 sets?') });
+    await expect(sessionLink).toBeVisible();
+    await sessionLink.evaluate(element => (element as HTMLElement).click());
     await expect(page).toHaveURL(/\?.*w=0&d=0/);
     await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
   });

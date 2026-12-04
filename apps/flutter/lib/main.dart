@@ -28,6 +28,7 @@ import 'screens/invitations_screen.dart';
 import 'screens/meso_screen.dart';
 
 void main() {
+  configureWorkoutLocation();
   runApp(
     kIsWeb
         ? const _AccountGate()
@@ -461,7 +462,9 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
       ),
       bottomNavigationBar: SGTabBar(
         currentIndex: index,
-        onTabChanged: (i) => _navigate(_tabLocation(i)),
+        onTabChanged: (i) {
+          if (i != _route.tab) _navigate(_tabLocation(i));
+        },
       ),
     );
   }
