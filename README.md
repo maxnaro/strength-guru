@@ -6,7 +6,7 @@ Strength Guru is a private, self-hosted strength tracker for desktop and mobile.
 | --- | --- |
 | <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="260" alt="Session screen showing a logged set and the next set ready"></a> | <a href="docs/screenshots/session-calendar.png"><img src="docs/screenshots/session-calendar.png" width="260" alt="Mesocycle calendar with a check mark on the Monday session after logging a set"></a> |
 
-*Flutter staging screenshots from an emulated iPhone 16.*
+*Flutter web screenshots from an emulated iPhone 16.*
 
 - Log sets offline and sync them when you reconnect.
 - Plan multiweek blocks with per-set targets and deload weeks.

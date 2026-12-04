@@ -8,7 +8,6 @@ import 'package:strength_guru_core/sync/protocol.dart';
 
 import '../platform/account_browser.dart';
 import '../platform/lifecycle.dart';
-import '../platform/web_mount.dart';
 import '../platform/workout_location.dart';
 import 'api.dart';
 
@@ -130,7 +129,7 @@ class AccountSession extends ChangeNotifier {
     return token == null || token.isEmpty ? null : token;
   }
 
-  void openTraining() => _browser.navigate(webMount);
+  void openTraining() => _browser.navigate('/');
 
   Future<void> refresh() async {
     if (_disposed || _refreshing || _signingOut || logoutPending) return;
@@ -256,7 +255,7 @@ class AccountSession extends ChangeNotifier {
                 (url.hasQuery && !url.queryParameters.containsKey('authError')
                     ? '?${url.query}'
                     : '')
-          : webMount;
+          : '/';
       final result = await _auth.json(
         'POST',
         'auth/login',

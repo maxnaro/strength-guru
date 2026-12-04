@@ -1,11 +1,15 @@
 {
-  "id": "/flutter/",
-  "name": "Strength Guru Flutter",
-  "short_name": "Strength Guru Flutter",
-  "start_url": "/flutter/",
-  "scope": "/flutter/",
+  "id": "/",
+  "name": "Strength Guru",
+  "short_name": "Strength Guru",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0e0f12",
   "theme_color": "#0e0f12",
-  "icons": [{"src": "app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+  "icons": [
+    { "src": "app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" },
+    { "src": "android-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "android-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
 }

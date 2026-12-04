@@ -1,6 +1,6 @@
 # Self-hosting Strength Guru
 
-The SvelteKit static web app and Dart API share one origin. The browser renders semantic HTML. Training data lives in SQLite on the server; the browser keeps an IndexedDB replica and a durable queue for offline set logging. Program editing and AI require connectivity. Each account has its own training database and browser replica. Sign-in uses OpenID Connect (OIDC). The first successful sign-in for each eligible identity creates a private account.
+The Flutter web app and Dart API share one origin. Training data lives in SQLite on the server; the browser keeps an IndexedDB replica and a durable queue for offline set logging. Program editing and AI require connectivity. Each account has its own training database and browser replica. Sign-in uses OpenID Connect (OIDC). The first successful sign-in for each eligible identity creates a private account.
 
 ## Start
 
@@ -123,111 +123,50 @@ APP_IMAGE=strength-guru:local docker compose up --pull never -d
 ```
 
 
-The production frontend lives in `frontend/`, using Node 24.22.3, Svelte 5, SvelteKit 3, TypeScript and the static adapter. Its `index.html` fallback is served by the existing Dart API process. No Node process runs in the production container.
+Flutter web lives in `apps/flutter/`. The Dart API serves its static build at
+the same origin. The build uses Node 24.22.3 to bundle the browser replica.
 
 ```sh
-cd frontend
+cd apps/flutter
 npm ci
-npm run check
 npm test
-npm run build
-cd ../server
+npm run build:replica -- "$PWD/build/replica"
+REPLICA_BRIDGE="$PWD/build/replica/replica-bridge.js" ./tool/build_web.sh
+cd ../../server
 dart pub get --enforce-lockfile
-dart run tool/browser_fixtures.dart --check
 dart analyze
 dart test
 ```
 
-Use Dart 3.14.0 for server checks. `server/tool/browser_fixtures.dart` generates the checked-in browser calculation fixtures by invoking the shared Dart progression queries against an in-memory database and the existing rep calculation functions. Review and regenerate those fixtures deliberately when domain behavior changes.
-
-For frontend development, start the API with disposable data and a matching `APP_ORIGIN`, then run `npm run dev` from `frontend/`. Vite proxies `/api` and `/guide` to port 18765. Production builds are served by Dart from `frontend/build`; `npm run preview` alone has no API.
+Use Dart 3.14.0 for server checks. The Docker build pins the Flutter toolchain.
 
 ### Automated browser checks
 
+With the web build in `apps/flutter/build/web` and the server dependencies installed:
+
 ```sh
-cd frontend
+cd apps/flutter
 npx playwright install chromium
-npm run build
 npm run test:browser
-npm run test:perf
-# Optional other engines after installing their browsers/dependencies:
+# Install the corresponding browser before running either command.
 TEST_BROWSER=firefox npm run test:browser
 TEST_BROWSER=webkit npm run test:browser
 ```
 
-The Playwright runner starts the real Dart server on loopback port 18765 with a temporary training directory and disabled inference. Its disposable OIDC provider uses the next port, 18766 by default. It refuses to reuse an existing server and deletes its temporary data on exit. It never connects to the deployed training profile. Set `DART_BIN` if Dart is outside `PATH`, `PLAYWRIGHT_BROWSERS_PATH` for an isolated browser cache, or `TEST_PORT` to use a different free port.
+The runner starts Dart with a seeded temporary training directory, disposable
+OIDC provider and disabled inference. Set `DART_BIN` if Dart is outside
+`PATH`, `TEST_PORT` to change the default port 18765, or `TEST_WEB_ROOT` to
+serve a different Flutter build. CI shares one Flutter build across Chromium,
+Firefox and WebKit, and retains browser results.
 
-The suite covers direct route loads, semantic controls and accessibility, offline cache startup, queued logging across page closure/reload, reconnect deduplication, concurrent tabs, lost acknowledgements, origin rejection, missing-asset 404s and dialogs. Browser traces/screenshots are retained on failure. `npm run test:perf` seeds 103 weeks of history in a disposable dataset (4,635 sets), then repeats the performance scenario five times and writes a median/p95 summary under `test-results/performance/`. Performance checks emulate a mobile viewport at 10 Mbps and 50 ms latency, recording cold/cached readiness, actual DOM feedback time for 20 local saves, and raw/gzip/Brotli artifact sizes. Results are written to Playwright's test output with an offline screenshot. `frontend/build/build-metrics.json` also records build artifact sizes; compressed sizes are estimates, not a promise of the proxy's transfer encoding.
+### Updates and local data
 
-CI runs frontend checks and builds the static site once, then shares that build with parallel Chromium, Firefox and WebKit jobs. Each job installs its own browser and Ubuntu dependencies and uploads its results. The Chromium job also runs the seeded performance checks. Dart API checks, including the shared calculation fixture check, run alongside the frontend jobs. Deploy the private server with Docker Compose.
+Keep the same public origin when upgrading so existing browser replicas remain
+available. Apply the waiting update from the sync panel after reviewing queued
+changes. The worker at `/sw.js` replaces the app asset cache on activation.
+IndexedDB and OPFS remain available. First installation needs a successful
+online launch before offline startup works.
 
-### Service worker and release checks
-
-The built service worker remains at `/sw.js` with scope `/`, replacing the earlier Flutter worker at the same URL. App updates wait for explicit application in the sync panel; queued changes must be resolved first. Activation removes previous Strength Guru asset caches while leaving IndexedDB and OPFS untouched. The new browser replica uses a separate IndexedDB database, `strength-guru-replica`. This cutover assumes existing training data is already synchronized to the server; it does not import unsynchronized legacy Drift replicas. Keep the same public origin and export any legacy pending work before upgrading a browser that still contains it.
-
-Retain `no-cache` for HTML, the worker and manifests. Content-hashed `/_app/immutable/` assets may use long-lived immutable caching. The worker excludes API and external guide routes from asset caching. First installation must finish online before offline startup can work.
-
-Physical-device release checks remain necessary: iOS 18+ Safari and Home Screen mode, keyboard and safe areas, theme appearance, cached offline reload, full browser/app termination with an offline set, and reconnection without duplicate logging. Check scrolling and edit dialogs on a small device and a desktop. Record real RTX 2070 inference memory and generation timings separately; browser tests disable inference.
-
-Acceptance targets: interactive Today screen within 5 seconds cold / 2 seconds cached at 10 Mbps and 50 ms RTT, with p95 local-save feedback below 100 ms. Chromium emulation measurements do not establish iPhone performance.
-
-Measured local results and remaining release checks are recorded in [the frontend parity evidence](frontend-parity.md).
-
-### Flutter cutover rehearsal
-
-Build the staging image to serve Flutter at `/` and Svelte at `/legacy/`.
-Rehearse with a disposable volume and a private HTTPS origin registered with
-your OIDC provider.
-
-```sh
-docker build --target flutter-staging -t strength-guru:flutter-staging .
-APP_IMAGE=strength-guru:flutter-staging docker compose up --pull never -d app
-```
-
-Start by running the pinned Svelte release on the rehearsal origin. With Svelte
-open, log a set offline. Reconnect without clearing site data, switch the host
-to the staging image, and apply the waiting update in the sync panel. Verify the
-set appears in Flutter and synchronizes once. Repeat with a set saved in Flutter,
-then switch back to the pinned Svelte image on the same volume and apply its
-browser update. Confirm the set in Svelte. During staging, `/legacy/` can open
-the shared account replica directly.
-
-If you used the opt-in A/B image, open Flutter's sync panel and choose
-**Recover comparison data** in the same browser profile and account. Saved job
-IDs can be recovered into Flutter. Export any remaining workout commands. To
-sync the archived workout queue, reopen the prior comparison image at the same
-origin and use its original `/flutter/` client. After it syncs, return to the
-staged image and verify the sets in Flutter.
-
-Repeat the worker update and offline launch in Safari and Home Screen mode on a
-physical iPhone. Record the result before switching the production image.
-
-### Mobile frontend comparison
-
-Build the opt-in image from the same commit for both frontends.
-
-```sh
-docker build --target comparison -t strength-guru:comparison .
-APP_IMAGE=strength-guru:comparison docker compose up --pull never -d app
-```
-
-Rehearse on a separate Compose project and training volume with a private
-HTTPS hostname and an OIDC client registered for that hostname. Sign in,
-bookmark `/` for SvelteKit and `/flutter/` for Flutter, and open each online
-once to initialize its local replica and install its service worker.
-
-Log a set in one client, wait for sync, and verify it in the other. Repeat
-with an edit and with an offline set that survives closing and reopening the
-browser. Confirm that reconnecting records the set once. Check the keyboard,
-scrolling, and past sessions on the phone before using the live account.
-
-Before deploying the comparison image on the live hostname, sync pending
-edits and back up the training volume. Apply the SvelteKit app update before
-opening Flutter. Both clients use the same server account. Switch after
-syncing when you want the last edits to appear in the other client. For
-rollback, sync or export Flutter’s pending edits, use the SvelteKit bookmark,
-and redeploy the previous image against the same volume.
-
-Compare four similar workouts in SvelteKit, Flutter, Flutter, SvelteKit order
-on the same phone. Note startup time, taps or mistakes, keyboard friction, and
-which client you would choose for the next workout.
+On a physical iPhone, check Safari and Home Screen launches, the keyboard and
+safe areas, offline reload and synchronization of a set after termination and
+reconnection.

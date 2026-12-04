@@ -72,8 +72,6 @@ Handler accountApplication({
   Future<bool> Function()? sessionActive,
   required String origin,
   required String webRoot,
-  String? flutterWebRoot,
-  String? legacyWebRoot,
 }) {
   final router = Router();
   router.get('/api/v1/health', (_) => jsonResponse({'ok': true}));
@@ -256,8 +254,6 @@ Handler accountApplication({
   }
 
   final rootFiles = appFiles(webRoot);
-  final flutterFiles = flutterWebRoot == null ? null : appFiles(flutterWebRoot);
-  final legacyFiles = legacyWebRoot == null ? null : appFiles(legacyWebRoot);
   return (Request request) async {
     try {
       if (!['GET', 'HEAD'].contains(request.method)) {
@@ -274,21 +270,12 @@ Handler accountApplication({
       }
       var response = await router.call(request);
       final path = request.url.path;
-      final mount = path.split('/').first;
       if (response.statusCode == 404 &&
-          (request.method == 'GET' || request.method == 'HEAD')) {
-        if (mount == 'flutter' || mount == 'legacy') {
-          final files = mount == 'legacy' ? legacyFiles : flutterFiles;
-          if (files != null) {
-            if (path == mount) {
-              final query = request.url.hasQuery ? '?${request.url.query}' : '';
-              return Response.seeOther('/$mount/$query');
-            }
-            response = await files(request.change(path: '$mount/'));
-          }
-        } else if (mount != 'api' && !path.startsWith('guide/')) {
-          response = await rootFiles(request);
-        }
+          (request.method == 'GET' || request.method == 'HEAD') &&
+          path != 'api' &&
+          !path.startsWith('api/') &&
+          !path.startsWith('guide/')) {
+        response = await rootFiles(request);
       }
       final headers = <String, String>{
         'x-content-type-options': 'nosniff',
@@ -300,12 +287,7 @@ Handler accountApplication({
           'cross-origin-embedder-policy': 'credentialless',
         });
       if (!path.startsWith('api/') && !path.startsWith('guide/'))
-        headers['cache-control'] =
-            response.statusCode == 200 &&
-                (path.startsWith('_app/immutable/') ||
-                    path.startsWith('legacy/_app/immutable/'))
-            ? 'public, max-age=31536000, immutable'
-            : 'no-cache';
+        headers['cache-control'] = 'no-cache';
       return response.change(headers: headers);
     } on ProtocolException catch (e) {
       return jsonResponse({'code': e.code, 'message': e.message}, e.status);
@@ -341,7 +323,6 @@ const _exactReturnPaths = {
 };
 
 const _nestedReturnPrefixes = [
-  '/flutter',
   '/plan',
   '/plans',
   '/new',
@@ -367,12 +348,7 @@ String safeReturnPath(Object? value) {
     return '/';
   final uri = Uri.tryParse(value);
   if (uri == null || uri.hasAuthority || uri.hasScheme) return '/';
-  final path = uri.path;
-  final allowed =
-      _allowedReturnPath(path) ||
-      path.startsWith('/legacy/') &&
-          _allowedReturnPath(path.substring('/legacy'.length));
-  return allowed ? value : '/';
+  return _allowedReturnPath(uri.path) ? value : '/';
 }
 
 Handler application({
@@ -380,18 +356,11 @@ Handler application({
   required AuthRegistry auth,
   required String origin,
   required String webRoot,
-  String? flutterWebRoot,
-  String? legacyWebRoot,
 }) {
   final secure = Uri.parse(origin).scheme == 'https';
   final sessionCookie = secure ? '__Host-sg_session' : 'sg_session';
   final flowCookie = secure ? '__Host-sg_oidc' : 'sg_oidc';
-  final public = accountApplication(
-    origin: origin,
-    webRoot: webRoot,
-    flutterWebRoot: flutterWebRoot,
-    legacyWebRoot: legacyWebRoot,
-  );
+  final public = accountApplication(origin: origin, webRoot: webRoot);
   const privatePaths = {'sync', 'commands', 'jobs', 'backups', 'guides', 'ai'};
   const accountHeader = 'x-strength-guru-account';
 
@@ -526,8 +495,6 @@ Handler application({
         backups: data.backups,
         origin: origin,
         webRoot: webRoot,
-        flutterWebRoot: flutterWebRoot,
-        legacyWebRoot: legacyWebRoot,
         sessionActive: () async =>
             auth.session(token)?.account.id == account.id,
       )(request);
