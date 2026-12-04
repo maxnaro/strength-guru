@@ -1,6 +1,10 @@
 import 'dart:js_interop';
 
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:web/web.dart' as web;
+
+// The workout router owns browser history. Material routes still manage dialogs.
+void configureWorkoutLocation() => setUrlStrategy(null);
 
 Uri workoutLocation() {
   final current = Uri.base;
