@@ -218,6 +218,20 @@ final dayGroupProvider = FutureProvider.family<MuscleGroup, DayKey>((
   return MuscleGroupX.primaryFromGroups(items.map((e) => e.group).toList());
 });
 
+final calendarDayGroupsProvider = StreamProvider.autoDispose
+    .family<Map<(int, int), MuscleGroup>, (String, int)>((ref, key) {
+      final (mesoId, numWeeks) = key;
+      return ref
+          .watch(dbProvider)
+          .watchCalendarDayGroups(mesoId, numWeeks)
+          .map(
+            (groups) => {
+              for (final entry in groups.entries)
+                entry.key: MuscleGroupX.primaryFromGroups(entry.value),
+            },
+          );
+    });
+
 final programDayExercisesProvider =
     FutureProvider.family<List<ExerciseSlotWithExercise>, ProgramDayKey>((
       ref,

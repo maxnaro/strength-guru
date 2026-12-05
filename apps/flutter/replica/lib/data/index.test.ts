@@ -136,7 +136,9 @@ describe("durable online commands", () => {
       weekIdx: 0,
       dayIdx: 0,
     });
+    const pendingView = state.tables;
     await training.sync().catch(() => {});
+    expect(state.tables).toBe(pendingView);
     expect(storage.writes.canonical).toBe(before);
     expect(state.tables.session_logs).toHaveLength(1);
     storage.failNextWrite();

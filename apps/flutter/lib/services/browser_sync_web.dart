@@ -2,14 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
-import 'package:collection/collection.dart';
 import 'package:strength_guru_core/sync/client.dart';
-import 'package:strength_guru_core/sync/storage.dart';
 
 import '../db/database.dart';
 import 'archived_flutter.dart';
 import 'archived_flutter_web.dart';
 import 'browser_sync.dart';
+import 'browser_training_projection.dart';
 
 @JS('StrengthGuruReplica.open')
 external _Replica _openReplica(
@@ -55,8 +54,8 @@ class _BrowserSync extends BrowserSync {
   bool _ready = false;
   bool _closed = false;
   Future<void> _projection = Future.value();
-  Map<String, dynamic>? _latestTables;
-  Map<String, Map<String, Map<String, dynamic>>> _projectedTables = {};
+  ({Map<String, dynamic> tables, String? epoch})? _latestSnapshot;
+  late final _trainingProjection = BrowserTrainingProjection(db);
   Object? _projectionError;
 
   _Replica get _shared {
@@ -79,7 +78,7 @@ class _BrowserSync extends BrowserSync {
     message = state['error'] as String?;
     epoch = state['epoch'] as String?;
     if (state['tables'] case final Map<String, dynamic> tables) {
-      _latestTables = tables;
+      _latestSnapshot = (tables: tables, epoch: epoch);
       _queueProjection();
     } else {
       events.add(null);
@@ -88,51 +87,26 @@ class _BrowserSync extends BrowserSync {
 
   void _queueProjection() {
     _projection = _projection.then((_) async {
-      final tables = _latestTables;
-      if (_closed || tables == null) return;
-      _latestTables = null;
+      final snapshot = _latestSnapshot;
+      if (_closed || snapshot == null) return;
+      _latestSnapshot = null;
       try {
-        final incoming = {
-          for (final entry in trainingKeys.entries)
-            entry.key: {
-              for (final row
-                  in (tables[entry.key] as List).cast<Map<String, dynamic>>())
-                jsonEncode([for (final column in entry.value) row[column]]):
-                    row,
-            },
-        };
-        await db.batch((batch) async {
-          for (final table in trainingKeys.keys.toList().reversed) {
-            final keys = trainingKeys[table]!;
-            for (final previous
-                in _projectedTables[table]?.entries ?? const []) {
-              if (!incoming[table]!.containsKey(previous.key)) {
-                batch.customStatement(
-                  'DELETE FROM "$table" WHERE ${keys.map((key) => '"$key" = ?').join(' AND ')}',
-                  [for (final key in keys) previous.value[key]],
-                );
-              }
-            }
-          }
-          for (final table in trainingKeys.keys) {
-            await upsertRawRows(db, batch, table, [
-              for (final row in incoming[table]!.entries)
-                if (!const MapEquality<String, dynamic>().equals(
-                  _projectedTables[table]?[row.key],
-                  row.value,
-                ))
-                  row.value,
-            ]);
-          }
-        });
-        _projectedTables = incoming;
+        final update = await _trainingProjection.apply(
+          snapshot.tables,
+          snapshot.epoch,
+        );
         _projectionError = null;
-        if (!_closed) {
-          db.markTablesUpdated(db.allTables.toSet());
-          dataVersion++;
+        if (!_closed && update != null) {
+          db.markTablesUpdated({
+            for (final table in db.allTables)
+              if (update.replaced ||
+                  update.tables.contains(table.actualTableName))
+                table,
+          });
+          projectionUpdates.add(update);
         }
       } catch (error) {
-        _latestTables ??= tables;
+        _latestSnapshot ??= snapshot;
         _projectionError = error;
       }
       if (!_closed) events.add(null);
@@ -150,7 +124,7 @@ class _BrowserSync extends BrowserSync {
     if (!_ready) await _shared.sync().toDart;
     if (!_ready)
       throw StateError('Connect once to download your training data.');
-    if (_latestTables != null) _queueProjection();
+    if (_latestSnapshot != null) _queueProjection();
     await _waitForProjection();
     db.mutationDispatcher = _dispatch;
   }
@@ -178,7 +152,7 @@ class _BrowserSync extends BrowserSync {
   @override
   Future<void> synchronize() async {
     await _shared.sync().toDart;
-    if (_latestTables != null) _queueProjection();
+    if (_latestSnapshot != null) _queueProjection();
     await _waitForProjection();
   }
 
@@ -267,6 +241,7 @@ class _BrowserSync extends BrowserSync {
   void close() {
     _closed = true;
     _replica?.close();
+    unawaited(projectionUpdates.close());
     unawaited(events.close());
   }
 }

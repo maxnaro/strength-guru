@@ -24,6 +24,9 @@ Future<void> main() async {
     final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
     final start = monday.subtract(const Duration(days: 103 * 7));
     final slots = (await db.select(db.exerciseSlots).get()).take(5).toList();
+    final leaveFirstMondayUnlogged =
+        Platform.environment['TEST_MOBILE_PERF'] == '1';
+    var sessionCount = 0;
     await db.transaction(() async {
       await (db.update(
         db.mesocycles,
@@ -44,6 +47,8 @@ Future<void> main() async {
       }
       for (var week = 0; week < 103; week++) {
         for (final day in [0, 2, 4]) {
+          // Leave the visible Monday unlogged for the first-set timing run.
+          if (week == 0 && day == 0 && leaveFirstMondayUnlogged) continue;
           final logged = start.add(Duration(days: week * 7 + day));
           final session = await db.getOrCreateSessionLog(
             meso.id,
@@ -51,6 +56,7 @@ Future<void> main() async {
             day,
             startedAt: logged,
           );
+          sessionCount++;
           for (final slot in slots) {
             for (var set = 0; set < 3; set++) {
               await db.upsertSetEntry(
@@ -70,7 +76,8 @@ Future<void> main() async {
       }
     });
     stdout.writeln(
-      'History fixture: 309 sessions, 4635 logged sets, 104 weeks.',
+      'History fixture: $sessionCount sessions, '
+      '${sessionCount * slots.length * 3} logged sets, 104 weeks.',
     );
   } finally {
     await db.close();

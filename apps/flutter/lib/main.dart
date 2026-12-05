@@ -166,8 +166,7 @@ class StrengthGuruApp extends ConsumerStatefulWidget {
 class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
   late Future<void> _seedFuture;
   final messenger = GlobalKey<ScaffoldMessengerState>();
-  StreamSubscription<void>? _syncEvents;
-  int _dataVersion = -1;
+  StreamSubscription<ProjectionUpdate>? _projectionUpdates;
 
   late final _preferences = AccountBrowser(({signedOut}) {});
   late ThemeMode _themeMode = switch (_preferences.read('sg-theme')) {
@@ -188,7 +187,7 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
 
   @override
   void dispose() {
-    _syncEvents?.cancel();
+    _projectionUpdates?.cancel();
     _preferences.dispose();
     super.dispose();
   }
@@ -203,19 +202,40 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
       sync.onError = (error) => messenger.currentState?.showSnackBar(
         SnackBar(content: Text('$error')),
       );
-      _syncEvents = sync.events.stream.listen((_) {
-        if (sync.dataVersion == _dataVersion) return;
-        _dataVersion = sync.dataVersion;
-        ref.invalidate(allExercisesProvider);
-        ref.invalidate(dayPlanProvider);
-        ref.invalidate(dayGroupProvider);
-        ref.invalidate(programDayExercisesProvider);
-        ref.invalidate(sessionLogProvider);
-        ref.invalidate(weekTargetsProvider);
-        ref.invalidate(mesoSessionLogsProvider);
-      });
+      _projectionUpdates = sync.projectionUpdates.stream.listen(
+        _refreshProjectionProviders,
+      );
     }
     requestPersistentStorage();
+  }
+
+  void _refreshProjectionProviders(ProjectionUpdate update) {
+    final tables = update.tables;
+    if (tables.contains('exercises')) ref.invalidate(allExercisesProvider);
+    if (tables.contains('exercises') ||
+        tables.contains('exercise_slots') ||
+        tables.contains('day_overrides')) {
+      ref.invalidate(dayPlanProvider);
+      ref.invalidate(programDayExercisesProvider);
+    }
+    if (tables.contains('week_targets')) ref.invalidate(weekTargetsProvider);
+    if (update.replaced) {
+      ref.invalidate(sessionLogProvider);
+      ref.invalidate(mesoSessionLogsProvider);
+    } else {
+      for (final session in update.sessions) {
+        ref.invalidate(
+          sessionLogProvider(
+            DayKey(session.mesoId, session.weekIdx, session.dayIdx),
+          ),
+        );
+      }
+      for (final mesoId in {
+        for (final session in update.sessions) session.mesoId,
+      }) {
+        ref.invalidate(mesoSessionLogsProvider(mesoId));
+      }
+    }
   }
 
   Future<void> _openBrowser(BrowserSync sync) async {

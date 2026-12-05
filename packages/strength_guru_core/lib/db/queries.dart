@@ -462,6 +462,42 @@ extension WeekTargetQueries on AppDatabase {
 // ── DayOverride queries ───────────────────────────────────────────────────────
 
 extension DayOverrideQueries on AppDatabase {
+  /// Resolves the calendar from one reactive snapshot of overrides and slots.
+  Stream<Map<(int, int), List<String>>> watchCalendarDayGroups(
+    String mesoId,
+    int numWeeks,
+  ) {
+    return customSelect(
+      '''
+      SELECT o.week_idx, o.day_idx, e."group" AS muscle_group
+      FROM day_overrides AS o
+      JOIN json_each('[' || replace(json_quote(o.exercise_ids_csv), ',', '","') || ']') AS ids
+      LEFT JOIN exercise_slots AS s ON s.id = ids.value AND ids.value != ''
+      LEFT JOIN exercises AS e ON e.id = s.exercise_id
+      WHERE o.mesocycle_id = ?
+      ORDER BY o.week_idx, o.day_idx, ids.key
+      ''',
+      variables: [Variable.withString(mesoId)],
+      readsFrom: {dayOverrides, exerciseSlots, exercises},
+    ).watch().map((rows) {
+      final overrides = <(int, int), List<String>>{};
+      for (final row in rows) {
+        final day = (row.read<int>('week_idx'), row.read<int>('day_idx'));
+        final groups = overrides.putIfAbsent(day, () => []);
+        final group = row.readNullable<String>('muscle_group');
+        if (group != null) groups.add(group);
+      }
+      return {
+        for (var week = 0; week < numWeeks; week++)
+          for (var day = 0; day < 7; day++)
+            (week, day):
+                overrides[(week, day)] ??
+                overrides[(-1, day)] ??
+                const <String>[],
+      };
+    });
+  }
+
   Future<DayOverride?> getDayOverride(String mesoId, int weekIdx, int dayIdx) {
     return (select(dayOverrides)..where(
           (t) =>
