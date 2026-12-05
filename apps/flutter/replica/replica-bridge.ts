@@ -44,11 +44,16 @@ export function open(
   const replica = new Training(account);
   const drafts = accountDrafts(accountId);
   let lastTables: TrainingState["tables"] | undefined;
+  let lastEpoch: string | undefined;
   let draftTabId = "";
   let announcedReady = false;
   const unsubscribe = replica.subscribe(({ tables, ...state }) => {
-    const nextTables = state.ready && tables !== lastTables ? tables : undefined;
+    const nextTables =
+      state.ready && (tables !== lastTables || state.epoch !== lastEpoch)
+        ? tables
+        : undefined;
     lastTables = state.ready ? tables : undefined;
+    lastEpoch = state.epoch;
     changed(JSON.stringify({ ...state, tables: nextTables }));
     if (state.ready && !announcedReady) {
       announcedReady = true;

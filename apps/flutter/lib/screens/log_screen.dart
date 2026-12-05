@@ -79,9 +79,13 @@ class _LogScreenState extends ConsumerState<LogScreen> {
           effective.dayIdx,
         );
         sessionId = session.id;
+        if (!mounted) return;
+        if (ref.read(syncClientProvider) == null) {
+          ref.invalidate(sessionLogProvider(effective));
+          ref.invalidate(mesoSessionLogsProvider(effective.mesoId));
+        }
       }
       if (!mounted) return;
-      ref.invalidate(sessionLogProvider(effective));
       await db.upsertSetEntry(
         sessionId: sessionId,
         exerciseId: exerciseId,

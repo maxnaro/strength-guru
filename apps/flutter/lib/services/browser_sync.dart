@@ -4,9 +4,12 @@ import 'package:strength_guru_core/sync/client.dart';
 
 import '../db/database.dart';
 import 'archived_flutter.dart';
+import 'browser_training_projection.dart';
 import 'browser_sync_native.dart'
     if (dart.library.js_interop) 'browser_sync_web.dart'
     as platform;
+
+export 'browser_training_projection.dart' show ProjectionUpdate;
 
 abstract class BrowserSync {
   static BrowserSync open(
@@ -17,8 +20,8 @@ abstract class BrowserSync {
 
   ApiClient get api;
   final events = StreamController<void>.broadcast();
+  final projectionUpdates = StreamController<ProjectionUpdate>.broadcast();
   bool connected = false;
-  int dataVersion = 0;
   int pending = 0;
   int conflicts = 0;
   String? message;
