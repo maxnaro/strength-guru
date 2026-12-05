@@ -170,3 +170,7 @@ online launch before offline startup works.
 On a physical iPhone, check Safari and Home Screen launches, the keyboard and
 safe areas, offline reload and synchronization of a set after termination and
 reconnection.
+
+### Recover a skipped image publish
+
+If a main commit has no **Web and API** run, check the full squash commit message for CI skip directives copied from earlier commits. Remove those directives from future squash messages. To publish the current main revision, run `gh workflow run test.yml --ref main` and wait for **Publish to Docker Hub** to succeed. Apply the published image with your existing Compose configuration. Check the running revision with `docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$(docker compose ps -q app)"`.

@@ -37,4 +37,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD curl -fsS http://
 CMD ["/app/bin/server"]
 
 FROM runtime AS production
+ARG GIT_SHA
+LABEL org.opencontainers.image.revision=$GIT_SHA
 COPY --from=flutter-build --chown=65532:65532 /source/apps/flutter/build/web/ /app/web/
