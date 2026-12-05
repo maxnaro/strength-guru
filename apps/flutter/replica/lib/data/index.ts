@@ -401,6 +401,7 @@ export class Training {
     pending: 0,
     conflicts: [],
   };
+  private lastView?: { canonical: Tables; generation?: number; overlay: string };
   private listeners = new Set<(s: TrainingState) => void>();
   private channel?: BroadcastChannel;
   private init?: Promise<void>;
@@ -484,8 +485,16 @@ export class Training {
         serverValue: clone(serverValue(r, q)),
       }));
     if (this.closed) return;
+    // Only canonical rows and ordered logging overlays contribute to the view.
+    const overlay = JSON.stringify(r.outbox.filter(q => logging.has(q.body.type))
+      .map(q => [q.body.type, q.body.payload]));
+    const previous = this.lastView;
+    const tables = previous?.canonical === r.tables &&
+      previous.generation === r.tableGeneration && previous.overlay === overlay
+      ? this.state.tables : view(r);
+    this.lastView = { canonical: r.tables, generation: r.tableGeneration, overlay };
     this.state = {
-      tables: view(r),
+      tables,
       ready: !!r.epoch,
       connected,
       pending: r.outbox.length + savedReceipts.length,

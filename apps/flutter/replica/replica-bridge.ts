@@ -1,5 +1,5 @@
 import { AccountConnection, accountApi, cachedSession, type CachedSession } from "./lib/data/account";
-import { exportLegacyReplica, Training } from "./lib/data/index";
+import { exportLegacyReplica, Training, type TrainingState } from "./lib/data/index";
 import { accountDrafts, adoptLegacyDrafts, legacyDrafts } from "./lib/domain/drafts";
 
 const logoutKey = "strength-guru-logout-pending";
@@ -43,13 +43,12 @@ export function open(
   const account = new BridgeAccount(accountId, initial, invalidated);
   const replica = new Training(account);
   const drafts = accountDrafts(accountId);
-  let lastTables = "";
+  let lastTables: TrainingState["tables"] | undefined;
   let draftTabId = "";
   let announcedReady = false;
   const unsubscribe = replica.subscribe(({ tables, ...state }) => {
-    const encoded = state.ready ? JSON.stringify(tables) : "";
-    const nextTables = encoded !== lastTables ? tables : undefined;
-    lastTables = encoded;
+    const nextTables = state.ready && tables !== lastTables ? tables : undefined;
+    lastTables = state.ready ? tables : undefined;
     changed(JSON.stringify({ ...state, tables: nextTables }));
     if (state.ready && !announcedReady) {
       announcedReady = true;
