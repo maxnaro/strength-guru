@@ -330,7 +330,14 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
     final p = pal(context);
     final todayKey = ref.watch(todayKeyProvider);
     final sessionLogsAsync = ref.watch(mesoSessionLogsProvider(widget.meso.id));
+    final calendarGroupsAsync = ref.watch(
+      calendarDayGroupsProvider((widget.meso.id, _mesoNumWeeks)),
+    );
     final sessionLogs = sessionLogsAsync.value ?? [];
+    final loggedDays = {
+      for (final session in sessionLogs) (session.weekIdx, session.dayIdx),
+    };
+    final calendarGroups = calendarGroupsAsync.value ?? const <(int, int), MuscleGroup>{};
 
     final now = DateTime.now();
     final todayDayIdx = (now.weekday - 1) % 7;
@@ -394,17 +401,14 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 child: Row(
                   children: [
                     ..._dayIndices.map((dayIdx) {
-                      final groupAsync = ref.watch(
-                          dayGroupProvider(DayKey(widget.meso.id, weekIdx, dayIdx)));
-                      final group = groupAsync.value ?? MuscleGroup.rest;
+                      final group = calendarGroups[(weekIdx, dayIdx)] ??
+                          MuscleGroup.rest;
                       final isRest = group == MuscleGroup.rest;
                       final isToday = isCurrentWeek && dayIdx == todayDayIdx;
                       final isPast =
                           isPastWeek || (isCurrentWeek && dayIdx < todayDayIdx);
 
-                      // Check if session exists for this cell
-                      final sessionExists = sessionLogs.any(
-                          (s) => s.weekIdx == weekIdx && s.dayIdx == dayIdx);
+                      final sessionExists = loggedDays.contains((weekIdx, dayIdx));
 
                       return Expanded(
                         child: Semantics(
@@ -488,9 +492,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
 
             // Collect splits from all training days in the meso
             for (var d = 0; d < 7; d++) {
-              final groupAsync =
-                  ref.watch(dayGroupProvider(DayKey(widget.meso.id, 0, d)));
-              final group = groupAsync.value;
+              final group = calendarGroups[(0, d)];
 
               if (group != null && group != MuscleGroup.rest) {
                 final daySettingsAsync = ref.watch(
