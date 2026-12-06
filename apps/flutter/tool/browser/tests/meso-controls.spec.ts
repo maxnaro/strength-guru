@@ -8,16 +8,17 @@ test('asks before deleting a week and keeps it when cancelled', async ({ page, r
   await enableFlutterSemantics(page);
 
   const monday = page.getByRole('button', { name: /^Week 1, Monday,/ });
-  const thursday = page.getByRole('button', { name: /^Week 1, Thursday,/ });
-  await expect(thursday).toBeVisible();
-  const cell = await thursday.boundingBox();
-  if (!cell) throw new Error('Calendar cell has no bounds');
+  const saturday = page.getByRole('button', { name: /^Week 1, Saturday,/ });
+  await expect(saturday).toBeVisible();
+  const firstCell = await monday.boundingBox();
+  const lastCell = await saturday.boundingBox();
+  if (!firstCell || !lastCell) throw new Error('Calendar cells have no bounds');
 
-  const x = cell.x + cell.width / 2;
-  const y = cell.y + cell.height / 2;
+  const x = lastCell.x + lastCell.width / 2;
+  const y = lastCell.y + lastCell.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - 145, y, { steps: 12 });
+  await page.mouse.move(firstCell.x, y, { steps: 12 });
   await page.mouse.up();
 
   await expect(page.getByRole('button', { name: 'Delete week', exact: true })).toBeVisible();
