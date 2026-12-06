@@ -1145,31 +1145,14 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: visible.length <= 3,
-          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-          title: Row(
-            children: [
-              Icon(
-                hasWarn ? Icons.warning_amber_rounded : Icons.info_outline,
-                color: p.text,
-                size: 16,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Plan advisories (${visible.length})',
-                  style: SGText.body(
-                    13,
-                    color: p.text,
-                    weight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (widget.onFixRequested != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.onFixRequested != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                   child: SGButton.ghost(
                     label: 'Fix with AI',
                     leadingIcon: Icon(
@@ -1185,44 +1168,76 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
                     onTap: widget.onFixRequested,
                   ),
                 ),
-            ],
-          ),
-          children: visible.map((record) {
-            final (idx, a) = record;
-            final isWarn = a.severity == AdvisorySeverity.warn;
-            final dotColor = isWarn ? p.warn : p.accent;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            ExpansionTile(
+              initiallyExpanded: visible.length <= 3,
+              tilePadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 2,
+              ),
+              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              title: Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Icon(
-                      isWarn ? Icons.warning_amber_rounded : Icons.info_outline,
-                      size: 12,
-                      color: p.text,
-                    ),
+                  Icon(
+                    hasWarn ? Icons.warning_amber_rounded : Icons.info_outline,
+                    color: p.text,
+                    size: 16,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      a.message,
-                      style: SGText.mono(12, color: p.textDim),
+                      'Plan advisories (${visible.length})',
+                      style: SGText.body(
+                        13,
+                        color: p.text,
+                        weight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Dismiss advisory',
-                    icon: Icon(Icons.close, size: 14, color: p.textFaint),
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.only(left: 8),
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    onPressed: () => setState(() => _dismissed.add(idx)),
                   ),
                 ],
               ),
-            );
-          }).toList(),
+              children: visible.map((record) {
+                final (idx, a) = record;
+                final isWarn = a.severity == AdvisorySeverity.warn;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Icon(
+                          isWarn
+                              ? Icons.warning_amber_rounded
+                              : Icons.info_outline,
+                          size: 12,
+                          color: p.text,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          a.message,
+                          style: SGText.mono(12, color: p.textDim),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Dismiss advisory',
+                        icon: Icon(Icons.close, size: 14, color: p.textFaint),
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.only(left: 8),
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: () => setState(() => _dismissed.add(idx)),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
         ),
       ),
     );
