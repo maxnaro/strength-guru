@@ -277,15 +277,17 @@ class _ExerciseRow extends ConsumerWidget {
               ),
             ),
             IconButton(
+              tooltip: 'Exercise guide for ${exercise.name}',
               icon: Icon(
                 Icons.play_circle_outline,
                 color: p.textFaint,
                 size: 20,
               ),
               onPressed: () => GuideSheet.show(context, exercise.name),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints.tightFor(
+                width: 44,
+                height: 44,
+              ),
             ),
             const SizedBox(width: 8),
             Text(

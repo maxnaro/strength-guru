@@ -12,6 +12,7 @@ import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
+import '../widgets/meso_switcher.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
 import '../widgets/set_row_inactive.dart';
@@ -231,9 +232,18 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                 style: SGText.display(22, color: p.text),
               ),
               if (meso == null)
-                TextButton(
-                  onPressed: () => widget.onNavigate(Uri(path: '/plan')),
-                  child: const Text('New plan'),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SGButton.solid(
+                    label: 'New plan',
+                    color: p.accent,
+                    onTap: () => showSGSheet(
+                      context,
+                      isScrollControlled: true,
+                      maxHeightFraction: 0.75,
+                      child: const MesoSwitcher(),
+                    ),
+                  ),
                 )
               else
                 TextButton(
@@ -998,15 +1008,17 @@ class _ExerciseCard extends ConsumerWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Exercise guide for ${exercise.name}',
                   icon: Icon(
                     Icons.play_circle_outline,
                     color: p.textFaint,
                     size: 20,
                   ),
                   onPressed: onGuide,
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 if (isDone) const SGChip('Done', tone: ChipTone.success),
