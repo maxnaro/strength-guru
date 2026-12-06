@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../services/api.dart';
+import '../theme/sg_atoms.dart';
+import '../theme/tokens.dart';
 
 class InvitationsScreen extends ConsumerStatefulWidget {
   const InvitationsScreen({super.key});
@@ -81,18 +83,25 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Revoke invitation?'),
-        content: const Text(
+        backgroundColor: pal(context).surface,
+        title: Text(
+          'Revoke invitation?',
+          style: SGText.display(20, color: pal(context).text),
+        ),
+        content: Text(
           'Anyone who has not used this link can no longer join.',
+          style: SGText.body(14, color: pal(context).textDim),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+          SGButton.ghost(
+            label: 'Cancel',
+            color: pal(context).textDim,
+            onTap: () => Navigator.pop(context, false),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
+          SGButton.solid(
+            label: 'Revoke',
+            color: pal(context).warn,
+            onTap: () => Navigator.pop(context, true),
           ),
         ],
       ),
@@ -109,9 +118,12 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = pal(context);
     final owner = ref.watch(accountOwnerProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Invitations')),
+      appBar: AppBar(
+        title: Text('Invitations', style: SGText.display(20, color: p.text)),
+      ),
       body: !owner
           ? const Center(
               child: Text('Only the account owner can invite people.'),
@@ -119,39 +131,64 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
               children: [
-                FilledButton(
-                  onPressed: _busy ? null : _create,
-                  child: const Text('Create invitation'),
+                SGButton.solid(
+                  label: 'Create invitation',
+                  onTap: _busy ? null : _create,
+                  fullWidth: true,
                 ),
                 if (_url case final link?) ...[
-                  const Text('Invitation link'),
-                  SelectableText(link),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _copy,
-                    child: const Text('Copy invitation link'),
+                  Text(
+                    'Invitation link',
+                    style: SGText.display(16, color: p.text),
+                  ),
+                  SelectableText(link, style: SGText.body(14, color: p.text)),
+                  SGButton.soft(
+                    label: 'Copy invitation link',
+                    color: p.accent,
+                    onTap: _busy ? null : _copy,
                   ),
                 ],
                 if (_error case final error?) ...[
-                  Semantics(liveRegion: true, child: Text(error)),
-                  TextButton(
-                    onPressed: _busy ? null : _load,
-                    child: const Text('Refresh invitations'),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(error, style: SGText.body(14, color: p.warn)),
+                  ),
+                  SGButton.ghost(
+                    label: 'Refresh invitations',
+                    color: p.accent,
+                    onTap: _busy ? null : _load,
                   ),
                 ],
                 if (_invitations.isEmpty && !_busy)
-                  const ListTile(title: Text('No invitations yet.')),
+                  ListTile(
+                    title: Text(
+                      'No invitations yet.',
+                      style: SGText.body(14, color: p.textDim),
+                    ),
+                  ),
                 for (final invite in _invitations)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       '${invite['status']} · ${DateFormat.yMMMd().format(DateTime.parse(invite['expiresAt'] as String).toLocal())}',
+                      style: SGText.body(14, color: p.text),
                     ),
                     trailing: invite['status'] == 'active'
-                        ? TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _revoke(invite['id'] as String),
-                            child: const Text('Revoke invitation'),
+                        ? Semantics(
+                            container: true,
+                            button: true,
+                            enabled: !_busy,
+                            child: SGButton.ghost(
+                              label: 'Revoke invitation',
+                              color: p.warn,
+                              onTap: _busy
+                                  ? null
+                                  : () => _revoke(invite['id'] as String),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 13,
+                              ),
+                            ),
                           )
                         : null,
                   ),
