@@ -2,6 +2,9 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+@JS('sgSetTheme')
+external void _setBrowserTheme(JSString mode);
+
 class AccountBrowser {
   AccountBrowser(void Function({String? signedOut}) changed) {
     _storageListener = ((web.StorageEvent event) {
@@ -44,6 +47,14 @@ class AccountBrowser {
       }
     } catch (_) {
       // An online session still works when local storage is unavailable.
+    }
+  }
+
+  void applyTheme(String mode) {
+    try {
+      _setBrowserTheme(mode.toJS);
+    } catch (_) {
+      // Theme preference is optional; Flutter still renders the selected theme.
     }
   }
 

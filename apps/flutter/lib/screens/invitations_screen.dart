@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../services/api.dart';
+import '../theme/sg_atoms.dart';
+import '../theme/tokens.dart';
 
 class InvitationsScreen extends ConsumerStatefulWidget {
   const InvitationsScreen({super.key});
@@ -109,9 +111,12 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = pal(context);
     final owner = ref.watch(accountOwnerProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Invitations')),
+      appBar: AppBar(
+        title: Text('Invitations', style: SGText.display(20, color: p.text)),
+      ),
       body: !owner
           ? const Center(
               child: Text('Only the account owner can invite people.'),
@@ -119,16 +124,18 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
               children: [
-                FilledButton(
-                  onPressed: _busy ? null : _create,
-                  child: const Text('Create invitation'),
+                SGButton.solid(
+                  label: 'Create invitation',
+                  onTap: _busy ? null : _create,
+                  fullWidth: true,
                 ),
                 if (_url case final link?) ...[
                   const Text('Invitation link'),
                   SelectableText(link),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _copy,
-                    child: const Text('Copy invitation link'),
+                  SGButton.soft(
+                    label: 'Copy invitation link',
+                    color: p.accent,
+                    onTap: _busy ? null : _copy,
                   ),
                 ],
                 if (_error case final error?) ...[

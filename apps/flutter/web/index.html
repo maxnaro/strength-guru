@@ -4,7 +4,7 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e0f12">
+  <meta id="sg-theme-color" name="theme-color" content="#0e0f12">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Strength Guru">
@@ -14,14 +14,35 @@
   <link rel="icon" href="favicon.ico">
   <title>Strength Guru</title>
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; background: #0e0f12; overscroll-behavior: none; }
-    #loading { color: #f2efe8; font: 16px system-ui; position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
+    html, body { margin: 0; width: 100%; height: 100%; background: var(--sg-bg, #0e0f12); overscroll-behavior: none; }
+    #loading { color: var(--sg-text, #f2efe8); font: 16px system-ui; position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
     button { padding: 12px; font: inherit; }
   </style>
 </head>
 <body>
   <div id="loading" role="status">Opening Strength Guru…</div>
   <script>
+    (() => {
+      const meta = document.getElementById('sg-theme-color');
+      const media = matchMedia('(prefers-color-scheme: dark)');
+      const root = document.documentElement;
+      let mode = 'auto';
+      try { mode = localStorage.getItem('sg-theme') || 'auto'; } catch (_) {}
+      const apply = () => {
+        const dark = mode === 'dark' || (mode !== 'light' && media.matches);
+        const color = dark ? '#0e0f12' : '#f4f1ea';
+        meta?.setAttribute('content', color);
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        root.style.setProperty('--sg-bg', color);
+        root.style.setProperty('--sg-text', dark ? '#f2efe8' : '#1a1916');
+      };
+      window.sgSetTheme = selected => {
+        mode = selected;
+        apply();
+      };
+      apply();
+      media.addEventListener?.('change', apply);
+    })();
     window.addEventListener('flutter-first-frame', () => document.querySelector('#loading')?.remove());
     window.addEventListener('error', () => {
       const loading = document.querySelector('#loading');
