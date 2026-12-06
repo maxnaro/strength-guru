@@ -96,6 +96,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => MesoImportScreen(
+                                  resumeWorkflow: true,
                                   dataProducer: (progress, status) =>
                                       llm.resumeWorkflow(
                                         job['workflow'] as String,
