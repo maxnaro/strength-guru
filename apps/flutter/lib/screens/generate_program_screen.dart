@@ -195,6 +195,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
         backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back, color: p.text),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -250,6 +251,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                         maxLines: 6,
                         style: SGText.body(14, color: p.text),
                         decoration: InputDecoration(
+                          labelText: 'Program description',
                           hintText:
                               '4-day upper/lower split, 6 weeks, progressive overload, compound-focused, intermediate lifter…',
                           hintStyle: SGText.body(14, color: p.textFaint),
@@ -324,6 +326,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                         controller: _sportController,
                         style: SGText.body(14, color: p.text),
                         decoration: InputDecoration(
+                          labelText: 'Sport / context',
                           hintText: 'climbing, running, BJJ, general fitness…',
                           hintStyle: SGText.body(14, color: p.textFaint),
                           border: InputBorder.none,
@@ -403,7 +406,7 @@ class _GoalPicker extends StatelessWidget {
                   Text(
                     label,
                     style: SGText.body(13,
-                        color: selected ? p.accent : p.text,
+                        color: p.text,
                         weight: selected ? FontWeight.w600 : FontWeight.w400),
                     textAlign: TextAlign.center,
                   ),
@@ -473,7 +476,7 @@ class _ExperiencePicker extends StatelessWidget {
                   Text(
                     label,
                     style: SGText.body(13,
-                        color: selected ? p.accent : p.text,
+                        color: p.text,
                         weight: selected ? FontWeight.w600 : FontWeight.w400),
                     textAlign: TextAlign.center,
                   ),
@@ -621,7 +624,7 @@ class _OptionTile extends StatelessWidget {
                 children: [
                   Text(label,
                       style: SGText.body(14,
-                          color: selected ? p.accent : p.text,
+                          color: p.text,
                           weight: selected
                               ? FontWeight.w600
                               : FontWeight.w400),
@@ -683,7 +686,7 @@ class _BasisModePicker extends StatelessWidget {
                   Text(
                     label,
                     style: SGText.body(13,
-                        color: selected ? p.accent : p.text,
+                        color: p.text,
                         weight: selected
                             ? FontWeight.w600
                             : FontWeight.w400),
