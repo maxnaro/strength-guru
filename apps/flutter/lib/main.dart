@@ -568,14 +568,19 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
               ],
             ),
             Expanded(
-              child: IndexedStack(
-                index: index,
-                children: [
-                  for (var i = 0; i < screens.length; i++)
-                    (i == 2 ? index == i : _visited.contains(i))
-                        ? screens[i]
-                        : const SizedBox.shrink(),
-                ],
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: IndexedStack(
+                    index: index,
+                    children: [
+                      for (var i = 0; i < screens.length; i++)
+                        (i == 2 ? index == i : _visited.contains(i))
+                            ? screens[i]
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
