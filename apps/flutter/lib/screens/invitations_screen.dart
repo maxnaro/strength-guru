@@ -174,15 +174,20 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
                       style: SGText.body(14, color: p.text),
                     ),
                     trailing: invite['status'] == 'active'
-                        ? SGButton.ghost(
-                            label: 'Revoke invitation',
-                            color: p.warn,
-                            onTap: _busy
-                                ? null
-                                : () => _revoke(invite['id'] as String),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
+                        ? Semantics(
+                            container: true,
+                            button: true,
+                            enabled: !_busy,
+                            child: SGButton.ghost(
+                              label: 'Revoke invitation',
+                              color: p.warn,
+                              onTap: _busy
+                                  ? null
+                                  : () => _revoke(invite['id'] as String),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 13,
+                              ),
                             ),
                           )
                         : null,
