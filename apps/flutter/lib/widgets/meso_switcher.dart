@@ -182,7 +182,10 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
     await db.createMeso(trimmed);
     ref.invalidate(activeMesoProvider);
     ref.invalidate(allMesosProvider);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      ref.read(tabIndexProvider.notifier).state = 1;
+      Navigator.of(context).pop();
+    }
   }
 
   void _handleGenerate() {

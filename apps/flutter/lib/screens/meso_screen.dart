@@ -433,7 +433,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 } catch (error) {
                   if (mounted && widget.meso.id == mesoId) {
                     setState(() => _locallyDeletedWeeks.remove(weekIdx));
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(this.context).showSnackBar(
                       SnackBar(content: Text('Could not delete week: $error')),
                     );
                   }
