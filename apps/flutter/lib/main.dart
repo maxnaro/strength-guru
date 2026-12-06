@@ -25,6 +25,30 @@ import 'screens/log_screen.dart';
 import 'screens/invitations_screen.dart';
 import 'screens/meso_screen.dart';
 
+Color _appBackground(BuildContext context, ThemeMode mode) {
+  final brightness = switch (mode) {
+    ThemeMode.light => Brightness.light,
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.system =>
+      MediaQuery.maybePlatformBrightnessOf(context) ??
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  };
+  return brightness == Brightness.dark ? SGPalette.dark.bg : SGPalette.light.bg;
+}
+
+Widget _themePicker(ThemeMode mode, ValueChanged<ThemeMode>? onChanged) =>
+    PopupMenuButton<ThemeMode>(
+      tooltip: 'Theme',
+      initialValue: mode,
+      onSelected: onChanged,
+      icon: const Icon(Icons.contrast, size: 18),
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: ThemeMode.system, child: Text('Auto')),
+        PopupMenuItem(value: ThemeMode.light, child: Text('Light')),
+        PopupMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+      ],
+    );
+
 void main() {
   configureWorkoutLocation();
   runApp(
@@ -41,20 +65,45 @@ class _AccountGate extends StatefulWidget {
   State<_AccountGate> createState() => _AccountGateState();
 }
 
-class _AccountGateState extends State<_AccountGate> {
+class _AccountGateState extends State<_AccountGate>
+    with WidgetsBindingObserver {
   late final AccountSession session;
+  late final AccountBrowser preferences = AccountBrowser(
+    ({String? signedOut}) {},
+  );
+  late ThemeMode themeMode = switch (preferences.read('sg-theme')) {
+    'dark' => ThemeMode.dark,
+    'light' => ThemeMode.light,
+    _ => ThemeMode.system,
+  };
+
+  void setTheme(ThemeMode mode) {
+    setState(() => themeMode = mode);
+    final value = mode == ThemeMode.system ? 'auto' : mode.name;
+    preferences.write('sg-theme', value);
+    preferences.applyTheme(value);
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     session = AccountSession()..addListener(_changed);
+    preferences.applyTheme(preferences.read('sg-theme') ?? 'auto');
   }
 
   void _changed() => setState(() {});
 
   @override
+  void didChangePlatformBrightness() {
+    if (themeMode == ThemeMode.system && mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     session.dispose();
+    preferences.dispose();
     super.dispose();
   }
 
@@ -72,115 +121,149 @@ class _AccountGateState extends State<_AccountGate> {
             connection.invalidate,
           ),
         ],
-        child: StrengthGuruApp(signOut: session.signOut),
+        child: StrengthGuruApp(
+          signOut: session.signOut,
+          themeMode: themeMode,
+          onThemeChanged: setTheme,
+        ),
       );
     }
     return MaterialApp(
       title: 'Strength Guru',
+      color: _appBackground(context, themeMode),
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      home: session.checking
-          ? const _SplashScreen()
-          : Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Image.asset(
-                            'assets/images/logo.png',
-                            width: 72,
-                            height: 96,
-                            fit: BoxFit.contain,
-                            excludeFromSemantics: true,
-                          ),
+      themeMode: themeMode,
+      home: Builder(
+        builder: (context) => session.checking
+            ? const _SplashScreen()
+            : Scaffold(
+                body: Stack(
+                  children: [
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Image.asset(
+                                  'assets/images/logo.png',
+                                  width: 72,
+                                  height: 96,
+                                  fit: BoxFit.contain,
+                                  excludeFromSemantics: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Strength Guru',
+                              style: SGText.display(
+                                26,
+                                color: pal(context).text,
+                              ),
+                            ),
+                            if (connection != null)
+                              const Text('You are signed in.')
+                            else if (session.isInvitation &&
+                                !session.logoutPending)
+                              Text(
+                                session.inviteToken == null
+                                    ? 'This invitation link is incomplete.'
+                                    : 'Sign in to accept your invitation.',
+                                textAlign: TextAlign.center,
+                                style: SGText.body(
+                                  14,
+                                  color: pal(context).textDim,
+                                ),
+                              ),
+                            if (session.error case final error?) ...[
+                              const SizedBox(height: 12),
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  error,
+                                  textAlign: TextAlign.center,
+                                  style: SGText.body(
+                                    14,
+                                    color: pal(context).accent,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            SGButton.solid(
+                              label: session.logoutPending
+                                  ? 'Retry sign-out'
+                                  : connection != null
+                                  ? 'Open training'
+                                  : session.isInvitation &&
+                                        session.inviteToken == null
+                                  ? 'Return to sign in'
+                                  : 'Sign in',
+                              onTap: session.busy
+                                  ? null
+                                  : session.logoutPending
+                                  ? session.signOut
+                                  : connection != null ||
+                                        (session.isInvitation &&
+                                            session.inviteToken == null)
+                                  ? session.openTraining
+                                  : session.signIn,
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Strength Guru',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      if (connection != null)
-                        const Text('You are signed in.')
-                      else if (session.isInvitation && !session.logoutPending)
-                        Text(
-                          session.inviteToken == null
-                              ? 'This invitation link is incomplete.'
-                              : 'Sign in to accept your invitation.',
-                          textAlign: TextAlign.center,
-                        ),
-                      if (session.error case final error?) ...[
-                        const SizedBox(height: 12),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(error, textAlign: TextAlign.center),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      FilledButton(
-                        onPressed: session.busy
-                            ? null
-                            : session.logoutPending
-                            ? session.signOut
-                            : connection != null ||
-                                  (session.isInvitation &&
-                                      session.inviteToken == null)
-                            ? session.openTraining
-                            : session.signIn,
-                        child: Text(
-                          session.logoutPending
-                              ? 'Retry sign-out'
-                              : connection != null
-                              ? 'Open training'
-                              : session.isInvitation &&
-                                    session.inviteToken == null
-                              ? 'Return to sign in'
-                              : 'Sign in',
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: SafeArea(child: _themePicker(themeMode, setTheme)),
+                    ),
+                  ],
                 ),
               ),
-            ),
+      ),
     );
   }
 }
 
 class StrengthGuruApp extends ConsumerStatefulWidget {
-  const StrengthGuruApp({super.key, this.signOut});
+  const StrengthGuruApp({
+    super.key,
+    this.signOut,
+    this.themeMode = ThemeMode.system,
+    this.onThemeChanged,
+  });
   final Future<void> Function()? signOut;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeChanged;
   @override
   ConsumerState<StrengthGuruApp> createState() => _StrengthGuruAppState();
 }
 
-class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
+class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp>
+    with WidgetsBindingObserver {
   late Future<void> _seedFuture;
   final messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<ProjectionUpdate>? _projectionUpdates;
+  ThemeMode? _localThemeMode;
 
-  late final _preferences = AccountBrowser(({signedOut}) {});
-  late ThemeMode _themeMode = switch (_preferences.read('sg-theme')) {
-    'dark' => ThemeMode.dark,
-    'light' => ThemeMode.light,
-    _ => ThemeMode.system,
-  };
+  ThemeMode get _themeMode => _localThemeMode ?? widget.themeMode;
 
   void _setTheme(ThemeMode mode) {
-    _preferences.write(
-      'sg-theme',
-      mode == ThemeMode.system ? 'auto' : mode.name,
-    );
-    setState(() => _themeMode = mode);
+    final onThemeChanged = widget.onThemeChanged;
+    if (onThemeChanged != null) {
+      onThemeChanged(mode);
+      return;
+    }
+    setState(() => _localThemeMode = mode);
   }
 
   String _legacyStatus = 'none';
@@ -188,13 +271,14 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
   @override
   void dispose() {
     _projectionUpdates?.cancel();
-    _preferences.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final db = ref.read(dbProvider);
     final sync = ref.read(syncClientProvider);
     _seedFuture = sync == null ? Seeder.seedIfEmpty(db) : _openBrowser(sync);
@@ -207,6 +291,11 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
       );
     }
     requestPersistentStorage();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (_themeMode == ThemeMode.system && mounted) setState(() {});
   }
 
   void _refreshProjectionProviders(ProjectionUpdate update) {
@@ -243,45 +332,50 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
     if (_legacyStatus == 'none') await sync.initialize();
   }
 
-  Widget _legacyRecovery(BrowserSync sync) => Scaffold(
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _legacyStatus == 'adoptable'
-                  ? 'Training data from before sign-in is saved on this device. Use it with this account or download a copy.'
-                  : 'Training data from before sign-in is saved on this device. Download a copy to recover it.',
-            ),
-            if (_legacyStatus == 'adoptable')
-              FilledButton(
-                onPressed: () => _finishLegacy(sync, adopt: true),
-                child: const Text('Use saved training data'),
+  Widget _legacyRecovery(BrowserSync sync) => Builder(
+    builder: (context) => Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _legacyStatus == 'adoptable'
+                    ? 'Training data from before sign-in is saved on this device. Use it with this account or download a copy.'
+                    : 'Training data from before sign-in is saved on this device. Download a copy to recover it.',
+                style: SGText.body(14, color: pal(context).textDim),
               ),
-            TextButton(
-              onPressed: () async {
-                try {
-                  final data = await sync.exportLegacy();
-                  await downloadBytes(
-                    Uint8List.fromList(utf8.encode(data)),
-                    'strength-guru-legacy.json',
-                    'application/json',
-                  );
-                } catch (error) {
-                  messenger.currentState?.showSnackBar(
-                    SnackBar(content: Text('$error')),
-                  );
-                }
-              },
-              child: const Text('Download saved data'),
-            ),
-            TextButton(
-              onPressed: () => _finishLegacy(sync, adopt: false),
-              child: const Text('Continue'),
-            ),
-          ],
+              if (_legacyStatus == 'adoptable')
+                SGButton.solid(
+                  label: 'Use saved training data',
+                  onTap: () => _finishLegacy(sync, adopt: true),
+                ),
+              SGButton.soft(
+                label: 'Download saved data',
+                color: pal(context).accent,
+                onTap: () async {
+                  try {
+                    final data = await sync.exportLegacy();
+                    await downloadBytes(
+                      Uint8List.fromList(utf8.encode(data)),
+                      'strength-guru-legacy.json',
+                      'application/json',
+                    );
+                  } catch (error) {
+                    messenger.currentState?.showSnackBar(
+                      SnackBar(content: Text('$error')),
+                    );
+                  }
+                },
+              ),
+              SGButton.ghost(
+                label: 'Continue',
+                color: pal(context).textDim,
+                onTap: () => _finishLegacy(sync, adopt: false),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -305,6 +399,7 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'StrengthGuru',
+      color: _appBackground(context, _themeMode),
       scaffoldMessengerKey: messenger,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
@@ -321,30 +416,35 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Could not open training data: ${snap.error}'),
-                    TextButton(
-                      onPressed: () => setState(() {
+                    Text(
+                      'Could not open training data: ${snap.error}',
+                      style: SGText.body(14, color: pal(ctx).accent),
+                    ),
+                    SGButton.solid(
+                      label: 'Retry',
+                      onTap: () => setState(() {
                         final sync = ref.read(syncClientProvider);
                         _seedFuture = sync == null
                             ? Seeder.seedIfEmpty(ref.read(dbProvider))
                             : _openBrowser(sync);
                       }),
-                      child: const Text('Retry'),
                     ),
                     if (kIsWeb)
-                      TextButton(
-                        onPressed: () {
+                      SGButton.ghost(
+                        label: 'Recover comparison data',
+                        color: pal(ctx).textDim,
+                        onTap: () {
                           final sync = ref.read(syncClientProvider);
                           if (sync != null) {
-                            showArchivedFlutterRecovery(context, sync);
+                            showArchivedFlutterRecovery(ctx, sync);
                           }
                         },
-                        child: const Text('Recover comparison data'),
                       ),
                     if (widget.signOut != null)
-                      TextButton(
-                        onPressed: widget.signOut,
-                        child: const Text('Sign out'),
+                      SGButton.ghost(
+                        label: 'Sign out',
+                        color: pal(ctx).textDim,
+                        onTap: widget.signOut,
                       ),
                   ],
                 ),
@@ -356,17 +456,7 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
           }
           return RootScaffold(
             signOut: widget.signOut,
-            themeControl: PopupMenuButton<ThemeMode>(
-              tooltip: 'Theme',
-              initialValue: _themeMode,
-              onSelected: _setTheme,
-              icon: const Icon(Icons.contrast, size: 18),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: ThemeMode.system, child: Text('Auto')),
-                PopupMenuItem(value: ThemeMode.light, child: Text('Light')),
-                PopupMenuItem(value: ThemeMode.dark, child: Text('Dark')),
-              ],
-            ),
+            themeControl: _themePicker(_themeMode, _setTheme),
           );
         },
       ),
@@ -474,18 +564,23 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
                     icon: const Icon(Icons.person_add_outlined),
                     onPressed: () => _navigate(_tabLocation(2)),
                   ),
-                if (kIsWeb) widget.themeControl,
+                widget.themeControl,
               ],
             ),
             Expanded(
-              child: IndexedStack(
-                index: index,
-                children: [
-                  for (var i = 0; i < screens.length; i++)
-                    (i == 2 ? index == i : _visited.contains(i))
-                        ? screens[i]
-                        : const SizedBox.shrink(),
-                ],
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: IndexedStack(
+                    index: index,
+                    children: [
+                      for (var i = 0; i < screens.length; i++)
+                        (i == 2 ? index == i : _visited.contains(i))
+                            ? screens[i]
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],

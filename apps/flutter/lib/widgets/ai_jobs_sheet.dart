@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../screens/meso_import_screen.dart';
 import '../providers.dart';
 import '../services/api.dart';
+import '../theme/tokens.dart';
 
 class AiJobsSheet extends ConsumerStatefulWidget {
   const AiJobsSheet({super.key});
@@ -64,10 +65,14 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
           children: [
             Row(
               children: [
-                const Expanded(
-                  child: Text('AI jobs', style: TextStyle(fontSize: 20)),
+                Expanded(
+                  child: Text(
+                    'AI jobs',
+                    style: SGText.display(20, color: pal(context).text),
+                  ),
                 ),
                 IconButton(
+                  tooltip: 'Refresh AI jobs',
                   onPressed: () => setState(() {}),
                   icon: const Icon(Icons.refresh),
                 ),
@@ -109,6 +114,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                           },
                           trailing: ['queued', 'running'].contains(job['state'])
                               ? IconButton(
+                                  tooltip: 'Cancel AI job',
                                   icon: const Icon(Icons.cancel_outlined),
                                   onPressed: () async {
                                     final llm = ref.read(llmServiceProvider);

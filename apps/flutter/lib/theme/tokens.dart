@@ -13,6 +13,7 @@ class SGPalette {
   final Color border;
   final Color borderStrong;
   final Color accent;
+  final Color accentText;
   final Color success;
   final Color warn;
   final Color chipBg;
@@ -29,6 +30,7 @@ class SGPalette {
     required this.border,
     required this.borderStrong,
     required this.accent,
+    required this.accentText,
     required this.success,
     required this.warn,
     required this.chipBg,
@@ -42,10 +44,11 @@ class SGPalette {
     surface2: Color(0xFFFAF7F0),
     text: Color(0xFF1A1916),
     textDim: Color(0xFF725C3E),
-    textFaint: Color(0xFFAFA084),
+    textFaint: Color(0xFF75664D),
     border: Color(0x0F14120E),
     borderStrong: Color(0x2414120E),
     accent: Color(0xFFE08585),
+    accentText: Color(0xFF9C4C4C),
     success: Color(0xFF8FBB6F),
     warn: Color(0xFFE5C74D),
     chipBg: Color(0x0A14120E),
@@ -59,10 +62,11 @@ class SGPalette {
     surface2: Color(0xFF22252B),
     text: Color(0xFFF2EFE8),
     textDim: Color(0xFFB8AD9E),
-    textFaint: Color(0xFF77715D),
+    textFaint: Color(0xFFA69A87),
     border: Color(0x12FFFFFF),
     borderStrong: Color(0x24FFFFFF),
     accent: Color(0xFFF0A8A8),
+    accentText: Color(0xFFF0A8A8),
     success: Color(0xFFB8D996),
     warn: Color(0xFFF5DF66),
     chipBg: Color(0x14FFFFFF),
@@ -137,6 +141,7 @@ ThemeData buildTheme(Brightness brightness) {
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
+    fontFamily: 'InterTight',
     scaffoldBackgroundColor: p.bg,
     colorScheme: ColorScheme.fromSeed(
       seedColor: p.accent,

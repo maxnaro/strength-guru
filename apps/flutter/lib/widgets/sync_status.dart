@@ -133,7 +133,9 @@ class SyncStatus extends ConsumerWidget {
                       builder: (context) => AlertDialog(
                         title: const Text('Reload app update?'),
                         content: Text(
-                          sync.pending == 0 ? 'This will reload the app.' : 'Pending changes are saved on this device. This will reload the app.',
+                          sync.pending == 0
+                              ? 'This will reload the app.'
+                              : 'Pending changes are saved on this device. This will reload the app.',
                         ),
                         actions: [
                           TextButton(
@@ -159,10 +161,10 @@ class SyncStatus extends ConsumerWidget {
                   fullWidth: true,
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    showModalBottomSheet<void>(
-                      context: parentContext,
-                      isScrollControlled: true,
-                      builder: (_) => const AiJobsSheet(),
+                    showSGSheet<void>(
+                      parentContext,
+                      maxHeightFraction: .72,
+                      child: const AiJobsSheet(),
                     );
                   },
                 ),
@@ -193,75 +195,87 @@ class SyncStatus extends ConsumerWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      row['resource'] as String,
+                      '${_pendingResourceLabel(row)} · ${row['state'] == 'conflict' ? 'Needs review' : 'Pending'}',
                       style: SGText.body(
                         15,
                         weight: FontWeight.w700,
                         color: p.text,
                       ),
                     ),
-                    subtitle: Text(
-                      row['error'] as String? ??
-                          'Waiting for server acknowledgement',
-                      style: SGText.body(13, color: p.textDim),
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      color: p.surface,
-                      iconColor: p.textDim,
-                      onSelected: (value) async {
-                        if (value == 'keep') {
-                          try {
-                            await sync.keepLocal(row['id'] as String);
-                          } catch (_) {}
-                        } else {
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              title: const Text('Discard this local change?'),
-                              content: const Text(
-                                'Export pending changes first if you want to retain a copy. The server version will be used.',
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row['error'] as String? ??
+                              'Waiting for server acknowledgement',
+                          style: SGText.body(13, color: p.textDim),
+                        ),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            if (row['state'] == 'conflict' &&
+                                row['code'] != 'result_unconfirmed' &&
+                                row['code'] != 'dataset_changed')
+                              SGButton.ghost(
+                                label: 'Keep my edit',
+                                color: p.accent,
+                                onTap: () async {
+                                  try {
+                                    await sync.keepLocal(row['id'] as String);
+                                  } catch (_) {}
+                                  if (sheetContext.mounted) setState(() {});
+                                },
                               ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(context, false),
-                                  child: const Text('Cancel'),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context, true),
-                                  child: const Text('Discard'),
-                                ),
-                              ],
+                            SGButton.ghost(
+                              label: 'Use server version',
+                              color: p.textDim,
+                              onTap: () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text(
+                                      'Discard this local change?',
+                                    ),
+                                    content: const Text(
+                                      'Export pending changes first if you want to retain a copy. The server version will be used.',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text('Discard'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirm == true) {
+                                  try {
+                                    await sync.discard(row['id'] as String);
+                                  } catch (_) {}
+                                }
+                                if (sheetContext.mounted) setState(() {});
+                              },
                             ),
-                          );
-                          if (confirm == true) {
-                            try {
-                              await sync.discard(row['id'] as String);
-                            } catch (_) {}
-                          }
-                        }
-                        if (sheetContext.mounted) setState(() {});
-                      },
-                      itemBuilder: (_) => [
-                        if (row['state'] == 'conflict' &&
-                            row['code'] != 'result_unconfirmed' &&
-                            row['code'] != 'dataset_changed')
-                          PopupMenuItem(
-                            value: 'keep',
-                            child: Text(
-                              'Keep my edit',
-                              style: SGText.body(14, color: p.text),
-                            ),
-                          ),
-                        PopupMenuItem(
-                          value: 'discard',
-                          child: Text(
-                            'Use server version',
-                            style: SGText.body(14, color: p.text),
-                          ),
+                          ],
                         ),
                       ],
                     ),
+                    leading: row['state'] == 'conflict'
+                        ? Icon(
+                            Icons.warning_amber_rounded,
+                            color: p.warn,
+                            semanticLabel: 'Conflict needs review',
+                          )
+                        : Icon(
+                            Icons.cloud_upload_outlined,
+                            color: p.textDim,
+                            semanticLabel: 'Pending sync',
+                          ),
                   ),
               ],
             ),
@@ -270,6 +284,14 @@ class SyncStatus extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _pendingResourceLabel(Map<String, dynamic> row) {
+  final resource = row['resource'] as String? ?? '';
+  if (resource == 'program') return 'Training program';
+  if (resource.startsWith('session:')) return 'Workout session';
+  if (resource.startsWith('set:')) return 'Workout set';
+  return resource.isEmpty ? 'Change' : resource;
 }
 
 Future<void> showArchivedFlutterRecovery(

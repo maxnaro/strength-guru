@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/meso_import_data.dart';
@@ -51,7 +52,23 @@ class _ImportWeekEditSheetState extends State<ImportWeekEditSheet> {
     });
   }
 
-  void _apply({required bool forward}) {
+  Future<void> _apply({required bool forward}) async {
+    if (forward && widget.ex.weekTargets.any((target) =>
+        target.weekIdx > widget.weekIdx &&
+        (!listEquals(target.reps, _reps) || !listEquals(target.rir, _rir)))) {
+      final overwrite = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Replace later week targets?'),
+          content: Text('Applying from week ${widget.weekIdx + 1} will replace existing targets for ${widget.ex.name} in later weeks.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Replace targets')),
+          ],
+        ),
+      );
+      if (overwrite != true || !mounted) return;
+    }
     final end = forward ? widget.numWeeks - 1 : widget.weekIdx;
     for (var w = widget.weekIdx; w <= end; w++) {
       widget.ex.setWeekTarget(
@@ -155,7 +172,7 @@ class _ImportWeekEditSheetState extends State<ImportWeekEditSheet> {
           ),
         const SizedBox(height: 20),
         SGButton.ghost(
-          label: 'Apply to all weeks →',
+          label: 'Apply from this week →',
           color: p.textDim,
           fullWidth: true,
           onTap: () => _apply(forward: true),

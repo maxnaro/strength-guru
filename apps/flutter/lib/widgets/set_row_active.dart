@@ -95,6 +95,32 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     final hintReps = suggested?.reps;
     final hintRir = suggested?.rir;
     final VoidCallback? save = _logging ? null : () => _handleLogSet(values);
+    final weightStepper = SGStepper(
+      value: values.weight,
+      min: 0,
+      max: 500,
+      step: 2.5,
+      label: 'WEIGHT (KG)',
+      accentColor: groupColor,
+      enabled: !_logging,
+      validateInput: _validateWeight,
+      onClear: () =>
+          _change((weight: null, reps: values.reps, rir: values.rir)),
+      onChanged: (v) =>
+          _change((weight: v.toDouble(), reps: values.reps, rir: values.rir)),
+    );
+    final repsStepper = SGStepper(
+      value: values.reps,
+      min: 1,
+      max: 50,
+      step: 1,
+      label: 'REPS',
+      accentColor: groupColor,
+      enabled: !_logging,
+      validateInput: _validateReps,
+      onChanged: (v) =>
+          _change((weight: values.weight, reps: v.toInt(), rir: values.rir)),
+    );
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -155,49 +181,22 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             const SizedBox(height: 10),
           ],
           // Steppers
-          Row(
-            children: [
-              Expanded(
-                child: SGStepper(
-                  value: values.weight,
-                  min: 0,
-                  max: 500,
-                  step: 2.5,
-                  label: 'WEIGHT (KG)',
-                  accentColor: groupColor,
-                  enabled: !_logging,
-                  validateInput: _validateWeight,
-                  onClear: () => _change((
-                    weight: null,
-                    reps: values.reps,
-                    rir: values.rir,
-                  )),
-                  onChanged: (v) => _change((
-                    weight: v.toDouble(),
-                    reps: values.reps,
-                    rir: values.rir,
-                  )),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SGStepper(
-                  value: values.reps,
-                  min: 1,
-                  max: 50,
-                  step: 1,
-                  label: 'REPS',
-                  accentColor: groupColor,
-                  enabled: !_logging,
-                  validateInput: _validateReps,
-                  onChanged: (v) => _change((
-                    weight: values.weight,
-                    reps: v.toInt(),
-                    rir: values.rir,
-                  )),
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth < 300
+                ? Column(
+                    children: [
+                      weightStepper,
+                      const SizedBox(height: 8),
+                      repsStepper,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: weightStepper),
+                      const SizedBox(width: 8),
+                      Expanded(child: repsStepper),
+                    ],
+                  ),
           ),
           const SizedBox(height: 10),
           // RIR section
@@ -209,9 +208,10 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                       ? null
                       : () => setState(() => _showRirPicker = true),
                   child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 8,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: p.chipBg,
@@ -249,7 +249,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                                 style: SGText.body(
                                   15,
                                   weight: FontWeight.w700,
-                                  color: Colors.white,
+                                  color: const Color(0xFF211D19),
                                 ),
                                 overflow: TextOverflow.ellipsis,
                                 maxLines: 1,
@@ -262,12 +262,15 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.2),
+                                color: Colors.black.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
                                 'RIR ${values.rir}',
-                                style: SGText.mono(9, color: Colors.white),
+                                style: SGText.mono(
+                                  9,
+                                  color: const Color(0xFF211D19),
+                                ),
                               ),
                             ),
                           ],

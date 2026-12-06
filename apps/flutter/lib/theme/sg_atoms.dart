@@ -102,12 +102,29 @@ class SGButton extends StatelessWidget {
     final p = pal(context);
     final baseColor = color ?? p.text;
 
+    final disabled = onTap == null;
+    final solidBg = disabled
+        ? Color.alphaBlend(p.bg.withValues(alpha: 0.55), baseColor)
+        : baseColor;
+    final buttonFg = color == null ? p.bg : _contrastForeground(solidBg);
+    final variantFg = color == p.accent ? p.accentText : baseColor;
     final (bg, fg, border) = switch (variant) {
-      ButtonVariant.solid => (baseColor, p.bg, Colors.transparent),
-      ButtonVariant.soft =>
-        (baseColor.withValues(alpha: 0.12), baseColor, Colors.transparent),
+      ButtonVariant.solid => (
+        solidBg,
+        disabled ? buttonFg.withValues(alpha: 0.62) : buttonFg,
+        Colors.transparent,
+      ),
+      ButtonVariant.soft => (
+        baseColor.withValues(alpha: disabled ? 0.07 : 0.12),
+        disabled ? p.textFaint : variantFg,
+        Colors.transparent,
+      ),
       ButtonVariant.ghost =>
-        (Colors.transparent, baseColor, Colors.transparent),
+        (
+          Colors.transparent,
+          disabled ? p.textFaint : variantFg,
+          Colors.transparent,
+        ),
     };
 
     Widget content = Row(
@@ -143,6 +160,26 @@ class SGButton extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Color _contrastForeground(Color background) {
+    final dark = const Color(0xFF211D19);
+    return _contrastRatio(background, dark) >=
+            _contrastRatio(background, Colors.white)
+        ? dark
+        : Colors.white;
+  }
+
+  double _contrastRatio(Color first, Color second) {
+    final firstLuminance = first.computeLuminance();
+    final secondLuminance = second.computeLuminance();
+    final lighter = firstLuminance > secondLuminance
+        ? firstLuminance
+        : secondLuminance;
+    final darker = firstLuminance > secondLuminance
+        ? secondLuminance
+        : firstLuminance;
+    return (lighter + 0.05) / (darker + 0.05);
   }
 }
 
@@ -547,7 +584,7 @@ class _SGStepperState extends State<SGStepper> {
         borderRadius: BorderRadius.circular(SGRadius.stepper),
         border: Border.all(color: p.border, width: 0.5),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -583,7 +620,7 @@ class _SGStepperState extends State<SGStepper> {
                         widget.value == null ? '—' : _format(value),
                         style: SGText.display(
                           22,
-                          color: widget.accentColor ?? p.text,
+                          color: p.text,
                           ls: -0.2,
                         ),
                         maxLines: 1,
@@ -631,8 +668,8 @@ class _StepBtn extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          width: 36,
-          height: 36,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: palette.chipBg,
             borderRadius: BorderRadius.circular(10),

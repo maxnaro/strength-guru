@@ -160,7 +160,7 @@ class _MesoEditSheetState extends ConsumerState<MesoEditSheet> {
         const SizedBox(height: 20),
         // Apply to all weeks
         SGButton.ghost(
-          label: 'Apply to all weeks →',
+          label: 'Apply from this week →',
           color: p.textDim,
           fullWidth: true,
           onTap: _saving ? null : () => _save(applyForward: true),
@@ -182,6 +182,22 @@ class _MesoEditSheetState extends ConsumerState<MesoEditSheet> {
     try {
       final db = ref.read(dbProvider);
       if (applyForward) {
+        final hasLaterTargets = await _hasLaterTargets(db);
+        if (!mounted) return;
+        if (hasLaterTargets) {
+          final overwrite = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Replace later week targets?'),
+              content: Text('Applying from week ${widget.weekIdx + 1} will replace existing targets for ${widget.exerciseName} in later weeks.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Replace targets')),
+              ],
+            ),
+          );
+          if (overwrite != true || !mounted) return;
+        }
         await db.applyWeekTargetForward(
           mesoId: widget.mesoId,
           fromWeekIdx: widget.weekIdx,
@@ -207,5 +223,14 @@ class _MesoEditSheetState extends ConsumerState<MesoEditSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<bool> _hasLaterTargets(AppDatabase db) async {
+    for (var week = widget.weekIdx + 1; week < widget.numWeeks; week++) {
+      if ((await db.getWeekTargets(widget.mesoId, week)).containsKey(widget.slotId)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
