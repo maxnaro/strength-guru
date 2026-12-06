@@ -182,7 +182,10 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
     await db.createMeso(trimmed);
     ref.invalidate(activeMesoProvider);
     ref.invalidate(allMesosProvider);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      ref.read(tabIndexProvider.notifier).state = 1;
+      Navigator.of(context).pop();
+    }
   }
 
   void _handleGenerate() {
@@ -302,87 +305,89 @@ class _MesoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    void showActions() {
+      showSGSheet(
+        context,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              meso.name,
+              style: SGText.display(20, color: palette.text),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 16),
+            SGButton.ghost(
+              label: 'Rename',
+              color: palette.textDim,
+              fullWidth: true,
+              onTap: () async {
+                Navigator.pop(context);
+                final newName = await _showNameDialog(context, 'Rename', meso.name);
+                if (newName != null && newName.isNotEmpty) {
+                  onRename?.call(newName);
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            SGButton.ghost(
+              label: 'Duplicate',
+              color: palette.textDim,
+              fullWidth: true,
+              onTap: () async {
+                Navigator.pop(context);
+                final newName = await _showNameDialog(context, 'Duplicate', '${meso.name} (Copy)');
+                if (newName != null && newName.isNotEmpty) {
+                  onDuplicate?.call(newName);
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            SGButton.solid(
+              label: 'Delete',
+              color: palette.warn,
+              fullWidth: true,
+              onTap: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Delete Mesocycle?'),
+                    content: Text('Are you sure you want to delete "${meso.name}"?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text('Delete', style: TextStyle(color: palette.warn)),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  if (context.mounted) Navigator.pop(context);
+                  onDelete?.call();
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            SGButton.ghost(
+              label: 'Cancel',
+              color: palette.textDim,
+              fullWidth: true,
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      );
+    }
+
     return GestureDetector(
       onTap: onTap,
-      onLongPress: () {
-        showSGSheet(
-          context,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                meso.name,
-                style: SGText.display(20, color: palette.text),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 16),
-              SGButton.solid(
-                label: 'Rename',
-                color: palette.accent,
-                fullWidth: true,
-                onTap: () async {
-                  Navigator.pop(context);
-                  final newName = await _showNameDialog(context, 'Rename', meso.name);
-                  if (newName != null && newName.isNotEmpty) {
-                    onRename?.call(newName);
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              SGButton.solid(
-                label: 'Duplicate',
-                color: palette.accent,
-                fullWidth: true,
-                onTap: () async {
-                  Navigator.pop(context);
-                  final newName = await _showNameDialog(context, 'Duplicate', '${meso.name} (Copy)');
-                  if (newName != null && newName.isNotEmpty) {
-                    onDuplicate?.call(newName);
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              SGButton.solid(
-                label: 'Delete',
-                color: palette.warn,
-                fullWidth: true,
-                onTap: () async {
-                  final confirm = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Delete Mesocycle?'),
-                      content: Text('Are you sure you want to delete "${meso.name}"?'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('Cancel'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text('Delete', style: TextStyle(color: palette.warn)),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirm == true) {
-                    if (context.mounted) Navigator.pop(context);
-                    onDelete?.call();
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              SGButton.ghost(
-                label: 'Cancel',
-                color: palette.textDim,
-                fullWidth: true,
-                onTap: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-        );
-      },
+      onLongPress: showActions,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -422,6 +427,11 @@ class _MesoRow extends StatelessWidget {
             ),
             if (isActive)
               const SGChip('ACTIVE', tone: ChipTone.accent),
+            IconButton(
+              tooltip: 'Actions for ${meso.name}',
+              icon: Icon(Icons.more_vert, color: palette.textDim),
+              onPressed: showActions,
+            ),
           ],
         ),
       ),
