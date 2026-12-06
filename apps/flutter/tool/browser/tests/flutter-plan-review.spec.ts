@@ -1,8 +1,18 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { test } from './fixtures';
 import { enableFlutterSemantics, reseed } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
+
+async function enterFlutterText(input: Locator, value: string) {
+  await expect(input).toBeFocused();
+  // WebKit can attach the editor before Flutter is ready to receive its first keystroke.
+  await expect(async () => {
+    await input.press('ControlOrMeta+A');
+    await input.pressSequentially(value, { delay: 25 });
+    await expect(input).toHaveValue(value, { timeout: 750 });
+  }).toPass({ timeout: 5_000 });
+}
 
 test('generation retry reaches edited and AI-fixed reviewed plan save', async ({ page, request, baseURL }) => {
   let generationAttempt = 0;
@@ -71,9 +81,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   const description = page.getByRole('textbox', { name: 'Program description' });
   await description.click();
   const descriptionInput = page.locator('textarea:focus, input:focus');
-  await expect(descriptionInput).toBeAttached();
-  await descriptionInput.pressSequentially('A simple strength plan', { delay: 25 });
-  await expect(descriptionInput).toHaveValue('A simple strength plan');
+  await enterFlutterText(descriptionInput, 'A simple strength plan');
   await page.getByRole('button', { name: 'Generate Program', exact: true }).click();
   await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Program generation failed');
   await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Stubbed generation failure.');
@@ -84,9 +92,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await planName.click();
   const nameInput = page.locator('input:focus');
   await expect(nameInput).toHaveValue('Generated Review Plan');
-  await nameInput.press('ControlOrMeta+A');
-  await nameInput.pressSequentially('Edited Review Plan', { delay: 25 });
-  await expect(nameInput).toHaveValue('Edited Review Plan');
+  await enterFlutterText(nameInput, 'Edited Review Plan');
 
   await page.getByRole('button', { name: 'Fix with AI', exact: true }).click();
   const save = page.getByRole('button', { name: 'Save Reviewed Plan', exact: true });
