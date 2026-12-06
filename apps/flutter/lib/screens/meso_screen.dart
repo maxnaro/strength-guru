@@ -312,6 +312,17 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   final Set<int> _locallyDeletedWeeks = {};
   int _mesoNumWeeks = 0;
 
+  static Color _calendarMarkerColor(Color background, Color preferred) {
+    final fill = background.computeLuminance();
+    final ink = preferred.computeLuminance();
+    final contrast = fill >= ink
+        ? (fill + 0.05) / (ink + 0.05)
+        : (ink + 0.05) / (fill + 0.05);
+    if (contrast >= 4.5) return preferred;
+    // Select the higher-contrast endpoint when the palette color is too faint.
+    return fill >= 0.179 ? Colors.black : Colors.white;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -373,6 +384,10 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 ref.watch(isDeloadWeekProvider(WeekKey(widget.meso.id, weekIdx)));
             final isCurrentWeek = todayKey?.weekIdx == weekIdx;
             final isPastWeek = todayKey != null && weekIdx < todayKey.weekIdx;
+            final highlight = isCurrentWeek
+                ? p.accent.withValues(alpha: 0.1)
+                : Colors.transparent;
+            final weekBackground = Color.alphaBlend(highlight, p.bg);
 
             final mesoId = widget.meso.id;
             final numWeeks = widget.meso.numWeeks;
@@ -436,7 +451,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                 decoration: isCurrentWeek
                     ? BoxDecoration(
-                        color: p.accent.withValues(alpha: 0.1),
+                        color: highlight,
                         borderRadius: BorderRadius.circular(8),
                       )
                     : null,
@@ -451,6 +466,15 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                           isPastWeek || (isCurrentWeek && dayIdx < todayDayIdx);
 
                       final sessionExists = loggedDays.contains((weekIdx, dayIdx));
+                      final fill = isRest
+                          ? p.railBg
+                          : group.color.withValues(
+                              alpha: isDeload ? 0.25 : (isPast ? 0.35 : 0.6),
+                            );
+                      final markerColor = _calendarMarkerColor(
+                        Color.alphaBlend(fill, weekBackground),
+                        p.text,
+                      );
 
                       return Expanded(
                         child: Semantics(
@@ -466,12 +490,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                               child: Container(
                                 margin: const EdgeInsets.all(1.5),
                                 decoration: BoxDecoration(
-                                  color: isRest
-                                      ? p.railBg
-                                      : (isDeload && !isRest)
-                                          ? group.color.withValues(alpha: 0.25)
-                                          : group.color
-                                              .withValues(alpha: isPast ? 0.35 : 0.6),
+                                  color: fill,
                                   borderRadius: BorderRadius.circular(6),
                                   border: isToday
                                       ? Border.all(color: p.text, width: 2)
@@ -485,12 +504,12 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                             style: TextStyle(
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.w800,
-                                                color: p.text)),
+                                                color: markerColor)),
                                       ),
                                     if (sessionExists)
                                       Center(
                                         child: Icon(Icons.check,
-                                            size: 16, color: p.text),
+                                            size: 16, color: markerColor),
                                       ),
                                   ],
                                 ),
