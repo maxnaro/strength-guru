@@ -29,7 +29,9 @@ Color _appBackground(BuildContext context, ThemeMode mode) {
   final brightness = switch (mode) {
     ThemeMode.light => Brightness.light,
     ThemeMode.dark => Brightness.dark,
-    ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    ThemeMode.system =>
+      MediaQuery.maybePlatformBrightnessOf(context) ??
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
   };
   return brightness == Brightness.dark ? SGPalette.dark.bg : SGPalette.light.bg;
 }
@@ -63,7 +65,8 @@ class _AccountGate extends StatefulWidget {
   State<_AccountGate> createState() => _AccountGateState();
 }
 
-class _AccountGateState extends State<_AccountGate> {
+class _AccountGateState extends State<_AccountGate>
+    with WidgetsBindingObserver {
   late final AccountSession session;
   late final AccountBrowser preferences = AccountBrowser(
     ({String? signedOut}) {},
@@ -84,6 +87,7 @@ class _AccountGateState extends State<_AccountGate> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     session = AccountSession()..addListener(_changed);
     preferences.applyTheme(preferences.read('sg-theme') ?? 'auto');
   }
@@ -91,7 +95,13 @@ class _AccountGateState extends State<_AccountGate> {
   void _changed() => setState(() {});
 
   @override
+  void didChangePlatformBrightness() {
+    if (themeMode == ThemeMode.system && mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     session.dispose();
     preferences.dispose();
     super.dispose();
@@ -214,9 +224,7 @@ class _AccountGateState extends State<_AccountGate> {
                     ),
                     Align(
                       alignment: Alignment.topRight,
-                      child: SafeArea(
-                        child: _themePicker(themeMode, setTheme),
-                      ),
+                      child: SafeArea(child: _themePicker(themeMode, setTheme)),
                     ),
                   ],
                 ),
@@ -240,22 +248,37 @@ class StrengthGuruApp extends ConsumerStatefulWidget {
   ConsumerState<StrengthGuruApp> createState() => _StrengthGuruAppState();
 }
 
-class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
+class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp>
+    with WidgetsBindingObserver {
   late Future<void> _seedFuture;
   final messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<ProjectionUpdate>? _projectionUpdates;
+  ThemeMode? _localThemeMode;
+
+  ThemeMode get _themeMode => _localThemeMode ?? widget.themeMode;
+
+  void _setTheme(ThemeMode mode) {
+    final onThemeChanged = widget.onThemeChanged;
+    if (onThemeChanged != null) {
+      onThemeChanged(mode);
+      return;
+    }
+    setState(() => _localThemeMode = mode);
+  }
 
   String _legacyStatus = 'none';
 
   @override
   void dispose() {
     _projectionUpdates?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final db = ref.read(dbProvider);
     final sync = ref.read(syncClientProvider);
     _seedFuture = sync == null ? Seeder.seedIfEmpty(db) : _openBrowser(sync);
@@ -268,6 +291,11 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
       );
     }
     requestPersistentStorage();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (_themeMode == ThemeMode.system && mounted) setState(() {});
   }
 
   void _refreshProjectionProviders(ProjectionUpdate update) {
@@ -371,11 +399,11 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'StrengthGuru',
-      color: _appBackground(context, widget.themeMode),
+      color: _appBackground(context, _themeMode),
       scaffoldMessengerKey: messenger,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      themeMode: widget.themeMode,
+      themeMode: _themeMode,
       home: FutureBuilder(
         future: _seedFuture,
         builder: (ctx, snap) {
@@ -428,10 +456,7 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
           }
           return RootScaffold(
             signOut: widget.signOut,
-            themeControl: _themePicker(
-              widget.themeMode,
-              widget.onThemeChanged,
-            ),
+            themeControl: _themePicker(_themeMode, _setTheme),
           );
         },
       ),
@@ -539,7 +564,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
                     icon: const Icon(Icons.person_add_outlined),
                     onPressed: () => _navigate(_tabLocation(2)),
                   ),
-                if (kIsWeb) widget.themeControl,
+                widget.themeControl,
               ],
             ),
             Expanded(
