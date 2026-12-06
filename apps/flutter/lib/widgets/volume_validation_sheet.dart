@@ -123,6 +123,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
                   onChanged: (v) => _sportContext = v,
                   style: SGText.body(13, color: p.text),
                   decoration: InputDecoration(
+                    labelText: 'Sport / context',
                     hintText: 'climbing, running, BJJ…',
                     hintStyle: SGText.body(13, color: p.textFaint),
                     border: InputBorder.none,
@@ -261,7 +262,7 @@ class _ExperiencePicker extends StatelessWidget {
                   Text(
                     label,
                     style: SGText.body(11,
-                        color: selected ? p.accent : p.text,
+                        color: p.text,
                         weight: selected ? FontWeight.w600 : FontWeight.w400),
                     textAlign: TextAlign.center,
                     maxLines: 1,
@@ -330,7 +331,7 @@ class _GoalPicker extends StatelessWidget {
                   Text(
                     label,
                     style: SGText.body(11,
-                        color: selected ? p.accent : p.text,
+                        color: p.text,
                         weight: selected ? FontWeight.w600 : FontWeight.w400),
                     textAlign: TextAlign.center,
                     maxLines: 1,
@@ -410,12 +411,12 @@ class _ResultsView extends StatelessWidget {
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
             title: Row(
               children: [
-                Icon(Icons.warning_amber_rounded, color: p.warn, size: 24),
+                Icon(Icons.warning_amber_rounded, color: p.text, size: 24),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     '(${advisories.length})',
-                    style: SGText.body(16, color: p.warn, weight: FontWeight.w600),
+                    style: SGText.body(16, color: p.text, weight: FontWeight.w600),
                   ),
                 ),
                 if (onFixRequested != null)
@@ -423,8 +424,8 @@ class _ResultsView extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 8),
                     child: SGButton.ghost(
                       label: 'Fix with AI',
-                      leadingIcon: Icon(Icons.auto_awesome, size: 14, color: p.warn),
-                      color: p.warn,
+                      leadingIcon: Icon(Icons.auto_awesome, size: 14, color: p.text),
+                      color: p.text,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       onTap: onFixRequested,
                     ),

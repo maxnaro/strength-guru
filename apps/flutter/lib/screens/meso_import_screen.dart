@@ -30,12 +30,14 @@ class MesoImportScreen extends ConsumerStatefulWidget {
     void Function(String reasoningDelta) onReasoning,
   )?
   fixProducer;
+  final bool resumeWorkflow;
 
   const MesoImportScreen({
     super.key,
     this.csvContent,
     this.dataProducer,
     this.fixProducer,
+    this.resumeWorkflow = false,
   }) : assert(
          (csvContent != null) != (dataProducer != null),
          'Provide exactly one of csvContent or dataProducer',
@@ -52,6 +54,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
   String? _rawLlmResponse;
   String _loadingLabel = 'Interpreting plan…';
   String _reasoning = '';
+  bool _saveFailed = false;
   final _nameController = TextEditingController();
 
   @override
@@ -79,14 +82,14 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       _phase = _Phase.loading;
       _errorMessage = null;
       _rawLlmResponse = null;
-      _loadingLabel = 'Generating program…';
+      _loadingLabel = widget.resumeWorkflow ? 'Resuming program…' : 'Generating program…';
       _reasoning = '';
     });
     try {
       final data = await widget.dataProducer!(
         (done, total) {
           if (mounted) {
-            setState(() => _loadingLabel = 'Generating day $done/$total…');
+            setState(() => _loadingLabel = widget.resumeWorkflow ? 'Resuming day $done/$total…' : 'Generating day $done/$total…');
           }
         },
         (delta) {
@@ -153,7 +156,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       _phase = _Phase.loading;
       _errorMessage = null;
       _rawLlmResponse = null;
-      _loadingLabel = 'Interpreting plan…';
+      _loadingLabel = 'Importing CSV…';
     });
 
     try {
@@ -172,7 +175,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
         apiUrl: LlmService.defaultUrl,
         onProgress: (done, total) {
           if (mounted) {
-            setState(() => _loadingLabel = 'Interpreting day $done/$total…');
+            setState(() => _loadingLabel = 'Importing day $done/$total…');
           }
         },
       );
@@ -200,6 +203,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
   Future<void> _onFixRequested() async {
     final data = _data;
     if (data == null) return;
+    final nameWasEdited = _nameController.text != data.name;
 
     setState(() {
       _phase = _Phase.loading;
@@ -234,7 +238,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       if (mounted) {
         setState(() {
           _data = newData;
-          _nameController.text = newData.name;
+          if (!nameWasEdited) _nameController.text = newData.name;
           _phase = _Phase.review;
         });
       }
@@ -280,6 +284,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       data.days[i].dayIdx = i;
     }
 
+    _saveFailed = false;
     setState(() => _phase = _Phase.importing);
     try {
       final db = ref.read(dbProvider);
@@ -301,6 +306,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
+        _saveFailed = true;
         _phase = _Phase.error;
       });
     }
@@ -315,11 +321,12 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
         backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back, color: p.text),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          widget.dataProducer != null ? 'Generate Program' : 'Import Plan',
+          widget.resumeWorkflow ? 'Resume Program' : widget.csvContent != null ? 'Import Plan' : 'Generate Program',
           style: SGText.display(17, color: p.text),
         ),
       ),
@@ -330,12 +337,13 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           reasoning: _reasoning,
         ),
         _Phase.error => _ErrorView(
+          title: _saveFailed ? 'Save failed' : widget.resumeWorkflow ? 'Resumed program failed' : widget.csvContent != null ? 'CSV import failed' : 'Program generation failed',
           message: _errorMessage ?? 'Unknown error',
           rawResponse: _rawLlmResponse,
           palette: p,
-          onRetry: widget.dataProducer != null ? _runProducer : _runLlm,
+          onRetry: _saveFailed ? _import : widget.dataProducer != null ? _runProducer : _runLlm,
         ),
-        _Phase.importing => _LoadingView(palette: p, label: 'Saving…'),
+        _Phase.importing => _LoadingView(palette: p, label: 'Saving reviewed plan…'),
         _Phase.review => _ReviewView(
           data: _data!,
           nameController: _nameController,
@@ -467,12 +475,14 @@ class _ReasoningBoxState extends State<_ReasoningBox> {
 // ── Error ─────────────────────────────────────────────────────────────────────
 
 class _ErrorView extends StatelessWidget {
+  final String title;
   final String message;
   final String? rawResponse;
   final SGPalette palette;
   final VoidCallback onRetry;
 
   const _ErrorView({
+    required this.title,
     required this.message,
     required this.rawResponse,
     required this.palette,
@@ -492,7 +502,7 @@ class _ErrorView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Import failed',
+                    title,
                     style: SGText.display(20, color: palette.text),
                   ),
                   const SizedBox(height: 12),
@@ -509,7 +519,7 @@ class _ErrorView extends StatelessWidget {
                     ),
                     child: Text(
                       message,
-                      style: SGText.mono(13, color: palette.warn),
+                      style: SGText.mono(13, color: palette.text),
                     ),
                   ),
                   if (rawResponse != null) ...[
@@ -619,6 +629,7 @@ class _ReviewViewState extends State<_ReviewView> {
                   controller: widget.nameController,
                   style: SGText.display(20, color: p.text),
                   decoration: InputDecoration(
+                    labelText: 'Plan name',
                     hintText: 'Plan name',
                     hintStyle: SGText.display(20, color: p.textFaint),
                     border: InputBorder.none,
@@ -730,7 +741,7 @@ class _ReviewViewState extends State<_ReviewView> {
             MediaQuery.of(context).padding.bottom + 20,
           ),
           child: SGButton.solid(
-            label: 'Import Block',
+            label: 'Save Reviewed Plan',
             color: p.accent,
             fullWidth: true,
             onTap: onImport,
@@ -921,6 +932,7 @@ class _ImportDaySectionState extends State<_ImportDaySection> {
                 ),
               ),
               IconButton(
+                tooltip: _collapsed ? 'Expand day' : 'Collapse day',
                 icon: Icon(
                   _collapsed ? Icons.expand_more : Icons.expand_less,
                   size: 16,
@@ -930,6 +942,7 @@ class _ImportDaySectionState extends State<_ImportDaySection> {
                 onPressed: () => setState(() => _collapsed = !_collapsed),
               ),
               IconButton(
+                tooltip: 'Delete day',
                 icon: Icon(Icons.close, size: 14, color: p.textFaint),
                 visualDensity: VisualDensity.compact,
                 onPressed: widget.onDelete,
@@ -1140,7 +1153,7 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
             children: [
               Icon(
                 hasWarn ? Icons.warning_amber_rounded : Icons.info_outline,
-                color: headerColor,
+                color: p.text,
                 size: 16,
               ),
               const SizedBox(width: 8),
@@ -1149,7 +1162,7 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
                   'Plan advisories (${visible.length})',
                   style: SGText.body(
                     13,
-                    color: headerColor,
+                    color: p.text,
                     weight: FontWeight.w600,
                   ),
                 ),
@@ -1162,9 +1175,9 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
                     leadingIcon: Icon(
                       Icons.auto_awesome,
                       size: 14,
-                      color: p.warn,
+                      color: p.text,
                     ),
-                    color: p.warn,
+                    color: p.text,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 6,
@@ -1188,7 +1201,7 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
                     child: Icon(
                       isWarn ? Icons.warning_amber_rounded : Icons.info_outline,
                       size: 12,
-                      color: dotColor,
+                      color: p.text,
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -1198,12 +1211,13 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
                       style: SGText.mono(12, color: p.textDim),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () => setState(() => _dismissed.add(idx)),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Icon(Icons.close, size: 14, color: p.textFaint),
-                    ),
+                  IconButton(
+                    tooltip: 'Dismiss advisory',
+                    icon: Icon(Icons.close, size: 14, color: p.textFaint),
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.only(left: 8),
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    onPressed: () => setState(() => _dismissed.add(idx)),
                   ),
                 ],
               ),
