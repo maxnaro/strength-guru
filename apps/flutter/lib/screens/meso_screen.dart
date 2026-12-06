@@ -59,10 +59,10 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
   Widget _noMesoView(BuildContext context, SGPalette p) {
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('No active mesocycle.', style: SGText.display(22, color: p.text)),
+        Text('No active plan.', style: SGText.display(22, color: p.text)),
         const SizedBox(height: 12),
         SGButton.solid(
-          label: '+ New Mesocycle',
+          label: 'New plan',
           color: p.accent,
           onTap: () => _showSwitcher(context),
         ),
@@ -91,6 +91,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                           style: SGText.mono(11, color: p.textFaint, ls: 1.2)),
                     ),
                     IconButton(
+                      tooltip: 'Validate training volume',
                       icon: Icon(Icons.fact_check_outlined, size: 18, color: p.textFaint),
                       onPressed: () => showSGSheet(
                         context,
@@ -99,6 +100,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                       visualDensity: VisualDensity.compact,
                     ),
                     IconButton(
+                      tooltip: 'About Strength Guru',
                       icon: Icon(Icons.info_outline, size: 18, color: p.textFaint),
                       onPressed: () => showSGSheet(
                         context,
@@ -319,7 +321,8 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   @override
   void didUpdateWidget(_CalendarView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.meso.numWeeks != widget.meso.numWeeks) {
+    if (oldWidget.meso.id != widget.meso.id ||
+        oldWidget.meso.numWeeks != widget.meso.numWeeks) {
       _locallyDeletedWeeks.clear();
       _mesoNumWeeks = widget.meso.numWeeks;
     }
@@ -356,7 +359,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                           Text(l, style: SGText.mono(9, color: p.textFaint)),
                     ),
                   )),
-              const SizedBox(width: 28),
+              const SizedBox(width: 36),
             ],
           ),
           const SizedBox(height: 4),
@@ -371,23 +374,62 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
             final isCurrentWeek = todayKey?.weekIdx == weekIdx;
             final isPastWeek = todayKey != null && weekIdx < todayKey.weekIdx;
 
+            final mesoId = widget.meso.id;
+            final numWeeks = widget.meso.numWeeks;
+            void toggleDeload() =>
+                ref.read(dbProvider).toggleDeloadWeek(mesoId, weekIdx);
+
             return Dismissible(
-              key: ValueKey('week-${widget.meso.id}-$weekIdx-${widget.meso.numWeeks}'),
+              key: ValueKey('week-$mesoId-$weekIdx-$numWeeks'),
               direction: DismissDirection.endToStart,
               confirmDismiss: (_) async {
-                if (_mesoNumWeeks - _locallyDeletedWeeks.length <= 1) return false;
-                return true;
+                if (numWeeks <= 1 || _locallyDeletedWeeks.isNotEmpty) {
+                  return false;
+                }
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: Text('Delete week ${weekIdx + 1}?'),
+                    content: const Text(
+                      'This removes the week from this mesocycle, including its planned targets and logged session data.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        child: const Text('Delete week'),
+                      ),
+                    ],
+                  ),
+                );
+                return confirmed == true &&
+                    mounted &&
+                    widget.meso.id == mesoId &&
+                    widget.meso.numWeeks == numWeeks &&
+                    _locallyDeletedWeeks.isEmpty;
               },
-              onDismissed: (_) {
+              onDismissed: (_) async {
                 setState(() => _locallyDeletedWeeks.add(weekIdx));
-                ref.read(dbProvider).deleteWeek(widget.meso.id, weekIdx);
+                try {
+                  await ref.read(dbProvider).deleteWeek(mesoId, weekIdx);
+                } catch (error) {
+                  if (mounted && widget.meso.id == mesoId) {
+                    setState(() => _locallyDeletedWeeks.remove(weekIdx));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Could not delete week: $error')),
+                    );
+                  }
+                }
               },
               background: Container(
                 color: p.warn,
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.only(right: 20),
                 margin: const EdgeInsets.only(bottom: 4),
-                child: const Icon(Icons.delete_outline, color: Colors.white),
+                child: Icon(Icons.delete_outline, color: p.text),
               ),
               child: Container(
                 margin: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
@@ -438,17 +480,17 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                 child: Stack(
                                   children: [
                                     if (isDeload && !isRest && !sessionExists)
-                                      const Center(
+                                      Center(
                                         child: Text('D',
                                             style: TextStyle(
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.w800,
-                                                color: Colors.white)),
+                                                color: p.text)),
                                       ),
                                     if (sessionExists)
-                                      const Center(
+                                      Center(
                                         child: Icon(Icons.check,
-                                            size: 16, color: Colors.white),
+                                            size: 16, color: p.text),
                                       ),
                                   ],
                                 ),
@@ -459,23 +501,33 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                       );
                     }),
                     // Deload toggle
-                    GestureDetector(
-                      onTap: () =>
-                          ref.read(dbProvider).toggleDeloadWeek(widget.meso.id, weekIdx),
-                      child: Container(
-                        width: 24,
-                        height: 32,
-                        margin: const EdgeInsets.only(left: 4),
-                        decoration: BoxDecoration(
-                          color: isDeload ? p.warn.withValues(alpha: 0.15) : p.chipBg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'D',
-                            style: SGText.mono(11,
+                    Semantics(
+                      button: true,
+                      toggled: isDeload,
+                      label: 'Deload week ${weekIdx + 1}',
+                      onTap: toggleDeload,
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: toggleDeload,
+                        child: Container(
+                          width: 34,
+                          height: 40,
+                          margin: const EdgeInsets.only(left: 2),
+                          decoration: BoxDecoration(
+                            color: isDeload
+                                ? p.warn.withValues(alpha: 0.15)
+                                : p.chipBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Center(
+                            child: Text(
+                              isDeload ? 'D✓' : 'D',
+                              style: SGText.mono(
+                                11,
                                 weight: FontWeight.w900,
-                                color: isDeload ? p.warn : p.textFaint),
+                                color: isDeload ? p.text : p.textFaint,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -631,6 +683,7 @@ class _TimelineView extends ConsumerWidget {
                           if (group != MuscleGroup.rest) SGGroupDot(group, size: 6),
                           const SizedBox(width: 8),
                           IconButton(
+                            tooltip: 'Swap day plan',
                             icon: Icon(Icons.swap_horiz,
                                 size: 16, color: p.textFaint),
                             visualDensity: VisualDensity.compact,
@@ -638,6 +691,7 @@ class _TimelineView extends ConsumerWidget {
                                 _showSwapPicker(context, ref, meso.id, dayIdx),
                           ),
                           IconButton(
+                            tooltip: 'Edit day plan',
                             icon: Icon(Icons.edit, size: 14, color: p.textFaint),
                             visualDensity: VisualDensity.compact,
                             onPressed: () => showSGSheet(
