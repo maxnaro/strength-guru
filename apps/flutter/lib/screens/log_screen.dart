@@ -43,6 +43,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   Uri? _animatedLocation;
   bool _jumpingPage = false;
   bool _saving = false;
+  DayKey? _lastSavedDay;
   final _afterSave = Stopwatch();
 
   @override
@@ -61,8 +62,9 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     int? reps,
     int? rir,
   }) async {
+    // A quick switch to another workout is not a double tap.
     if (_saving ||
-        (_afterSave.isRunning && _afterSave.elapsedMilliseconds < 400)) {
+        (_lastSavedDay == effective && _afterSave.elapsedMilliseconds < 400)) {
       return;
     }
     _saving = true;
@@ -102,6 +104,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
           widget.route.set == (slotId: slotId, setIndex: setIndex)) {
         widget.onNavigate(WorkoutRoute.session(effective), replace: true);
       }
+      _lastSavedDay = effective;
       _afterSave
         ..reset()
         ..start();
