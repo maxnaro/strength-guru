@@ -33,3 +33,43 @@ test('mobile calendar and first saved set timings', async ({ page }) => {
   await page.getByRole('button', { name: /^Week 1, Monday, sets logged/ }).waitFor({ state: 'attached' });
   console.log('Mobile timings (ms)', JSON.stringify({ cold, warm, edit, save }));
 });
+
+// Compare release builds on the same browser and device. These samples measure
+// browser frame opportunities, not GPU presentation or a device's refresh rate.
+test('mobile frame gaps during week changes', async ({ page }) => {
+  test.skip(process.env.TEST_MOBILE_PERF !== '1', 'Opt-in timing run');
+  await page.goto('/log?week=0&day=0');
+  await enableFlutterSemantics(page);
+  await page.getByRole('button', { name: /^Edit REPS/ }).first().waitFor();
+  await page.waitForTimeout(1200);
+
+  for (const week of [2, 1, 2, 1, 2, 1]) {
+    const button = page.getByRole('button', { name: 'WEEK ' + week, exact: true });
+    await button.waitFor();
+    const sample = await page.evaluateHandle(() => ({
+      result: new Promise<number[]>(resolve => {
+        window.addEventListener('pointerdown', () => {
+          const start = performance.now();
+          let last = start;
+          const gaps: number[] = [];
+          const tick = () => {
+            const now = performance.now();
+            if (now - start >= 800) {
+              resolve(gaps);
+              return;
+            }
+            gaps.push(Math.round(now - last));
+            last = now;
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }, { once: true, capture: true });
+      }),
+    }));
+    await button.tap();
+    await page.getByText('WEEK ' + week + ' · Monday').first().waitFor();
+    const gaps = await sample.evaluate(s => s.result);
+    await sample.dispose();
+    console.log('Week change', JSON.stringify({ week, gaps }));
+  }
+});
