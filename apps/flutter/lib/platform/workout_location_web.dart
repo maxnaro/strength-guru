@@ -8,13 +8,20 @@ void configureWorkoutLocation() => setUrlStrategy(null);
 
 Uri workoutLocation() => Uri.base;
 
+// History state survives reloads but isn't carried into a shared link.
+const _internalEntry = 'strength-guru:navigation';
+
+bool restoredWorkoutLocation() =>
+    web.window.history.state.dartify() == _internalEntry;
+
 void writeWorkoutLocation(Uri location, {bool replace = false}) {
   final target = Uri.base.resolveUri(location);
   if (target == Uri.base) return;
+  final state = _internalEntry.toJS;
   if (replace) {
-    web.window.history.replaceState(null, '', target.toString());
+    web.window.history.replaceState(state, '', target.toString());
   } else {
-    web.window.history.pushState(null, '', target.toString());
+    web.window.history.pushState(state, '', target.toString());
   }
 }
 

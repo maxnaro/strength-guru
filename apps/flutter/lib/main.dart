@@ -487,13 +487,16 @@ class RootScaffold extends ConsumerStatefulWidget {
 
 class _RootScaffoldState extends ConsumerState<RootScaffold> {
   late WorkoutRoute _route;
+  late final AppLifecycleListener _lifecycle;
+  DateTime _lastVisible = DateTime.now();
   late final void Function() _stopWatching;
   final _visited = <int>{};
 
   @override
   void initState() {
     super.initState();
-    _route = _readRoute();
+    _route = _readRoute(restored: restoredWorkoutLocation());
+    _lifecycle = AppLifecycleListener(onResume: _resume);
     _stopWatching = watchWorkoutLocation(() {
       final route = _readRoute();
       setState(() => _route = route);
@@ -506,13 +509,25 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _stopWatching();
     super.dispose();
   }
 
-  WorkoutRoute _readRoute() {
+  void _resume() {
+    final now = DateTime.now();
+    final changed = !DateUtils.isSameDay(_lastVisible, now);
+    _lastVisible = now;
+    if (!changed) return;
+    ref.invalidate(todayKeyProvider);
+    final destination = _route.reopenDestination;
+    if (destination != null) _navigate(destination, replace: true);
+  }
+
+  WorkoutRoute _readRoute({bool restored = false}) {
     final route = WorkoutRoute(workoutLocation());
-    final redirect = route.retiredDestination;
+    final redirect =
+        route.retiredDestination ?? (restored ? route.reopenDestination : null);
     if (redirect == null) return route;
     writeWorkoutLocation(redirect, replace: true);
     return WorkoutRoute(redirect);

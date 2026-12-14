@@ -18,6 +18,11 @@ class WorkoutRoute {
     _ => null,
   };
 
+  Uri? get reopenDestination =>
+      tab == 0 && panel == null && (uri.path == '/' || uri.path == '/log')
+      ? session(null)
+      : null;
+
   String? get mesoId => uri.queryParameters['meso'];
   String? get panel => switch (uri.path) {
     '/guide' => 'guide',
