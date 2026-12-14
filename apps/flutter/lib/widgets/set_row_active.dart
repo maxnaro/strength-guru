@@ -6,11 +6,13 @@ import '../providers.dart';
 import '../theme/groups.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
+import 'workout_action.dart';
 
 typedef SetDraft = ({double? weight, int reps, int rir});
 
 class SetRowActive extends ConsumerStatefulWidget {
   final int setIndex;
+  final int setCount;
   final String exerciseId;
   final String? sessionId;
   final int targetReps;
@@ -26,6 +28,7 @@ class SetRowActive extends ConsumerStatefulWidget {
   const SetRowActive({
     super.key,
     required this.setIndex,
+    required this.setCount,
     required this.exerciseId,
     required this.sessionId,
     required this.targetReps,
@@ -123,8 +126,8 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     );
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: groupTint,
         borderRadius: BorderRadius.circular(14),
@@ -135,30 +138,15 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           // Header row
           Row(
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: groupColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Center(
-                  child: Text(
-                    '${widget.setIndex + 1}',
-                    style: SGText.mono(11, color: groupColor),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
               Text(
-                'Set ${widget.setIndex + 1}',
-                style: SGText.body(13, weight: FontWeight.w600, color: p.text),
+                'Set ${widget.setIndex + 1} of ${widget.setCount}',
+                style: SGText.body(15, weight: FontWeight.w700, color: p.text),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'TARGET ${widget.targetReps} reps · RIR ${widget.targetRir}',
-                  style: SGText.mono(10, color: p.textDim),
+                  'Target ${widget.targetReps} reps · RIR ${widget.targetRir}',
+                  style: SGText.mono(11, color: p.textDim),
                   textAlign: TextAlign.right,
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
@@ -199,104 +187,138 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   ),
           ),
           const SizedBox(height: 10),
-          // RIR section
-          if (!_showRirPicker)
-            Row(
-              children: [
-                InkWell(
-                  onTap: _logging
-                      ? null
-                      : () => setState(() => _showRirPicker = true),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.chipBg,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'Adjust RIR',
-                      style: SGText.body(13, color: p.textDim),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    enabled: !_logging,
-                    excludeSemantics: true,
-                    onTap: save,
-                    label:
-                        '${_editingSaved ? 'Save' : 'Log'} set ${widget.setIndex + 1}',
-                    child: InkWell(
-                      onTap: save,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          color: groupColor,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _editingSaved ? 'Save set' : 'Log set',
-                                style: SGText.body(
-                                  15,
-                                  weight: FontWeight.w700,
-                                  color: const Color(0xFF211D19),
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                'RIR ${values.rir}',
-                                style: SGText.mono(
-                                  9,
-                                  color: const Color(0xFF211D19),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          else
-            _RirPicker(
-              selectedRir: values.rir,
-              targetRir: widget.targetRir,
-              groupColor: groupColor,
-              onSelect: (rir) => _change((
-                weight: values.weight,
-                reps: values.reps,
-                rir: rir,
-              ), closePicker: true),
-            ),
+          _actions(values, save),
           if (_error case final error?)
             Semantics(
               liveRegion: true,
               child: Text(error, style: SGText.body(13, color: p.warn)),
             ),
+        ],
+      ),
+    );
+  }
+
+  static const ink = Color(0xFF211D19);
+
+  Widget _actions(SetDraft values, VoidCallback? save) {
+    final p = pal(context);
+    final groupColor = widget.group.color;
+    final height = MediaQuery.textScalerOf(context).scale(16) * 1.4 + 24;
+    final rowHeight = height.clamp(48.0, double.infinity);
+    if (_showRirPicker) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth < 276 ? 3 : 6;
+          return Column(
+            children: [
+              for (var start = 0; start < 6; start += columns) ...[
+                if (start > 0) const SizedBox(height: 6),
+                SizedBox(
+                  height: rowHeight,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = start; i < start + columns; i++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 1),
+                            child: WorkoutAction(
+                              label: 'RIR $i',
+                              selected: values.rir == i,
+                              color: values.rir == i ? groupColor : p.chipBg,
+                              onTap: () => _change((
+                                weight: values.weight,
+                                reps: values.reps,
+                                rir: i,
+                              ), closePicker: true),
+                              child: Text(
+                                '$i',
+                                style: SGText.display(
+                                  16,
+                                  color: values.rir == i ? ink : p.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    }
+    return SizedBox(
+      height: rowHeight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 2,
+            child: WorkoutAction(
+              label: 'Adjust RIR',
+              value: '${values.rir}',
+              color: p.chipBg,
+              onTap: _logging
+                  ? null
+                  : () => setState(() => _showRirPicker = true),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'RIR ${values.rir}',
+                      style: SGText.body(
+                        15,
+                        weight: FontWeight.w600,
+                        color: p.text,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(Icons.expand_more, size: 18, color: p.textDim),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: WorkoutAction(
+              label: _logging
+                  ? 'Saving set ${widget.setIndex + 1}'
+                  : '${_editingSaved ? 'Save' : 'Log'} set ${widget.setIndex + 1}',
+              color: groupColor,
+              onTap: save,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_logging) ...[
+                      Icon(Icons.check_rounded, size: 20, color: ink),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      _logging
+                          ? 'Saving…'
+                          : _editingSaved
+                          ? 'Save changes'
+                          : 'Log set',
+                      style: SGText.body(
+                        16,
+                        weight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -347,80 +369,5 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   static String _fmt(double v) {
     if (v == v.truncateToDouble()) return v.toInt().toString();
     return v.toString();
-  }
-}
-
-class _RirPicker extends StatelessWidget {
-  final int selectedRir;
-  final int targetRir;
-  final Color groupColor;
-  final ValueChanged<int> onSelect;
-
-  const _RirPicker({
-    required this.selectedRir,
-    required this.targetRir,
-    required this.groupColor,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = pal(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('ADJUST RIR', style: SGText.mono(10, color: p.textFaint)),
-        const SizedBox(height: 6),
-        Row(
-          children: List.generate(6, (i) {
-            final isPlan = i == targetRir;
-            final isSelected = i == selectedRir;
-            return Expanded(
-              child: Semantics(
-                button: true,
-                selected: isSelected,
-                label: 'RIR $i',
-                excludeSemantics: true,
-                onTap: () => onSelect(i),
-                child: InkWell(
-                  onTap: () => onSelect(i),
-                  child: Container(
-                    margin: EdgeInsets.only(right: i < 5 ? 6 : 0),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? groupColor.withValues(alpha: 0.2)
-                          : p.chipBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: isPlan
-                          ? Border.all(color: groupColor, width: 1.5)
-                          : isSelected
-                          ? Border.all(color: groupColor, width: 1.5)
-                          : null,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          '$i',
-                          style: SGText.display(
-                            16,
-                            color: isSelected ? groupColor : p.text,
-                          ),
-                        ),
-                        if (isPlan)
-                          Text(
-                            'PLAN',
-                            style: SGText.mono(7, color: groupColor),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
-      ],
-    );
   }
 }

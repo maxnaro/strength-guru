@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../widgets/workout_action.dart';
 import 'tokens.dart';
 import 'groups.dart';
 
@@ -593,7 +594,7 @@ class _SGStepperState extends State<SGStepper> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.label != null) ...[
-            Text(widget.label!, style: SGText.mono(9, color: p.textFaint)),
+            Text(widget.label!, style: SGText.mono(10, color: p.textDim)),
             const SizedBox(height: 4),
           ],
           Row(
@@ -617,17 +618,21 @@ class _SGStepperState extends State<SGStepper> {
                     onTap: widget.enabled
                         ? () => _showDirectInput(context)
                         : null,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.center,
-                      child: Text(
-                        widget.value == null ? '—' : _format(value),
-                        style: SGText.display(
-                          22,
-                          color: p.text,
-                          ls: -0.2,
+                    behavior: HitTestBehavior.opaque,
+                    child: SizedBox(
+                      height: 44,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: Text(
+                          widget.value == null ? '—' : _format(value),
+                          style: SGText.display(
+                            22,
+                            color: p.text,
+                            ls: -0.2,
+                          ),
+                          maxLines: 1,
                         ),
-                        maxLines: 1,
                       ),
                     ),
                   ),
@@ -666,23 +671,16 @@ class _StepBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
+    return SizedBox.square(
+      dimension: 44,
+      child: WorkoutAction(
+        label: label,
+        color: onTap == null ? Colors.transparent : palette.chipBg,
         onTap: onTap,
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: palette.chipBg,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: onTap == null ? palette.textFaint : palette.text,
-          ),
+        child: Icon(
+          icon,
+          size: 20,
+          color: onTap == null ? palette.textFaint : palette.text,
         ),
       ),
     );
