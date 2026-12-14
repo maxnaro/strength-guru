@@ -55,7 +55,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   bool get _editingSaved => widget.initialEntry != null;
 
   PrevSetKey get _suggestionKey =>
-      PrevSetKey(widget.exerciseId, 0, widget.sessionId);
+      PrevSetKey(widget.exerciseId, widget.setIndex, widget.sessionId);
 
   @override
   void initState() {
@@ -65,11 +65,13 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
 
   SetDraft _prefill(SetEntry? suggestion) {
     final saved = widget.initialEntry;
-    final previous = widget.recentSessionEntry ?? suggestion;
+    // A matching back-off set is more relevant than today's preceding set.
+    final previous = suggestion ?? widget.recentSessionEntry;
+    final source = saved ?? previous;
     return (
-      weight: saved != null
-          ? saved.weight
-          : previous?.weight ?? widget.suggestedWeight,
+      weight: source == null && widget.setIndex == 0
+          ? widget.suggestedWeight
+          : source?.weight,
       reps: saved?.reps ?? previous?.reps ?? widget.targetReps,
       rir: saved?.rir ?? previous?.rir ?? widget.targetRir,
     );
@@ -91,7 +93,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     final groupColor = widget.group.color;
     final groupTint = widget.group.tint(brightness);
 
-    // Suggested set (first set of last session)
     final suggested = ref.watch(suggestedSetProvider(_suggestionKey)).value;
     final values = _draft ?? _prefill(suggested);
     final hintWeight = suggested?.weight;

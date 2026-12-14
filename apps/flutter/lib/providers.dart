@@ -306,15 +306,16 @@ final weekTargetsProvider =
       return db.getWeekTargets(key.mesoId, key.weekIdx);
     });
 
-// ── Suggested weight (first set of last completion) ───────────────────────────
+// ── Previous completion by exercise and set index ───────────────────────────
 
 final suggestedSetProvider = StreamProvider.family<SetEntry?, PrevSetKey>((
   ref,
   key,
 ) {
   final db = ref.read(dbProvider);
-  return db.watchLastCompletionFirstSet(
-    key.exerciseId,
+  return db.watchPreviousSetEntry(
+    exerciseId: key.exerciseId,
+    setIndex: key.setIndex,
     excludingSessionId: key.excludingSessionId,
   );
 });
@@ -323,23 +324,10 @@ final suggestedWeightProvider = StreamProvider.family<double?, String>((
   ref,
   exerciseId,
 ) {
-  final db = ref.read(dbProvider);
-  return db
-      .watchLastCompletionFirstSet(exerciseId)
+  return ref
+      .watch(dbProvider)
+      .watchPreviousSetEntry(exerciseId: exerciseId, setIndex: 0)
       .map((entry) => entry?.weight);
-});
-
-// ── Previous set entry (for placeholder hint text) ────────────────────────────
-
-final prevSetProvider = StreamProvider.family<SetEntry?, PrevSetKey>((
-  ref,
-  key,
-) {
-  final db = ref.read(dbProvider);
-  return db.watchLastCompletionFirstSet(
-    key.exerciseId,
-    excludingSessionId: key.excludingSessionId,
-  );
 });
 
 // ── All session logs for a meso (powers calendar done-indicators) ─────────────
