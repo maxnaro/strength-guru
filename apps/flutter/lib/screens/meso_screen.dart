@@ -508,7 +508,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                       ),
                                     if (sessionExists)
                                       Center(
-                                        child: Icon(Icons.check,
+                                        child: Icon(SGIcons.check,
                                             size: 16, color: markerColor),
                                       ),
                                   ],
@@ -539,13 +539,20 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Center(
-                            child: Text(
-                              isDeload ? 'D✓' : 'D',
-                              style: SGText.mono(
-                                11,
-                                weight: FontWeight.w900,
-                                color: isDeload ? p.text : p.textFaint,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'D',
+                                  style: SGText.mono(
+                                    11,
+                                    weight: FontWeight.w900,
+                                    color: isDeload ? p.text : p.textFaint,
+                                  ),
+                                ),
+                                if (isDeload)
+                                  Icon(SGIcons.check, size: 13, color: p.text),
+                              ],
                             ),
                           ),
                         ),

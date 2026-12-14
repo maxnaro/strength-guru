@@ -634,7 +634,7 @@ class _OptionTile extends StatelessWidget {
               ),
             ),
             if (selected)
-              Icon(Icons.check_rounded, size: 16, color: p.accent),
+              Icon(SGIcons.check, size: 16, color: p.accent),
           ],
         ),
       ),

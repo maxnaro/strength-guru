@@ -829,14 +829,20 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
             ),
           ),
           child: Center(
-            child: Text(
-              saved ? '✓' : days[dayIdx].substring(0, 1),
-              style: SGText.mono(
-                13,
-                color: active ? Colors.black : p.textDim,
-                weight: active ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
+            child: saved
+                ? Icon(
+                    SGIcons.check,
+                    size: 16,
+                    color: active ? Colors.black : p.textDim,
+                  )
+                : Text(
+                    days[dayIdx].substring(0, 1),
+                    style: SGText.mono(
+                      13,
+                      color: active ? Colors.black : p.textDim,
+                      weight: active ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
           ),
         ),
       ),

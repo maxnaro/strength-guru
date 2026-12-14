@@ -299,7 +299,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (!_logging) ...[
-                      Icon(Icons.check_rounded, size: 20, color: ink),
+                      Icon(SGIcons.check, size: 20, color: ink),
                       const SizedBox(width: 6),
                     ],
                     Text(
