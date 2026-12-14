@@ -122,6 +122,10 @@ class SGText {
   );
 }
 
+abstract final class SGIcons {
+  static const check = Icons.check;
+}
+
 // ── Radii ─────────────────────────────────────────────────────────────────────
 
 class SGRadius {
