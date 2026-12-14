@@ -3,6 +3,22 @@ import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
 
 void main() {
+  test('reopening a session clears the selected day and set', () {
+    const today = DayKey('active', 2, 4);
+    final previous = WorkoutRoute(Uri.parse('/?meso=old&w=0&d=1&set=row:2'));
+    final reopened = WorkoutRoute(previous.reopenDestination!);
+    expect(reopened.mesoId, isNull);
+    expect(reopened.day('active', 5, today), today);
+    expect(reopened.set, isNull);
+    expect(reopened.day('active', 5, null), isNull);
+  });
+
+  test('reopening other screens preserves their routes', () {
+    for (final path in ['/plan', '/settings/invitations', '/guide', '/swap']) {
+      expect(WorkoutRoute(Uri.parse(path)).reopenDestination, isNull);
+    }
+  });
+
   test(
     'retired screen links replace the path and preserve workout parameters',
     () {
