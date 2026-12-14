@@ -721,25 +721,6 @@ extension SetEntryQueries on AppDatabase {
     return entry?.weight;
   }
 
-  Stream<SetEntry?> watchLastCompletionFirstSet(
-    String exerciseId, {
-    String? excludingSessionId,
-  }) {
-    return (select(setEntries)
-          ..where(
-            (t) =>
-                t.exerciseId.equals(exerciseId) &
-                t.setIndex.equals(0) &
-                t.done.equals(true) &
-                (excludingSessionId == null
-                    ? const Constant<bool>(true)
-                    : t.sessionId.equals(excludingSessionId).not()),
-          )
-          ..orderBy([(t) => OrderingTerm.desc(t.loggedAt)])
-          ..limit(1))
-        .watchSingleOrNull();
-  }
-
   Future<void> deleteSetEntry(String id) {
     if (hasDispatcher) return dispatch<void>('deleteSetEntry', {'id': id});
     return (delete(setEntries)..where((t) => t.id.equals(id))).go();
@@ -749,8 +730,25 @@ extension SetEntryQueries on AppDatabase {
     required String exerciseId,
     required int setIndex,
     String? excludingSessionId,
-  }) {
-    final q = select(setEntries)
+  }) =>
+      _previousSet(exerciseId, setIndex, excludingSessionId).getSingleOrNull();
+
+  Stream<SetEntry?> watchPreviousSetEntry({
+    required String exerciseId,
+    required int setIndex,
+    String? excludingSessionId,
+  }) => _previousSet(
+    exerciseId,
+    setIndex,
+    excludingSessionId,
+  ).watchSingleOrNull();
+
+  Selectable<SetEntry> _previousSet(
+    String exerciseId,
+    int setIndex,
+    String? excludingSessionId,
+  ) {
+    return select(setEntries)
       ..where(
         (t) =>
             t.exerciseId.equals(exerciseId) &
@@ -762,7 +760,6 @@ extension SetEntryQueries on AppDatabase {
       )
       ..orderBy([(t) => OrderingTerm.desc(t.loggedAt)])
       ..limit(1);
-    return q.getSingleOrNull();
   }
 }
 

@@ -170,3 +170,25 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   if (browserName === 'chromium') expect(acknowledgementLost).toBe(true);
   await expect.poll(async () => (await entries()).length).toBe(initialCount + 1);
 });
+
+test('prefills each set from its own previous completion', async ({ page }) => {
+  await page.goto('/log?week=0&day=0');
+  await enableFlutterSemantics(page);
+  const edit = page.getByRole('button', { name: /^Edit REPS/ }).first();
+  const input = page.locator('input:focus');
+  const log = (set: number) => page.getByRole('button', { name: 'Log set ' + set, exact: true });
+  for (const [set, reps] of [[1, '6'], [2, '11']]) {
+    await edit.click();
+    await input.fill(reps);
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await log(set).click();
+    await expect(log(set + 1)).toBeVisible();
+  }
+
+  await page.getByRole('button', { name: 'WEEK 2', exact: true }).click();
+  await expect(page.getByText(/Last: .* x 6 · RIR/)).toBeVisible();
+  await log(1).click();
+  await expect(page.getByText(/Last: .* x 11 · RIR/)).toBeVisible();
+  await edit.click();
+  await expect(input).toHaveValue('11');
+});
