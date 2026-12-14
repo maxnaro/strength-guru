@@ -4,6 +4,22 @@ import { enableFlutterSemantics, reseed } from './helpers';
 
 test.beforeEach(async ({ request, baseURL }) => reseed(request, baseURL!));
 
+test('reopens on today while explicit session links still work', async ({ page }) => {
+  await page.goto('/log?week=0&day=0');
+  await enableFlutterSemantics(page);
+  await page.getByRole('button', { name: /^Tue,/ }).click();
+  await expect(page).toHaveURL(/w=0&d=1/);
+  const link = page.url();
+
+  await page.reload();
+  await enableFlutterSemantics(page);
+  await expect(page).toHaveURL('/');
+  await page.goto('/plan');
+  await page.goto(link);
+  await enableFlutterSemantics(page);
+  await expect(page.getByText(/WEEK 1 · Tuesday/)).toBeVisible();
+});
+
 test('preserves a stepper draft across day and week navigation', async ({ page, request }) => {
   const initial = await (await request.get('/api/v1/sync')).json();
   await page.goto('/log?week=0&day=0');
