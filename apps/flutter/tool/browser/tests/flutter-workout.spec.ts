@@ -186,9 +186,9 @@ test('prefills each set from its own previous completion', async ({ page }) => {
   }
 
   await page.getByRole('button', { name: 'WEEK 2', exact: true }).click();
-  await expect(page.getByText(/Last: .* x 6 · RIR/)).toBeVisible();
+  await expect(page.getByRole('group', { name: /Last: — x 6 · RIR/ })).toBeVisible();
   await log(1).click();
-  await expect(page.getByText(/Last: .* x 11 · RIR/)).toBeVisible();
+  await expect(page.getByRole('group', { name: /Last: — x 11 · RIR/ })).toBeVisible();
   await edit.click();
   await expect(input).toHaveValue('11');
 });
