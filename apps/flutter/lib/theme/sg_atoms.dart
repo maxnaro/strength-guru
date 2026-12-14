@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'tokens.dart';
 import 'groups.dart';
@@ -243,10 +244,13 @@ class SGTabBar extends StatelessWidget {
 
     return ClipRect(
       child: BackdropFilter(
+        // Avoid resampling scrolling content behind the bar on every web frame.
+        enabled: !kIsWeb,
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
+            color: kIsWeb ? p.bg : null,
+            gradient: kIsWeb ? null : LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [

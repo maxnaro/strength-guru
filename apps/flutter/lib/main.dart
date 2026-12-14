@@ -489,6 +489,10 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
   late WorkoutRoute _route;
   late final void Function() _stopWatching;
   final _visited = <int>{};
+  // Keep the offstage calendar stable while navigating between workouts.
+  late final _mesoScreen = MesoScreen(
+    onOpenLog: (day) => _navigate(WorkoutRoute.session(day)),
+  );
 
   @override
   void initState() {
@@ -544,7 +548,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     _visited.add(index);
     final screens = [
       LogScreen(route: _route, onNavigate: _navigate),
-      MesoScreen(onOpenLog: (day) => _navigate(WorkoutRoute.session(day))),
+      _mesoScreen,
       const InvitationsScreen(),
     ];
 
