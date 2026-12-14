@@ -381,7 +381,7 @@ class _ResultsView extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.check_circle_outline, color: p.success, size: 20),
+            Icon(SGIcons.check, color: p.success, size: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

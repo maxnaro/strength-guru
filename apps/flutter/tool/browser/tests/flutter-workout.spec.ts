@@ -63,7 +63,7 @@ test('preserves a stepper draft across day and week navigation', async ({ page, 
   const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/session'));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   expect((await refreshed).ok()).toBeTruthy();
-  await page.getByRole('button', { name: 'Adjust RIR', exact: true }).click();
+  await page.getByRole('button', { name: 'Adjust RIR 2', exact: true }).click();
   await page.getByRole('button', { name: 'RIR 2', exact: true }).click();
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();

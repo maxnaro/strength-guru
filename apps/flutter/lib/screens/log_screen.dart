@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
@@ -93,6 +94,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         done: true,
       );
       if (!mounted) return;
+      HapticFeedback.lightImpact();
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
@@ -674,7 +676,9 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
       if (key.currentContext != null) {
         Scrollable.ensureVisible(
           key.currentContext!,
-          duration: const Duration(milliseconds: 250),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
           curve: Curves.easeInOut,
           alignment: 0.5, // Center it if possible
         );
@@ -711,6 +715,7 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
                     button: true,
                     selected: active,
                     child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () =>
                           widget.onDaySelected(i, widget.effective.dayIdx),
                       child: Container(
@@ -806,7 +811,11 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
       label: '${days[dayIdx]}, ${saved ? 'sets logged' : group.label}',
       child: GestureDetector(
         onTap: () => widget.onDaySelected(widget.effective.weekIdx, dayIdx),
-        child: Container(
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
           width: 44,
           height: 44,
           decoration: BoxDecoration(
@@ -820,14 +829,20 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
             ),
           ),
           child: Center(
-            child: Text(
-              saved ? '✓' : days[dayIdx].substring(0, 1),
-              style: SGText.mono(
-                13,
-                color: active ? Colors.black : p.textDim,
-                weight: active ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
+            child: saved
+                ? Icon(
+                    SGIcons.check,
+                    size: 16,
+                    color: active ? Colors.black : p.textDim,
+                  )
+                : Text(
+                    days[dayIdx].substring(0, 1),
+                    style: SGText.mono(
+                      13,
+                      color: active ? Colors.black : p.textDim,
+                      weight: active ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -979,8 +994,13 @@ class _ExerciseCard extends ConsumerWidget {
         ? -1
         : entries.map((e) => e.setIndex).reduce(max);
     final numSets = max(baseNumSets + extraSets, entriesMaxIdx + 1);
-    final doneCount = entries.where((e) => e.done).length;
+    final completed = {
+      for (final e in entries)
+        if (e.done) e.setIndex: e,
+    };
+    final doneCount = completed.length;
     final isDone = doneCount >= numSets;
+    final isCurrent = activeSet?.slotId == item.slot.id;
 
     return Container(
       decoration: BoxDecoration(
@@ -1042,13 +1062,41 @@ class _ExerciseCard extends ConsumerWidget {
                 style: SGText.mono(10, color: p.textDim),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            child: Semantics(
+              liveRegion: true,
+              label:
+                  '$doneCount of $numSets sets completed for ${exercise.name}',
+              child: Row(
+                children: [
+                  for (var i = 0; i < numSets; i++)
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        curve: Curves.easeOut,
+                        height: 4,
+                        margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(2),
+                          color: completed.containsKey(i)
+                              ? p.success
+                              : isCurrent && activeSet?.setIndex == i
+                              ? group.color
+                              : p.railBg,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
           // Set rows
           ...List.generate(numSets, (i) {
-            final entry = entries.firstWhereOrNull(
-              (e) => e.setIndex == i && e.done,
-            );
-            final isActive =
-                activeSet?.slotId == item.slot.id && activeSet?.setIndex == i;
+            final entry = completed[i];
+            final isActive = isCurrent && activeSet?.setIndex == i;
 
             final targetReps = (target != null && target!.reps.isNotEmpty)
                 ? (i < target!.reps.length
@@ -1068,6 +1116,7 @@ class _ExerciseCard extends ConsumerWidget {
               return SetRowActive(
                 key: ValueKey('active-${item.slot.id}-$i'),
                 setIndex: i,
+                setCount: numSets,
                 exerciseId: exercise.id,
                 sessionId: sessionId,
                 targetReps: targetReps,

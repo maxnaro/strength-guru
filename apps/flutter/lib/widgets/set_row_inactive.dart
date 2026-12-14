@@ -21,8 +21,9 @@ class SetRowInactive extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
-      child: Opacity(
-        opacity: 0.45,
+      behavior: HitTestBehavior.opaque,
+      child: Semantics(
+        button: true,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
@@ -50,6 +51,7 @@ class SetRowInactive extends StatelessWidget {
                   maxLines: 1,
                 ),
               ),
+              Icon(Icons.chevron_right, color: p.textFaint, size: 18),
             ],
           ),
         ),

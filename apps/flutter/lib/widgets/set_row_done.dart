@@ -74,15 +74,7 @@ class SetRowDone extends StatelessWidget {
               if (onTap != null)
                 Icon(Icons.edit_outlined, size: 14, color: p.textFaint)
               else
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: p.success.withValues(alpha: 0.15),
-                  ),
-                  child: Icon(Icons.check, size: 14, color: p.success),
-                ),
+                Icon(SGIcons.check, size: 16, color: p.success),
             ],
           ),
         ),
