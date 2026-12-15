@@ -575,6 +575,8 @@ class _DayView extends ConsumerWidget {
                   target: target,
                   entries: exEntries,
                   activeSet: effectiveActiveSet,
+                  animateSelection:
+                      explicit != null && explicit == effectiveActiveSet,
                   extraSets: extraSetsBySlotId[item.slot.id] ?? 0,
                   sessionId: sessionLog?.id,
                   onLogSet: (si, w, r, ri) =>
@@ -943,6 +945,7 @@ class _ExerciseCard extends ConsumerWidget {
   final WeekTarget? target;
   final List<SetEntry> entries;
   final ({String slotId, int setIndex})? activeSet;
+  final bool animateSelection;
   final int extraSets;
   final String? sessionId;
   final Future<void> Function(int setIndex, double? weight, int reps, int rir)
@@ -961,6 +964,7 @@ class _ExerciseCard extends ConsumerWidget {
     required this.target,
     required this.entries,
     required this.activeSet,
+    required this.animateSelection,
     required this.extraSets,
     required this.sessionId,
     required this.onLogSet,
@@ -1093,13 +1097,14 @@ class _ExerciseCard extends ConsumerWidget {
                 ? (i < target!.rir.length ? target!.rir[i] : target!.rir.last)
                 : 2;
 
+            final Widget row;
             if (isActive) {
               final recentSessionEntry = entries
                   .where((e) => e.done && e.setIndex < i)
                   .sortedBy<num>((e) => e.setIndex)
                   .lastOrNull;
 
-              return SetRowActive(
+              row = SetRowActive(
                 key: ValueKey('active-${item.slot.id}-$i'),
                 setIndex: i,
                 setCount: numSets,
@@ -1118,7 +1123,7 @@ class _ExerciseCard extends ConsumerWidget {
                 onLogSet: (w, r, ri) => onLogSet(i, w, r, ri),
               );
             } else if (entry != null) {
-              return Row(
+              row = Row(
                 children: [
                   Expanded(
                     child: SetRowDone(
@@ -1137,13 +1142,21 @@ class _ExerciseCard extends ConsumerWidget {
                 ],
               );
             } else {
-              return SetRowInactive(
+              row = SetRowInactive(
                 setIndex: i,
                 targetReps: targetReps,
                 targetRir: targetRir,
                 onTap: () => onActivate(i),
               );
             }
+            return SetRowTransition(
+              key: ValueKey((item.slot.id, i)),
+              animate: animateSelection,
+              highlight: isActive
+                  ? group.tint(Theme.of(context).brightness)
+                  : null,
+              child: row,
+            );
           }),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
