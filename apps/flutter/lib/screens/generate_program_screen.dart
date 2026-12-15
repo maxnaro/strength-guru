@@ -261,10 +261,10 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                       style: SGText.body(14, color: p.textDim),
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _readingProfile ? null : _editProfile,
-                      icon: const Icon(Icons.person_outline),
-                      label: const Text('Athlete profile'),
+                    SGButton.soft(
+                      onTap: _readingProfile ? null : _editProfile,
+                      leadingIcon: const Icon(Icons.person_outline, size: 18),
+                      label: 'Athlete profile',
                     ),
                     const SizedBox(height: 24),
                     if (_mesocycles.isNotEmpty) ...[
@@ -384,7 +384,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                       label: 'Generate Program',
                       color: p.accent,
                       fullWidth: true,
-                      onTap: _onGenerate,
+                      onTap: _readingProfile ? null : _onGenerate,
                     ),
                   ],
                 ),
