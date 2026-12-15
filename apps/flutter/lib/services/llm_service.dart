@@ -231,8 +231,9 @@ class LlmService {
       if (status != lastStatus) {
         onReasoning?.call('$status\n');
         final match = RegExp(r'(\d+)/(\d+)').firstMatch(status);
-        if (match != null)
+        if (match != null) {
           onProgress?.call(int.parse(match[1]!), int.parse(match[2]!));
+        }
         lastStatus = status;
       }
       if (job['state'] == 'complete') {
@@ -245,8 +246,9 @@ class LlmService {
         }
         return _decodePlan(Map<String, dynamic>.from(job['result'] as Map));
       }
-      if (job['state'] == 'failed' || job['state'] == 'cancelled')
+      if (job['state'] == 'failed' || job['state'] == 'cancelled') {
         throw core.LlmException(job['error'] as String? ?? 'AI job cancelled.');
+      }
       await Future<void>.delayed(const Duration(seconds: 2));
     }
   }
