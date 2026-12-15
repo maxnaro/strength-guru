@@ -8,6 +8,10 @@ Base model choices on the current harness's available models and documented cost
 
 Give each subagent a bounded task, coordinate shared files, and review its results. Remain responsible for integration and verification. Respect explicit task restrictions, available tools, and higher-priority instructions.
 
+# Code style
+
+Keep implementations simple and reuse existing components before adding new ones. Check the shared Flutter controls in `lib/theme` and `lib/widgets` when adding or changing a screen. Use descriptive names and short functions so the code explains itself. Avoid code comments and put design rationale in the relevant documentation or pull request.
+
 # Commits
 
 Commit changes with conventional commits, with logical separation, including any uncommitted changes prior to your own.
