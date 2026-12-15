@@ -3,13 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
+import '../models/meso_import_data.dart';
 import '../models/plan_advisory.dart';
 import '../providers.dart';
 import '../screens/meso_import_screen.dart';
 import '../services/llm_service.dart';
 import '../services/volume_validator.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
+import 'training_preferences.dart';
 
 class VolumeValidationSheet extends ConsumerStatefulWidget {
   final Mesocycle meso;
@@ -21,32 +24,31 @@ class VolumeValidationSheet extends ConsumerStatefulWidget {
 }
 
 class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
-  String _experienceLevel = 'intermediate';
-  String _goal = 'hypertrophy';
-  String _sportContext = '';
-  List<PlanAdvisory>? _advisories;
+  var _experience = ExperienceLevel.intermediate;
+  var _goal = TrainingGoal.hypertrophy;
+  VolumeAssessment? _assessment;
   bool _loading = false;
   final _sportController = TextEditingController();
 
   Future<void> _runValidation() async {
     setState(() {
       _loading = true;
-      _advisories = null;
+      _assessment = null;
     });
 
     try {
       final db = ref.read(dbProvider);
       final importData = await db.exportMesoToImportData(widget.meso.id);
 
-      final results = VolumeValidator.validate(
+      final results = VolumeValidator.assess(
         importData,
-        experienceLevel: _experienceLevel,
-        goal: _goal,
+        experienceLevel: _experience.name,
+        goal: _goal.name,
       );
 
       if (mounted) {
         setState(() {
-          _advisories = results;
+          _assessment = results;
           _loading = false;
         });
       }
@@ -88,52 +90,24 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               ),
               const SizedBox(height: 24),
 
-              // ── Experience Level ───────────────────────────────────
-              Text('Experience Level', style: SGText.body(13, color: p.textDim)),
-              const SizedBox(height: 8),
-              _ExperiencePicker(
-                value: _experienceLevel,
-                palette: p,
-                onChanged: (v) => setState(() => _experienceLevel = v),
+              TrainingPreferences(
+                experience: _experience,
+                goal: _goal,
+                onExperienceChanged: (value) => setState(() {
+                  _experience = value;
+                  _assessment = null;
+                }),
+                onGoalChanged: (value) => setState(() {
+                  _goal = value;
+                  _assessment = null;
+                }),
               ),
               const SizedBox(height: 20),
-
-              // ── Goal ──────────────────────────────────────────────
-              Text('Goal', style: SGText.body(13, color: p.textDim)),
-              const SizedBox(height: 8),
-              _GoalPicker(
-                value: _goal,
-                palette: p,
-                onChanged: (v) => setState(() => _goal = v),
+              SGTextInput(
+                controller: _sportController,
+                label: 'Sport / context (optional)',
+                hint: 'climbing, running, BJJ…',
               ),
-              const SizedBox(height: 20),
-
-              // ── Sport / Context ────────────────────────────────────
-              Text('Sport / Context (optional)', style: SGText.body(13, color: p.textDim)),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: p.border, width: 0.5),
-                ),
-                child: TextField(
-                  controller: _sportController,
-                  onChanged: (v) => _sportContext = v,
-                  style: SGText.body(13, color: p.text),
-                  decoration: InputDecoration(
-                    labelText: 'Sport / context',
-                    hintText: 'climbing, running, BJJ…',
-                    hintStyle: SGText.body(13, color: p.textFaint),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-
             ],
           ),
         ),
@@ -151,7 +125,6 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
 
         const SizedBox(height: 20),
 
-        // ── Results ───────────────────────────────────────────────
         if (_loading)
           Center(
             child: Padding(
@@ -159,12 +132,23 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               child: CircularProgressIndicator(color: p.accent),
             ),
           )
-        else if (_advisories != null)
+        else if (_assessment case final result?) ...[
+          if (result.checked > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'Weekly volume fit · ${(100 * result.inRange / result.checked).round()}%\n'
+                '${result.inRange} of ${result.checked} weekly muscle group checks '
+                'within range. Deloads can lower this score.',
+                style: SGText.body(13, color: p.textDim),
+              ),
+            ),
           _ResultsView(
-            advisories: _advisories!,
+            advisories: result.advisories,
             palette: p,
-            onFixRequested: _onFixRequested,
-          )
+            onFixRequested: () => _onFixRequested(result.advisories),
+          ),
+        ]
         else
           const SizedBox(height: 20),
 
@@ -173,7 +157,10 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
     );
   }
 
-  Future<void> _onFixRequested() async {
+  Future<void> _onFixRequested(List<PlanAdvisory> advisories) async {
+    final experience = _experience.name;
+    final goal = _goal.name;
+    final sport = _sportController.text.trim();
     final db = ref.read(dbProvider);
     final llm = ref.read(llmServiceProvider);
     final url = await db.getSetting('llm_api_url') ?? LlmService.defaultUrl;
@@ -183,183 +170,31 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
 
     if (!mounted) return;
 
+    Future<MesoImportData> fix(
+      MesoImportData plan,
+      List<PlanAdvisory> issues,
+      void Function(String)? onReasoning,
+    ) => llm.fixPlanAdvisories(
+      plan,
+      issues,
+      apiUrl: url,
+      experienceLevel: experience,
+      goal: goal,
+      sportContext: sport,
+      exerciseLibrary: lib,
+      onReasoning: onReasoning,
+    );
+
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MesoImportScreen(
-          dataProducer: (onProgress, onReasoning) => llm.fixPlanAdvisories(
-            importData,
-            _advisories!,
-            apiUrl: url,
-            experienceLevel: _experienceLevel,
-            goal: _goal,
-            sportContext: _sportContext,
-            exerciseLibrary: lib,
-            onReasoning: onReasoning,
-          ),
-          fixProducer: (currentData, advisories, onReasoning) =>
-              llm.fixPlanAdvisories(
-            currentData,
-            advisories,
-            apiUrl: url,
-            experienceLevel: _experienceLevel,
-            goal: _goal,
-            sportContext: _sportContext,
-            exerciseLibrary: lib,
-            onReasoning: onReasoning,
-          ),
+          dataProducer: (_, onReasoning) => fix(importData, advisories, onReasoning),
+          fixProducer: fix,
         ),
       ),
     );
   }
 }
-
-// ── Pickers ───────────────────────────────────────────────────────────────────
-
-class _ExperiencePicker extends StatelessWidget {
-  final String value;
-  final SGPalette palette;
-  final ValueChanged<String> onChanged;
-
-  const _ExperiencePicker({
-    required this.value,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  static const _options = [
-    ('beginner', 'Beginner', '< 1 yr'),
-    ('intermediate', 'Intermediate', '1–4 yrs'),
-    ('advanced', 'Advanced', '4+ yrs'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = palette;
-    return Row(
-      children: _options.map((opt) {
-        final (val, label, sub) = opt;
-        final selected = value == val;
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(val),
-            child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
-              curve: Curves.easeOutCubic,
-              margin: EdgeInsets.only(
-                right: val != 'advanced' ? 6 : 0,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              decoration: BoxDecoration(
-                color: selected ? p.accent.withValues(alpha: 0.12) : p.chipBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
-                  width: 1.5,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: SGText.body(11,
-                        color: p.text,
-                        weight: selected ? FontWeight.w600 : FontWeight.w400),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                  ),
-                  Text(
-                    sub,
-                    style: SGText.mono(8, color: p.textFaint),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-class _GoalPicker extends StatelessWidget {
-  final String value;
-  final SGPalette palette;
-  final ValueChanged<String> onChanged;
-
-  const _GoalPicker({
-    required this.value,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  static const _options = [
-    ('strength', 'Strength', '1–6 reps'),
-    ('hypertrophy', 'Hypertrophy', '6–15 reps'),
-    ('mix', 'Mix', 'blend'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = palette;
-    return Row(
-      children: _options.map((opt) {
-        final (val, label, sub) = opt;
-        final selected = value == val;
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(val),
-            child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
-              curve: Curves.easeOutCubic,
-              margin: EdgeInsets.only(
-                right: val != 'mix' ? 6 : 0,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              decoration: BoxDecoration(
-                color: selected ? p.accent.withValues(alpha: 0.12) : p.chipBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
-                  width: 1.5,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: SGText.body(11,
-                        color: p.text,
-                        weight: selected ? FontWeight.w600 : FontWeight.w400),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                  ),
-                  Text(
-                    sub,
-                    style: SGText.mono(8, color: p.textFaint),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-// ── Results ───────────────────────────────────────────────────────────────────
 
 class _ResultsView extends StatelessWidget {
   final List<PlanAdvisory> advisories;

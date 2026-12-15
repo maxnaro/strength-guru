@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'weekly_review_screen.dart';
+
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../seed/seeder.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
-import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 import '../widgets/meso_edit_sheet.dart';
 import '../widgets/meso_switcher.dart';
@@ -18,7 +19,6 @@ import '../widgets/about_sheet.dart';
 import '../widgets/timeline_cell.dart';
 import '../widgets/progression_wizard_sheet.dart';
 import '../widgets/volume_validation_sheet.dart';
-
 
 enum _MesoViz { calendar, timeline }
 
@@ -79,7 +79,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(height: topPad + 8),
-          // ── Header ──────────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
@@ -143,24 +142,20 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          // ── Viz toggle ─────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SGToggle<_MesoViz>(
-              first: (_MesoViz.calendar, 'Calendar'),
-              second: (_MesoViz.timeline, 'Timeline'),
+            child: _VizToggle(
               selected: _viz,
+              palette: p,
               onChanged: (v) => setState(() => _viz = v),
             ),
           ),
           const SizedBox(height: 16),
-          // ── Viz content ────────────────────────────────────────
           if (_viz == _MesoViz.calendar)
             _CalendarView(meso: meso, onOpenLog: widget.onOpenLog)
           else
             _TimelineView(meso: meso),
           const SizedBox(height: 20),
-          // ── Bottom CTAs ────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
@@ -181,7 +176,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
               ],
             ),
           ),
-          // ── Settings gear (re-seed / wipe) ────────────────────
           const SizedBox(height: 20),
           Center(child: _SettingsRow(meso: meso)),
         ],
@@ -205,7 +199,83 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
   }
 }
 
-// ── Calendar view ─────────────────────────────────────────────────────────────
+class _VizToggle extends StatelessWidget {
+  final _MesoViz selected;
+  final SGPalette palette;
+  final ValueChanged<_MesoViz> onChanged;
+
+  const _VizToggle({
+    required this.selected,
+    required this.palette,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.chipBg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          _VizItem(
+            label: 'Calendar',
+            selected: selected == _MesoViz.calendar,
+            palette: palette,
+            onTap: () => onChanged(_MesoViz.calendar),
+          ),
+          _VizItem(
+            label: 'Timeline',
+            selected: selected == _MesoViz.timeline,
+            palette: palette,
+            onTap: () => onChanged(_MesoViz.timeline),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VizItem extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final SGPalette palette;
+  final VoidCallback onTap;
+
+  const _VizItem({
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? palette.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: SGText.body(13,
+                  weight: FontWeight.w600,
+                  color: selected ? palette.text : palette.textDim),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _CalendarView extends ConsumerStatefulWidget {
   final Mesocycle meso;
@@ -241,7 +311,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
         ? (fill + 0.05) / (ink + 0.05)
         : (ink + 0.05) / (fill + 0.05);
     if (contrast >= 4.5) return preferred;
-    // Select the higher-contrast endpoint when the palette color is too faint.
     return fill >= 0.179 ? Colors.black : Colors.white;
   }
 
@@ -283,7 +352,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row
           Row(
             children: [
               ..._dayLabels.map((l) => Expanded(
@@ -296,7 +364,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
             ],
           ),
           const SizedBox(height: 4),
-          // Week rows
           ...List.generate(_mesoNumWeeks, (weekIdx) {
             if (_locallyDeletedWeeks.contains(weekIdx)) {
               return const SizedBox.shrink();
@@ -323,24 +390,11 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 if (numWeeks <= 1 || _locallyDeletedWeeks.isNotEmpty) {
                   return false;
                 }
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: Text('Delete week ${weekIdx + 1}?'),
-                    content: const Text(
-                      'This removes the week from this mesocycle, including its planned targets and logged session data.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        child: const Text('Cancel'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext, true),
-                        child: const Text('Delete week'),
-                      ),
-                    ],
-                  ),
+                final confirmed = await showSGConfirmation(
+                  context,
+                  title: 'Delete week ${weekIdx + 1}?',
+                  message: 'This removes the week from this mesocycle, including its planned targets and logged session data.',
+                  confirmLabel: 'Delete week',
                 );
                 return confirmed == true &&
                     mounted &&
@@ -441,7 +495,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                         ),
                       );
                     }),
-                    // Deload toggle
                     Semantics(
                       button: true,
                       toggled: isDeload,
@@ -486,11 +539,9 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
             );
           }),
           const SizedBox(height: 12),
-          // Legend
           Consumer(builder: (context, ref, _) {
             final usedSplits = <String, Color>{};
 
-            // Collect splits from all training days in the meso
             for (var d = 0; d < 7; d++) {
               final group = calendarGroups[(0, d)];
 
@@ -540,21 +591,18 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   }
 }
 
-// ── Timeline view ─────────────────────────────────────────────────────────────
-
 class _TimelineView extends ConsumerWidget {
   final Mesocycle meso;
 
   const _TimelineView({required this.meso});
 
-  static const _trainingDays = [0, 1, 2, 3, 4, 5, 6]; // Mon-Sun
+  static const _trainingDays = [0, 1, 2, 3, 4, 5, 6];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
     final brightness = Theme.of(context).brightness;
 
-    // Load all week targets for all weeks
     final allTargets = <int, Map<String, WeekTarget>>{};
     for (var w = 0; w < meso.numWeeks; w++) {
       final t = ref.watch(weekTargetsProvider(WeekKey(meso.id, w)));
@@ -569,7 +617,6 @@ class _TimelineView extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Week header row
               Row(
                 children: [
                   const SizedBox(width: kTimelineNameColW),
@@ -595,7 +642,6 @@ class _TimelineView extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // Day sections
               ..._trainingDays.map((dayIdx) {
                 final groupAsync =
                     ref.watch(dayGroupProvider(DayKey(meso.id, 0, dayIdx)));
@@ -611,7 +657,6 @@ class _TimelineView extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Day header
                       Row(
                         children: [
                           Container(
@@ -654,7 +699,6 @@ class _TimelineView extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 2),
-                      // Exercise rows
                       itemsAsync.when(
                         data: (items) => Column(
                           children: items.map((item) {
@@ -864,15 +908,13 @@ class _TimelineView extends ConsumerWidget {
       maxHeightFraction: 0.8,
       child: ExercisePicker(
         defaultGroup: group,
-        excludeIds: const {}, // Allow duplicate exercises in a program swap too
+        excludeIds: const {},
         onSelected: (newEx) async {
           final db = ref.read(dbProvider);
           final key = ProgramDayKey(meso.id, dayIdx);
 
-          // Create a NEW slot for the new exercise
           final newSlot = await db.createExerciseSlot(meso.id, newEx.id);
 
-          // Baseline targets from the old slot (Week 1 usually has them in a program swap)
           final oldTarget = await db.getWeekTarget(meso.id, 0, item.slot.id);
           if (oldTarget != null) {
             await db.applyWeekTargetForward(
@@ -885,7 +927,6 @@ class _TimelineView extends ConsumerWidget {
             );
           }
 
-          // Fetch current program slots and replace the ID
           final current =
               await ref.read(programDayExercisesProvider(key).future);
           final slotIds = current
@@ -967,7 +1008,6 @@ class _TimelineRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          // Exercise name
           GestureDetector(
             onTap: onNameTap,
             child: SizedBox(
@@ -980,7 +1020,6 @@ class _TimelineRow extends StatelessWidget {
               ),
             ),
           ),
-          // Week cells
           ...List.generate(numWeeks, (w) {
             final target = allTargets[w]?[item.slot.id];
             return Consumer(builder: (context, ref, _) {
@@ -1006,8 +1045,6 @@ class _TimelineRow extends StatelessWidget {
 
 }
 
-// ── Day action menu ────────────────────────────────────────────────────────────
-
 class _DayActionMenu extends ConsumerWidget {
   final Mesocycle meso;
   final int dayIdx;
@@ -1030,6 +1067,10 @@ class _DayActionMenu extends ConsumerWidget {
       offset: const Offset(0, 36),
       itemBuilder: (ctx) => [
         PopupMenuItem(
+          value: 'weekly-review',
+          child: Text('Weekly review', style: SGText.body(14, color: p.text)),
+        ),
+        PopupMenuItem(
           value: 'dup',
           child: Text('Duplicate To...', style: SGText.body(14, color: p.text)),
         ),
@@ -1044,8 +1085,13 @@ class _DayActionMenu extends ConsumerWidget {
   Future<void> _handleAction(
       BuildContext context, WidgetRef ref, String action) async {
     final db = ref.read(dbProvider);
-    final p = pal(context);
 
+    if (action == 'weekly-review') {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => WeeklyReviewScreen(meso: meso),
+      ));
+      return;
+    }
     if (action == 'up' || action == 'down') {
       final other = action == 'up' ? dayIdx - 1 : dayIdx + 1;
       await db.swapDays(meso.id, dayIdx, other);
@@ -1055,34 +1101,17 @@ class _DayActionMenu extends ConsumerWidget {
         await db.duplicateDay(meso.id, dayIdx, targetIdx);
       }
     } else if (action == 'clear') {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: p.surface,
-          title: Text('Clear Day?', style: SGText.display(20, color: p.text)),
-          content: Text(
-            'Exercises and targets for this day will be removed across all weeks.',
-            style: SGText.body(15, color: p.textDim),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Cancel', style: SGText.body(14, color: p.textDim)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('Clear',
-                  style: SGText.body(14, color: p.accent, weight: FontWeight.bold)),
-            ),
-          ],
-        ),
+      final confirm = await showSGConfirmation(
+        context,
+        title: 'Clear Day?',
+        message: 'Exercises and targets for this day will be removed across all weeks.',
+        confirmLabel: 'Clear',
       );
       if (confirm == true) {
         await db.clearDay(meso.id, dayIdx);
       }
     }
 
-    // Refresh everything
     ref.invalidate(programDayExercisesProvider);
     ref.invalidate(dayPlanProvider);
     ref.invalidate(dayGroupProvider);
@@ -1092,8 +1121,7 @@ class _DayActionMenu extends ConsumerWidget {
 
   Future<int?> _showTargetPicker(BuildContext context, WidgetRef ref) async {
     final p = pal(context);
-    
-    // Find rest days (days with no exercises in ProgramDayKey(meso.id, dayIdx))
+
     final restDays = <int>[];
     for (int i = 0; i < 7; i++) {
       if (i == dayIdx) continue;
@@ -1162,8 +1190,6 @@ class _DayActionMenu extends ConsumerWidget {
   }
 }
 
-// ── Settings row ──────────────────────────────────────────────────────────────
-
 class _SettingsRow extends ConsumerWidget {
   final Mesocycle meso;
 
@@ -1197,25 +1223,11 @@ class _SettingsRow extends ConsumerWidget {
   }
 
   Future<void> _reseed(BuildContext context, WidgetRef ref) async {
-    final p = pal(context);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.surface,
-        title: Text('Re-seed?', style: SGText.display(20, color: p.text)),
-        content: Text('Wipes all data and recreates the starter mesocycle.',
-            style: SGText.body(15, color: p.textDim)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Cancel', style: SGText.body(14, color: p.textDim))),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('Re-seed',
-                  style: SGText.body(14,
-                      color: p.accent, weight: FontWeight.bold))),
-        ],
-      ),
+    final confirm = await showSGConfirmation(
+      context,
+      title: 'Re-seed?',
+      message: 'Wipes all data and recreates the starter mesocycle.',
+      confirmLabel: 'Re-seed',
     );
     if (confirm != true) return;
     final db = ref.read(dbProvider);
@@ -1230,25 +1242,11 @@ class _SettingsRow extends ConsumerWidget {
   }
 
   Future<void> _wipe(BuildContext context, WidgetRef ref) async {
-    final p = pal(context);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.surface,
-        title: Text('Wipe all data?', style: SGText.display(20, color: p.text)),
-        content: Text('Permanently deletes everything. Cannot undo.',
-            style: SGText.body(15, color: p.textDim)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Cancel', style: SGText.body(14, color: p.textDim))),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('Wipe',
-                  style: SGText.body(14,
-                      color: p.accent, weight: FontWeight.bold))),
-        ],
-      ),
+    final confirm = await showSGConfirmation(
+      context,
+      title: 'Wipe all data?',
+      message: 'Permanently deletes everything. Cannot undo.',
+      confirmLabel: 'Wipe',
     );
     if (confirm != true) return;
     await ref.read(dbProvider).wipeAllData();

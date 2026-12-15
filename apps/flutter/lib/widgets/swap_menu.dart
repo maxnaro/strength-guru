@@ -4,11 +4,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../services/athlete_profile.dart';
+import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
-import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import 'exercise_picker.dart';
+
+final _profileProvider = FutureProvider.autoDispose(
+  (ref) => ref.watch(athleteProfileStoreProvider).read(),
+);
+
+final _exerciseHistoryProvider = StreamProvider.autoDispose((ref) {
+  final db = ref.watch(dbProvider);
+  return db
+      .customSelect(
+        'SELECT exercise_id, MAX(logged_at) AS last_done FROM set_entries '
+        'WHERE done = 1 GROUP BY exercise_id',
+        readsFrom: {db.setEntries},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            row.read<String>('exercise_id'): row.readNullable<DateTime>(
+              'last_done',
+            ),
+        },
+      );
+});
 
 enum SwapScope { sessionOnly, weekForward }
 
@@ -44,6 +69,20 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     final p = pal(context);
     final currentGroup = MuscleGroupX.fromString(widget.currentExercise.group);
 
+    final exercises = ref.watch(allExercisesProvider).value ?? const [];
+    final profile = ref.watch(_profileProvider).value;
+    final history = ref.watch(_exerciseHistoryProvider).value ?? const {};
+    final plan = ref.watch(dayPlanProvider(widget.dayKey)).value ?? const [];
+    final alternatives = profile == null
+        ? const <ExerciseAlternative>[]
+        : rankExerciseAlternatives(
+            current: widget.currentExercise,
+            exercises: exercises,
+            profile: profile,
+            history: history,
+            plannedIds: plan.map((item) => item.exerciseId).toSet(),
+          );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,17 +95,20 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
         if (_error case final error?)
           Text(error, style: SGText.body(13, color: p.warn)),
         const SizedBox(height: 12),
-        SGToggle<SwapScope>(
-          first: (SwapScope.sessionOnly, 'This session'),
-          second: (SwapScope.weekForward, 'Rest of plan'),
-          selected: _scope,
-          onChanged: (s) => setState(() => _scope = s),
+        SGChoiceRow<SwapScope>(
+          options: const [
+            (SwapScope.sessionOnly, 'This session', 'Once'),
+            (SwapScope.weekForward, 'Rest of plan', 'This week onward'),
+          ],
+          value: _scope,
+          onChanged: (scope) => setState(() => _scope = scope),
         ),
         const SizedBox(height: 16),
         ExercisePicker(
           defaultGroup: currentGroup,
           excludeIds: {widget.currentExercise.id},
           showLastDone: true,
+          alternatives: alternatives,
           onSelected: _handleSwap,
         ),
         const SizedBox(height: 16),
@@ -99,10 +141,8 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     final db = ref.read(dbProvider);
     final key = widget.dayKey;
 
-    // 1. Create a NEW slot for the new exercise
     final newSlot = await db.createExerciseSlot(widget.meso.id, newExercise.id);
 
-    // 2. Baseline targets from the old slot
     final oldTarget = await db.getWeekTarget(
       widget.meso.id,
       key.weekIdx,
@@ -129,7 +169,6 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
       }
     }
 
-    // 3. Fetch current slot list for this day and swap the ID
     final currentItems = await ref.read(dayPlanProvider(key).future);
     final newSlotIds = currentItems
         .map(
@@ -156,12 +195,10 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
       ref.invalidate(dayPlanProvider(key));
       ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, key.weekIdx)));
     } else {
-      // Invalidate the timeline program view
       ref.invalidate(
         programDayExercisesProvider(ProgramDayKey(key.mesoId, key.dayIdx)),
       );
 
-      // Invalidate all forward weeks
       for (int w = key.weekIdx; w < widget.meso.numWeeks; w++) {
         ref.invalidate(dayPlanProvider(DayKey(key.mesoId, w, key.dayIdx)));
         ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, w)));
