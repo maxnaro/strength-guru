@@ -75,6 +75,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
       setState(() => _review = _load());
     } catch (error) {
+      if (decision == 'Edited') rethrow;
       if (!mounted) return;
       final message = error is ProtocolException
           ? error.message

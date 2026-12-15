@@ -17,13 +17,24 @@ class WeekTargetEditor extends StatefulWidget {
     required this.onSave,
   });
 
+  const WeekTargetEditor.fixedSets({
+    super.key,
+    required this.exerciseName,
+    required this.group,
+    required this.weekIdx,
+    required this.reps,
+    required this.rir,
+    required this.onSave,
+  }) : defaultRir = 2,
+       hasLaterTargets = null;
+
   final String exerciseName;
   final MuscleGroup group;
   final int weekIdx;
   final List<int> reps;
   final List<int> rir;
   final int defaultRir;
-  final Future<bool> Function(List<int> reps, List<int> rir) hasLaterTargets;
+  final Future<bool> Function(List<int> reps, List<int> rir)? hasLaterTargets;
   final Future<void> Function(List<int> reps, List<int> rir, bool forward)
   onSave;
 
@@ -36,7 +47,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
   late List<int> _rir = List.of(widget.rir);
   bool _saving = false;
 
-  bool get _isCurrent => mounted && ModalRoute.isCurrentOf(context) == true;
+  bool get _isCurrent => ModalRoute.isCurrentOf(context) == true;
 
   Future<void> _apply({required bool forward}) async {
     if (_saving) return;
@@ -44,8 +55,11 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
     final reps = List.of(_reps);
     final rir = List.of(_rir);
     try {
-      if (forward && await widget.hasLaterTargets(reps, rir)) {
-        if (!_isCurrent) return;
+      final checkLaterTargets = widget.hasLaterTargets;
+      if (forward &&
+          checkLaterTargets != null &&
+          await checkLaterTargets(reps, rir)) {
+        if (!mounted || !_isCurrent) return;
         final overwrite = await showSGConfirmation(
           context,
           title: 'Replace later week targets?',
@@ -55,9 +69,16 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
         );
         if (overwrite != true) return;
       }
-      if (!_isCurrent) return;
+      if (!mounted || !_isCurrent) return;
       await widget.onSave(reps, rir, forward);
-      if (_isCurrent) Navigator.of(context).pop();
+      if (mounted && _isCurrent) Navigator.of(context).pop();
+    } catch (_) {
+      if (!mounted || !_isCurrent) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save targets. Please try again.'),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -102,17 +123,19 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
         const SizedBox(height: 6),
         Text(widget.exerciseName, style: SGText.display(20, color: p.text)),
         const SizedBox(height: 16),
-        SGStepper(
-          enabled: !_saving,
-          value: _reps.length,
-          min: 1,
-          max: 10,
-          step: 1,
-          label: 'SETS',
-          accentColor: groupColor,
-          onChanged: (v) => _updateSets(v.toInt()),
-        ),
-        const SizedBox(height: 16),
+        if (widget.hasLaterTargets != null) ...[
+          SGStepper(
+            enabled: !_saving,
+            value: _reps.length,
+            min: 1,
+            max: 10,
+            step: 1,
+            label: 'SETS',
+            accentColor: groupColor,
+            onChanged: (v) => _updateSets(v.toInt()),
+          ),
+          const SizedBox(height: 16),
+        ],
         Flexible(
           child: SingleChildScrollView(
             child: Column(
@@ -187,13 +210,15 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
             ),
           ),
         const SizedBox(height: 20),
-        SGButton.ghost(
-          label: 'Apply from this week →',
-          color: p.textDim,
-          fullWidth: true,
-          onTap: _saving ? null : () => _apply(forward: true),
-        ),
-        const SizedBox(height: 10),
+        if (widget.hasLaterTargets != null) ...[
+          SGButton.ghost(
+            label: 'Apply from this week →',
+            color: p.textDim,
+            fullWidth: true,
+            onTap: _saving ? null : () => _apply(forward: true),
+          ),
+          const SizedBox(height: 10),
+        ],
         SGButton.solid(
           label: 'Done',
           color: groupColor,

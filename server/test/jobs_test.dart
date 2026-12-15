@@ -288,7 +288,6 @@ void main() {
         await request.response.close();
       } else {
         if (!entered.isCompleted) entered.complete();
-        // The active client will be closed during shutdown.
       }
     });
     jobs = Jobs(db, 'http://127.0.0.1:${inference.port}', 'test');

@@ -216,7 +216,6 @@ Handler accountApplication({
   });
   Handler appFiles(String root) {
     final files = createStaticHandler(root, defaultDocument: 'index.html');
-    // Flutter's build emits sidecars next to its offline asset manifest.
     final hasCompressedAssets = File('$root/precache.json').existsSync();
     return (request) async {
       final path = request.url.path;

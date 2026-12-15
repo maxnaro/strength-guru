@@ -167,7 +167,6 @@ class Jobs {
         }
       }
     } catch (_) {
-      // Keep model and transport details out of the client response.
     } finally {
       client.close();
       _interpretingWeek = false;
