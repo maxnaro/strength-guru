@@ -276,7 +276,6 @@ void main() {
     );
     saved[sessionKey] = _session(weekCount: 1);
 
-    // Replay the original outline and critic. Regenerate the session on retry.
     final retry = await LlmService(
       client: MockClient((_) async => _completion(_session())),
       compactGeneration: true,

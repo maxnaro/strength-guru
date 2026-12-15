@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/meso_import_data.dart';
 import '../models/plan_revision_diff.dart';
 import '../services/llm_service.dart';
+import '../theme/sg_atoms.dart';
+import '../theme/tokens.dart';
 
 class PlanRevisionDialog extends StatefulWidget {
   const PlanRevisionDialog({
@@ -87,10 +89,13 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final p = pal(context);
+    final detailStyle = SGText.body(14, color: p.textDim);
     return PopScope(
       canPop: !_accepting,
       child: AlertDialog(
-        title: const Text('Revise with AI'),
+        backgroundColor: p.surface,
+        title: Text('Revise with AI', style: SGText.display(20, color: p.text)),
         scrollable: true,
         content: SizedBox(
           width: 460,
@@ -101,24 +106,31 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
               for (final request in _requests)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('You · $request'),
+                  child: Text('You · $request', style: detailStyle),
                 ),
               if (_proposal != null) ...[
                 Text(
                   'Proposed changes',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: SGText.display(16, color: p.text),
                 ),
-                if (_changes.isEmpty) const Text('No changes to the plan.'),
+                if (_changes.isEmpty)
+                  Text('No changes to the plan.', style: detailStyle),
                 for (final change in _changes) ...[
-                  const Divider(),
+                  Divider(color: p.border),
                   Text(
                     change.label,
-                    style: Theme.of(context).textTheme.titleSmall,
+                    style: SGText.body(
+                      14,
+                      weight: FontWeight.w700,
+                      color: p.text,
+                    ),
                   ),
                   if (change.before case final before?)
-                    Text('Before · $before'),
-                  if (change.after case final after?) Text('After · $after'),
-                  if (change.after == null) const Text('Removed'),
+                    Text('Before · $before', style: detailStyle),
+                  if (change.after case final after?)
+                    Text('After · $after', style: detailStyle)
+                  else
+                    Text('Removed', style: detailStyle),
                 ],
                 const SizedBox(height: 16),
               ],
@@ -138,24 +150,25 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
                   errorMaxLines: 5,
                 ),
               ),
-              if (_busy) const LinearProgressIndicator(),
-              OutlinedButton(
-                onPressed: _busy || _request.text.trim().isEmpty
-                    ? null
-                    : _propose,
-                child: const Text('Preview changes'),
+              if (_busy) LinearProgressIndicator(color: p.accent),
+              const SizedBox(height: 8),
+              SGButton.soft(
+                label: 'Preview changes',
+                onTap: _busy || _request.text.trim().isEmpty ? null : _propose,
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: _accepting ? null : () => Navigator.of(context).pop(),
-            child: const Text('Discard'),
+          SGButton.ghost(
+            label: 'Discard',
+            color: p.textDim,
+            onTap: _accepting ? null : () => Navigator.of(context).pop(),
           ),
-          FilledButton(
-            onPressed: _busy || _changes.isEmpty ? null : _accept,
-            child: const Text('Accept changes'),
+          SGButton.solid(
+            label: 'Accept changes',
+            color: p.accent,
+            onTap: _busy || _changes.isEmpty ? null : _accept,
           ),
         ],
       ),
