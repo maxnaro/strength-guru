@@ -79,6 +79,11 @@ Handler accountApplication({
     '/api/v1/ai/status',
     (_) async => jsonResponse({'aiAvailable': await jobs!.available()}),
   );
+  router.post(
+    '/api/v1/ai/weekly-review',
+    (Request r) async =>
+        jsonResponse(await jobs!.interpretWeeklyReview(await readJson(r))),
+  );
   router.get('/api/v1/sync', (Request r) async {
     final result = await store!.sync(
       since: int.tryParse(r.url.queryParameters['cursor'] ?? ''),

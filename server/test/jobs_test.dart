@@ -52,6 +52,29 @@ void main() {
     await inference.close(force: true);
     await db.close();
   });
+  test(
+    'weekly interpretation validates input and throttles repeated calls',
+    () async {
+      await expectLater(
+        jobs.interpretWeeklyReview({'summary': ' '}),
+        throwsA(
+          isA<ProtocolException>().having((e) => e.status, 'status', 400),
+        ),
+      );
+      const summary = {'summary': '12 completed sets over 2 sessions.'};
+      expect(await jobs.interpretWeeklyReview(summary), {
+        'interpretation': content,
+      });
+      await expectLater(
+        jobs.interpretWeeklyReview(summary),
+        throwsA(
+          isA<ProtocolException>().having((e) => e.status, 'status', 429),
+        ),
+      );
+      expect(requests, 1);
+    },
+  );
+
   Future<Map<String, dynamic>> finish(String id, {Jobs? queue}) async {
     for (var i = 0; i < 100; i++) {
       final row = await (queue ?? jobs).get(id);

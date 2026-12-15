@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'weekly_review_screen.dart';
+
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
@@ -1108,6 +1110,10 @@ class _DayActionMenu extends ConsumerWidget {
       offset: const Offset(0, 36),
       itemBuilder: (ctx) => [
         PopupMenuItem(
+          value: 'weekly-review',
+          child: Text('Weekly review', style: SGText.body(14, color: p.text)),
+        ),
+        PopupMenuItem(
           value: 'dup',
           child: Text('Duplicate To...', style: SGText.body(14, color: p.text)),
         ),
@@ -1124,6 +1130,12 @@ class _DayActionMenu extends ConsumerWidget {
     final db = ref.read(dbProvider);
     final p = pal(context);
 
+    if (action == 'weekly-review') {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => WeeklyReviewScreen(meso: meso),
+      ));
+      return;
+    }
     if (action == 'up' || action == 'down') {
       final other = action == 'up' ? dayIdx - 1 : dayIdx + 1;
       await db.swapDays(meso.id, dayIdx, other);

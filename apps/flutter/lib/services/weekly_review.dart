@@ -1,0 +1,324 @@
+import 'dart:math' as math;
+
+import 'package:drift/drift.dart';
+
+import '../db/database.dart';
+import '../db/queries.dart';
+import '../theme/groups.dart';
+
+enum ReviewSignal { fatigue, plateau, progression }
+
+typedef ReviewSet = ({int week, double? weight, int reps, int? rir, int index});
+
+class ReviewRecommendation {
+  const ReviewRecommendation({
+    required this.slotId,
+    required this.name,
+    required this.signal,
+    required this.reason,
+    required this.target,
+    required this.reps,
+    required this.rir,
+  });
+
+  final String slotId;
+  final String name;
+  final ReviewSignal signal;
+  final String reason;
+  final WeekTarget? target;
+  final List<int> reps;
+  final List<int> rir;
+}
+
+class WeeklyReview {
+  const WeeklyReview({
+    required this.sets,
+    required this.plannedSets,
+    required this.sessions,
+    required this.byGroup,
+    required this.recommendations,
+    required this.feedback,
+  });
+
+  final int sets;
+  final int plannedSets;
+  final int sessions;
+  final Map<MuscleGroup, ({int planned, int completed})> byGroup;
+  final List<ReviewRecommendation> recommendations;
+  final Map<String, String> feedback;
+}
+
+ReviewRecommendation? reviewExercise({
+  required String slotId,
+  required String name,
+  required int week,
+  required List<ReviewSet> sets,
+  required Set<int> deloads,
+  required WeekTarget? current,
+  required WeekTarget? next,
+}) {
+  if (deloads.contains(week)) return null;
+  final latest = sets.where((set) => set.week == week).toList();
+  if (latest.length < 2) return null;
+  final weeks = [week - 2, week - 1, week];
+  final recent = sets.where((set) => weeks.contains(set.week));
+  final weighted = latest.every((set) => (set.weight ?? 0) > 0);
+  double? best(int week) {
+    if (deloads.contains(week)) return null;
+    final entries = recent.where((set) => set.week == week).toList();
+    if (entries.length < 2 ||
+        entries.any((set) => ((set.weight ?? 0) > 0) != weighted) ||
+        entries.any((set) => weighted && set.reps > 12)) {
+      return null;
+    }
+    return entries
+        .map(
+          (set) => weighted
+              ? set.weight! * (1 + set.reps / 30)
+              : set.reps.toDouble(),
+        )
+        .reduce(math.max);
+  }
+
+  int? at(List<int> values, int index) =>
+      values.isEmpty ? null : values[math.min(index, values.length - 1)];
+  final previous = best(week - 1);
+  final earlier = best(week - 2);
+  final now = best(week);
+  final hardMisses = latest.where((set) {
+    final target = current == null ? null : at(current.reps, set.index);
+    return target != null && set.reps < target && (set.rir ?? 99) <= 1;
+  }).length;
+  final fatigue =
+      hardMisses >= 2 &&
+      previous != null &&
+      now != null &&
+      now < previous * 0.97;
+  final plateau =
+      earlier != null &&
+      previous != null &&
+      now != null &&
+      [earlier, previous, now].reduce(math.max) <=
+          [earlier, previous, now].reduce(math.min) * 1.02;
+  final progression =
+      current != null &&
+      current.reps.isNotEmpty &&
+      current.rir.isNotEmpty &&
+      current.reps.asMap().keys.every(
+        (index) => latest.any((set) => set.index == index),
+      ) &&
+      latest.every(
+        (set) =>
+            set.reps >= at(current.reps, set.index)! &&
+            set.rir != null &&
+            set.rir! > at(current.rir, set.index)!,
+      );
+  final ReviewSignal signal;
+  final String reason;
+  if (fatigue) {
+    signal = ReviewSignal.fatigue;
+    reason =
+        'Best set performance fell by more than 3% from last week, and '
+        '$hardMisses sets missed the rep target with 0–1 reps in reserve.';
+  } else if (plateau) {
+    signal = ReviewSignal.plateau;
+    reason =
+        'Best set performance stayed within 2% across three consecutive training weeks.';
+  } else if (progression) {
+    signal = ReviewSignal.progression;
+    reason =
+        'Logged sets met rep targets with more reps in reserve than planned.';
+  } else {
+    return null;
+  }
+  final target =
+      deloads.contains(week + 1) ||
+          next == null ||
+          next.reps.isEmpty ||
+          next.rir.isEmpty
+      ? null
+      : next;
+  return ReviewRecommendation(
+    slotId: slotId,
+    name: name,
+    signal: signal,
+    reason: reason,
+    target: target,
+    reps: [
+      for (final (index, reps) in (target?.reps ?? <int>[]).indexed)
+        switch (signal) {
+          ReviewSignal.progression => math.min(100, reps + 1),
+          ReviewSignal.plateau => math.min(
+            reps,
+            at(current?.reps ?? [], index) ?? reps,
+          ),
+          ReviewSignal.fatigue => reps,
+        },
+    ],
+    rir: [
+      for (final rir in target?.rir ?? <int>[])
+        signal == ReviewSignal.fatigue && rir < 4 ? rir + 1 : rir,
+    ],
+  );
+}
+
+String reviewFeedbackKey(String mesoId, int week, String slotId) =>
+    'weekly-review:$mesoId:$week:$slotId';
+
+Future<WeeklyReview> loadWeeklyReview(
+  AppDatabase db,
+  Mesocycle meso,
+  int week,
+) async {
+  final deloads = meso.deloadWeeks
+      .split(',')
+      .map(int.tryParse)
+      .nonNulls
+      .toSet();
+  final rows =
+      await (db.select(db.setEntries).join([
+            innerJoin(
+              db.sessionLogs,
+              db.sessionLogs.id.equalsExp(db.setEntries.sessionId),
+            ),
+          ])..where(
+            db.sessionLogs.mesocycleId.equals(meso.id) &
+                db.sessionLogs.weekIdx.isBetweenValues(
+                  math.max(0, week - 2),
+                  week + 1,
+                ) &
+                db.setEntries.done.equals(true),
+          ))
+          .get();
+  final overrides = await (db.select(
+    db.dayOverrides,
+  )..where((table) => table.mesocycleId.equals(meso.id))).get();
+  final slots = await (db.select(
+    db.exerciseSlots,
+  )..where((table) => table.mesocycleId.equals(meso.id))).get();
+  final slotById = {for (final slot in slots) slot.id: slot};
+  final schedule = {
+    for (final override in overrides)
+      (override.weekIdx, override.dayIdx): override.exerciseIdsCsv.split(','),
+  };
+  Iterable<String> slotIds(int week, int day) =>
+      schedule[(week, day)] ?? schedule[(-1, day)] ?? const [];
+  final exercises = {
+    for (final exercise in await db.exercisesByIds(
+      {
+        ...slots.map((slot) => slot.exerciseId),
+        ...rows.map((row) => row.readTable(db.setEntries).exerciseId),
+      }.toList(),
+    ))
+      exercise.id: exercise,
+  };
+  MuscleGroup group(String exerciseId) =>
+      MuscleGroupX.fromString(exercises[exerciseId]?.group ?? '');
+  final currentTargets = await db.getWeekTargets(meso.id, week);
+  final plannedByGroup = <MuscleGroup, int>{};
+  final completedByGroup = <MuscleGroup, int>{};
+  var plannedSets = 0;
+  for (var day = 0; day < 7; day++) {
+    for (final slotId in slotIds(week, day)) {
+      final slot = slotById[slotId];
+      if (slot == null) continue;
+      final sets = currentTargets[slotId]?.reps.length ?? 3;
+      plannedSets += sets;
+      plannedByGroup.update(
+        group(slot.exerciseId),
+        (total) => total + sets,
+        ifAbsent: () => sets,
+      );
+    }
+  }
+  final nextTargets = await db.getWeekTargets(meso.id, week + 1);
+  final scheduledNext = {
+    for (var day = 0; day < 7; day++) ...slotIds(week + 1, day),
+  };
+  final reviewSets = <String, List<ReviewSet>>{};
+  final startedNext = <String>{};
+  final sessions = <String>{};
+  var count = 0;
+  for (final row in rows) {
+    final entry = row.readTable(db.setEntries);
+    final session = row.readTable(db.sessionLogs);
+    if (session.weekIdx == week) {
+      count++;
+      sessions.add(session.id);
+      completedByGroup.update(
+        group(entry.exerciseId),
+        (total) => total + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    var slotId = entry.slotId;
+    if (slotId == null) {
+      // Legacy sets are attributable only when the day's plan has one match.
+      final matching = slotIds(
+        session.weekIdx,
+        session.dayIdx,
+      ).where((id) => slotById[id]?.exerciseId == entry.exerciseId).toSet();
+      if (matching.length == 1) slotId = matching.single;
+      if (session.weekIdx == week + 1) startedNext.addAll(matching);
+    }
+    if (slotId == null || slotById[slotId]?.exerciseId != entry.exerciseId) {
+      continue;
+    }
+    if (session.weekIdx == week + 1) {
+      startedNext.add(slotId);
+      continue;
+    }
+    if (entry.reps == null || entry.reps! <= 0 || entry.setIndex < 0) continue;
+    (reviewSets[slotId] ??= []).add((
+      week: session.weekIdx,
+      weight: entry.weight,
+      reps: entry.reps!,
+      rir: entry.rir,
+      index: entry.setIndex,
+    ));
+  }
+  final recommendations = <ReviewRecommendation>[];
+  final feedback = <String, String>{};
+  for (final slot in slots) {
+    final name = exercises[slot.exerciseId]?.name ?? 'Exercise';
+    final saved = await db.getSetting(
+      reviewFeedbackKey(meso.id, week, slot.id),
+    );
+    if (saved != null) {
+      feedback[slot.id] = '$name · $saved';
+      continue;
+    }
+    final recommendation = reviewExercise(
+      slotId: slot.id,
+      name: name,
+      week: week,
+      sets: reviewSets[slot.id] ?? [],
+      deloads: deloads,
+      current: currentTargets[slot.id],
+      next:
+          week + 1 < meso.numWeeks &&
+              scheduledNext.contains(slot.id) &&
+              !startedNext.contains(slot.id)
+          ? nextTargets[slot.id]
+          : null,
+    );
+    if (recommendation != null) recommendations.add(recommendation);
+  }
+  recommendations.sort((a, b) => a.name.compareTo(b.name));
+  return WeeklyReview(
+    sets: count,
+    plannedSets: plannedSets,
+    sessions: sessions.length,
+    byGroup: {
+      for (final group in MuscleGroup.values)
+        if (plannedByGroup.containsKey(group) ||
+            completedByGroup.containsKey(group))
+          group: (
+            planned: plannedByGroup[group] ?? 0,
+            completed: completedByGroup[group] ?? 0,
+          ),
+    },
+    recommendations: recommendations,
+    feedback: feedback,
+  );
+}
