@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
@@ -10,6 +11,9 @@ class SGTextInput extends StatelessWidget {
     required this.hint,
     this.maxLines = 1,
     this.minLines,
+    this.enabled = true,
+    this.keyboardType,
+    this.inputFormatters,
     this.focusNode,
     this.onChanged,
     this.errorText,
@@ -20,6 +24,9 @@ class SGTextInput extends StatelessWidget {
   final String hint;
   final int maxLines;
   final int? minLines;
+  final bool enabled;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final String? errorText;
@@ -31,6 +38,9 @@ class SGTextInput extends StatelessWidget {
       controller: controller,
       maxLines: maxLines,
       minLines: minLines,
+      enabled: enabled,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       focusNode: focusNode,
       onChanged: onChanged,
       style: SGText.body(14, color: p.text),

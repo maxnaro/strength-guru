@@ -27,7 +27,7 @@ void main() {
     await tester.pump();
     expect(find.text('15 planned sessions'), findsOneWidget);
 
-    final generate = find.byType(SGButton);
+    final generate = find.widgetWithText(SGButton, 'Generate Program');
     await tester.ensureVisible(generate);
     await tester.pumpAndSettle();
     await tester.tap(generate);

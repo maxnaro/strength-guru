@@ -35,8 +35,6 @@ class _ExerciseCatalog {
     for (final entry in _entries) {
       final key = _key(entry.name);
       if (key.isEmpty) continue;
-      // A collision can represent two real custom exercises. Only exact,
-      // unambiguous matches or uniquely normalized names can be canonicalized.
       _byExactName.update(entry.name, (_) => null, ifAbsent: () => entry);
       _byNormalizedName.update(key, (_) => null, ifAbsent: () => entry);
     }
@@ -81,8 +79,6 @@ class _ExerciseCatalog {
               .toSet()
               .intersection(words)
               .length;
-          // Round robin on tied relevance so a large group cannot crowd out every
-          // other group from the outline's catalog.
           final ordinal = occurrences.update(
             (relevantGroup, wordMatches, entry.group),
             (count) => count + 1,
@@ -219,7 +215,7 @@ class LlmService {
     String research = '',
     List<({String name, String group})> exerciseLibrary = const [],
     MesoImportData? priorMeso,
-    String basisMode = 'inspiration', // 'inspiration' | 'progress'
+    String basisMode = 'inspiration',
     void Function(int done, int total)? onProgress,
     void Function(String reasoningDelta)? onReasoning,
   }) async {
@@ -301,7 +297,6 @@ class LlmService {
 
       final restPattern = RegExp(_restPattern, caseSensitive: false);
 
-      // When trainingDays is pinned by the UI picker, validate the count and retry once.
       if (!compactGeneration && trainingDays != null) {
         final actual = allLabels.where((l) => !restPattern.hasMatch(l)).length;
         if (actual != trainingDays) {
@@ -365,16 +360,13 @@ class LlmService {
       final skipped = <String>[];
       int progressDone = 0;
 
-      // Prior meso day lookup (by dayIdx).
       final priorDayByIdx = priorMeso == null
           ? <int, ImportDay>{}
           : {for (final d in priorMeso.days) d.dayIdx: d};
 
-      // Running accumulators for whole-week context.
       final runningSets = <String, int>{};
       final doneDays =
           <({String label, List<String> compounds, Map<String, int> sets})>[];
-      // Compounds already assigned as primary across previous days.
       final usedPrimaryCompounds = <String>{};
 
       for (int i = 0; i < allLabels.length; i++) {
@@ -384,7 +376,6 @@ class LlmService {
           continue;
         }
         onProgress?.call(++progressDone, trainingCount);
-        // Small gap between requests — lets the LLM server finish cleanup
         if (!compactGeneration && progressDone > 1) {
           await Future.delayed(const Duration(milliseconds: 150));
         }
@@ -394,7 +385,6 @@ class LlmService {
             ? exerciseLibrary.map((e) => e.name).toList()
             : relGroups.expand((g) => libByGroup[g] ?? <String>[]).toList();
         final brief = briefs[i];
-        // Compute remaining set budget: planned budget minus already-assigned sets.
         final remaining = compactGeneration
             ? brief.setBudget
             : {
@@ -435,7 +425,6 @@ class LlmService {
         String? validationError;
         for (int attempt = 0; attempt < 3 && importedDay == null; attempt++) {
           try {
-            // Signal the UI to clear reasoning for the new call on the first attempt
             if (attempt == 0) onReasoning?.call('');
             final useStream = attempt == 0 ? onReasoning : null;
             final text = await _chat(
@@ -477,7 +466,6 @@ class LlmService {
             catalog.canonicalize(exercise);
           }
           days.add(importedDay);
-          // Update running context for subsequent days.
           final summary = _summarizeDay(importedDay);
           for (final entry in summary.sets.entries) {
             runningSets[entry.key] =
@@ -542,6 +530,7 @@ class LlmService {
     String goal = 'mix',
     String sportContext = '',
     String description = '',
+    String? revisionRequest,
     List<({String name, String group})> exerciseLibrary = const [],
     void Function(String reasoningDelta)? onReasoning,
   }) async {
@@ -564,6 +553,7 @@ class LlmService {
                 description,
                 sportContext,
                 advisoryText,
+                if (revisionRequest != null) revisionRequest,
                 ...currentExercises.map((exercise) => exercise.name),
               ],
               groups: currentExercises
@@ -590,8 +580,22 @@ class LlmService {
           })
           .join('\n');
 
-      final prompt =
-          '''You are an evidence-based S&C coach fixing a mesocycle plan.
+      final prompt = revisionRequest != null
+          ? '''You are an evidence-based strength coach editing a mesocycle plan.
+REQUEST:
+${jsonEncode(revisionRequest)}
+
+CURRENT PLAN JSON:
+$planJson
+$libNote
+
+Return the complete plan as JSON using the same fields. Apply the request only
+where it requires changes. Preserve all other names, labels, exercises and week
+targets. Keep numWeeks at ${data.numWeeks} and return all ${data.days.length}
+days in dayIdx order ($dayIdxList). You may add, remove, or replace exercises
+when requested. Return one target per relevant week with matching reps and RIR
+arrays. Respond only with JSON.'''
+          : '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
 
@@ -615,7 +619,9 @@ Return the COMPLETE plan. All ${data.days.length} days MUST appear in the respon
 Respond with JSON only — no markdown, no commentary.
 SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label":"...","exercises":${strictOutputs ? '[{"name":"<name>","muscleGroup":"<group>","weekTargets":[{"weekIdx":0,"reps":[8,8],"rir":[3,3]}]}]' : '[]'}}]}''';
 
-      onReasoning?.call('# Fixing Plan\n');
+      onReasoning?.call(
+        revisionRequest == null ? '# Fixing Plan\n' : '# Revising Plan\n',
+      );
       MesoImportData? result;
       for (int attempt = 0; attempt < 3 && result == null; attempt++) {
         try {
@@ -629,17 +635,34 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
             stage: 'fix',
             attempt: attempt,
             schema: strictOutputs ? _fixSchema(data) : null,
-            validate: (text) => _parseFixedPlan(text, data, catalog),
+            validate: (text) => _parseFixedPlan(
+              text,
+              data,
+              catalog,
+              revising: revisionRequest != null,
+            ),
           );
-          result = _parseFixedPlan(text, data, catalog);
+          result = _parseFixedPlan(
+            text,
+            data,
+            catalog,
+            revising: revisionRequest != null,
+          );
         } catch (_) {
           if (attempt == 2) rethrow;
         }
       }
 
-      final fixed = _mergeFixedDays(data, result!);
+      final returned = result!;
+      final fixed = revisionRequest == null
+          ? _mergeFixedDays(data, returned)
+          : MesoImportData(
+              name: returned.name,
+              numWeeks: data.numWeeks,
+              days: returned.days,
+              skippedDayLabels: data.skippedDayLabels,
+            );
 
-      // Re-validate
       final volAdvisories = VolumeValidator.validate(
         fixed,
         experienceLevel: experienceLevel,
@@ -849,8 +872,6 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
                 '';
     }
 
-    // Streaming SSE path — surfaces reasoning_content live, falls back to
-    // plain-JSON parse if the endpoint ignores stream:true.
     final transport = client ?? http.Client();
     try {
       final request = http.Request('POST', Uri.parse(url));
@@ -895,7 +916,6 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
           continue;
         }
       }
-      // Fallback: endpoint returned plain JSON (ignored stream:true)
       if (!sawSseLine || buffer.isEmpty) {
         final raw = rawLines.join('\n');
         try {
@@ -916,11 +936,8 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
                     '';
           return content;
         } on FormatException {
-          // raw is not valid JSON either; fall through
         }
       }
-      // If content buffer is still empty but we got reasoning, the model may
-      // have emitted the JSON inside reasoning_content rather than content.
       if (!strictOutputs &&
           !compactGeneration &&
           buffer.isEmpty &&
@@ -1053,8 +1070,6 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
     return object;
   }
 
-  // Validate the schema subset used by the inference stages, including when the
-  // endpoint does not support response_format or the payload comes from disk.
   static void _validateSchema(
     Object? value,
     Map<String, Object?> schema, [
@@ -1113,10 +1128,12 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
   MesoImportData _parseFixedPlan(
     String text,
     MesoImportData original,
-    _ExerciseCatalog catalog,
-  ) {
+    _ExerciseCatalog catalog, {
+    bool revising = false,
+  }) {
     final output = _decodeOutput(text, _fixSchema(original));
-    if (strictOutputs && (output['name'] as String).trim().isEmpty) {
+    if ((strictOutputs || revising) &&
+        (output['name'] as String?)?.trim().isNotEmpty != true) {
       throw LlmException('Return a nonempty program name.');
     }
     final fixed = MesoImportData.fromJson(output);
@@ -1125,17 +1142,26 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
         catalog.canonicalize(exercise);
       }
     }
-    if (!strictOutputs) return fixed;
+    if (!strictOutputs && !revising) return fixed;
+    if (fixed.numWeeks != original.numWeeks ||
+        fixed.days.length != original.days.length) {
+      throw LlmException(
+        'Keep the current number of weeks and scheduled days.',
+      );
+    }
 
     for (var i = 0; i < original.days.length; i++) {
       final before = original.days[i];
       final after = fixed.days[i];
       if (after.dayIdx != before.dayIdx ||
           after.label.trim().isEmpty ||
-          after.exercises.length < before.exercises.length ||
-          (before.exercises.isEmpty && after.exercises.isNotEmpty)) {
+          (!revising &&
+              (after.exercises.length < before.exercises.length ||
+                  (before.exercises.isEmpty && after.exercises.isNotEmpty)))) {
         throw LlmException(
-          'Keep all day indices in order, preserve rest days, and replace any removed training exercise.',
+          revising
+              ? 'Keep all day indices in order and return a label for each day.'
+              : 'Keep all day indices in order, preserve rest days, and replace any removed training exercise.',
         );
       }
       for (final exercise in after.exercises) {
@@ -1159,6 +1185,9 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
             !coversWeeks ||
             exercise.weekTargets.any(
               (target) =>
+                  target.weekIdx < 0 ||
+                  target.weekIdx >= original.numWeeks ||
+                  target.reps.isEmpty ||
                   target.reps.length != target.rir.length ||
                   target.reps.any((reps) => reps < 1 || reps > 200) ||
                   target.rir.any((rir) => rir < 0 || rir > 20),
@@ -1168,6 +1197,9 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
           );
         }
       }
+    }
+    if (revising && fixed.days.every((day) => day.exercises.isEmpty)) {
+      throw LlmException('The proposed plan must include a training day.');
     }
     return fixed;
   }
@@ -1447,7 +1479,6 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
   }
 
   Map<String, dynamic> _extractFirstJson(String raw) {
-    // 1. Try to find content within triple backticks (JSON fences)
     final fences = RegExp(r'```(?:json)?\s*([\s\S]*?)```').allMatches(raw);
     for (final f in fences) {
       final text = f.group(1)!.trim();
@@ -1457,13 +1488,11 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
       }
     }
 
-    // 2. Fallback: Search the entire raw string for any JSON objects
     final objects = splitJsonObjects(raw);
     if (objects.isEmpty) {
       throw LlmException('No JSON object in response', rawResponse: raw);
     }
 
-    // Prioritize the "richest" object or the first one that matches our schema
     Map<String, dynamic>? best;
     int maxKeys = -1;
     for (final obj in objects) {
@@ -1480,7 +1509,6 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
     List<(int, int, RawExtractedDay)> results,
     List<String> skipped,
   ) {
-    // Group by dayIdx → weekIdx → RawExtractedDay
     final byDay = <int, Map<int, RawExtractedDay>>{};
     int maxWeek = 0;
     for (final (weekIdx, dayIdx, day) in results) {
@@ -1557,8 +1585,6 @@ SCHEMA:
 CSV:
 $csvLines''';
 
-  /// Returns 0-indexed week indices that should be deload weeks.
-  /// Rule: deload every 5th week (indices 4, 9, 14…), capped to numWeeks.
   List<int> _deloadWeekIndices(int numWeeks) {
     if (numWeeks < 5) return [];
     final result = <int>[];
@@ -1801,7 +1827,6 @@ Exercise selection must address sport-specific muscular imbalances. When two exe
 - BJJ / wrestling / combat sports → prioritise: rotational core, neck, wrist stability, posterior chain, trap-3 raises.
 - General fitness → no restriction; follow standard split selection.''';
 
-    // ── Weekly-context block (only rendered when there are prior days) ──
     final weeklyContextSection = priorDays.isEmpty
         ? ''
         : () {
@@ -1820,7 +1845,6 @@ Exercise selection must address sport-specific muscular imbalances. When two exe
             return sb.toString().trimRight();
           }();
 
-    // ── Day brief block ──
     final briefSection = () {
       final targetMuscles = brief?.muscles.isNotEmpty == true
           ? brief!.muscles.join(', ')
@@ -1853,7 +1877,6 @@ $budgetLabel: $budgetStr$usedStr
 Primary compound(s) for this day: $primaryStr''';
     }();
 
-    // ── Prior day block ──
     final priorDaySection = () {
       if (priorDay == null) return '';
       final modeInstruction = basisMode == 'progress'
@@ -1982,13 +2005,10 @@ $schemaExample''';
     if (l.contains('arm') || l.contains('curl') || l.contains('tricep')) {
       return {'biceps', 'triceps', 'forearms'};
     }
-    // Full body or unknown → no filtering, return empty to use full library
     return {};
   }
 
-  // ─────────────────────── Week-context helpers ───────────────────────
 
-  /// Parse `briefs` from the outline JSON, falling back to defaults.
   List<_DayBrief> _parseBriefs(
     Map<String, dynamic> outlineJson,
     List<String> allLabels,
@@ -1996,7 +2016,6 @@ $schemaExample''';
     String goal, {
     required _ExerciseCatalog catalog,
   }) {
-    // Try to parse LLM-provided briefs.
     final rawBriefs = outlineJson['briefs'] as List<dynamic>?;
     if (rawBriefs != null && rawBriefs.isNotEmpty) {
       try {
@@ -2032,7 +2051,6 @@ $schemaExample''';
         }
       } catch (_) {}
     }
-    // Fallback: derive default brief from label.
     return [
       for (int i = 0; i < allLabels.length; i++)
         _defaultBrief(i, allLabels[i], experienceLevel, goal),
@@ -2046,8 +2064,6 @@ $schemaExample''';
     String goal,
   ) {
     final muscles = _groupsForDayLabel(label);
-    // Rough per-muscle set budget: midpoint of level-appropriate weekly volume
-    // split evenly across muscles in this day's focus group.
     final midpoint = switch (experienceLevel) {
       'beginner' => 8,
       'advanced' => 20,
@@ -2093,7 +2109,6 @@ $schemaExample''';
     return sb.toString().trimRight();
   }
 
-  /// Returns per-muscle set count for a generated day (week 0 as representative sample).
   ({Map<String, int> sets, List<String> compounds}) _summarizeDay(
     ImportDay day,
   ) {
@@ -2251,7 +2266,6 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
       throw LlmException('No JSON object in response', rawResponse: raw);
     }
 
-    // Merge all objects into one day (model may emit one object per CSV row).
     String label = '';
     final exercises = <RawExtractedExercise>[];
     for (final obj in objects) {
@@ -2264,8 +2278,6 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
 
   static ImportDay _pickDay(ImportDay original, ImportDay? fixed) {
     if (fixed == null) return original;
-    // Guard: model returned fewer than half the original exercises — truncation,
-    // not an intentional swap. Keep original.
     if (original.exercises.length >= 3 &&
         fixed.exercises.length * 2 < original.exercises.length) {
       return original;
@@ -2289,7 +2301,6 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
     );
   }
 
-  // ignore: library_private_types_in_public_api
   static MesoImportData mergeFixedDaysForTest(
     MesoImportData original,
     MesoImportData fixedResult,
@@ -2344,7 +2355,6 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
               try {
                 results.add(jsonDecode(chunk) as Map<String, dynamic>);
               } on FormatException {
-                // skip malformed object
               }
               start = -1;
             }
@@ -2369,17 +2379,14 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
         }
       }
 
-      // Clean up incomplete property keys like `,"key"}` or `{"key"}`
       chunk = chunk.replaceAllMapped(
         RegExp(r'([,{])\s*"[^"]+"\s*}'),
         (m) => '${m.group(1)}}',
       );
-      // Clean up incomplete key-value pairs like `"key":}`
       chunk = chunk.replaceAllMapped(
         RegExp(r'"[^"]+"\s*:\s*([\]}])'),
         (m) => m.group(1)!,
       );
-      // Clean up trailing commas like `,]` or `,}`
       chunk = chunk.replaceAllMapped(
         RegExp(r',\s*([\]}])'),
         (m) => m.group(1)!,
@@ -2388,7 +2395,6 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
       try {
         results.add(jsonDecode(chunk) as Map<String, dynamic>);
       } on FormatException {
-        // skip
       }
     }
 

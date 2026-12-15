@@ -8,11 +8,14 @@ import '../db/queries.dart';
 import '../models/meso_import_data.dart';
 import '../providers.dart';
 import '../screens/meso_import_screen.dart';
+import '../services/athlete_profile.dart';
 import '../services/browser_sync.dart';
 import '../services/llm_service.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
+import 'athlete_profile_screen.dart';
+import '../widgets/training_preferences.dart';
 
 class GenerateProgramScreen extends ConsumerStatefulWidget {
   const GenerateProgramScreen({super.key});
@@ -22,10 +25,6 @@ class GenerateProgramScreen extends ConsumerStatefulWidget {
       _GenerateProgramScreenState();
 }
 
-enum _ExperienceLevel { beginner, intermediate, advanced }
-
-enum _Goal { strength, hypertrophy, mix }
-
 class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   final _descriptionFocus = FocusNode();
   bool _missingDescription = false;
@@ -33,8 +32,8 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   final _sportController = TextEditingController();
   int _numWeeks = 5;
   int _trainingDays = 4;
-  _ExperienceLevel _experience = _ExperienceLevel.intermediate;
-  _Goal _goal = _Goal.mix;
+  ExperienceLevel _experience = ExperienceLevel.intermediate;
+  TrainingGoal _goal = TrainingGoal.mix;
   List<Mesocycle> _mesocycles = [];
   String? _basisMesoId;
   String _basisMode = 'inspiration';
@@ -42,6 +41,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   String? _draftKey;
   bool _draftEdited = false;
   bool _loadingDraft = false;
+  bool _readingProfile = false;
 
   @override
   void initState() {
@@ -89,12 +89,12 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
             .clamp(1, 7)
             .toInt();
         _experience =
-            _ExperienceLevel.values
+            ExperienceLevel.values
                 .where((value) => value.name == saved['experience'])
                 .firstOrNull ??
             _experience;
         _goal =
-            _Goal.values
+            TrainingGoal.values
                 .where((value) => value.name == saved['goal'])
                 .firstOrNull ??
             _goal;
@@ -137,13 +137,45 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     _saveDraft();
   }
 
+  Future<AthleteProfile?> _readProfile(AthleteProfileStore store) async {
+    if (_readingProfile) return null;
+    setState(() => _readingProfile = true);
+    try {
+      return await store.read();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load the athlete profile.')),
+        );
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _readingProfile = false);
+    }
+  }
+
+  Future<void> _editProfile() async {
+    final store = ref.read(athleteProfileStoreProvider);
+    final profile = await _readProfile(store);
+    if (!mounted || profile == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AthleteProfileScreen(profile: profile, store: store),
+      ),
+    );
+  }
+
   Future<void> _onGenerate() async {
-    final desc = _descriptionController.text.trim();
-    if (desc.isEmpty) {
+    final description = _descriptionController.text.trim();
+    if (description.isEmpty) {
       setState(() => _missingDescription = true);
       _descriptionFocus.requestFocus();
       return;
     }
+
+    final profile = await _readProfile(ref.read(athleteProfileStoreProvider));
+    if (!mounted || profile == null) return;
+    final desc = profile.generationDescription(description);
 
     final url = LlmService.defaultUrl;
     final llm = ref.read(llmServiceProvider);
@@ -274,36 +306,18 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                         ? 'Describe your program to continue.'
                         : null,
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Experience Level',
-                    style: SGText.body(13, color: p.textDim),
-                  ),
-                  const SizedBox(height: 8),
-                  SGChoiceRow<_ExperienceLevel>(
-                    value: _experience,
-                    options: const [
-                      (_ExperienceLevel.beginner, 'Beginner', '< 1 yr'),
-                      (
-                        _ExperienceLevel.intermediate,
-                        'Intermediate',
-                        '1–4 yrs',
-                      ),
-                      (_ExperienceLevel.advanced, 'Advanced', '4+ yrs'),
-                    ],
-                    onChanged: (v) => _updateDraft(() => _experience = v),
+                  const SizedBox(height: 12),
+                  SGButton.soft(
+                    onTap: _readingProfile ? null : _editProfile,
+                    leadingIcon: const Icon(Icons.person_outline, size: 18),
+                    label: 'Athlete profile',
                   ),
                   const SizedBox(height: 24),
-                  Text('Goal', style: SGText.body(13, color: p.textDim)),
-                  const SizedBox(height: 8),
-                  SGChoiceRow<_Goal>(
-                    value: _goal,
-                    options: const [
-                      (_Goal.strength, 'Strength', '1–6 reps'),
-                      (_Goal.hypertrophy, 'Hypertrophy', '6–15 reps'),
-                      (_Goal.mix, 'Mix', 'blend'),
-                    ],
-                    onChanged: (v) => _updateDraft(() => _goal = v),
+                  TrainingPreferences(
+                    experience: _experience,
+                    goal: _goal,
+                    onExperienceChanged: (v) => _updateDraft(() => _experience = v),
+                    onGoalChanged: (v) => _updateDraft(() => _goal = v),
                   ),
                   const SizedBox(height: 24),
                   Container(
@@ -392,7 +406,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                     label: 'Generate Program',
                     color: p.accent,
                     fullWidth: true,
-                    onTap: _onGenerate,
+                    onTap: _readingProfile ? null : _onGenerate,
                   ),
                 ],
               ),

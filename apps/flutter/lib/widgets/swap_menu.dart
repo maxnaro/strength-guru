@@ -4,10 +4,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../services/athlete_profile.dart';
+import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import 'exercise_picker.dart';
+
+final _profileProvider = FutureProvider.autoDispose(
+  (ref) => ref.watch(athleteProfileStoreProvider).read(),
+);
+
+final _exerciseHistoryProvider = StreamProvider.autoDispose((ref) {
+  final db = ref.watch(dbProvider);
+  return db
+      .customSelect(
+        'SELECT exercise_id, MAX(logged_at) AS last_done FROM set_entries '
+        'WHERE done = 1 GROUP BY exercise_id',
+        readsFrom: {db.setEntries},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            row.read<String>('exercise_id'): row.readNullable<DateTime>(
+              'last_done',
+            ),
+        },
+      );
+});
 
 enum SwapScope { sessionOnly, weekForward }
 
@@ -43,6 +69,20 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     final p = pal(context);
     final currentGroup = MuscleGroupX.fromString(widget.currentExercise.group);
 
+    final exercises = ref.watch(allExercisesProvider).value ?? const [];
+    final profile = ref.watch(_profileProvider).value;
+    final history = ref.watch(_exerciseHistoryProvider).value ?? const {};
+    final plan = ref.watch(dayPlanProvider(widget.dayKey)).value ?? const [];
+    final alternatives = profile == null
+        ? const <ExerciseAlternative>[]
+        : rankExerciseAlternatives(
+            current: widget.currentExercise,
+            exercises: exercises,
+            profile: profile,
+            history: history,
+            plannedIds: plan.map((item) => item.exerciseId).toSet(),
+          );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,16 +95,20 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
         if (_error case final error?)
           Text(error, style: SGText.body(13, color: p.warn)),
         const SizedBox(height: 12),
-        _ScopeToggle(
-          selected: _scope,
-          onChanged: (s) => setState(() => _scope = s),
-          palette: p,
+        SGChoiceRow<SwapScope>(
+          options: const [
+            (SwapScope.sessionOnly, 'This session', 'Once'),
+            (SwapScope.weekForward, 'Rest of plan', 'This week onward'),
+          ],
+          value: _scope,
+          onChanged: (scope) => setState(() => _scope = scope),
         ),
         const SizedBox(height: 16),
         ExercisePicker(
           defaultGroup: currentGroup,
           excludeIds: {widget.currentExercise.id},
           showLastDone: true,
+          alternatives: alternatives,
           onSelected: _handleSwap,
         ),
         const SizedBox(height: 16),
@@ -164,85 +208,5 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     if (mounted) {
       widget.onSwapped(newSlot.id);
     }
-  }
-}
-
-class _ScopeToggle extends StatelessWidget {
-  final SwapScope selected;
-  final ValueChanged<SwapScope> onChanged;
-  final SGPalette palette;
-
-  const _ScopeToggle({
-    required this.selected,
-    required this.onChanged,
-    required this.palette,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.chipBg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          _ToggleItem(
-            label: 'This session',
-            selected: selected == SwapScope.sessionOnly,
-            palette: palette,
-            onTap: () => onChanged(SwapScope.sessionOnly),
-          ),
-          _ToggleItem(
-            label: 'Rest of plan',
-            selected: selected == SwapScope.weekForward,
-            palette: palette,
-            onTap: () => onChanged(SwapScope.weekForward),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToggleItem extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final SGPalette palette;
-  final VoidCallback onTap;
-
-  const _ToggleItem({
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? palette.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: SGText.body(
-                13,
-                weight: FontWeight.w600,
-                color: selected ? palette.text : palette.textDim,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

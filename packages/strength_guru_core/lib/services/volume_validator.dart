@@ -2,6 +2,12 @@ import '../models/meso_import_data.dart';
 import '../models/plan_advisory.dart';
 import '../theme/groups.dart';
 
+typedef VolumeAssessment = ({
+  List<PlanAdvisory> advisories,
+  int inRange,
+  int checked,
+});
+
 class VolumeValidator {
   static const _mev = {
     MuscleGroup.chest: 8,
@@ -88,7 +94,17 @@ class VolumeValidator {
     required String experienceLevel,
     required String goal,
   }) {
-    if (data.days.isEmpty) return [];
+    return assess(data, experienceLevel: experienceLevel, goal: goal).advisories;
+  }
+
+  static VolumeAssessment assess(
+    MesoImportData data, {
+    required String experienceLevel,
+    required String goal,
+  }) {
+    if (data.days.isEmpty) return (advisories: <PlanAdvisory>[], inRange: 0, checked: 0);
+    var checked = 0;
+    var inRange = 0;
 
     final numWeeks = data.numWeeks;
 
@@ -115,9 +131,6 @@ class VolumeValidator {
       final isSecondary = _secondaryMajor.contains(g);
       final skipSecondary = isSecondary && experienceLevel == 'beginner';
 
-      // 20% tolerance before flagging: compound lifts (deadlift, RDL, squat, row)
-      // stimulate secondary muscles beyond their tagged group, so tagged set counts
-      // understate true stimulus. Only warn when clearly deficient.
       final mevThreshold = (mev * 0.8).round();
 
       final zeroWeeks = <int>{};
@@ -126,12 +139,16 @@ class VolumeValidator {
 
       for (var w = 0; w < numWeeks; w++) {
         final sets = weekSets[w][g] ?? 0;
-        if (sets == 0 && (isMajor || (isSecondary && !skipSecondary))) {
+        if (sets == 0 && !isMajor && !(isSecondary && !skipSecondary)) continue;
+        checked++;
+        if (sets == 0) {
           zeroWeeks.add(w);
         } else if (sets > 0 && sets < mevThreshold) {
           belowMevWeeks.add(w);
         } else if (sets > mrv) {
           aboveMrvWeeks.add(w);
+        } else {
+          inRange++;
         }
       }
 
@@ -244,6 +261,6 @@ class VolumeValidator {
       }
     }
 
-    return advisories;
+    return (advisories: advisories, inRange: inRange, checked: checked);
   }
 }
