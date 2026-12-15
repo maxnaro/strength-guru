@@ -103,6 +103,6 @@ void main() {
 
     await openProfile();
     expect(find.text('Dumbbells'), findsOneWidget);
-    expect(find.text('45'), findsOneWidget);
+    expect(tester.widget<TextFormField>(minutes).controller!.text, '45');
   });
 }
