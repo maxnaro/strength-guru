@@ -9,12 +9,20 @@ class SGTextInput extends StatelessWidget {
     required this.label,
     required this.hint,
     this.maxLines = 1,
+    this.minLines,
+    this.focusNode,
+    this.onChanged,
+    this.errorText,
   });
 
   final TextEditingController controller;
   final String label;
   final String hint;
   final int maxLines;
+  final int? minLines;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +30,19 @@ class SGTextInput extends StatelessWidget {
     return TextField(
       controller: controller,
       maxLines: maxLines,
+      minLines: minLines,
+      focusNode: focusNode,
+      onChanged: onChanged,
       style: SGText.body(14, color: p.text),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        hintMaxLines: maxLines,
+        errorText: errorText,
+        errorMaxLines: 2,
+        floatingLabelBehavior: maxLines > 1
+            ? FloatingLabelBehavior.always
+            : null,
         alignLabelWithHint: maxLines > 1,
         labelStyle: SGText.body(14, color: p.textDim),
       ),

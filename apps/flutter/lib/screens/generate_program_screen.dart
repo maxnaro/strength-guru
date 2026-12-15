@@ -27,6 +27,8 @@ enum _ExperienceLevel { beginner, intermediate, advanced }
 enum _Goal { strength, hypertrophy, mix }
 
 class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
+  final _descriptionFocus = FocusNode();
+  bool _missingDescription = false;
   final _descriptionController = TextEditingController();
   final _sportController = TextEditingController();
   int _numWeeks = 5;
@@ -52,6 +54,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
 
   @override
   void dispose() {
+    _descriptionFocus.dispose();
     _descriptionController.dispose();
     _sportController.dispose();
     super.dispose();
@@ -136,7 +139,11 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
 
   Future<void> _onGenerate() async {
     final desc = _descriptionController.text.trim();
-    if (desc.isEmpty) return;
+    if (desc.isEmpty) {
+      setState(() => _missingDescription = true);
+      _descriptionFocus.requestFocus();
+      return;
+    }
 
     final url = LlmService.defaultUrl;
     final llm = ref.read(llmServiceProvider);
@@ -199,154 +206,195 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     final selectedMeso = _mesocycles
         .where((m) => m.id == _basisMesoId)
         .firstOrNull;
-    final bool progressMode = _basisMesoId != null && _basisMode == 'progress';
-    final int displayWeeks = progressMode && selectedMeso != null
-        ? selectedMeso.numWeeks
-        : _numWeeks;
+    final progressMode = selectedMeso != null && _basisMode == 'progress';
+    final sessions = _trainingDays * _numWeeks;
     return Scaffold(
       backgroundColor: p.bg,
       appBar: sgAppBar(context, 'Generate Program'),
-      body: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Describe your program',
+                    style: SGText.display(20, color: p.text),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tell us how you like to train, what equipment you have and any exercises to avoid.',
+                    style: SGText.body(14, color: p.textDim),
+                  ),
+                  const SizedBox(height: 24),
+                  if (_mesocycles.isNotEmpty) ...[
                     Text(
-                      'Describe your program',
-                      style: SGText.display(20, color: p.text),
+                      'Base on prior mesocycle (optional)',
+                      style: SGText.body(13, color: p.textDim),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'Include split style, goals, experience level, and any exercise preferences. More detail, better output.',
-                      style: SGText.body(14, color: p.textDim),
+                    _MesoPicker(
+                      mesocycles: _mesocycles,
+                      selectedId: _basisMesoId,
+                      palette: p,
+                      onChanged: (id) => _updateDraft(() => _basisMesoId = id),
                     ),
-                    const SizedBox(height: 24),
-                    if (_mesocycles.isNotEmpty) ...[
-                      Text(
-                        'Base on prior mesocycle (optional)',
-                        style: SGText.body(13, color: p.textDim),
+                    if (_basisMesoId != null) ...[
+                      const SizedBox(height: 12),
+                      SGChoiceRow<String>(
+                        value: _basisMode,
+                        options: const [
+                          ('inspiration', 'Inspiration', 'adapts freely'),
+                          ('progress', 'Progress from', 'keeps structure'),
+                        ],
+                        onChanged: (v) => _updateDraft(() => _basisMode = v),
                       ),
-                      const SizedBox(height: 8),
-                      _MesoPicker(
-                        mesocycles: _mesocycles,
-                        selectedId: _basisMesoId,
-                        palette: p,
-                        onChanged: (id) =>
-                            _updateDraft(() => _basisMesoId = id),
-                      ),
-                      if (_basisMesoId != null) ...[
-                        const SizedBox(height: 12),
-                        SGChoiceRow<String>(
-                          value: _basisMode,
-                          options: const [
-                            ('inspiration', 'Inspiration', 'adapts freely'),
-                            ('progress', 'Progress from', 'keeps structure'),
-                          ],
-                          onChanged: (v) => _updateDraft(() => _basisMode = v),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
                     ],
-                    SGTextInput(
-                      controller: _descriptionController,
-                      label: 'Program description',
-                      hint:
-                          '4-day upper/lower split, 6 weeks, progressive overload, compound-focused, intermediate lifter…',
-                      maxLines: 6,
-                    ),
                     const SizedBox(height: 24),
-                    Text(
-                      'Experience Level',
-                      style: SGText.body(13, color: p.textDim),
-                    ),
-                    const SizedBox(height: 8),
-                    SGChoiceRow<_ExperienceLevel>(
-                      value: _experience,
-                      options: const [
-                        (_ExperienceLevel.beginner, 'Beginner', '< 1 yr'),
-                        (
-                          _ExperienceLevel.intermediate,
-                          'Intermediate',
-                          '1–4 yrs',
-                        ),
-                        (_ExperienceLevel.advanced, 'Advanced', '4+ yrs'),
-                      ],
-                      onChanged: (v) => _updateDraft(() => _experience = v),
-                    ),
-                    const SizedBox(height: 24),
-                    Text('Goal', style: SGText.body(13, color: p.textDim)),
-                    const SizedBox(height: 8),
-                    SGChoiceRow<_Goal>(
-                      value: _goal,
-                      options: const [
-                        (_Goal.strength, 'Strength', '1–6 reps'),
-                        (_Goal.hypertrophy, 'Hypertrophy', '6–15 reps'),
-                        (_Goal.mix, 'Mix', 'blend'),
-                      ],
-                      onChanged: (v) => _updateDraft(() => _goal = v),
-                    ),
-                    const SizedBox(height: 24),
-                    IgnorePointer(
-                      ignoring: progressMode,
-                      child: Opacity(
-                        opacity: progressMode ? 0.35 : 1.0,
-                        child: SGStepper(
-                          value: _trainingDays,
-                          min: 1,
-                          max: 7,
-                          step: 1,
-                          label: 'TRAINING DAYS / WEEK',
-                          accentColor: p.accent,
-                          onChanged: (v) =>
-                              _updateDraft(() => _trainingDays = v.toInt()),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    IgnorePointer(
-                      ignoring: progressMode,
-                      child: Opacity(
-                        opacity: progressMode ? 0.35 : 1.0,
-                        child: SGStepper(
-                          value: displayWeeks,
-                          min: 1,
-                          max: 16,
-                          step: 1,
-                          label: 'WEEKS',
-                          accentColor: p.accent,
-                          onChanged: (v) =>
-                              _updateDraft(() => _numWeeks = v.toInt()),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Sport / Context (optional)',
-                      style: SGText.body(13, color: p.textDim),
-                    ),
-                    const SizedBox(height: 8),
-                    SGTextInput(
-                      controller: _sportController,
-                      label: 'Sport / context',
-                      hint: 'climbing, running, BJJ, general fitness…',
-                      maxLines: 1,
-                    ),
-                    const SizedBox(height: 24),
-                    const Spacer(),
-                    const SizedBox(height: 16),
-                    SGButton.solid(
-                      label: 'Generate Program',
-                      color: p.accent,
-                      fullWidth: true,
-                      onTap: _onGenerate,
-                    ),
                   ],
-                ),
+                  SGTextInput(
+                    controller: _descriptionController,
+                    label: 'Program description',
+                    hint:
+                        'I prefer an upper/lower split with dumbbells and a bench. Keep sessions under 45 minutes.',
+                    maxLines: 6,
+                    minLines: 3,
+                    focusNode: _descriptionFocus,
+                    onChanged: (text) {
+                      if (_missingDescription && text.trim().isNotEmpty) {
+                        setState(() => _missingDescription = false);
+                      }
+                    },
+                    errorText: _missingDescription
+                        ? 'Describe your program to continue.'
+                        : null,
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Experience Level',
+                    style: SGText.body(13, color: p.textDim),
+                  ),
+                  const SizedBox(height: 8),
+                  SGChoiceRow<_ExperienceLevel>(
+                    value: _experience,
+                    options: const [
+                      (_ExperienceLevel.beginner, 'Beginner', '< 1 yr'),
+                      (
+                        _ExperienceLevel.intermediate,
+                        'Intermediate',
+                        '1–4 yrs',
+                      ),
+                      (_ExperienceLevel.advanced, 'Advanced', '4+ yrs'),
+                    ],
+                    onChanged: (v) => _updateDraft(() => _experience = v),
+                  ),
+                  const SizedBox(height: 24),
+                  Text('Goal', style: SGText.body(13, color: p.textDim)),
+                  const SizedBox(height: 8),
+                  SGChoiceRow<_Goal>(
+                    value: _goal,
+                    options: const [
+                      (_Goal.strength, 'Strength', '1–6 reps'),
+                      (_Goal.hypertrophy, 'Hypertrophy', '6–15 reps'),
+                      (_Goal.mix, 'Mix', 'blend'),
+                    ],
+                    onChanged: (v) => _updateDraft(() => _goal = v),
+                  ),
+                  const SizedBox(height: 24),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_month_outlined,
+                              color: p.accent,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Training schedule',
+                                style: SGText.display(16, color: p.text),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (progressMode)
+                          Text(
+                            'Using the schedule from ${selectedMeso.name} (${selectedMeso.numWeeks} ${selectedMeso.numWeeks == 1 ? "week" : "weeks"}).',
+                            style: SGText.body(14, color: p.textDim),
+                          )
+                        else ...[
+                          SGStepper(
+                            value: _trainingDays,
+                            min: 1,
+                            max: 7,
+                            step: 1,
+                            label: 'TRAINING DAYS / WEEK',
+                            accentColor: p.accent,
+                            onChanged: (v) =>
+                                _updateDraft(() => _trainingDays = v.toInt()),
+                          ),
+                          const SizedBox(height: 16),
+                          SGStepper(
+                            value: _numWeeks,
+                            min: 1,
+                            max: 16,
+                            step: 1,
+                            label: 'WEEKS',
+                            accentColor: p.accent,
+                            onChanged: (v) =>
+                                _updateDraft(() => _numWeeks = v.toInt()),
+                          ),
+                          Divider(height: 28, color: p.border),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              '$sessions planned ${sessions == 1 ? "session" : "sessions"}',
+                              style: SGText.body(
+                                15,
+                                color: p.accent,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Sport / Context (optional)',
+                    style: SGText.body(13, color: p.textDim),
+                  ),
+                  const SizedBox(height: 8),
+                  SGTextInput(
+                    controller: _sportController,
+                    label: 'Sport / context',
+                    hint: 'climbing, running, BJJ, general fitness…',
+                    maxLines: 1,
+                  ),
+                  const SizedBox(height: 24),
+                  SGButton.solid(
+                    label: 'Generate Program',
+                    color: p.accent,
+                    fullWidth: true,
+                    onTap: _onGenerate,
+                  ),
+                ],
               ),
             ),
           ),
