@@ -144,8 +144,8 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       context,
       maxHeightFraction: 0.8,
       child: ExercisePicker(
-        defaultGroup: MuscleGroup.values[widget.dayIdx % 6], // fallback
-        excludeIds: const {}, // Allow duplicates
+        defaultGroup: MuscleGroup.values[widget.dayIdx % 6],
+        excludeIds: const {},
         onSelected: (ex) {
           setState(() => _items!.add(_SlotItem(exercise: ex)));
           Navigator.pop(context);
@@ -157,7 +157,6 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
   Future<void> _save() async {
     final db = ref.read(dbProvider);
 
-    // Check for clobbering week overrides
     List<int> clobberedWeeks = [];
     for (int w = 1; w < widget.meso.numWeeks; w++) {
       final ov = await db.getDayOverride(widget.meso.id, w, widget.dayIdx);
@@ -165,34 +164,15 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     }
 
     if (clobberedWeeks.isNotEmpty && mounted) {
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: pal(ctx).surface,
-          title: Text('Overwrite Overrides?',
-              style: SGText.display(18, color: pal(ctx).text)),
-          content: Text(
-            'This day has custom swaps in weeks ${clobberedWeeks.join(', ')}. Saving this program will overwrite them. Continue?',
-            style: SGText.body(14, color: pal(ctx).textDim),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Cancel',
-                  style: SGText.body(14, color: pal(ctx).textFaint)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child:
-                  Text('Overwrite', style: SGText.body(14, color: pal(ctx).warn)),
-            ),
-          ],
-        ),
+      final proceed = await showSGConfirmation(
+        context,
+        title: 'Overwrite Overrides?',
+        message: 'This day has custom swaps in weeks ${clobberedWeeks.join(', ')}. Saving this program will overwrite them. Continue?',
+        confirmLabel: 'Overwrite',
       );
       if (proceed != true) return;
     }
 
-    // Ensure all items have slots
     final slotIds = <String>[];
     for (final item in _items!) {
       if (item.slotId == null) {

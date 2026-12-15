@@ -73,7 +73,6 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     super.dispose();
   }
 
-
   Future<void> _runProducer() async {
     setState(() {
       _phase = _Phase.loading;
@@ -306,24 +305,16 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     }
   }
 
+  String get _title {
+    if (widget.resumeWorkflow) return 'Resume Program';
+    return widget.csvContent != null ? 'Import Plan' : 'Generate Program';
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
     return Scaffold(
-      backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: Icon(Icons.arrow_back, color: p.text),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          widget.resumeWorkflow ? 'Resume Program' : widget.csvContent != null ? 'Import Plan' : 'Generate Program',
-          style: SGText.display(17, color: p.text),
-        ),
-      ),
+      appBar: sgAppBar(context, _title),
       body: switch (_phase) {
         _Phase.loading => _LoadingView(
           palette: p,

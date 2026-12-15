@@ -6,8 +6,6 @@ import '../widgets/workout_action.dart';
 import 'tokens.dart';
 import 'groups.dart';
 
-// ── SGChip ────────────────────────────────────────────────────────────────────
-
 enum ChipTone { neutral, accent, success, warn, ghost }
 
 class SGChip extends StatelessWidget {
@@ -39,8 +37,6 @@ class SGChip extends StatelessWidget {
     );
   }
 }
-
-// ── SGButton ──────────────────────────────────────────────────────────────────
 
 enum ButtonVariant { solid, soft, ghost }
 
@@ -110,26 +106,23 @@ class SGButton extends StatelessWidget {
         : baseColor;
     final buttonFg = color == null ? p.bg : _contrastForeground(solidBg);
     final variantFg = color == p.accent ? p.accentText : baseColor;
-    final (bg, fg, border) = switch (variant) {
+    final (bg, fg) = switch (variant) {
       ButtonVariant.solid => (
         solidBg,
         disabled ? buttonFg.withValues(alpha: 0.62) : buttonFg,
-        Colors.transparent,
       ),
       ButtonVariant.soft => (
         baseColor.withValues(alpha: disabled ? 0.07 : 0.12),
         disabled ? p.textFaint : variantFg,
-        Colors.transparent,
       ),
       ButtonVariant.ghost =>
         (
           Colors.transparent,
           disabled ? p.textFaint : variantFg,
-          Colors.transparent,
         ),
     };
 
-    Widget content = Row(
+    final content = Row(
       mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -137,7 +130,13 @@ class SGButton extends StatelessWidget {
           leadingIcon!,
           const SizedBox(width: 6),
         ],
-        Text(label, style: SGText.body(15, weight: FontWeight.w700, color: fg)),
+        Flexible(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: SGText.body(15, weight: FontWeight.w700, color: fg),
+          ),
+        ),
         if (trailingIcon != null) ...[
           const SizedBox(width: 6),
           trailingIcon!,
@@ -145,20 +144,21 @@ class SGButton extends StatelessWidget {
       ],
     );
 
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(SGRadius.btn),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(SGRadius.btn),
-        child: Container(
-          padding: padding ?? const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(SGRadius.btn),
-            border: Border.all(color: border, width: 0),
+    final radius = BorderRadius.circular(SGRadius.btn);
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      child: Material(
+        color: bg,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: padding ??
+                const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            child: content,
           ),
-          width: fullWidth ? double.infinity : null,
-          child: content,
         ),
       ),
     );
@@ -185,7 +185,50 @@ class SGButton extends StatelessWidget {
   }
 }
 
-// ── SGTopBar ──────────────────────────────────────────────────────────────────
+AppBar sgAppBar(BuildContext context, String title, {VoidCallback? onBack}) {
+  final p = pal(context);
+  return AppBar(
+    backgroundColor: p.bg,
+    foregroundColor: p.text,
+    leading: onBack == null ? null : BackButton(onPressed: onBack),
+    surfaceTintColor: Colors.transparent,
+    title: Text(title, style: SGText.display(17, color: p.text)),
+  );
+}
+
+Future<bool?> showSGConfirmation(
+  BuildContext context, {
+  required String title,
+  required String confirmLabel,
+  String? message,
+  bool destructive = true,
+}) {
+  return showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final p = pal(context);
+      return AlertDialog(
+        backgroundColor: p.surface,
+        title: Text(title, style: SGText.display(20, color: p.text)),
+        content: message == null
+            ? null
+            : Text(message, style: SGText.body(15, color: p.textDim)),
+        actions: [
+          SGButton.ghost(
+            label: 'Cancel',
+            color: p.textDim,
+            onTap: () => Navigator.pop(context, false),
+          ),
+          SGButton.solid(
+            label: confirmLabel,
+            color: destructive ? p.warn : p.accent,
+            onTap: () => Navigator.pop(context, true),
+          ),
+        ],
+      );
+    },
+  );
+}
 
 class SGTopBar extends StatelessWidget {
   final String? title;
@@ -224,8 +267,6 @@ class SGTopBar extends StatelessWidget {
   }
 }
 
-// ── SGTabBar ──────────────────────────────────────────────────────────────────
-
 class SGTabBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabChanged;
@@ -245,7 +286,6 @@ class SGTabBar extends StatelessWidget {
 
     return ClipRect(
       child: BackdropFilter(
-        // Avoid resampling scrolling content behind the bar on every web frame.
         enabled: !kIsWeb,
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
@@ -335,8 +375,6 @@ class _TabItem extends StatelessWidget {
   }
 }
 
-// ── SGPlateDisc ───────────────────────────────────────────────────────────────
-
 class SGPlateDisc extends StatelessWidget {
   final double size;
   final String label;
@@ -398,8 +436,6 @@ class SGPlateDisc extends StatelessWidget {
   }
 }
 
-// ── SGStat ────────────────────────────────────────────────────────────────────
-
 class SGStat extends StatelessWidget {
   final String label;
   final String value;
@@ -449,8 +485,6 @@ class SGStat extends StatelessWidget {
     );
   }
 }
-
-// ── SGStepper ─────────────────────────────────────────────────────────────────
 
 class SGStepper extends StatefulWidget {
   final num? value;
@@ -687,8 +721,6 @@ class _StepBtn extends StatelessWidget {
   }
 }
 
-// ── SGSheet helper ────────────────────────────────────────────────────────────
-
 Future<T?> showSGSheet<T>(
   BuildContext context, {
   required Widget child,
@@ -845,10 +877,8 @@ class _SGDraggableSheetState extends State<_SGDraggableSheet> {
   }
 }
 
-// ── SGProgressRail ────────────────────────────────────────────────────────────
-
 class SGProgressRail extends StatelessWidget {
-  final double progress; // 0.0..1.0
+  final double progress;
   final Color color;
   final double height;
   final double width;
@@ -885,8 +915,6 @@ class SGProgressRail extends StatelessWidget {
     );
   }
 }
-
-// ── SGGroupDot ────────────────────────────────────────────────────────────────
 
 class SGGroupDot extends StatelessWidget {
   final MuscleGroup group;
