@@ -11,6 +11,7 @@ import '../screens/meso_import_screen.dart';
 import '../services/browser_sync.dart';
 import '../services/llm_service.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 
 class GenerateProgramScreen extends ConsumerStatefulWidget {
@@ -26,6 +27,8 @@ enum _ExperienceLevel { beginner, intermediate, advanced }
 enum _Goal { strength, hypertrophy, mix }
 
 class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
+  final _descriptionFocus = FocusNode();
+  bool _missingDescription = false;
   final _descriptionController = TextEditingController();
   final _sportController = TextEditingController();
   int _numWeeks = 5;
@@ -51,6 +54,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
 
   @override
   void dispose() {
+    _descriptionFocus.dispose();
     _descriptionController.dispose();
     _sportController.dispose();
     super.dispose();
@@ -78,23 +82,29 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
       setState(() {
         _descriptionController.text = saved['description'] as String? ?? '';
         _sportController.text = saved['sport'] as String? ?? '';
-        _numWeeks = (saved['numWeeks'] as num? ?? _numWeeks).clamp(1, 16).toInt();
-        _trainingDays =
-            (saved['trainingDays'] as num? ?? _trainingDays).clamp(1, 7).toInt();
-        _experience = _ExperienceLevel.values
+        _numWeeks = (saved['numWeeks'] as num? ?? _numWeeks)
+            .clamp(1, 16)
+            .toInt();
+        _trainingDays = (saved['trainingDays'] as num? ?? _trainingDays)
+            .clamp(1, 7)
+            .toInt();
+        _experience =
+            _ExperienceLevel.values
                 .where((value) => value.name == saved['experience'])
                 .firstOrNull ??
             _experience;
-        _goal = _Goal.values
+        _goal =
+            _Goal.values
                 .where((value) => value.name == saved['goal'])
                 .firstOrNull ??
             _goal;
         final basis = saved['basis'] as String?;
         _basisMesoId = basis == null || basis.isEmpty ? null : basis;
-        _basisMode = saved['basisMode'] == 'progress' ? 'progress' : 'inspiration';
+        _basisMode = saved['basisMode'] == 'progress'
+            ? 'progress'
+            : 'inspiration';
       });
     } catch (_) {
-      // The form is still available when drafts cannot be read.
     } finally {
       _loadingDraft = false;
     }
@@ -106,16 +116,20 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     final drafts = _drafts;
     final key = _draftKey;
     if (drafts == null || key == null) return;
-    unawaited(drafts.writeDraft(key, {
-      'description': _descriptionController.text,
-      'sport': _sportController.text,
-      'numWeeks': _numWeeks,
-      'trainingDays': _trainingDays,
-      'experience': _experience.name,
-      'goal': _goal.name,
-      'basis': _basisMesoId ?? '',
-      'basisMode': _basisMode,
-    }).catchError((Object _) {}));
+    unawaited(
+      drafts
+          .writeDraft(key, {
+            'description': _descriptionController.text,
+            'sport': _sportController.text,
+            'numWeeks': _numWeeks,
+            'trainingDays': _trainingDays,
+            'experience': _experience.name,
+            'goal': _goal.name,
+            'basis': _basisMesoId ?? '',
+            'basisMode': _basisMode,
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   void _updateDraft(VoidCallback update) {
@@ -125,7 +139,11 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
 
   Future<void> _onGenerate() async {
     final desc = _descriptionController.text.trim();
-    if (desc.isEmpty) return;
+    if (desc.isEmpty) {
+      setState(() => _missingDescription = true);
+      _descriptionFocus.requestFocus();
+      return;
+    }
 
     final url = LlmService.defaultUrl;
     final llm = ref.read(llmServiceProvider);
@@ -140,11 +158,13 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     if (!mounted) return;
     final bool progressMode = priorMeso != null && _basisMode == 'progress';
     final weeks = progressMode ? priorMeso.numWeeks : _numWeeks;
-    final exp = _experience.name; // 'beginner' | 'intermediate' | 'advanced'
-    final goalStr = _goal.name;   // 'strength' | 'hypertrophy' | 'mix'
+    final exp = _experience.name;
+    final goalStr = _goal.name;
     final int? days = progressMode ? null : _trainingDays;
     final sport = _sportController.text.trim();
-    final exerciseLibrary = exercises.map((e) => (name: e.name, group: e.group)).toList();
+    final exerciseLibrary = exercises
+        .map((e) => (name: e.name, group: e.group))
+        .toList();
     final capturedBasisMode = _basisMode;
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -165,16 +185,16 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
           ),
           fixProducer: (currentData, advisories, onReasoning) =>
               llm.fixPlanAdvisories(
-            currentData,
-            advisories,
-            apiUrl: url,
-            experienceLevel: exp,
-            goal: goalStr,
-            sportContext: sport,
-            description: desc,
-            exerciseLibrary: exerciseLibrary,
-            onReasoning: onReasoning,
-          ),
+                currentData,
+                advisories,
+                apiUrl: url,
+                experienceLevel: exp,
+                goal: goalStr,
+                sportContext: sport,
+                description: desc,
+                exerciseLibrary: exerciseLibrary,
+                onReasoning: onReasoning,
+              ),
         ),
       ),
     );
@@ -183,314 +203,203 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final selectedMeso =
-        _mesocycles.where((m) => m.id == _basisMesoId).firstOrNull;
-    final bool progressMode =
-        _basisMesoId != null && _basisMode == 'progress';
-    final int displayWeeks =
-        progressMode && selectedMeso != null ? selectedMeso.numWeeks : _numWeeks;
+    final selectedMeso = _mesocycles
+        .where((m) => m.id == _basisMesoId)
+        .firstOrNull;
+    final progressMode = selectedMeso != null && _basisMode == 'progress';
+    final sessions = _trainingDays * _numWeeks;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: Icon(Icons.arrow_back, color: p.text),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text('Generate Program', style: SGText.display(17, color: p.text)),
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
+      appBar: sgAppBar(context, 'Generate Program'),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text('Describe your program',
-                        style: SGText.display(20, color: p.text)),
-                    const SizedBox(height: 8),
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Describe your program',
+                    style: SGText.display(20, color: p.text),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tell us how you like to train, what equipment you have and any exercises to avoid.',
+                    style: SGText.body(14, color: p.textDim),
+                  ),
+                  const SizedBox(height: 24),
+                  if (_mesocycles.isNotEmpty) ...[
                     Text(
-                      'Include split style, goals, experience level, and any exercise preferences. More detail, better output.',
-                      style: SGText.body(14, color: p.textDim),
+                      'Base on prior mesocycle (optional)',
+                      style: SGText.body(13, color: p.textDim),
                     ),
-                    const SizedBox(height: 24),
-                    if (_mesocycles.isNotEmpty) ...[
-                      Text('Base on prior mesocycle (optional)',
-                          style: SGText.body(13, color: p.textDim)),
-                      const SizedBox(height: 8),
-                      _MesoPicker(
-                        mesocycles: _mesocycles,
-                        selectedId: _basisMesoId,
-                        palette: p,
-                        onChanged: (id) => _updateDraft(() => _basisMesoId = id),
+                    const SizedBox(height: 8),
+                    _MesoPicker(
+                      mesocycles: _mesocycles,
+                      selectedId: _basisMesoId,
+                      palette: p,
+                      onChanged: (id) => _updateDraft(() => _basisMesoId = id),
+                    ),
+                    if (_basisMesoId != null) ...[
+                      const SizedBox(height: 12),
+                      SGChoiceRow<String>(
+                        value: _basisMode,
+                        options: const [
+                          ('inspiration', 'Inspiration', 'adapts freely'),
+                          ('progress', 'Progress from', 'keeps structure'),
+                        ],
+                        onChanged: (v) => _updateDraft(() => _basisMode = v),
                       ),
-                      if (_basisMesoId != null) ...[
-                        const SizedBox(height: 12),
-                        _BasisModePicker(
-                          value: _basisMode,
-                          palette: p,
-                          onChanged: (v) => _updateDraft(() => _basisMode = v),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
                     ],
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: p.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: p.border, width: 0.5),
-                      ),
-                      child: TextField(
-                        controller: _descriptionController,
-                        maxLines: 6,
-                        style: SGText.body(14, color: p.text),
-                        decoration: InputDecoration(
-                          labelText: 'Program description',
-                          hintText:
-                              '4-day upper/lower split, 6 weeks, progressive overload, compound-focused, intermediate lifter…',
-                          hintStyle: SGText.body(14, color: p.textFaint),
-                          border: InputBorder.none,
-                          fillColor: Colors.transparent,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
                     const SizedBox(height: 24),
-                    Text('Experience Level',
-                        style: SGText.body(13, color: p.textDim)),
-                    const SizedBox(height: 8),
-                    _ExperiencePicker(
-                      value: _experience,
-                      palette: p,
-                      onChanged: (v) => _updateDraft(() => _experience = v),
-                    ),
-                    const SizedBox(height: 24),
-                    Text('Goal', style: SGText.body(13, color: p.textDim)),
-                    const SizedBox(height: 8),
-                    _GoalPicker(
-                      value: _goal,
-                      palette: p,
-                      onChanged: (v) => _updateDraft(() => _goal = v),
-                    ),
-                    const SizedBox(height: 24),
-                    IgnorePointer(
-                      ignoring: progressMode,
-                      child: Opacity(
-                        opacity: progressMode ? 0.35 : 1.0,
-                        child: SGStepper(
-                          value: _trainingDays,
-                          min: 1,
-                          max: 7,
-                          step: 1,
-                          label: 'TRAINING DAYS / WEEK',
-                          accentColor: p.accent,
-                          onChanged: (v) =>
-                              _updateDraft(() => _trainingDays = v.toInt()),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    IgnorePointer(
-                      ignoring: progressMode,
-                      child: Opacity(
-                        opacity: progressMode ? 0.35 : 1.0,
-                        child: SGStepper(
-                          value: displayWeeks,
-                          min: 1,
-                          max: 16,
-                          step: 1,
-                          label: 'WEEKS',
-                          accentColor: p.accent,
-                          onChanged: (v) =>
-                              _updateDraft(() => _numWeeks = v.toInt()),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text('Sport / Context (optional)', style: SGText.body(13, color: p.textDim)),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: p.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: p.border, width: 0.5),
-                      ),
-                      child: TextField(
-                        controller: _sportController,
-                        style: SGText.body(14, color: p.text),
-                        decoration: InputDecoration(
-                          labelText: 'Sport / context',
-                          hintText: 'climbing, running, BJJ, general fitness…',
-                          hintStyle: SGText.body(14, color: p.textFaint),
-                          border: InputBorder.none,
-                          fillColor: Colors.transparent,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    const Spacer(),
-                    const SizedBox(height: 16),
-                    SGButton.solid(
-                      label: 'Generate Program',
-                      color: p.accent,
-                      fullWidth: true,
-                      onTap: _onGenerate,
-                    ),
                   ],
-                ),
+                  SGTextInput(
+                    controller: _descriptionController,
+                    label: 'Program description',
+                    hint:
+                        'I prefer an upper/lower split with dumbbells and a bench. Keep sessions under 45 minutes.',
+                    maxLines: 6,
+                    minLines: 3,
+                    focusNode: _descriptionFocus,
+                    onChanged: (text) {
+                      if (_missingDescription && text.trim().isNotEmpty) {
+                        setState(() => _missingDescription = false);
+                      }
+                    },
+                    errorText: _missingDescription
+                        ? 'Describe your program to continue.'
+                        : null,
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Experience Level',
+                    style: SGText.body(13, color: p.textDim),
+                  ),
+                  const SizedBox(height: 8),
+                  SGChoiceRow<_ExperienceLevel>(
+                    value: _experience,
+                    options: const [
+                      (_ExperienceLevel.beginner, 'Beginner', '< 1 yr'),
+                      (
+                        _ExperienceLevel.intermediate,
+                        'Intermediate',
+                        '1–4 yrs',
+                      ),
+                      (_ExperienceLevel.advanced, 'Advanced', '4+ yrs'),
+                    ],
+                    onChanged: (v) => _updateDraft(() => _experience = v),
+                  ),
+                  const SizedBox(height: 24),
+                  Text('Goal', style: SGText.body(13, color: p.textDim)),
+                  const SizedBox(height: 8),
+                  SGChoiceRow<_Goal>(
+                    value: _goal,
+                    options: const [
+                      (_Goal.strength, 'Strength', '1–6 reps'),
+                      (_Goal.hypertrophy, 'Hypertrophy', '6–15 reps'),
+                      (_Goal.mix, 'Mix', 'blend'),
+                    ],
+                    onChanged: (v) => _updateDraft(() => _goal = v),
+                  ),
+                  const SizedBox(height: 24),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_month_outlined,
+                              color: p.accent,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Training schedule',
+                                style: SGText.display(16, color: p.text),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (progressMode)
+                          Text(
+                            'Using the schedule from ${selectedMeso.name} (${selectedMeso.numWeeks} ${selectedMeso.numWeeks == 1 ? "week" : "weeks"}).',
+                            style: SGText.body(14, color: p.textDim),
+                          )
+                        else ...[
+                          SGStepper(
+                            value: _trainingDays,
+                            min: 1,
+                            max: 7,
+                            step: 1,
+                            label: 'TRAINING DAYS / WEEK',
+                            accentColor: p.accent,
+                            onChanged: (v) =>
+                                _updateDraft(() => _trainingDays = v.toInt()),
+                          ),
+                          const SizedBox(height: 16),
+                          SGStepper(
+                            value: _numWeeks,
+                            min: 1,
+                            max: 16,
+                            step: 1,
+                            label: 'WEEKS',
+                            accentColor: p.accent,
+                            onChanged: (v) =>
+                                _updateDraft(() => _numWeeks = v.toInt()),
+                          ),
+                          Divider(height: 28, color: p.border),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              '$sessions planned ${sessions == 1 ? "session" : "sessions"}',
+                              style: SGText.body(
+                                15,
+                                color: p.accent,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Sport / Context (optional)',
+                    style: SGText.body(13, color: p.textDim),
+                  ),
+                  const SizedBox(height: 8),
+                  SGTextInput(
+                    controller: _sportController,
+                    label: 'Sport / context',
+                    hint: 'climbing, running, BJJ, general fitness…',
+                    maxLines: 1,
+                  ),
+                  const SizedBox(height: 24),
+                  SGButton.solid(
+                    label: 'Generate Program',
+                    color: p.accent,
+                    fullWidth: true,
+                    onTap: _onGenerate,
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _GoalPicker extends StatelessWidget {
-  final _Goal value;
-  final SGPalette palette;
-  final ValueChanged<_Goal> onChanged;
-
-  const _GoalPicker({
-    required this.value,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  static const _options = [
-    (_Goal.strength, 'Strength', '1–6 reps'),
-    (_Goal.hypertrophy, 'Hypertrophy', '6–15 reps'),
-    (_Goal.mix, 'Mix', 'blend'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = palette;
-    return Row(
-      children: _options.map((opt) {
-        final (goal, label, sub) = opt;
-        final selected = value == goal;
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(goal),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              margin: EdgeInsets.only(
-                right: goal != _Goal.mix ? 6 : 0,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: selected
-                    ? p.accent.withValues(alpha: 0.12)
-                    : p.chipBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected
-                      ? p.accent.withValues(alpha: 0.4)
-                      : p.border,
-                  width: selected ? 1.5 : 0.5,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: SGText.body(13,
-                        color: p.text,
-                        weight: selected ? FontWeight.w600 : FontWeight.w400),
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    sub,
-                    style: SGText.mono(10, color: p.textFaint),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-class _ExperiencePicker extends StatelessWidget {
-  final _ExperienceLevel value;
-  final SGPalette palette;
-  final ValueChanged<_ExperienceLevel> onChanged;
-
-  const _ExperiencePicker({
-    required this.value,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  static const _options = [
-    (_ExperienceLevel.beginner, 'Beginner', '< 1 yr'),
-    (_ExperienceLevel.intermediate, 'Intermediate', '1–4 yrs'),
-    (_ExperienceLevel.advanced, 'Advanced', '4+ yrs'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = palette;
-    return Row(
-      children: _options.map((opt) {
-        final (level, label, sub) = opt;
-        final selected = value == level;
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(level),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              margin: EdgeInsets.only(
-                right: level != _ExperienceLevel.advanced ? 6 : 0,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: selected
-                    ? p.accent.withValues(alpha: 0.12)
-                    : p.chipBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected
-                      ? p.accent.withValues(alpha: 0.4)
-                      : p.border,
-                  width: selected ? 1.5 : 0.5,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: SGText.body(13,
-                        color: p.text,
-                        weight: selected ? FontWeight.w600 : FontWeight.w400),
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    sub,
-                    style: SGText.mono(10, color: p.textFaint),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
     );
   }
 }
@@ -529,19 +438,21 @@ class _MesoPicker extends StatelessWidget {
             },
           ),
           const SizedBox(height: 6),
-          ...mesocycles.map((m) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _OptionTile(
-                  label: m.name,
-                  sub: '${m.numWeeks} weeks',
-                  selected: selectedId == m.id,
-                  palette: p,
-                  onTap: () {
-                    onChanged(m.id);
-                    Navigator.pop(context);
-                  },
-                ),
-              )),
+          ...mesocycles.map(
+            (m) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: _OptionTile(
+                label: m.name,
+                sub: '${m.numWeeks} weeks',
+                selected: selectedId == m.id,
+                palette: p,
+                onTap: () {
+                  onChanged(m.id);
+                  Navigator.pop(context);
+                },
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -565,15 +476,19 @@ class _MesoPicker extends StatelessWidget {
             Expanded(
               child: Text(
                 selected?.name ?? 'None',
-                style: SGText.body(14,
-                    color: selected != null ? p.text : p.textFaint),
+                style: SGText.body(
+                  14,
+                  color: selected != null ? p.text : p.textFaint,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             if (selected != null) ...[
               const SizedBox(width: 8),
-              Text('${selected.numWeeks}w',
-                  style: SGText.mono(10, color: p.textFaint)),
+              Text(
+                '${selected.numWeeks}w',
+                style: SGText.mono(10, color: p.textFaint),
+              ),
             ],
             const SizedBox(width: 6),
             Icon(Icons.chevron_right_rounded, size: 16, color: p.textFaint),
@@ -611,7 +526,9 @@ class _OptionTile extends StatelessWidget {
           color: selected ? p.accent.withValues(alpha: 0.10) : p.chipBg,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? p.accent.withValues(alpha: 0.35) : Colors.transparent,
+            color: selected
+                ? p.accent.withValues(alpha: 0.35)
+                : Colors.transparent,
             width: selected ? 1.5 : 0,
           ),
         ),
@@ -622,87 +539,23 @@ class _OptionTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(label,
-                      style: SGText.body(14,
-                          color: p.text,
-                          weight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400),
-                      overflow: TextOverflow.ellipsis),
+                  Text(
+                    label,
+                    style: SGText.body(
+                      14,
+                      color: p.text,
+                      weight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   Text(sub, style: SGText.mono(10, color: p.textFaint)),
                 ],
               ),
             ),
-            if (selected)
-              Icon(SGIcons.check, size: 16, color: p.accent),
+            if (selected) Icon(SGIcons.check, size: 16, color: p.accent),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _BasisModePicker extends StatelessWidget {
-  final String value;
-  final SGPalette palette;
-  final ValueChanged<String> onChanged;
-
-  const _BasisModePicker({
-    required this.value,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  static const _options = [
-    ('inspiration', 'Inspiration', 'adapts freely'),
-    ('progress', 'Progress from', 'keeps structure'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = palette;
-    return Row(
-      children: _options.map((opt) {
-        final (mode, label, sub) = opt;
-        final selected = value == mode;
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(mode),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              margin: EdgeInsets.only(right: mode == 'inspiration' ? 6 : 0),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: selected ? p.accent.withValues(alpha: 0.12) : p.chipBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
-                  width: selected ? 1.5 : 0.5,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: SGText.body(13,
-                        color: p.text,
-                        weight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400),
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    sub,
-                    style: SGText.mono(10, color: p.textFaint),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
     );
   }
 }

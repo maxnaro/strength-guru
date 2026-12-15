@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-// ── Palette ──────────────────────────────────────────────────────────────────
-
 class SGPalette {
   final Color bg;
   final Color surface;
@@ -80,8 +78,6 @@ SGPalette pal(BuildContext context) =>
     ? SGPalette.light
     : SGPalette.dark;
 
-// ── Typography ────────────────────────────────────────────────────────────────
-
 class SGText {
   static TextStyle display(
     double size, {
@@ -126,8 +122,6 @@ abstract final class SGIcons {
   static const check = Icons.check;
 }
 
-// ── Radii ─────────────────────────────────────────────────────────────────────
-
 class SGRadius {
   static const chip = 999.0;
   static const btn = 14.0;
@@ -137,8 +131,6 @@ class SGRadius {
   static const stepper = 14.0;
   static const stat = 16.0;
 }
-
-// ── Theme ─────────────────────────────────────────────────────────────────────
 
 ThemeData buildTheme(Brightness brightness) {
   final p = brightness == Brightness.light ? SGPalette.light : SGPalette.dark;

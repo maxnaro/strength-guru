@@ -62,7 +62,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     int? reps,
     int? rir,
   }) async {
-    // A quick switch to another workout is not a double tap.
     if (_saving ||
         (_lastSavedDay == effective && _afterSave.elapsedMilliseconds < 400)) {
       return;
@@ -114,8 +113,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   }
 
   void _selectDay(DayKey day, Uri location) {
-    // A long PageView animation builds and queries every day it crosses.
-    // Keep the slide for neighbors and let route sync jump longer distances.
     final target = day.weekIdx * 7 + day.dayIdx;
     if (_pageController.hasClients &&
         (_pageController.page! - target).abs() <= 1 &&
@@ -141,7 +138,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     final day = DayKey(meso.id, page ~/ 7, page % 7);
     if (_animatedLocation != null || _jumpingPage || day == effective) return;
     final route = widget.route;
-    // Defer the route update if page selection was reported during layout.
     Future.microtask(() {
       if (mounted &&
           identical(route, widget.route) &&
@@ -250,11 +246,10 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                   ),
                 )
               else
-                TextButton(
-                  onPressed: () => _nearestSession(meso, before: before),
-                  child: Text(
-                    before ? 'First training day' : 'Last training day',
-                  ),
+                SGButton.ghost(
+                  label: before ? 'First training day' : 'Last training day',
+                  color: p.accent,
+                  onTap: () => _nearestSession(meso, before: before),
                 ),
             ],
           ),
@@ -272,7 +267,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         _animatedLocation != null && _animatedLocation != widget.route.uri;
     if (interrupted) _animatedLocation = null;
     final route = widget.route;
-    // Sync PageController with effective DayKey AFTER build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!identical(route, widget.route)) return;
@@ -412,9 +406,10 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       replace: true,
     );
     return Scaffold(
-      appBar: AppBar(
-        title: Text(panel == 'guide' ? 'Exercise guide' : 'Swap exercise'),
-        leading: BackButton(onPressed: close),
+      appBar: sgAppBar(
+        context,
+        panel == 'guide' ? 'Exercise guide' : 'Swap exercise',
+        onBack: close,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
@@ -444,8 +439,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     );
   }
 }
-
-// ── Day View ──────────────────────────────────────────────────────────────────
 
 class _DayView extends ConsumerWidget {
   final Mesocycle meso;
@@ -553,9 +546,10 @@ class _DayView extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Rest day', style: SGText.display(24, color: p.text)),
-            TextButton(
-              onPressed: nextTrainingDay,
-              child: const Text('Next training day'),
+            SGButton.ghost(
+              label: 'Next training day',
+              color: p.accent,
+              onTap: nextTrainingDay,
             ),
           ],
         ),
@@ -622,8 +616,6 @@ class _DayView extends ConsumerWidget {
   }
 }
 
-// ── Day picker strip ──────────────────────────────────────────────────────────
-
 class _DayPickerStrip extends ConsumerStatefulWidget {
   final Mesocycle meso;
   final DayKey effective;
@@ -683,7 +675,7 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
               ? Duration.zero
               : const Duration(milliseconds: 180),
           curve: Curves.easeInOut,
-          alignment: 0.5, // Center it if possible
+          alignment: 0.5,
         );
       }
     });
@@ -693,7 +685,6 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
   Widget build(BuildContext context) {
     final p = pal(context);
 
-    // Share the calendar query instead of loading seven full exercise plans.
     final groups = ref
         .watch(
           calendarDayGroupsProvider((widget.meso.id, widget.meso.numWeeks)),
@@ -701,7 +692,6 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
         .value;
     return Column(
       children: [
-        // Weeks
         Stack(
           children: [
             SizedBox(
@@ -770,7 +760,6 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
             ),
           ],
         ),
-        // Days
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
           child: Row(
@@ -852,8 +841,6 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
     );
   }
 }
-
-// ── Session header ────────────────────────────────────────────────────────────
 
 class _SessionHeader extends StatelessWidget {
   final MuscleGroup group;
@@ -950,8 +937,6 @@ class _SessionHeader extends StatelessWidget {
   }
 }
 
-// ── Exercise card ─────────────────────────────────────────────────────────────
-
 class _ExerciseCard extends ConsumerWidget {
   final ExerciseSlotWithExercise item;
   final MuscleGroup group;
@@ -1017,7 +1002,6 @@ class _ExerciseCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: Row(
@@ -1096,7 +1080,6 @@ class _ExerciseCard extends ConsumerWidget {
               ),
             ),
           ),
-          // Set rows
           ...List.generate(numSets, (i) {
             final entry = completed[i];
             final isActive = isCurrent && activeSet?.setIndex == i;
@@ -1171,9 +1154,10 @@ class _ExerciseCard extends ConsumerWidget {
             ),
           ),
           if (extraSets > 0 && entriesMaxIdx < baseNumSets + extraSets - 1)
-            TextButton(
-              onPressed: onRemoveSet,
-              child: const Text('Remove extra set'),
+            SGButton.ghost(
+              label: 'Remove extra set',
+              color: p.accent,
+              onTap: onRemoveSet,
             ),
           const SizedBox(height: 8),
         ],
@@ -1182,21 +1166,10 @@ class _ExerciseCard extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, SetEntry entry) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Delete saved set ${entry.setIndex + 1}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Delete set'),
-          ),
-        ],
-      ),
+    final confirmed = await showSGConfirmation(
+      context,
+      title: 'Delete saved set ${entry.setIndex + 1}?',
+      confirmLabel: 'Delete set',
     );
     if (confirmed == true && context.mounted) onDeleteSet(entry.id);
   }
