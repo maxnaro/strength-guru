@@ -97,8 +97,6 @@ class VolumeValidator {
     return assess(data, experienceLevel: experienceLevel, goal: goal).advisories;
   }
 
-  /// Count each applicable muscle group once per week. Frequency and balance
-  /// advisories are separate because they can overlap the same sets.
   static VolumeAssessment assess(
     MesoImportData data, {
     required String experienceLevel,
@@ -133,9 +131,6 @@ class VolumeValidator {
       final isSecondary = _secondaryMajor.contains(g);
       final skipSecondary = isSecondary && experienceLevel == 'beginner';
 
-      // 20% tolerance before flagging: compound lifts (deadlift, RDL, squat, row)
-      // stimulate secondary muscles beyond their tagged group, so tagged set counts
-      // understate true stimulus. Only warn when clearly deficient.
       final mevThreshold = (mev * 0.8).round();
 
       final zeroWeeks = <int>{};

@@ -15,6 +15,7 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 import 'athlete_profile_screen.dart';
+import '../widgets/training_preferences.dart';
 
 class GenerateProgramScreen extends ConsumerStatefulWidget {
   const GenerateProgramScreen({super.key});
@@ -24,17 +25,13 @@ class GenerateProgramScreen extends ConsumerStatefulWidget {
       _GenerateProgramScreenState();
 }
 
-enum _ExperienceLevel { beginner, intermediate, advanced }
-
-enum _Goal { strength, hypertrophy, mix }
-
 class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   final _descriptionController = TextEditingController();
   final _sportController = TextEditingController();
   int _numWeeks = 5;
   int _trainingDays = 4;
-  _ExperienceLevel _experience = _ExperienceLevel.intermediate;
-  _Goal _goal = _Goal.mix;
+  ExperienceLevel _experience = ExperienceLevel.intermediate;
+  TrainingGoal _goal = TrainingGoal.mix;
   List<Mesocycle> _mesocycles = [];
   String? _basisMesoId;
   String _basisMode = 'inspiration';
@@ -89,12 +86,12 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
             .clamp(1, 7)
             .toInt();
         _experience =
-            _ExperienceLevel.values
+            ExperienceLevel.values
                 .where((value) => value.name == saved['experience'])
                 .firstOrNull ??
             _experience;
         _goal =
-            _Goal.values
+            TrainingGoal.values
                 .where((value) => value.name == saved['goal'])
                 .firstOrNull ??
             _goal;
@@ -301,35 +298,11 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                       maxLines: 6,
                     ),
                     const SizedBox(height: 24),
-                    Text(
-                      'Experience Level',
-                      style: SGText.body(13, color: p.textDim),
-                    ),
-                    const SizedBox(height: 8),
-                    SGChoiceRow<_ExperienceLevel>(
-                      value: _experience,
-                      options: const [
-                        (_ExperienceLevel.beginner, 'Beginner', '< 1 yr'),
-                        (
-                          _ExperienceLevel.intermediate,
-                          'Intermediate',
-                          '1–4 yrs',
-                        ),
-                        (_ExperienceLevel.advanced, 'Advanced', '4+ yrs'),
-                      ],
-                      onChanged: (v) => _updateDraft(() => _experience = v),
-                    ),
-                    const SizedBox(height: 24),
-                    Text('Goal', style: SGText.body(13, color: p.textDim)),
-                    const SizedBox(height: 8),
-                    SGChoiceRow<_Goal>(
-                      value: _goal,
-                      options: const [
-                        (_Goal.strength, 'Strength', '1–6 reps'),
-                        (_Goal.hypertrophy, 'Hypertrophy', '6–15 reps'),
-                        (_Goal.mix, 'Mix', 'blend'),
-                      ],
-                      onChanged: (v) => _updateDraft(() => _goal = v),
+                    TrainingPreferences(
+                      experience: _experience,
+                      goal: _goal,
+                      onExperienceChanged: (v) => _updateDraft(() => _experience = v),
+                      onGoalChanged: (v) => _updateDraft(() => _goal = v),
                     ),
                     const SizedBox(height: 24),
                     IgnorePointer(
