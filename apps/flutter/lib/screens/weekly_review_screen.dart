@@ -7,6 +7,10 @@ import '../providers.dart';
 import '../services/api.dart';
 import '../services/weekly_review.dart';
 import '../theme/groups.dart';
+import '../theme/sg_atoms.dart';
+import '../theme/sg_list.dart';
+import '../theme/tokens.dart';
+import '../widgets/week_target_editor.dart';
 
 class WeeklyReviewScreen extends ConsumerStatefulWidget {
   const WeeklyReviewScreen({super.key, required this.meso});
@@ -150,9 +154,9 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
               if (snapshot.connectionState == ConnectionState.waiting)
                 const LinearProgressIndicator()
               else if (snapshot.hasError)
-                TextButton(
-                  onPressed: () => setState(() => _review = _load()),
-                  child: const Text('Could not load the review. Retry'),
+                SGButton.soft(
+                  label: 'Could not load the review. Retry',
+                  onTap: () => setState(() => _review = _load()),
                 )
               else if (review != null) ...[
                 Text(
@@ -178,28 +182,28 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                     ),
                   ),
                 if (review.sets == 0)
-                  const Text('Log completed sets to start a weekly review.')
+                  const SGListMessage(
+                    'Log completed sets to start a weekly review.',
+                  )
                 else if (review.recommendations.isEmpty &&
                     review.feedback.isEmpty)
-                  const Text(
+                  const SGListMessage(
                     'There are no recommendations for the sets logged this week.',
                   ),
                 for (final recommendation in review.recommendations)
                   _recommendationCard(recommendation),
                 for (final feedback in review.feedback.values)
-                  ListTile(
-                    leading: const Icon(Icons.history),
-                    title: Text(feedback),
+                  SGListItem(
+                    title: feedback,
+                    trailing: const Icon(Icons.history),
                   ),
                 if (review.sets > 0) ...[
                   const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: _interpreting ? null : () => _interpret(review),
-                    child: Text(
-                      _interpreting
-                          ? 'Getting interpretation…'
-                          : 'Send review summary for AI interpretation',
-                    ),
+                  SGButton.soft(
+                    label: _interpreting
+                        ? 'Getting interpretation…'
+                        : 'Send review summary for AI interpretation',
+                    onTap: _interpreting ? null : () => _interpret(review),
                   ),
                 ],
                 if (_interpretation case final interpretation?)
@@ -217,42 +221,58 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
 
   Widget _recommendationCard(ReviewRecommendation item) {
     final target = item.target;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    final palette = pal(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SGPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
           children: [
-            Text(item.name, style: Theme.of(context).textTheme.titleMedium),
-            Text(item.signal.label),
-            const SizedBox(height: 8),
-            Text(item.reason),
-            if (target != null) ...[
-              const SizedBox(height: 8),
+            Row(
+              spacing: 8,
+              children: [
+                SGGroupDot(item.group),
+                Expanded(
+                  child: Text(
+                    item.name,
+                    style: SGText.display(16, color: palette.text),
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              item.signal.label,
+              style: SGText.body(14, color: palette.text),
+            ),
+            Text(item.reason, style: SGText.body(14, color: palette.textDim)),
+            if (target != null)
               Text(
                 'Week ${_week + 2} reps ${target.reps.join('/')} → ${item.reps.join('/')}'
                 ' · RIR ${target.rir.join('/')} → ${item.rir.join('/')}',
               ),
-            ],
             Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                if (target != null) ...[
-                  TextButton(
-                    onPressed: _saving
+                if (target != null)
+                  SGButton.solid(
+                    label: 'Accept',
+                    color: palette.accent,
+                    onTap: _saving
                         ? null
                         : () => _save(item, 'Accepted', item.reps, item.rir),
-                    child: const Text('Accept'),
                   ),
-                  TextButton(
-                    onPressed: _saving ? null : () => _edit(item),
-                    child: const Text('Edit'),
+                if (item.canEdit)
+                  SGButton.soft(
+                    label: 'Edit',
+                    onTap: _saving ? null : () => _edit(item),
                   ),
-                ],
-                TextButton(
-                  onPressed: _saving
+                SGButton.ghost(
+                  label: 'Dismiss',
+                  onTap: _saving
                       ? null
                       : () => _save(item, 'Dismissed', [], []),
-                  child: const Text('Dismiss'),
                 ),
               ],
             ),
@@ -263,77 +283,17 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   }
 
   Future<void> _edit(ReviewRecommendation item) async {
-    final form = GlobalKey<FormState>();
-    var reps = item.reps.join(',');
-    var rir = item.rir.join(',');
-    List<int>? parse(String input, int count, int minimum) {
-      final values = input
-          .split(',')
-          .map((value) => int.tryParse(value.trim()))
-          .toList();
-      if (values.length != count ||
-          values.any((value) => value == null || value < minimum)) {
-        return null;
-      }
-      return values.cast<int>();
-    }
-
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Edit ${item.name} targets'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                initialValue: reps,
-                decoration: const InputDecoration(
-                  labelText: 'Reps, separated by commas',
-                ),
-                onChanged: (text) => reps = text,
-                validator: (text) =>
-                    parse(text ?? '', item.reps.length, 1) == null
-                    ? 'Enter ${item.reps.length} positive numbers.'
-                    : null,
-              ),
-              TextFormField(
-                initialValue: rir,
-                decoration: const InputDecoration(
-                  labelText: 'RIR, separated by commas',
-                ),
-                onChanged: (text) => rir = text,
-                validator: (text) =>
-                    parse(text ?? '', item.rir.length, 0) == null
-                    ? 'Enter ${item.rir.length} nonnegative numbers.'
-                    : null,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(context, true);
-            },
-            child: const Text('Apply'),
-          ),
-        ],
+    await showSGSheet<void>(
+      context,
+      child: WeekTargetEditor.fixedSets(
+        exerciseName: item.name,
+        group: item.group,
+        weekIdx: _week + 1,
+        reps: item.reps,
+        rir: item.rir,
+        onSave: (reps, rir, _) => _save(item, 'Edited', reps, rir),
       ),
     );
-    if (accepted == true && mounted) {
-      await _save(
-        item,
-        'Edited',
-        parse(reps, item.reps.length, 1)!,
-        parse(rir, item.rir.length, 0)!,
-      );
-    }
   }
 }
 

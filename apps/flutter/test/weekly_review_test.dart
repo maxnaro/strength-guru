@@ -29,14 +29,16 @@ List<ReviewSet> exposure(int week, int reps, int? rir) => [
 ReviewRecommendation? score(
   List<ReviewSet> sets, {
   Set<int> deloads = const {},
+  WeekTarget? nextTarget = next,
 }) => reviewExercise(
   slotId: 'slot',
   name: 'Bench press',
+  group: MuscleGroup.chest,
   week: 2,
   sets: sets,
   deloads: deloads,
   current: current,
-  next: next,
+  next: nextTarget,
 );
 
 void main() {
@@ -63,6 +65,18 @@ void main() {
     expect(score(exposure(2, 8, 3))?.signal, ReviewSignal.progression);
     expect(score(exposure(2, 8, 3))?.reps, [10, 10]);
     expect(score(exposure(2, 8, 2)), isNull);
+  });
+
+  test('only recommendations with paired set targets can be edited', () {
+    final sets = exposure(2, 8, 3);
+    expect(score(sets)?.canEdit, isTrue);
+    expect(score(sets, nextTarget: null)?.canEdit, isFalse);
+
+    final legacy = score(sets, nextTarget: next.copyWith(rir: [2]));
+    expect(legacy?.target, isNotNull);
+    expect(legacy?.reps, [10, 10]);
+    expect(legacy?.rir, [2]);
+    expect(legacy?.canEdit, isFalse);
   });
 
   test(

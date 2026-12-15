@@ -14,6 +14,7 @@ class ReviewRecommendation {
   const ReviewRecommendation({
     required this.slotId,
     required this.name,
+    required this.group,
     required this.signal,
     required this.reason,
     required this.target,
@@ -23,11 +24,14 @@ class ReviewRecommendation {
 
   final String slotId;
   final String name;
+  final MuscleGroup group;
   final ReviewSignal signal;
   final String reason;
   final WeekTarget? target;
   final List<int> reps;
   final List<int> rir;
+
+  bool get canEdit => target != null && reps.length == rir.length;
 }
 
 class WeeklyReview {
@@ -51,6 +55,7 @@ class WeeklyReview {
 ReviewRecommendation? reviewExercise({
   required String slotId,
   required String name,
+  required MuscleGroup group,
   required int week,
   required List<ReviewSet> sets,
   required Set<int> deloads,
@@ -141,13 +146,14 @@ ReviewRecommendation? reviewExercise({
   return ReviewRecommendation(
     slotId: slotId,
     name: name,
+    group: group,
     signal: signal,
     reason: reason,
     target: target,
     reps: [
       for (final (index, reps) in (target?.reps ?? <int>[]).indexed)
         switch (signal) {
-          ReviewSignal.progression => math.min(100, reps + 1),
+          ReviewSignal.progression => math.min(99, reps + 1),
           ReviewSignal.plateau => math.min(
             reps,
             at(current?.reps ?? [], index) ?? reps,
@@ -253,7 +259,6 @@ Future<WeeklyReview> loadWeeklyReview(
     }
     var slotId = entry.slotId;
     if (slotId == null) {
-      // Legacy sets are attributable only when the day's plan has one match.
       final matching = slotIds(
         session.weekIdx,
         session.dayIdx,
@@ -291,6 +296,7 @@ Future<WeeklyReview> loadWeeklyReview(
     final recommendation = reviewExercise(
       slotId: slot.id,
       name: name,
+      group: group(slot.exerciseId),
       week: week,
       sets: reviewSets[slot.id] ?? [],
       deloads: deloads,
