@@ -8,8 +8,6 @@ import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 
-// ── Public entry point ────────────────────────────────────────────────────────
-
 void showExerciseProgressionWizard(
   BuildContext context, {
   required String mesoId,
@@ -35,8 +33,6 @@ void showExerciseProgressionWizard(
     ),
   );
 }
-
-// ── Per-set config ────────────────────────────────────────────────────────────
 
 class _SetConfig {
   int startReps;
@@ -66,9 +62,6 @@ class _SetConfig {
       );
 }
 
-// ── Preview helpers ───────────────────────────────────────────────────────────
-
-// Counts non-deload weeks before weekIdx — mirrors progressionIdx in queries.
 int _progIdx(int weekIdx, Set<int> deloadWeeks) {
   var idx = 0;
   for (var w = 0; w < weekIdx; w++) {
@@ -108,8 +101,6 @@ int _effectiveRir(
   final progIdx = prevWasDeload ? (pIdx - 1).clamp(0, numActive - 1) : pIdx;
   return _rirAt(config.startRir, config.endRir, progIdx, numRirWeeks);
 }
-
-// ── Sheet ─────────────────────────────────────────────────────────────────────
 
 class ExerciseProgressionSheet extends ConsumerStatefulWidget {
   final String mesoId;
@@ -204,7 +195,6 @@ class _ExerciseProgressionSheetState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ── Header ──────────────────────────────────────────────
         Row(children: [
           SGGroupDot(widget.group, size: 8),
           const SizedBox(width: 6),
@@ -215,7 +205,6 @@ class _ExerciseProgressionSheetState
         Text(widget.exerciseName, style: SGText.display(20, color: p.text)),
         const SizedBox(height: 20),
 
-        // ── Per-set configs ──────────────────────────────────────
         Text('SETS', style: SGText.mono(10, color: p.textFaint)),
         const SizedBox(height: 10),
         Flexible(
@@ -249,7 +238,6 @@ class _ExerciseProgressionSheetState
                 ),
                 const SizedBox(height: 20),
 
-                // ── Preview ──────────────────────────────────────
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text('PREVIEW',
@@ -280,8 +268,6 @@ class _ExerciseProgressionSheetState
     );
   }
 }
-
-// ── Set row ───────────────────────────────────────────────────────────────────
 
 class _SetRow extends StatelessWidget {
   final int index;
@@ -317,7 +303,6 @@ class _SetRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Set label + delete
           Row(children: [
             Text('SET ${index + 1}',
                 style: SGText.mono(10, color: palette.textFaint)),
@@ -330,7 +315,6 @@ class _SetRow extends StatelessWidget {
           ]),
           const SizedBox(height: 10),
 
-          // Start (W1)
           Text('START  W1', style: SGText.mono(9, color: palette.textFaint)),
           const SizedBox(height: 6),
           Row(children: [
@@ -362,7 +346,6 @@ class _SetRow extends StatelessWidget {
           ]),
           const SizedBox(height: 10),
 
-          // End (final active week)
           Text('FINISH  W$lastActiveWeek',
               style: SGText.mono(9, color: palette.textFaint)),
           const SizedBox(height: 6),
@@ -398,8 +381,6 @@ class _SetRow extends StatelessWidget {
     );
   }
 }
-
-// ── Progression preview ───────────────────────────────────────────────────────
 
 class _ProgressionPreview extends StatelessWidget {
   final int numWeeks;
