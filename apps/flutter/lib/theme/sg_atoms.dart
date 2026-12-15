@@ -146,6 +146,7 @@ class SGButton extends StatelessWidget {
 
     final radius = BorderRadius.circular(SGRadius.btn);
     return Semantics(
+      container: true,
       button: true,
       enabled: !disabled,
       child: Material(

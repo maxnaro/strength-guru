@@ -8,6 +8,7 @@ import 'package:strength_guru/screens/invitations_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_forms.dart';
+import 'package:strength_guru/theme/sg_list.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/import_week_edit_sheet.dart';
 import 'package:strength_guru/widgets/week_target_editor.dart';
@@ -110,6 +111,29 @@ void main() {
     saved.complete();
     await tester.pumpAndSettle();
     expect(find.text('Edit'), findsOneWidget);
+  });
+
+  testWidgets('list actions have their own accessible button label', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SGListItem(
+            title: 'active · Jan 1, 2027',
+            trailing: SGButton.ghost(label: 'Revoke invitation', onTap: () {}),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.text('Revoke invitation')),
+      containsSemantics(
+        label: 'Revoke invitation',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
   });
 
   testWidgets(
