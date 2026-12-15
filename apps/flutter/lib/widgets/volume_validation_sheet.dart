@@ -89,7 +89,6 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               ),
               const SizedBox(height: 24),
 
-              // ── Experience Level ───────────────────────────────────
               Text('Experience Level', style: SGText.body(13, color: p.textDim)),
               const SizedBox(height: 8),
               _ExperiencePicker(
@@ -99,7 +98,6 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               ),
               const SizedBox(height: 20),
 
-              // ── Goal ──────────────────────────────────────────────
               Text('Goal', style: SGText.body(13, color: p.textDim)),
               const SizedBox(height: 8),
               _GoalPicker(
@@ -109,7 +107,6 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               ),
               const SizedBox(height: 20),
 
-              // ── Sport / Context ────────────────────────────────────
               Text('Sport / Context (optional)', style: SGText.body(13, color: p.textDim)),
               const SizedBox(height: 8),
               Container(
@@ -152,7 +149,6 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
 
         const SizedBox(height: 20),
 
-        // ── Results ───────────────────────────────────────────────
         if (_loading)
           Center(
             child: Padding(
@@ -224,8 +220,6 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
     );
   }
 }
-
-// ── Pickers ───────────────────────────────────────────────────────────────────
 
 class _ExperiencePicker extends StatelessWidget {
   final String value;
@@ -364,8 +358,6 @@ class _GoalPicker extends StatelessWidget {
     );
   }
 }
-
-// ── Results ───────────────────────────────────────────────────────────────────
 
 class _ResultsView extends StatelessWidget {
   final List<PlanAdvisory> advisories;

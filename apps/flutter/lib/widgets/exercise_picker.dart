@@ -100,7 +100,6 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
           ),
           const SizedBox(height: 16),
         ],
-        // Custom creation area
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -193,7 +192,6 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
         ),
         const SizedBox(height: 24),
 
-        // List area
         exercisesAsync.when(
           data: (list) {
             final filtered = list

@@ -214,7 +214,6 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
       try {
         csvContent = utf8.decode(bytes);
       } catch (_) {
-        // Fallback to latin1 for non-UTF8 CSVs (common with Excel "ANSI" exports)
         csvContent = latin1.decode(bytes);
       }
     } catch (e) {
@@ -224,7 +223,7 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
 
     if (!mounted) return;
     final nav = Navigator.of(context);
-    nav.pop(); // close switcher sheet
+    nav.pop();
     nav.push(MaterialPageRoute(
       builder: (_) => MesoImportScreen(csvContent: csvContent),
     ));
@@ -350,22 +349,11 @@ class _MesoRow extends StatelessWidget {
               color: palette.warn,
               fullWidth: true,
               onTap: () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Delete Mesocycle?'),
-                    content: Text('Are you sure you want to delete "${meso.name}"?'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Cancel'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text('Delete', style: TextStyle(color: palette.warn)),
-                      ),
-                    ],
-                  ),
+                final confirm = await showSGConfirmation(
+                  context,
+                  title: 'Delete Mesocycle?',
+                  message: 'Are you sure you want to delete "${meso.name}"?',
+                  confirmLabel: 'Delete',
                 );
                 if (confirm == true) {
                   if (context.mounted) Navigator.pop(context);

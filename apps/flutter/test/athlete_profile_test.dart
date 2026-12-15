@@ -78,9 +78,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final equipment = find.widgetWithText(TextFormField, 'Available equipment');
+    final equipment = find.widgetWithText(TextField, 'Available equipment');
     final minutes = find.widgetWithText(
-      TextFormField,
+      TextField,
       'Maximum session duration (minutes)',
     );
     final save = find.text('Save profile');
@@ -103,6 +103,6 @@ void main() {
 
     await openProfile();
     expect(find.text('Dumbbells'), findsOneWidget);
-    expect(tester.widget<TextFormField>(minutes).controller!.text, '45');
+    expect(tester.widget<TextField>(minutes).controller!.text, '45');
   });
 }
