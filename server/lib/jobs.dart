@@ -189,6 +189,17 @@ class Jobs {
         'invalid_job',
         'Provide a plan and its advisories.',
       );
+    final revision = input['revisionRequest'];
+    if (kind == 'fix' &&
+        revision != null &&
+        (revision is! String ||
+            revision.trim().isEmpty ||
+            revision.length > 2000)) {
+      throw const ProtocolException(
+        'invalid_job',
+        'Provide a revision request of 1–2000 characters.',
+      );
+    }
     final created = await db.transaction(() async {
       await checkEpoch();
       final prior = await existing();
@@ -481,6 +492,7 @@ class Jobs {
               goal: input['goal'] as String? ?? 'mix',
               sportContext: input['sportContext'] as String? ?? '',
               description: input['description'] as String? ?? '',
+              revisionRequest: input['revisionRequest'] as String?,
               exerciseLibrary: library,
             );
           default:

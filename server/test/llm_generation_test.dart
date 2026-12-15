@@ -440,6 +440,59 @@ void main() {
     },
   );
 
+  test(
+    'requested revisions can remove exercises without mutating the draft',
+    () async {
+      final input = MesoImportData.fromJson({
+        'name': 'Upper',
+        'numWeeks': 1,
+        'days': [
+          {
+            'dayIdx': 0,
+            'label': 'Upper',
+            'exercises': [
+              for (final name in ['Bench Press', 'Push-ups', 'Chest Fly'])
+                {
+                  'name': name,
+                  'muscleGroup': 'chest',
+                  'weekTargets': [
+                    {
+                      'weekIdx': 0,
+                      'reps': [8],
+                      'rir': [2],
+                    },
+                  ],
+                },
+            ],
+          },
+        ],
+      });
+      final proposal = input.toJson();
+      (proposal['days'] as List).first['exercises'].removeRange(1, 3);
+      final replies = [jsonEncode(proposal), '{"advisories":[]}'].iterator;
+      final requests = <String>[];
+      final revised =
+          await LlmService(
+            strictOutputs: true,
+            client: MockClient((request) async {
+              requests.add(
+                jsonDecode(request.body)['messages'][0]['content'] as String,
+              );
+              expect(replies.moveNext(), isTrue);
+              return _completion(replies.current);
+            }),
+          ).fixPlanAdvisories(
+            input,
+            [],
+            apiUrl: _url,
+            revisionRequest: 'Keep only the bench press',
+          );
+      expect(requests.first, contains('Keep only the bench press'));
+      expect(revised.toJson(), proposal);
+      expect(input.days.single.exercises, hasLength(3));
+    },
+  );
+
   test('replays compact generation from its stage checkpoints', () async {
     final responses = [_outline(), _session(), '{"advisories":[]}'];
     final saved = <String, String>{};

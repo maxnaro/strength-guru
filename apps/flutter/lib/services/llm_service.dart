@@ -72,35 +72,50 @@ class LlmService {
     String goal = 'mix',
     String sportContext = '',
     String description = '',
+    String? revisionRequest,
     List<({String name, String group})> exerciseLibrary = const [],
     void Function(String)? onReasoning,
-  }) => _start('fix', {
-    'data': data.toJson(),
-    'advisories': [
-      for (final a in advisories)
-        {'severity': a.severity.name, 'scope': a.scope, 'message': a.message},
-    ],
-    'experienceLevel': experienceLevel,
-    'goal': goal,
-    'sportContext': sportContext,
-    'description': description,
-    'exerciseLibrary': [
-      for (final e in exerciseLibrary) {'name': e.name, 'group': e.group},
-    ],
-  }, onReasoning: onReasoning);
+  }) => _start(
+    'fix',
+    {
+      'data': {
+        ...data.toJson(),
+        if (revisionRequest != null) 'skippedDayLabels': data.skippedDayLabels,
+      },
+      'revisionRequest': ?revisionRequest,
+      'advisories': [
+        for (final a in advisories)
+          {'severity': a.severity.name, 'scope': a.scope, 'message': a.message},
+      ],
+      'experienceLevel': experienceLevel,
+      'goal': goal,
+      'sportContext': sportContext,
+      'description': description,
+      'exerciseLibrary': [
+        for (final e in exerciseLibrary) {'name': e.name, 'group': e.group},
+      ],
+    },
+    onReasoning: onReasoning,
+    previewOnly: revisionRequest != null,
+  );
 
   Future<MesoImportData> _start(
     String kind,
     Map<String, dynamic> input, {
     void Function(int, int)? onProgress,
     void Function(String)? onReasoning,
+    bool previewOnly = false,
   }) async {
     final drafts = _drafts;
-    if (drafts == null) {
+    if (drafts == null || previewOnly) {
       final job = await _api.json(
         'POST',
         'jobs',
-        body: {'kind': kind, 'input': input},
+        body: {
+          'kind': kind,
+          'input': input,
+          if (drafts != null) 'epoch': drafts.epoch,
+        },
       );
       return resumeJob(
         job['id'] as String,
@@ -167,6 +182,28 @@ class LlmService {
     }
     _workflows[plan] = workflowId;
     return plan;
+  }
+
+  Future<void> acceptRevision(
+    MesoImportData original,
+    MesoImportData revised,
+  ) async {
+    final id = _workflows[original];
+    if (id == null) return;
+    await _drafts!.writeDraft('review:$id', {
+      ...revised.toJson(),
+      'skippedDayLabels': revised.skippedDayLabels,
+      'advisories': [
+        for (final a in revised.advisories)
+          {
+            'severity': a.severity.name,
+            'scope': a.scope,
+            'message': a.message,
+            'source': a.source,
+          },
+      ],
+    });
+    _workflows[revised] = id;
   }
 
   Future<void> completeImport(MesoImportData plan) async {
