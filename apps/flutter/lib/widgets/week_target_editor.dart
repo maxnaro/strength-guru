@@ -36,6 +36,8 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
   late List<int> _rir = List.of(widget.rir);
   bool _saving = false;
 
+  bool get _isCurrent => mounted && ModalRoute.isCurrentOf(context) == true;
+
   Future<void> _apply({required bool forward}) async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -43,7 +45,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
     final rir = List.of(_rir);
     try {
       if (forward && await widget.hasLaterTargets(reps, rir)) {
-        if (!mounted) return;
+        if (!_isCurrent) return;
         final overwrite = await showSGConfirmation(
           context,
           title: 'Replace later week targets?',
@@ -53,9 +55,9 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
         );
         if (overwrite != true) return;
       }
-      if (!mounted) return;
+      if (!_isCurrent) return;
       await widget.onSave(reps, rir, forward);
-      if (mounted) Navigator.of(context).pop();
+      if (_isCurrent) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -101,6 +103,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
         Text(widget.exerciseName, style: SGText.display(20, color: p.text)),
         const SizedBox(height: 16),
         SGStepper(
+          enabled: !_saving,
           value: _reps.length,
           min: 1,
           max: 10,
@@ -128,6 +131,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
                         ),
                         Expanded(
                           child: SGStepper(
+                            enabled: !_saving,
                             value: _reps[i],
                             min: 1,
                             max: 99,
@@ -141,6 +145,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: SGStepper(
+                            enabled: !_saving,
                             value: _rir[i],
                             min: 0,
                             max: 5,
@@ -165,10 +170,20 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
               label: 'Make all sets same as Set 1',
               color: p.textDim,
               fullWidth: true,
-              onTap: () => setState(() {
-                _reps = List.filled(_reps.length, _reps.first, growable: true);
-                _rir = List.filled(_rir.length, _rir.first, growable: true);
-              }),
+              onTap: _saving
+                  ? null
+                  : () => setState(() {
+                      _reps = List.filled(
+                        _reps.length,
+                        _reps.first,
+                        growable: true,
+                      );
+                      _rir = List.filled(
+                        _rir.length,
+                        _rir.first,
+                        growable: true,
+                      );
+                    }),
             ),
           ),
         const SizedBox(height: 20),

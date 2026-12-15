@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/models/meso_import_data.dart';
+import 'package:strength_guru/screens/invitations_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_forms.dart';
 import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/import_week_edit_sheet.dart';
 import 'package:strength_guru/widgets/week_target_editor.dart';
 
 void main() {
@@ -24,6 +30,10 @@ void main() {
           ),
         ),
       );
+      expect(
+        tester.getSemantics(find.text('First')),
+        includesSemantics(isButton: true, isSelected: true),
+      );
       await tester.tap(find.text('Second'));
       expect(choice, 2);
     });
@@ -35,6 +45,7 @@ void main() {
     final reps = [8, 6];
     final rir = [3, 2];
     final saves = <List<int>>[];
+    final saved = Completer<void>();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -56,6 +67,7 @@ void main() {
                         expect(forward, isTrue);
                         expect(newRir, [3, 3, 3]);
                         saves.add(newReps);
+                        await saved.future;
                       },
                     ),
                   ),
@@ -90,6 +102,101 @@ void main() {
     expect(saves, [
       [8, 8, 8],
     ]);
+    for (final stepper in tester.widgetList<SGStepper>(
+      find.byType(SGStepper),
+    )) {
+      expect(stepper.enabled, isFalse);
+    }
+    saved.complete();
+    await tester.pumpAndSettle();
     expect(find.text('Edit'), findsOneWidget);
   });
+
+  testWidgets(
+    'non-owners can navigate back from invitations without creating links',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const InvitationsScreen(),
+                    ),
+                  ),
+                  child: const Text('Open invitations'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open invitations'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Only the account owner can invite people.'),
+        findsOneWidget,
+      );
+      expect(find.text('Create invitation'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Open invitations'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Done updates only the selected import week and closes its sheet',
+    (tester) async {
+      final exercise = ImportExercise(
+        name: 'Row',
+        muscleGroup: 'back',
+        weekTargets: [
+          const ImportWeekTarget(weekIdx: 0, reps: [8], rir: [2]),
+          const ImportWeekTarget(weekIdx: 1, reps: [6], rir: [1]),
+        ],
+      );
+      var changes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showSGSheet<void>(
+                  context,
+                  maxHeightFraction: .9,
+                  child: ImportWeekEditSheet(
+                    ex: exercise,
+                    weekIdx: 0,
+                    numWeeks: 2,
+                    group: MuscleGroup.back,
+                    onChanged: () => changes++,
+                  ),
+                ),
+                child: const Text('Open week'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open week'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(SGStepper, 'REPS'),
+          matching: find.byIcon(Icons.add),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(exercise.targetForWeek(0).reps, [8]);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(exercise.targetForWeek(0).reps, [9]);
+      expect(exercise.targetForWeek(1).reps, [6]);
+      expect(changes, 1);
+      expect(find.byType(ImportWeekEditSheet), findsNothing);
+    },
+  );
 }
