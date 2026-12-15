@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/download.dart';
 import '../providers.dart';
+import '../theme/sg_atoms.dart';
 
 class BackupService {
   static Future<void> backup([WidgetRef? ref]) async {
@@ -42,24 +42,12 @@ class BackupService {
     );
     if (!ref.context.mounted) return false;
     final counts = preview['counts'] as Map;
-    final confirmed = await showDialog<bool>(
-      context: ref.context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore this backup?'),
-        content: Text(
+    final confirmed = await showSGConfirmation(
+      ref.context,
+      title: 'Restore this backup?',
+      message:
           '${counts['mesocycles']} programs, ${counts['session_logs']} sessions and ${counts['set_entries']} sets. This replaces the server training data. A recovery snapshot will be saved first.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Restore',
     );
     if (confirmed != true) return false;
     await sync.synchronize();

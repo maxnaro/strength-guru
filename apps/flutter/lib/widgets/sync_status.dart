@@ -126,32 +126,20 @@ class SyncStatus extends ConsumerWidget {
                     color: p.accent,
                   ),
                   fullWidth: true,
-                  onTap: () {
+                  onTap: () async {
                     Navigator.pop(sheetContext);
-                    showDialog<void>(
-                      context: parentContext,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Reload app update?'),
-                        content: Text(
-                          sync.pending == 0
-                              ? 'This will reload the app.'
-                              : 'Pending changes are saved on this device. This will reload the app.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Cancel'),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              ref.read(activateUpdateProvider)();
-                            },
-                            child: const Text('Reload'),
-                          ),
-                        ],
-                      ),
+                    final reload = await showSGConfirmation(
+                      parentContext,
+                      title: 'Reload app update?',
+                      message: sync.pending == 0
+                          ? 'This will reload the app.'
+                          : 'Pending changes are saved on this device. This will reload the app.',
+                      confirmLabel: 'Reload',
+                      destructive: false,
                     );
+                    if (reload == true && parentContext.mounted) {
+                      ref.read(activateUpdateProvider)();
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
@@ -230,28 +218,12 @@ class SyncStatus extends ConsumerWidget {
                               label: 'Use server version',
                               color: p.textDim,
                               onTap: () async {
-                                final confirm = await showDialog<bool>(
-                                  context: context,
-                                  builder: (context) => AlertDialog(
-                                    title: const Text(
-                                      'Discard this local change?',
-                                    ),
-                                    content: const Text(
+                                final confirm = await showSGConfirmation(
+                                  context,
+                                  title: 'Discard this local change?',
+                                  message:
                                       'Export pending changes first if you want to retain a copy. The server version will be used.',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context, false),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context, true),
-                                        child: const Text('Discard'),
-                                      ),
-                                    ],
-                                  ),
+                                  confirmLabel: 'Discard',
                                 );
                                 if (confirm == true) {
                                   try {
@@ -310,8 +282,14 @@ Future<void> showArchivedFlutterRecovery(
             (archive.operationCount > 0 ||
                 archive.resultCount > 0 ||
                 archive.jobIds.isNotEmpty);
+        final p = pal(context);
         return AlertDialog(
-          title: const Text('Recover comparison app data'),
+          backgroundColor: p.surface,
+          title: Text(
+            'Recover comparison app data',
+            style: SGText.display(20, color: p.text),
+          ),
+          contentTextStyle: SGText.body(15, color: p.textDim),
           content: snapshot.connectionState != ConnectionState.done
               ? const LinearProgressIndicator()
               : snapshot.hasError
@@ -328,13 +306,16 @@ Future<void> showArchivedFlutterRecovery(
                   'Recovered jobs appear under AI jobs and saved results.',
                 ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
+            SGButton.ghost(
+              label: 'Close',
+              color: p.textDim,
+              onTap: () => Navigator.pop(dialogContext),
             ),
             if (hasData)
-              TextButton(
-                onPressed: () async {
+              SGButton.soft(
+                label: 'Download recovery data',
+                color: p.accent,
+                onTap: () async {
                   final data = await sync.archivedFlutter();
                   await downloadBytes(
                     Uint8List.fromList(utf8.encode(data.export())),
@@ -342,11 +323,12 @@ Future<void> showArchivedFlutterRecovery(
                     'application/json',
                   );
                 },
-                child: const Text('Download recovery data'),
               ),
             if (archive?.jobIds.isNotEmpty == true)
-              FilledButton(
-                onPressed: () async {
+              SGButton.solid(
+                label: 'Recover saved jobs',
+                color: p.accent,
+                onTap: () async {
                   try {
                     final count = await sync.recoverArchivedJobs(archive!);
                     if (!dialogContext.mounted) return;
@@ -366,7 +348,6 @@ Future<void> showArchivedFlutterRecovery(
                     }
                   }
                 },
-                child: const Text('Recover saved jobs'),
               ),
           ],
         );

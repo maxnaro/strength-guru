@@ -3,7 +3,6 @@ import 'package:strength_guru_core/theme/groups.dart';
 export 'package:strength_guru_core/theme/groups.dart';
 
 extension MuscleGroupAppearance on MuscleGroup {
-  // Olympic plate colors
   Color get color => switch (this) {
     MuscleGroup.chest => const Color(0xFFE89B9B),
     MuscleGroup.shoulders => const Color(0xFFE8B29B),

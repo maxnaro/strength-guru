@@ -491,7 +491,6 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
   DateTime _lastVisible = DateTime.now();
   late final void Function() _stopWatching;
   final _visited = <int>{};
-  // Keep the offstage calendar stable while navigating between workouts.
   late final _mesoScreen = MesoScreen(
     onOpenLog: (day) => _navigate(WorkoutRoute.session(day)),
   );
