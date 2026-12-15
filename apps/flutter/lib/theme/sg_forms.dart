@@ -14,6 +14,8 @@ class SGTextInput extends StatelessWidget {
     this.enabled = true,
     this.keyboardType,
     this.inputFormatters,
+    this.focusNode,
+    this.onChanged,
     this.errorText,
   });
 
@@ -25,6 +27,8 @@ class SGTextInput extends StatelessWidget {
   final bool enabled;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
   final String? errorText;
 
   @override
@@ -37,11 +41,18 @@ class SGTextInput extends StatelessWidget {
       enabled: enabled,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
+      focusNode: focusNode,
+      onChanged: onChanged,
       style: SGText.body(14, color: p.text),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        hintMaxLines: maxLines,
         errorText: errorText,
+        errorMaxLines: 2,
+        floatingLabelBehavior: maxLines > 1
+            ? FloatingLabelBehavior.always
+            : null,
         alignLabelWithHint: maxLines > 1,
         labelStyle: SGText.body(14, color: p.textDim),
       ),
