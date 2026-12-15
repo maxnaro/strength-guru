@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Keeps the hit area still while the button face responds to a press.
 class WorkoutAction extends StatefulWidget {
   const WorkoutAction({
     super.key,

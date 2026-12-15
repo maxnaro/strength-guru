@@ -34,7 +34,6 @@ class SetRowDone extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              // Set index tile
               Container(
                 width: 26,
                 height: 26,
@@ -50,21 +49,18 @@ class SetRowDone extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              // Weight readout
               _Readout(
                 label: 'KG',
                 value: entry.weight != null ? _fmt(entry.weight!) : '—',
                 color: p.text,
               ),
               const SizedBox(width: 12),
-              // Reps readout
               _Readout(
                 label: 'REPS',
                 value: entry.reps?.toString() ?? '—',
                 color: p.text,
               ),
               const SizedBox(width: 12),
-              // RIR readout
               _Readout(
                 label: 'RIR',
                 value: entry.rir?.toString() ?? '—',
