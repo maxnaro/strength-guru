@@ -8,10 +8,12 @@ import '../db/queries.dart';
 import '../models/meso_import_data.dart';
 import '../providers.dart';
 import '../screens/meso_import_screen.dart';
+import '../services/athlete_profile.dart';
 import '../services/browser_sync.dart';
 import '../services/llm_service.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
+import 'athlete_profile_screen.dart';
 
 class GenerateProgramScreen extends ConsumerStatefulWidget {
   const GenerateProgramScreen({super.key});
@@ -39,6 +41,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   String? _draftKey;
   bool _draftEdited = false;
   bool _loadingDraft = false;
+  bool _readingProfile = false;
 
   @override
   void initState() {
@@ -123,9 +126,41 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     _saveDraft();
   }
 
+  Future<AthleteProfile?> _readProfile(AthleteProfileStore store) async {
+    if (_readingProfile) return null;
+    setState(() => _readingProfile = true);
+    try {
+      return await store.read();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load the athlete profile.')),
+        );
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _readingProfile = false);
+    }
+  }
+
+  Future<void> _editProfile() async {
+    final store = ref.read(athleteProfileStoreProvider);
+    final profile = await _readProfile(store);
+    if (!mounted || profile == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AthleteProfileScreen(profile: profile, store: store),
+      ),
+    );
+  }
+
   Future<void> _onGenerate() async {
-    final desc = _descriptionController.text.trim();
-    if (desc.isEmpty) return;
+    final description = _descriptionController.text.trim();
+    if (description.isEmpty) return;
+
+    final profile = await _readProfile(ref.read(athleteProfileStoreProvider));
+    if (!mounted || profile == null) return;
+    final desc = profile.generationDescription(description);
 
     final url = LlmService.defaultUrl;
     final llm = ref.read(llmServiceProvider);
@@ -217,6 +252,12 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                     Text(
                       'Include split style, goals, experience level, and any exercise preferences. More detail, better output.',
                       style: SGText.body(14, color: p.textDim),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _readingProfile ? null : _editProfile,
+                      icon: const Icon(Icons.person_outline),
+                      label: const Text('Athlete profile'),
                     ),
                     const SizedBox(height: 24),
                     if (_mesocycles.isNotEmpty) ...[
