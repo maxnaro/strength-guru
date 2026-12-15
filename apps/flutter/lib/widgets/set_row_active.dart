@@ -65,7 +65,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
 
   SetDraft _prefill(SetEntry? suggestion) {
     final saved = widget.initialEntry;
-    // A matching back-off set is more relevant than today's preceding set.
     final previous = suggestion ?? widget.recentSessionEntry;
     final source = saved ?? previous;
     return (
@@ -136,7 +135,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row
           Row(
             children: [
               Text(
@@ -169,7 +167,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             ),
             const SizedBox(height: 10),
           ],
-          // Steppers
           LayoutBuilder(
             builder: (context, constraints) => constraints.maxWidth < 300
                 ? Column(
