@@ -7,6 +7,7 @@ import '../providers.dart';
 import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 import 'guide_sheet.dart';
 
@@ -82,31 +83,30 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
     final recommendations = query.isEmpty && _pickedGroup == widget.defaultGroup
         ? widget.alternatives
         : const <ExerciseAlternative>[];
-    final recommendedIds = recommendations.map((item) => item.exercise.id).toSet();
+    final recommendedIds = recommendations
+        .map((item) => item.exercise.id)
+        .toSet();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (recommendations.isNotEmpty) ...[
-          Text('Suggested alternatives', style: SGText.body(15, weight: FontWeight.w600, color: p.text)),
+          Text(
+            'Suggested alternatives',
+            style: SGText.body(15, weight: FontWeight.w600, color: p.text),
+          ),
           ...recommendations.map(
             (item) => _ExerciseRow(
               item.exercise,
               reason: item.reason,
-              showLastDone: false,
+              showLastDone: widget.showLastDone,
               onTap: () => widget.onSelected(item.exercise),
             ),
           ),
           const SizedBox(height: 16),
         ],
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(SGRadius.card),
-            border: Border.all(color: p.border, width: 0.5),
-          ),
+        SGPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -195,7 +195,11 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
         exercisesAsync.when(
           data: (list) {
             final filtered = list
-                .where((e) => !widget.excludeIds.contains(e.id) && !recommendedIds.contains(e.id))
+                .where(
+                  (e) =>
+                      !widget.excludeIds.contains(e.id) &&
+                      !recommendedIds.contains(e.id),
+                )
                 .where((e) => e.name.toLowerCase().contains(query))
                 .toList();
 
@@ -306,10 +310,7 @@ class _ExerciseRow extends ConsumerWidget {
                 size: 20,
               ),
               onPressed: () => GuideSheet.show(context, exercise.name),
-              constraints: const BoxConstraints.tightFor(
-                width: 44,
-                height: 44,
-              ),
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             ),
             const SizedBox(width: 8),
             Text(
