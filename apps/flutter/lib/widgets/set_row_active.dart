@@ -89,9 +89,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final brightness = Theme.of(context).brightness;
     final groupColor = widget.group.color;
-    final groupTint = widget.group.tint(brightness);
 
     final suggested = ref.watch(suggestedSetProvider(_suggestionKey)).value;
     final values = _draft ?? _prefill(suggested);
@@ -126,13 +124,8 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           _change((weight: values.weight, reps: v.toInt(), rir: values.rir)),
     );
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+    return Padding(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: groupTint,
-        borderRadius: BorderRadius.circular(14),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -370,5 +363,78 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   static String _fmt(double v) {
     if (v == v.truncateToDouble()) return v.toInt().toString();
     return v.toString();
+  }
+}
+
+/// Keep the same size animator across row swaps without retaining an outgoing
+/// editor, its focus, or its provider subscriptions.
+class SetRowTransition extends StatefulWidget {
+  const SetRowTransition({
+    super.key,
+    required this.animate,
+    required this.highlight,
+    required this.child,
+  });
+
+  final bool animate;
+  final Color? highlight;
+  final Widget child;
+
+  @override
+  State<SetRowTransition> createState() => _SetRowTransitionState();
+}
+
+class _SetRowTransitionState extends State<SetRowTransition> {
+  static const _duration = Duration(milliseconds: 170);
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(SetRowTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Start with fresh size measurements on automatic advancement. A zero
+    // duration AnimatedSize can invalidate its own layout synchronously.
+    if (!widget.animate &&
+        (oldWidget.highlight == null) != (widget.highlight == null)) {
+      _generation++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final tint = widget.highlight;
+    Widget row = widget.child;
+    if (tint != null) {
+      Widget decorate(Color? color, Widget? editor) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: editor,
+      );
+      row = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: reduced
+            ? decorate(tint, row)
+            : TweenAnimationBuilder<Color?>(
+                duration: _duration,
+                curve: Curves.easeOutCubic,
+                tween: ColorTween(
+                  begin: widget.animate ? tint.withValues(alpha: 0) : tint,
+                  end: tint,
+                ),
+                builder: (_, color, editor) => decorate(color, editor),
+                child: row,
+              ),
+      );
+    }
+    if (reduced) return row;
+    return AnimatedSize(
+      key: ValueKey(_generation),
+      duration: _duration,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: row,
+    );
   }
 }
