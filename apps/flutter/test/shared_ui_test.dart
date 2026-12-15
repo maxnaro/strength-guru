@@ -14,6 +14,76 @@ import 'package:strength_guru/widgets/import_week_edit_sheet.dart';
 import 'package:strength_guru/widgets/week_target_editor.dart';
 
 void main() {
+  testWidgets('a failed target update keeps the draft open for retry', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeekTargetEditor.fixedSets(
+            exerciseName: 'Row',
+            group: MuscleGroup.back,
+            weekIdx: 1,
+            reps: const [8],
+            rir: const [2],
+            onSave: (reps, rir, forward) async {
+              attempts++;
+              throw StateError('offline');
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not save targets. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.text('Row'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+  });
+
+  testWidgets('a review edits reps without changing set count or later weeks', (
+    tester,
+  ) async {
+    List<int>? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeekTargetEditor.fixedSets(
+            exerciseName: 'Row',
+            group: MuscleGroup.back,
+            weekIdx: 1,
+            reps: const [8],
+            rir: const [2],
+            onSave: (reps, rir, forward) async {
+              expect(forward, isFalse);
+              expect(rir, [2]);
+              saved = reps;
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('SETS'), findsNothing);
+    expect(find.textContaining('Apply from'), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(SGStepper, 'REPS'),
+        matching: find.byIcon(Icons.add),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(saved, [9]);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('choice rows report the selected value in $brightness', (
       tester,

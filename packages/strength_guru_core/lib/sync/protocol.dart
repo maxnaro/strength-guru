@@ -1,3 +1,5 @@
+import 'package:drift/drift.dart';
+
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../models/meso_import_data.dart';
@@ -77,6 +79,97 @@ Future<dynamic> executeCommand(
       await db.setMesoCurrentWeek(s('id'), n('targetWeekIdx'));
     case 'setMesoNumWeeks':
       await db.setMesoNumWeeks(s('id'), n('numWeeks'));
+    case 'saveWeeklyReview':
+      await db.transaction(() async {
+        final mesoId = s('mesoId');
+        final week = n('weekIdx');
+        final slotId = s('slotId');
+        final decision = s('decision');
+        final meso = await (db.select(
+          db.mesocycles,
+        )..where((table) => table.id.equals(mesoId))).getSingleOrNull();
+        final slots = await db.getSlotsByIds([slotId]);
+        if (meso == null ||
+            week < 0 ||
+            week >= meso.numWeeks ||
+            (slots.isEmpty || slots.single.mesocycleId != mesoId) ||
+            !['Accepted', 'Edited', 'Dismissed'].contains(decision)) {
+          throw const ProtocolException(
+            'invalid_review',
+            'This review is no longer available.',
+          );
+        }
+        final key = 'weekly-review:$mesoId:$week:$slotId';
+        if (await db.getSetting(key) != null) return;
+        if (decision != 'Dismissed') {
+          final target = await db.getWeekTarget(mesoId, week + 1, slotId);
+          final reps = ints('reps');
+          final rir = ints('rir');
+          final sessions = db.select(db.sessionLogs)
+            ..where(
+              (table) =>
+                  table.mesocycleId.equals(mesoId) &
+                  table.weekIdx.equals(week + 1),
+            );
+          var scheduled = false;
+          for (var day = 0; day < 7; day++) {
+            final plan =
+                await db.getDayOverride(mesoId, week + 1, day) ??
+                await db.getDayOverride(mesoId, -1, day);
+            scheduled =
+                scheduled ||
+                (plan?.exerciseIdsCsv.split(',').contains(slotId) ?? false);
+          }
+          var started = false;
+          for (final session in await sessions.get()) {
+            final sets =
+                await (db.select(db.setEntries)..where(
+                      (table) =>
+                          table.sessionId.equals(session.id) &
+                          table.done.equals(true) &
+                          (table.slotId.equals(slotId) |
+                              (table.slotId.isNull() &
+                                  table.exerciseId.equals(
+                                    slots.single.exerciseId,
+                                  ))),
+                    ))
+                    .get();
+            started = started || sets.isNotEmpty;
+          }
+          if (target == null ||
+              week + 1 >= meso.numWeeks ||
+              started ||
+              !scheduled ||
+              meso.deloadWeeks.split(',').contains('${week + 1}') ||
+              target.reps.join(',') != s('expectedReps') ||
+              target.rir.join(',') != s('expectedRir')) {
+            throw const ProtocolException(
+              'stale_review',
+              'Next week has changed. Reopen the review.',
+              409,
+            );
+          }
+          if (reps.length != target.reps.length ||
+              rir.length != target.rir.length ||
+              reps.isEmpty ||
+              rir.isEmpty ||
+              reps.any((value) => value < 1) ||
+              rir.any((value) => value < 0)) {
+            throw const ProtocolException(
+              'invalid_review',
+              'Enter positive reps and nonnegative RIR.',
+            );
+          }
+          await db.upsertWeekTarget(
+            mesoId: mesoId,
+            weekIdx: week + 1,
+            slotId: slotId,
+            reps: reps,
+            rir: rir,
+          );
+        }
+        await db.setSetting(key, decision);
+      });
     case 'upsertWeekTarget':
       await db.upsertWeekTarget(
         mesoId: s('mesoId'),
