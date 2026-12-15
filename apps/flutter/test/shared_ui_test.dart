@@ -32,7 +32,7 @@ void main() {
       );
       expect(
         tester.getSemantics(find.text('First')),
-        includesSemantics(isButton: true, isSelected: true),
+        containsSemantics(isButton: true, isSelected: true),
       );
       await tester.tap(find.text('Second'));
       expect(choice, 2);
