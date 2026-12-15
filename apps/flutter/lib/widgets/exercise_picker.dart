@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
@@ -14,12 +15,14 @@ class ExercisePicker extends ConsumerStatefulWidget {
   final Set<String> excludeIds;
   final ValueChanged<Exercise> onSelected;
   final bool showLastDone;
+  final List<ExerciseAlternative> alternatives;
 
   const ExercisePicker({
     super.key,
     required this.defaultGroup,
     this.excludeIds = const {},
     this.showLastDone = false,
+    this.alternatives = const [],
     required this.onSelected,
   });
 
@@ -76,10 +79,27 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
     final allExercises = exercisesAsync.value ?? [];
     final isDuplicate = allExercises.any((e) => e.name.toLowerCase() == query);
 
+    final recommendations = query.isEmpty && _pickedGroup == widget.defaultGroup
+        ? widget.alternatives
+        : const <ExerciseAlternative>[];
+    final recommendedIds = recommendations.map((item) => item.exercise.id).toSet();
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (recommendations.isNotEmpty) ...[
+          Text('Suggested alternatives', style: SGText.body(15, weight: FontWeight.w600, color: p.text)),
+          ...recommendations.map(
+            (item) => _ExerciseRow(
+              item.exercise,
+              reason: item.reason,
+              showLastDone: false,
+              onTap: () => widget.onSelected(item.exercise),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         // Custom creation area
         Container(
           padding: const EdgeInsets.all(16),
@@ -177,7 +197,7 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
         exercisesAsync.when(
           data: (list) {
             final filtered = list
-                .where((e) => !widget.excludeIds.contains(e.id))
+                .where((e) => !widget.excludeIds.contains(e.id) && !recommendedIds.contains(e.id))
                 .where((e) => e.name.toLowerCase().contains(query))
                 .toList();
 
@@ -235,6 +255,7 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
 class _ExerciseRow extends ConsumerWidget {
   final Exercise exercise;
   final VoidCallback onTap;
+  final String? reason;
 
   final bool showLastDone;
 
@@ -242,6 +263,7 @@ class _ExerciseRow extends ConsumerWidget {
     this.exercise, {
     required this.onTap,
     required this.showLastDone,
+    this.reason,
   });
 
   @override
@@ -266,6 +288,8 @@ class _ExerciseRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(exercise.name, style: SGText.body(16, color: p.text)),
+                  if (reason case final details?)
+                    Text(details, style: SGText.body(12, color: p.textDim)),
                   if (last?.hasValue ?? false)
                     Text(
                       done == null

@@ -4,10 +4,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../services/athlete_profile.dart';
+import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
 import 'exercise_picker.dart';
+
+final _profileProvider = FutureProvider.autoDispose(
+  (ref) => ref.watch(athleteProfileStoreProvider).read(),
+);
+
+final _exerciseHistoryProvider = StreamProvider.autoDispose((ref) {
+  final db = ref.watch(dbProvider);
+  return db
+      .customSelect(
+        'SELECT exercise_id, MAX(logged_at) AS last_done FROM set_entries '
+        'WHERE done = 1 GROUP BY exercise_id',
+        readsFrom: {db.setEntries},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            row.read<String>('exercise_id'):
+                row.readNullable<DateTime>('last_done'),
+        },
+      );
+});
 
 enum SwapScope { sessionOnly, weekForward }
 
@@ -43,6 +67,18 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     final p = pal(context);
     final currentGroup = MuscleGroupX.fromString(widget.currentExercise.group);
 
+    final exercises = ref.watch(allExercisesProvider).value ?? const [];
+    final profile = ref.watch(_profileProvider).value;
+    final history = ref.watch(_exerciseHistoryProvider).value ?? const {};
+    final plan = ref.watch(dayPlanProvider(widget.dayKey)).value ?? const [];
+    final alternatives = profile == null ? const <ExerciseAlternative>[] : rankExerciseAlternatives(
+      current: widget.currentExercise,
+      exercises: exercises,
+      profile: profile,
+      history: history,
+      plannedIds: plan.map((item) => item.exerciseId).toSet(),
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,6 +101,7 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
           defaultGroup: currentGroup,
           excludeIds: {widget.currentExercise.id},
           showLastDone: true,
+          alternatives: alternatives,
           onSelected: _handleSwap,
         ),
         const SizedBox(height: 16),
