@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
-import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/tokens.dart';
+import '../util/set_description.dart';
 import 'workout_action.dart';
 
-typedef SetDraft = ({double? weight, int reps, int rir});
+export '../util/set_description.dart' show SetDraft;
 
 class SetRowActive extends ConsumerStatefulWidget {
   final int setIndex;
@@ -106,7 +107,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       label: 'WEIGHT (KG)',
       accentColor: groupColor,
       enabled: !_logging,
-      validateInput: _validateWeight,
+      validateInput: validateSetWeight,
       onClear: () =>
           _change((weight: null, reps: values.reps, rir: values.rir)),
       onChanged: (v) =>
@@ -120,7 +121,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       label: 'REPS',
       accentColor: groupColor,
       enabled: !_logging,
-      validateInput: _validateReps,
+      validateInput: validateSetReps,
       onChanged: (v) =>
           _change((weight: values.weight, reps: v.toInt(), rir: values.rir)),
     );
@@ -285,34 +286,36 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           const SizedBox(width: 8),
           Expanded(
             flex: 3,
-            child: WorkoutAction(
-              label: _logging
-                  ? 'Saving set ${widget.setIndex + 1}'
-                  : '${_editingSaved ? 'Save' : 'Log'} set ${widget.setIndex + 1}',
-              color: groupColor,
-              onTap: save,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!_logging) ...[
-                      Icon(SGIcons.check, size: 20, color: ink),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      _logging
-                          ? 'Saving…'
-                          : _editingSaved
-                          ? 'Save changes'
-                          : 'Log set',
-                      style: SGText.body(
-                        16,
-                        weight: FontWeight.w700,
-                        color: ink,
+            child: _setTextEntry(
+              WorkoutAction(
+                label: _logging
+                    ? 'Saving set ${widget.setIndex + 1}'
+                    : '${_editingSaved ? 'Save' : 'Log'} set ${widget.setIndex + 1}',
+                color: groupColor,
+                onTap: save,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!_logging) ...[
+                        Icon(SGIcons.check, size: 20, color: ink),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        _logging
+                            ? 'Saving…'
+                            : _editingSaved
+                            ? 'Save changes'
+                            : 'Log set',
+                        style: SGText.body(
+                          16,
+                          weight: FontWeight.w700,
+                          color: ink,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -322,31 +325,82 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     );
   }
 
-  String? _validateWeight(String text) {
-    final value = double.tryParse(text);
-    if (text.trim().isNotEmpty &&
-        (value == null || !value.isFinite || value < 0 || value > 500)) {
-      return 'Enter a weight between 0 and 500 kg.';
-    }
-    return null;
+  Widget _setTextEntry(Widget saveAction) {
+    if (_logging) return saveAction;
+    return Semantics(
+      hint: 'Long press to enter a set description',
+      onLongPress: _showSetDescription,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onLongPress: _showSetDescription,
+        child: saveAction,
+      ),
+    );
   }
 
-  String? _validateReps(String text) {
-    final value = int.tryParse(text.trim());
-    if (value == null || value < 1 || value > 50) {
-      return 'Enter a whole number of reps between 1 and 50.';
+  Future<void> _showSetDescription() async {
+    if (_logging) return;
+    final formKey = GlobalKey<FormState>();
+    SetDraft? preview;
+    final draft = await showDialog<SetDraft>(
+      context: context,
+      builder: (dialogContext) {
+        void apply() {
+          if (formKey.currentState?.validate() ?? false) {
+            Navigator.pop(dialogContext, preview);
+          }
+        }
+
+        return AlertDialog(
+          backgroundColor: pal(dialogContext).surface,
+          scrollable: true,
+          title: const Text('Enter a set description'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'Set description',
+                hintText: '80 kg for 8 at 2 RIR',
+                errorMaxLines: 3,
+              ),
+              validator: (text) {
+                try {
+                  preview = parseSetDescription(text ?? '');
+                  return null;
+                } on FormatException catch (error) {
+                  return error.message;
+                }
+              },
+              onFieldSubmitted: (_) => apply(),
+            ),
+          ),
+          actions: [
+            SGButton.ghost(
+              label: 'Cancel',
+              onTap: () => Navigator.pop(dialogContext),
+            ),
+            SGButton.solid(
+              label: 'Review set',
+              color: widget.group.color,
+              onTap: apply,
+            ),
+          ],
+        );
+      },
+    );
+    if (mounted && draft != null && !_logging) {
+      _change(draft, closePicker: true);
     }
-    return null;
   }
 
   Future<void> _handleLogSet(SetDraft values) async {
     if (_logging) return;
     final problem =
-        _validateWeight(values.weight?.toString() ?? '') ??
-        _validateReps(values.reps.toString()) ??
-        (values.rir < 0 || values.rir > 5
-            ? 'Choose an RIR between 0 and 5.'
-            : null);
+        validateSetWeight(values.weight?.toString() ?? '') ??
+        validateSetReps(values.reps.toString()) ??
+        validateSetRir(values.rir.toString());
     if (problem != null) {
       setState(() => _error = problem);
       return;

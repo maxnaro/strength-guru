@@ -52,6 +52,29 @@ void main() {
     await inference.close(force: true);
     await db.close();
   });
+  test(
+    'weekly interpretation validates input and throttles repeated calls',
+    () async {
+      await expectLater(
+        jobs.interpretWeeklyReview({'summary': ' '}),
+        throwsA(
+          isA<ProtocolException>().having((e) => e.status, 'status', 400),
+        ),
+      );
+      const summary = {'summary': '12 completed sets over 2 sessions.'};
+      expect(await jobs.interpretWeeklyReview(summary), {
+        'interpretation': content,
+      });
+      await expectLater(
+        jobs.interpretWeeklyReview(summary),
+        throwsA(
+          isA<ProtocolException>().having((e) => e.status, 'status', 429),
+        ),
+      );
+      expect(requests, 1);
+    },
+  );
+
   Future<Map<String, dynamic>> finish(String id, {Jobs? queue}) async {
     for (var i = 0; i < 100; i++) {
       final row = await (queue ?? jobs).get(id);
@@ -265,7 +288,6 @@ void main() {
         await request.response.close();
       } else {
         if (!entered.isCompleted) entered.complete();
-        // The active client will be closed during shutdown.
       }
     });
     jobs = Jobs(db, 'http://127.0.0.1:${inference.port}', 'test');
