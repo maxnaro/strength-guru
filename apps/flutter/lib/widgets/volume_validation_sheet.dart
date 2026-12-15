@@ -24,21 +24,22 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
   String _experienceLevel = 'intermediate';
   String _goal = 'hypertrophy';
   String _sportContext = '';
-  List<PlanAdvisory>? _advisories;
+  VolumeAssessment? _assessment;
+  List<PlanAdvisory>? get _advisories => _assessment?.advisories;
   bool _loading = false;
   final _sportController = TextEditingController();
 
   Future<void> _runValidation() async {
     setState(() {
       _loading = true;
-      _advisories = null;
+      _assessment = null;
     });
 
     try {
       final db = ref.read(dbProvider);
       final importData = await db.exportMesoToImportData(widget.meso.id);
 
-      final results = VolumeValidator.validate(
+      final results = VolumeValidator.assess(
         importData,
         experienceLevel: _experienceLevel,
         goal: _goal,
@@ -46,7 +47,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
 
       if (mounted) {
         setState(() {
-          _advisories = results;
+          _assessment = results;
           _loading = false;
         });
       }
@@ -94,7 +95,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               _ExperiencePicker(
                 value: _experienceLevel,
                 palette: p,
-                onChanged: (v) => setState(() => _experienceLevel = v),
+                onChanged: (v) => setState(() { _experienceLevel = v; _assessment = null; }),
               ),
               const SizedBox(height: 20),
 
@@ -104,7 +105,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               _GoalPicker(
                 value: _goal,
                 palette: p,
-                onChanged: (v) => setState(() => _goal = v),
+                onChanged: (v) => setState(() { _goal = v; _assessment = null; }),
               ),
               const SizedBox(height: 20),
 
@@ -159,12 +160,23 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               child: CircularProgressIndicator(color: p.accent),
             ),
           )
-        else if (_advisories != null)
+        else if (_assessment case final result?) ...[
+          if (result.checked > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'Weekly volume fit · ${(100 * result.inRange / result.checked).round()}%\n'
+                '${result.inRange} of ${result.checked} weekly muscle group checks '
+                'within range. Deloads can lower this score.',
+                style: SGText.body(13, color: p.textDim),
+              ),
+            ),
           _ResultsView(
             advisories: _advisories!,
             palette: p,
             onFixRequested: _onFixRequested,
-          )
+          ),
+        ]
         else
           const SizedBox(height: 20),
 

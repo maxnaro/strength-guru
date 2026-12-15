@@ -2,6 +2,12 @@ import '../models/meso_import_data.dart';
 import '../models/plan_advisory.dart';
 import '../theme/groups.dart';
 
+typedef VolumeAssessment = ({
+  List<PlanAdvisory> advisories,
+  int inRange,
+  int checked,
+});
+
 class VolumeValidator {
   static const _mev = {
     MuscleGroup.chest: 8,
@@ -88,7 +94,19 @@ class VolumeValidator {
     required String experienceLevel,
     required String goal,
   }) {
-    if (data.days.isEmpty) return [];
+    return assess(data, experienceLevel: experienceLevel, goal: goal).advisories;
+  }
+
+  /// Count each applicable muscle group once per week. Frequency and balance
+  /// advisories are separate because they can overlap the same sets.
+  static VolumeAssessment assess(
+    MesoImportData data, {
+    required String experienceLevel,
+    required String goal,
+  }) {
+    if (data.days.isEmpty) return (advisories: <PlanAdvisory>[], inRange: 0, checked: 0);
+    var checked = 0;
+    var inRange = 0;
 
     final numWeeks = data.numWeeks;
 
@@ -126,12 +144,16 @@ class VolumeValidator {
 
       for (var w = 0; w < numWeeks; w++) {
         final sets = weekSets[w][g] ?? 0;
-        if (sets == 0 && (isMajor || (isSecondary && !skipSecondary))) {
+        if (sets == 0 && !isMajor && !(isSecondary && !skipSecondary)) continue;
+        checked++;
+        if (sets == 0) {
           zeroWeeks.add(w);
         } else if (sets > 0 && sets < mevThreshold) {
           belowMevWeeks.add(w);
         } else if (sets > mrv) {
           aboveMrvWeeks.add(w);
+        } else {
+          inRange++;
         }
       }
 
@@ -244,6 +266,6 @@ class VolumeValidator {
       }
     }
 
-    return advisories;
+    return (advisories: advisories, inRange: inRange, checked: checked);
   }
 }

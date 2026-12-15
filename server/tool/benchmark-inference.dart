@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:strength_guru_core/models/meso_import_data.dart';
 import 'package:strength_guru_core/models/plan_advisory.dart';
 import 'package:strength_guru_core/services/llm_service.dart';
+import 'package:strength_guru_core/services/volume_validator.dart';
 import 'package:http/http.dart' as http;
 
 import '../lib/training_research.dart';
@@ -194,8 +195,15 @@ Future<void> main(List<String> args) async {
               result = checks.every((check) => check.startsWith('W:'))
                   ? 'pass'
                   : 'fail';
+              final volume = VolumeValidator.assess(
+                data,
+                experienceLevel: scenario.experience,
+                goal: scenario.goal,
+              );
               artifacts?.writeln(
                 jsonEncode({
+                  'volumeInRange': volume.inRange,
+                  'volumeChecked': volume.checked,
                   'scenario': scenario.name,
                   'round': round,
                   'repetition': repetition,
