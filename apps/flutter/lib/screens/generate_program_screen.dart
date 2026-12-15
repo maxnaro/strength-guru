@@ -94,7 +94,6 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
         _basisMode = saved['basisMode'] == 'progress' ? 'progress' : 'inspiration';
       });
     } catch (_) {
-      // The form is still available when drafts cannot be read.
     } finally {
       _loadingDraft = false;
     }
@@ -140,8 +139,8 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     if (!mounted) return;
     final bool progressMode = priorMeso != null && _basisMode == 'progress';
     final weeks = progressMode ? priorMeso.numWeeks : _numWeeks;
-    final exp = _experience.name; // 'beginner' | 'intermediate' | 'advanced'
-    final goalStr = _goal.name;   // 'strength' | 'hypertrophy' | 'mix'
+    final exp = _experience.name;
+    final goalStr = _goal.name;
     final int? days = progressMode ? null : _trainingDays;
     final sport = _sportController.text.trim();
     final exerciseLibrary = exercises.map((e) => (name: e.name, group: e.group)).toList();
@@ -191,16 +190,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
         progressMode && selectedMeso != null ? selectedMeso.numWeeks : _numWeeks;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: Icon(Icons.arrow_back, color: p.text),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text('Generate Program', style: SGText.display(17, color: p.text)),
-      ),
+      appBar: sgAppBar(context, 'Generate Program'),
       body: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           child: ConstrainedBox(
