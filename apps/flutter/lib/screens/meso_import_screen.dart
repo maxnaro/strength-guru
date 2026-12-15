@@ -833,8 +833,7 @@ class _ImportTimelineView extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
               padding: EdgeInsets.zero,
-              onReorder: (oldIdx, newIdx) {
-                if (newIdx > oldIdx) newIdx -= 1;
+              onReorderItem: (oldIdx, newIdx) {
                 final d = data.days.removeAt(oldIdx);
                 data.days.insert(newIdx, d);
                 onChanged();
