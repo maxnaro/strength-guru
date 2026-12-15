@@ -383,7 +383,10 @@ class _GoalPicker extends StatelessWidget {
           child: GestureDetector(
             onTap: () => onChanged(goal),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
               margin: EdgeInsets.only(
                 right: goal != _Goal.mix ? 6 : 0,
               ),
@@ -397,7 +400,7 @@ class _GoalPicker extends StatelessWidget {
                   color: selected
                       ? p.accent.withValues(alpha: 0.4)
                       : p.border,
-                  width: selected ? 1.5 : 0.5,
+                  width: 1.5,
                 ),
               ),
               child: Column(
@@ -453,7 +456,10 @@ class _ExperiencePicker extends StatelessWidget {
           child: GestureDetector(
             onTap: () => onChanged(level),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
               margin: EdgeInsets.only(
                 right: level != _ExperienceLevel.advanced ? 6 : 0,
               ),
@@ -467,7 +473,7 @@ class _ExperiencePicker extends StatelessWidget {
                   color: selected
                       ? p.accent.withValues(alpha: 0.4)
                       : p.border,
-                  width: selected ? 1.5 : 0.5,
+                  width: 1.5,
                 ),
               ),
               child: Column(
@@ -605,14 +611,17 @@ class _OptionTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: selected ? p.accent.withValues(alpha: 0.10) : p.chipBg,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? p.accent.withValues(alpha: 0.35) : Colors.transparent,
-            width: selected ? 1.5 : 0,
+            width: 1.5,
           ),
         ),
         child: Row(
@@ -633,8 +642,12 @@ class _OptionTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (selected)
-              Icon(SGIcons.check, size: 16, color: p.accent),
+            SizedBox.square(
+              dimension: 16,
+              child: selected
+                  ? Icon(SGIcons.check, size: 16, color: p.accent)
+                  : null,
+            ),
           ],
         ),
       ),
@@ -669,7 +682,10 @@ class _BasisModePicker extends StatelessWidget {
           child: GestureDetector(
             onTap: () => onChanged(mode),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
               margin: EdgeInsets.only(right: mode == 'inspiration' ? 6 : 0),
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
@@ -677,7 +693,7 @@ class _BasisModePicker extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
-                  width: selected ? 1.5 : 0.5,
+                  width: 1.5,
                 ),
               ),
               child: Column(

@@ -243,7 +243,10 @@ class _ExperiencePicker extends StatelessWidget {
           child: GestureDetector(
             onTap: () => onChanged(val),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
               margin: EdgeInsets.only(
                 right: val != 'advanced' ? 6 : 0,
               ),
@@ -253,7 +256,7 @@ class _ExperiencePicker extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
-                  width: selected ? 1.5 : 0.5,
+                  width: 1.5,
                 ),
               ),
               child: Column(
@@ -312,7 +315,10 @@ class _GoalPicker extends StatelessWidget {
           child: GestureDetector(
             onTap: () => onChanged(val),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
               margin: EdgeInsets.only(
                 right: val != 'mix' ? 6 : 0,
               ),
@@ -322,7 +328,7 @@ class _GoalPicker extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
-                  width: selected ? 1.5 : 0.5,
+                  width: 1.5,
                 ),
               ),
               child: Column(

@@ -5,6 +5,7 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
+import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
 import 'exercise_picker.dart';
@@ -55,10 +56,11 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
         if (_error case final error?)
           Text(error, style: SGText.body(13, color: p.warn)),
         const SizedBox(height: 12),
-        _ScopeToggle(
+        SGToggle<SwapScope>(
+          first: (SwapScope.sessionOnly, 'This session'),
+          second: (SwapScope.weekForward, 'Rest of plan'),
           selected: _scope,
           onChanged: (s) => setState(() => _scope = s),
-          palette: p,
         ),
         const SizedBox(height: 16),
         ExercisePicker(
@@ -169,87 +171,5 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     if (mounted) {
       widget.onSwapped(newSlot.id);
     }
-  }
-}
-
-// ── Sub-widgets ───────────────────────────────────────────────────────────────
-
-class _ScopeToggle extends StatelessWidget {
-  final SwapScope selected;
-  final ValueChanged<SwapScope> onChanged;
-  final SGPalette palette;
-
-  const _ScopeToggle({
-    required this.selected,
-    required this.onChanged,
-    required this.palette,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.chipBg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          _ToggleItem(
-            label: 'This session',
-            selected: selected == SwapScope.sessionOnly,
-            palette: palette,
-            onTap: () => onChanged(SwapScope.sessionOnly),
-          ),
-          _ToggleItem(
-            label: 'Rest of plan',
-            selected: selected == SwapScope.weekForward,
-            palette: palette,
-            onTap: () => onChanged(SwapScope.weekForward),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToggleItem extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final SGPalette palette;
-  final VoidCallback onTap;
-
-  const _ToggleItem({
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? palette.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: SGText.body(
-                13,
-                weight: FontWeight.w600,
-                color: selected ? palette.text : palette.textDim,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

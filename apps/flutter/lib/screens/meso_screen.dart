@@ -8,6 +8,7 @@ import '../providers.dart';
 import '../seed/seeder.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 import '../widgets/meso_edit_sheet.dart';
 import '../widgets/meso_switcher.dart';
@@ -145,9 +146,10 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
           // ── Viz toggle ─────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _VizToggle(
+            child: SGToggle<_MesoViz>(
+              first: (_MesoViz.calendar, 'Calendar'),
+              second: (_MesoViz.timeline, 'Timeline'),
               selected: _viz,
-              palette: p,
               onChanged: (v) => setState(() => _viz = v),
             ),
           ),
@@ -200,86 +202,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     final db = ref.read(dbProvider);
     await db.setMesoNumWeeks(meso.id, meso.numWeeks + 1);
     ref.invalidate(activeMesoProvider);
-  }
-}
-
-// ── Viz toggle ────────────────────────────────────────────────────────────────
-
-class _VizToggle extends StatelessWidget {
-  final _MesoViz selected;
-  final SGPalette palette;
-  final ValueChanged<_MesoViz> onChanged;
-
-  const _VizToggle({
-    required this.selected,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.chipBg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          _VizItem(
-            label: 'Calendar',
-            selected: selected == _MesoViz.calendar,
-            palette: palette,
-            onTap: () => onChanged(_MesoViz.calendar),
-          ),
-          _VizItem(
-            label: 'Timeline',
-            selected: selected == _MesoViz.timeline,
-            palette: palette,
-            onTap: () => onChanged(_MesoViz.timeline),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VizItem extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final SGPalette palette;
-  final VoidCallback onTap;
-
-  const _VizItem({
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? palette.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: SGText.body(13,
-                  weight: FontWeight.w600,
-                  color: selected ? palette.text : palette.textDim),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
