@@ -134,10 +134,8 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     final db = ref.read(dbProvider);
     final key = widget.dayKey;
 
-    // 1. Create a NEW slot for the new exercise
     final newSlot = await db.createExerciseSlot(widget.meso.id, newExercise.id);
 
-    // 2. Baseline targets from the old slot
     final oldTarget = await db.getWeekTarget(
       widget.meso.id,
       key.weekIdx,
@@ -164,7 +162,6 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
       }
     }
 
-    // 3. Fetch current slot list for this day and swap the ID
     final currentItems = await ref.read(dayPlanProvider(key).future);
     final newSlotIds = currentItems
         .map(
@@ -191,12 +188,10 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
       ref.invalidate(dayPlanProvider(key));
       ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, key.weekIdx)));
     } else {
-      // Invalidate the timeline program view
       ref.invalidate(
         programDayExercisesProvider(ProgramDayKey(key.mesoId, key.dayIdx)),
       );
 
-      // Invalidate all forward weeks
       for (int w = key.weekIdx; w < widget.meso.numWeeks; w++) {
         ref.invalidate(dayPlanProvider(DayKey(key.mesoId, w, key.dayIdx)));
         ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, w)));
@@ -208,8 +203,6 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
     }
   }
 }
-
-// ── Sub-widgets ───────────────────────────────────────────────────────────────
 
 class _ScopeToggle extends StatelessWidget {
   final SwapScope selected;
