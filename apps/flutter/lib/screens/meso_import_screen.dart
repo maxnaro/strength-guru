@@ -13,6 +13,7 @@ import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 import '../widgets/exercise_picker.dart';
 import '../widgets/import_week_edit_sheet.dart';
+import '../widgets/plan_revision_dialog.dart';
 import '../widgets/timeline_cell.dart';
 
 enum _Phase { loading, error, review, importing }
@@ -248,6 +249,47 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     }
   }
 
+  Future<void> _onRevisionRequested() async {
+    final data = _data!;
+    final llm = ref.read(llmServiceProvider);
+    final db = ref.read(dbProvider);
+    final original = MesoImportData.fromJson({
+      ...data.toJson(),
+      'name': _nameController.text.trim(),
+      'skippedDayLabels': data.skippedDayLabels,
+    });
+    for (final (index, day) in original.days.indexed) {
+      day.dayIdx = index;
+    }
+
+    final revised = await showDialog<MesoImportData>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PlanRevisionDialog(
+        original: original,
+        propose: (current, request) async {
+          final exercises = await db.allExercises();
+          final proposal = await llm.fixPlanAdvisories(
+            current,
+            const [],
+            apiUrl: LlmService.defaultUrl,
+            revisionRequest: request,
+            exerciseLibrary: [
+              for (final exercise in exercises)
+                (name: exercise.name, group: exercise.group),
+            ],
+          );
+          if (mounted) await _matchExercises(proposal);
+          return proposal;
+        },
+        accept: (proposal) => llm.acceptRevision(data, proposal),
+      ),
+    );
+    if (!mounted || revised == null) return;
+    _nameController.text = revised.name;
+    setState(() => _data = revised);
+  }
+
   Future<void> _matchExercises(MesoImportData data) async {
     final db = ref.read(dbProvider);
     final existing = await db.allExercises();
@@ -336,6 +378,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           onChanged: () => setState(() {}),
           onImport: _import,
           onFixRequested: _onFixRequested,
+          onRevisionRequested: _onRevisionRequested,
           fixProducer: widget.fixProducer,
           useExternalApi: true,
         ),
@@ -558,6 +601,7 @@ class _ReviewView extends StatefulWidget {
   fixProducer;
   final bool useExternalApi;
   final VoidCallback onFixRequested;
+  final VoidCallback onRevisionRequested;
 
   const _ReviewView({
     required this.data,
@@ -568,6 +612,7 @@ class _ReviewView extends StatefulWidget {
     this.fixProducer,
     required this.useExternalApi,
     required this.onFixRequested,
+    required this.onRevisionRequested,
   });
 
   @override
@@ -653,6 +698,19 @@ class _ReviewViewState extends State<_ReviewView> {
                           : null,
                     ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: SGButton.soft(
+                    label: 'Revise with AI',
+                    leadingIcon: Icon(
+                      Icons.auto_awesome,
+                      size: 16,
+                      color: p.text,
+                    ),
+                    fullWidth: true,
+                    onTap: widget.onRevisionRequested,
+                  ),
+                ),
                 _ImportTimelineView(
                   data: data,
                   palette: p,
@@ -775,8 +833,7 @@ class _ImportTimelineView extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
               padding: EdgeInsets.zero,
-              onReorder: (oldIdx, newIdx) {
-                if (newIdx > oldIdx) newIdx -= 1;
+              onReorderItem: (oldIdx, newIdx) {
                 final d = data.days.removeAt(oldIdx);
                 data.days.insert(newIdx, d);
                 onChanged();
