@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
@@ -9,12 +10,22 @@ class SGTextInput extends StatelessWidget {
     required this.label,
     required this.hint,
     this.maxLines = 1,
+    this.minLines,
+    this.enabled = true,
+    this.keyboardType,
+    this.inputFormatters,
+    this.errorText,
   });
 
   final TextEditingController controller;
   final String label;
   final String hint;
   final int maxLines;
+  final int? minLines;
+  final bool enabled;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +33,15 @@ class SGTextInput extends StatelessWidget {
     return TextField(
       controller: controller,
       maxLines: maxLines,
+      minLines: minLines,
+      enabled: enabled,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       style: SGText.body(14, color: p.text),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        errorText: errorText,
         alignLabelWithHint: maxLines > 1,
         labelStyle: SGText.body(14, color: p.textDim),
       ),
