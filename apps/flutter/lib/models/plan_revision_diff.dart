@@ -54,8 +54,7 @@ List<PlanRevisionChange> _dayChanges(
         after: revisedExercise.muscleGroup,
       ));
     }
-    if (before.exercises.length == after.exercises.length &&
-        position != revisedPosition) {
+    if (position != revisedPosition) {
       changes.add((
         label: '$title · Order',
         before: 'Exercise ${position + 1}',

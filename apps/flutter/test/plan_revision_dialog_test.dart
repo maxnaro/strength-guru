@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/models/meso_import_data.dart';
+import 'package:strength_guru/theme/sg_atoms.dart';
+import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/plan_revision_dialog.dart';
 
 MesoImportData _plan(String exercise) => MesoImportData(
@@ -34,10 +36,12 @@ void main() {
       final accepted = <MesoImportData>[];
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildTheme(Brightness.dark),
           home: Scaffold(
             body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showDialog<MesoImportData>(
+              builder: (context) => SGButton.solid(
+                label: 'Open revisions',
+                onTap: () => showDialog<MesoImportData>(
                   context: context,
                   builder: (_) => PlanRevisionDialog(
                     original: original,
@@ -48,7 +52,6 @@ void main() {
                     accept: (proposal) async => accepted.add(proposal),
                   ),
                 ),
-                child: const Text('Open revisions'),
               ),
             ),
           ),

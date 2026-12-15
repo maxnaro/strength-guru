@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/athlete_profile.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 
 class AthleteProfileScreen extends StatefulWidget {
@@ -20,7 +21,6 @@ class AthleteProfileScreen extends StatefulWidget {
 }
 
 class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
-  final _form = GlobalKey<FormState>();
   late final _equipment = TextEditingController(text: widget.profile.equipment);
   late final _preferred = TextEditingController(
     text: widget.profile.preferredExercises,
@@ -35,6 +35,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
     text: widget.profile.sessionMinutes?.toString(),
   );
   bool _saving = false;
+  String? _minutesError;
 
   @override
   void dispose() {
@@ -47,8 +48,16 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
-    setState(() => _saving = true);
+    if (_saving) return;
+    final minutes = int.tryParse(_minutes.text);
+    if (_minutes.text.isNotEmpty && (minutes == null || minutes < 1)) {
+      setState(() => _minutesError = 'Enter a positive number of minutes.');
+      return;
+    }
+    setState(() {
+      _minutesError = null;
+      _saving = true;
+    });
     try {
       await widget.store.write(
         AthleteProfile(
@@ -56,7 +65,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
           preferredExercises: _preferred.text.trim(),
           excludedExercises: _excluded.text.trim(),
           movementLimitations: _limitations.text.trim(),
-          sessionMinutes: int.tryParse(_minutes.text),
+          sessionMinutes: minutes,
         ),
       );
       if (mounted) Navigator.of(context).pop();
@@ -73,12 +82,13 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
     TextEditingController controller,
     String label,
     String hint,
-  ) => TextFormField(
+  ) => SGTextInput(
     controller: controller,
     enabled: !_saving,
     minLines: 1,
     maxLines: 3,
-    decoration: InputDecoration(labelText: label, hintText: hint),
+    label: label,
+    hint: hint,
   );
 
   @override
@@ -87,54 +97,43 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Athlete profile')),
       body: SafeArea(
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text(
-                'These optional fields carry over to future programs.',
-                style: SGText.body(14, color: p.textDim),
-              ),
-              const SizedBox(height: 16),
-              _textField(_equipment, 'Available equipment', 'Dumbbells, bench'),
-              const SizedBox(height: 16),
-              _textField(_preferred, 'Preferred exercises', 'Pull-ups'),
-              const SizedBox(height: 16),
-              _textField(_excluded, 'Excluded exercises', 'Barbell back squat'),
-              const SizedBox(height: 16),
-              _textField(
-                _limitations,
-                'Movement limitations',
-                'Avoid overhead pressing',
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _minutes,
-                enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: 'Maximum session duration (minutes)',
-                  hintText: '45',
-                ),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (value) {
-                  if (value == null || value.isEmpty) return null;
-                  final minutes = int.tryParse(value);
-                  return minutes == null || minutes < 1
-                      ? 'Enter a positive number of minutes.'
-                      : null;
-                },
-              ),
-              const SizedBox(height: 24),
-              SGButton.solid(
-                label: _saving ? 'Saving…' : 'Save profile',
-                color: p.accent,
-                fullWidth: true,
-                onTap: _save,
-              ),
-            ],
-          ),
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(
+              'These optional fields carry over to future programs.',
+              style: SGText.body(14, color: p.textDim),
+            ),
+            const SizedBox(height: 16),
+            _textField(_equipment, 'Available equipment', 'Dumbbells, bench'),
+            const SizedBox(height: 16),
+            _textField(_preferred, 'Preferred exercises', 'Pull-ups'),
+            const SizedBox(height: 16),
+            _textField(_excluded, 'Excluded exercises', 'Barbell back squat'),
+            const SizedBox(height: 16),
+            _textField(
+              _limitations,
+              'Movement limitations',
+              'Avoid overhead pressing',
+            ),
+            const SizedBox(height: 16),
+            SGTextInput(
+              controller: _minutes,
+              enabled: !_saving,
+              label: 'Maximum session duration (minutes)',
+              hint: '45',
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              errorText: _minutesError,
+            ),
+            const SizedBox(height: 24),
+            SGButton.solid(
+              label: _saving ? 'Saving…' : 'Save profile',
+              color: p.accent,
+              fullWidth: true,
+              onTap: _saving ? null : _save,
+            ),
+          ],
         ),
       ),
     );

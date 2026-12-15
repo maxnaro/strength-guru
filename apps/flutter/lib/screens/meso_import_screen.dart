@@ -49,7 +49,7 @@ class MesoImportScreen extends ConsumerStatefulWidget {
 }
 
 class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
-  _Phase _phase = _Phase.loading; // Will be set to configuration in initState
+  _Phase _phase = _Phase.loading;
   MesoImportData? _data;
   String? _errorMessage;
   String? _rawLlmResponse;
@@ -64,7 +64,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     if (widget.dataProducer != null) {
       _runProducer();
     } else {
-      _loadConfigAndStart();
+      _runLlm();
     }
   }
 
@@ -72,10 +72,6 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
   void dispose() {
     _nameController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadConfigAndStart() async {
-    await _runLlm();
   }
 
   Future<void> _runProducer() async {
@@ -262,7 +258,6 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       'name': _nameController.text.trim(),
       'skippedDayLabels': data.skippedDayLabels,
     });
-    // Review edits can reorder or remove days. Send their visible order.
     for (final (index, day) in original.days.indexed) {
       day.dayIdx = index;
     }
@@ -321,8 +316,6 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     data.name = _nameController.text.trim().isEmpty
         ? 'Imported Block'
         : _nameController.text.trim();
-
-    // Fix up day indices based on current order
     for (int i = 0; i < data.days.length; i++) {
       data.days[i].dayIdx = i;
     }
@@ -336,7 +329,6 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
         try {
           await ref.read(llmServiceProvider).completeImport(data);
         } catch (_) {
-          // The program is already durable even if its draft cannot be removed.
         }
       }
       ref.invalidate(activeMesoProvider);
@@ -355,24 +347,16 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     }
   }
 
+  String get _title {
+    if (widget.resumeWorkflow) return 'Resume Program';
+    return widget.csvContent != null ? 'Import Plan' : 'Generate Program';
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
     return Scaffold(
-      backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: Icon(Icons.arrow_back, color: p.text),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          widget.resumeWorkflow ? 'Resume Program' : widget.csvContent != null ? 'Import Plan' : 'Generate Program',
-          style: SGText.display(17, color: p.text),
-        ),
-      ),
+      appBar: sgAppBar(context, _title),
       body: switch (_phase) {
         _Phase.loading => _LoadingView(
           palette: p,
@@ -402,8 +386,6 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     );
   }
 }
-
-// ── Configuration ─────────────────────────────────────────────────────────────
 
 class _LoadingView extends StatelessWidget {
   final SGPalette palette;
@@ -516,8 +498,6 @@ class _ReasoningBoxState extends State<_ReasoningBox> {
   }
 }
 
-// ── Error ─────────────────────────────────────────────────────────────────────
-
 class _ErrorView extends StatelessWidget {
   final String title;
   final String message;
@@ -607,8 +587,6 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-// ── Review ────────────────────────────────────────────────────────────────────
-
 class _ReviewView extends StatefulWidget {
   final MesoImportData data;
   final TextEditingController nameController;
@@ -656,7 +634,6 @@ class _ReviewViewState extends State<_ReviewView> {
 
     return Column(
       children: [
-        // Plan name + stats header
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Column(
@@ -704,7 +681,6 @@ class _ReviewViewState extends State<_ReviewView> {
             ],
           ),
         ),
-        // Timeline grid + footer
         Expanded(
           child: SingleChildScrollView(
             child: Column(
@@ -724,10 +700,15 @@ class _ReviewViewState extends State<_ReviewView> {
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onRevisionRequested,
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    label: const Text('Revise with AI'),
+                  child: SGButton.soft(
+                    label: 'Revise with AI',
+                    leadingIcon: Icon(
+                      Icons.auto_awesome,
+                      size: 16,
+                      color: p.text,
+                    ),
+                    fullWidth: true,
+                    onTap: widget.onRevisionRequested,
                   ),
                 ),
                 _ImportTimelineView(
@@ -786,7 +767,6 @@ class _ReviewViewState extends State<_ReviewView> {
             ),
           ),
         ),
-        // Import button
         Padding(
           padding: EdgeInsets.fromLTRB(
             16,
@@ -830,7 +810,6 @@ class _ImportTimelineView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Week header row
             Row(
               children: [
                 const SizedBox(width: kTimelineNameColW),
@@ -849,7 +828,6 @@ class _ImportTimelineView extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            // Day sections — drag-reorderable
             ReorderableListView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -946,7 +924,6 @@ class _ImportDaySectionState extends State<_ImportDaySection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Day header
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1012,7 +989,6 @@ class _ImportDaySectionState extends State<_ImportDaySection> {
           ),
           if (!_collapsed) ...[
             const SizedBox(height: 2),
-            // Exercise rows
             ...widget.day.exercises.map(
               (ex) => _ImportTimelineRow(
                 ex: ex,
@@ -1060,7 +1036,6 @@ class _ImportTimelineRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          // Name cell — tap to swap exercise
           GestureDetector(
             onTap: () => showSGSheet(
               context,
@@ -1106,7 +1081,6 @@ class _ImportTimelineRow extends StatelessWidget {
               ),
             ),
           ),
-          // Week cells
           ...List.generate(numWeeks, (w) {
             final t = ex.targetForWeek(w);
             return TimelineCell(
@@ -1130,7 +1104,6 @@ class _ImportTimelineRow extends StatelessWidget {
               ),
             );
           }),
-          // Delete
           IconButton(
             icon: Icon(Icons.delete_outline, size: 16, color: p.textFaint),
             visualDensity: VisualDensity.compact,

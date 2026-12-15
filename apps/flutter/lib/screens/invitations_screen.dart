@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../services/api.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 
 class InvitationsScreen extends ConsumerStatefulWidget {
@@ -26,15 +27,13 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
     if (ref.read(accountOwnerProvider)) _load();
   }
 
-  Future<List<Map<String, dynamic>>> _fetchInvitations() async {
+  Future<void> _refresh() async {
     final response = await ref.read(apiProvider).json('GET', 'auth/invites');
-    return (response['invites'] as List).cast<Map<String, dynamic>>();
+    final invites = (response['invites'] as List).cast<Map<String, dynamic>>();
+    if (mounted) setState(() => _invitations = invites);
   }
 
-  Future<void> _load() => _run(() async {
-    final list = await _fetchInvitations();
-    if (mounted) setState(() => _invitations = list);
-  });
+  Future<void> _load() => _run(_refresh);
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
@@ -57,9 +56,7 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
     if (!mounted) return;
     final url = result['url'] as String;
     setState(() => _url = url);
-    final list = await _fetchInvitations();
-    if (!mounted) return;
-    setState(() => _invitations = list);
+    await _refresh();
   });
 
   Future<void> _copy() async {
@@ -80,120 +77,91 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
   }
 
   Future<void> _revoke(String id) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: pal(context).surface,
-        title: Text(
-          'Revoke invitation?',
-          style: SGText.display(20, color: pal(context).text),
-        ),
-        content: Text(
-          'Anyone who has not used this link can no longer join.',
-          style: SGText.body(14, color: pal(context).textDim),
-        ),
-        actions: [
-          SGButton.ghost(
-            label: 'Cancel',
-            color: pal(context).textDim,
-            onTap: () => Navigator.pop(context, false),
-          ),
-          SGButton.solid(
-            label: 'Revoke',
-            color: pal(context).warn,
-            onTap: () => Navigator.pop(context, true),
-          ),
-        ],
-      ),
+    final ok = await showSGConfirmation(
+      context,
+      title: 'Revoke invitation?',
+      message: 'Anyone who has not used this link can no longer join.',
+      confirmLabel: 'Revoke',
     );
     if (ok != true || !mounted) return;
     await _run(() async {
       await ref.read(apiProvider).json('DELETE', 'auth/invites/$id', body: {});
       if (!mounted) return;
       setState(() => _url = null);
-      final list = await _fetchInvitations();
-      if (mounted) setState(() => _invitations = list);
+      await _refresh();
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final owner = ref.watch(accountOwnerProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Invitations', style: SGText.display(20, color: p.text)),
-      ),
-      body: !owner
-          ? const Center(
-              child: Text('Only the account owner can invite people.'),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
-              children: [
-                SGButton.solid(
-                  label: 'Create invitation',
-                  onTap: _busy ? null : _create,
-                  fullWidth: true,
-                ),
-                if (_url case final link?) ...[
-                  Text(
-                    'Invitation link',
-                    style: SGText.display(16, color: p.text),
-                  ),
-                  SelectableText(link, style: SGText.body(14, color: p.text)),
-                  SGButton.soft(
-                    label: 'Copy invitation link',
+      appBar: sgAppBar(context, 'Invitations'),
+      body: !ref.watch(accountOwnerProvider)
+          ? const SGListMessage('Only the account owner can invite people.')
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+              child: Column(
+                spacing: 12,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SGButton.solid(
+                    label: 'Create invitation',
                     color: p.accent,
-                    onTap: _busy ? null : _copy,
+                    onTap: _busy ? null : _create,
+                    fullWidth: true,
                   ),
-                ],
-                if (_error case final error?) ...[
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(error, style: SGText.body(14, color: p.warn)),
-                  ),
-                  SGButton.ghost(
-                    label: 'Refresh invitations',
-                    color: p.accent,
-                    onTap: _busy ? null : _load,
-                  ),
-                ],
-                if (_invitations.isEmpty && !_busy)
-                  ListTile(
-                    title: Text(
-                      'No invitations yet.',
-                      style: SGText.body(14, color: p.textDim),
+                  if (_url case final link?)
+                    SGPanel(
+                      child: Column(
+                        spacing: 12,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Invitation link',
+                            style: SGText.display(16, color: p.text),
+                          ),
+                          SelectableText(
+                            link,
+                            style: SGText.body(14, color: p.text),
+                          ),
+                          SGButton.soft(
+                            label: 'Copy invitation link',
+                            color: p.accent,
+                            onTap: _busy ? null : _copy,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                for (final invite in _invitations)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      '${invite['status']} · ${DateFormat.yMMMd().format(DateTime.parse(invite['expiresAt'] as String).toLocal())}',
-                      style: SGText.body(14, color: p.text),
+                  if (_busy) LinearProgressIndicator(color: p.accent),
+                  if (_error case final error?) ...[
+                    SGListMessage(error, error: true),
+                    SGButton.ghost(
+                      label: 'Refresh invitations',
+                      color: p.accent,
+                      onTap: _busy ? null : _load,
                     ),
-                    trailing: invite['status'] == 'active'
-                        ? Semantics(
-                            container: true,
-                            button: true,
-                            enabled: !_busy,
-                            child: SGButton.ghost(
-                              label: 'Revoke invitation',
-                              color: p.warn,
-                              onTap: _busy
-                                  ? null
-                                  : () => _revoke(invite['id'] as String),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 13,
-                              ),
-                            ),
-                          )
-                        : null,
-                  ),
-              ],
+                  ] else if (_invitations.isEmpty && !_busy)
+                    const SGListMessage('No invitations yet.'),
+                  for (final invite in _invitations) _invitation(invite),
+                ],
+              ),
             ),
+    );
+  }
+
+  Widget _invitation(Map<String, dynamic> invite) {
+    final expires = DateTime.parse(invite['expiresAt'] as String).toLocal();
+    return SGListItem(
+      title: '${invite['status']} · ${DateFormat.yMMMd().format(expires)}',
+      trailing: invite['status'] == 'active'
+          ? SGButton.ghost(
+              label: 'Revoke invitation',
+              color: pal(context).warn,
+              onTap: _busy ? null : () => _revoke(invite['id'] as String),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+            )
+          : null,
     );
   }
 }

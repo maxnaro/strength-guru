@@ -49,7 +49,6 @@ class JobWorker {
     var processed = true;
     while (processed && !_closed) {
       processed = false;
-      // Give each account one turn before picking up more of its jobs.
       for (final queue in _queues.toList()) {
         if (_closed) return;
         try {
@@ -398,8 +397,6 @@ class Jobs {
         );
         if (claimed == 0 || _closed) return false;
         void inferenceMetric(Map<String, Object?> metric) {
-          // Only aggregate diagnostics are logged; inference content is
-          // deliberately excluded.
           const allowed = {
             'stage',
             'attempt',
@@ -437,8 +434,6 @@ class Jobs {
           String key,
           Future<String> Function() request,
         ) async {
-          // Preserve bare numeric keys for jobs created before checkpoint
-          // versioning. The research evidence always keeps its stable key.
           final storedKey =
               checkpointVersion == null || key == 'training-research'
               ? key
@@ -503,8 +498,6 @@ class Jobs {
             );
           case 'generate':
             final goal = input['goal'] as String? ?? 'mix';
-            // Keep the evidence stable across restarts. Existing in-progress
-            // jobs already have an outline based on their original prompts.
             const researchKey = 'training-research';
             final research =
                 checkpoints.keys.every(
@@ -591,7 +584,7 @@ class Jobs {
         );
       } catch (e) {
         if (_closed)
-          return false; // Leave running work resumable after graceful shutdown.
+          return false;
         await db.customStatement(
           "UPDATE sg_jobs SET state = 'failed', error = ? WHERE id = ? AND state IN ('running', 'queued')",
           ['$e', id],
