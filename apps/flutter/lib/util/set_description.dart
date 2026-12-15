@@ -17,26 +17,38 @@ SetDraft parseSetDescription(String description) {
     );
   }
 
-  final weightText = match.namedGroup('weight');
-  final weight = weightText == null ? null : double.tryParse(weightText);
-  if (weightText != null &&
-      (weight == null || !weight.isFinite || weight > 500)) {
-    throw const FormatException('Enter a weight between 0 and 500 kg.');
-  }
+  final weight = match.namedGroup('weight') ?? '';
+  final reps = match.namedGroup('reps')!;
+  final rir = (match.namedGroup('rirBefore') ?? match.namedGroup('rirAfter'))!;
+  final problem =
+      validateSetWeight(weight) ?? validateSetReps(reps) ?? validateSetRir(rir);
+  if (problem != null) throw FormatException(problem);
 
-  final reps = int.tryParse(match.namedGroup('reps')!);
-  if (reps == null || reps < 1 || reps > 50) {
-    throw const FormatException(
-      'Enter a whole number of reps between 1 and 50.',
-    );
-  }
-
-  final rir = int.tryParse(
-    (match.namedGroup('rirBefore') ?? match.namedGroup('rirAfter'))!,
+  return (
+    weight: double.tryParse(weight),
+    reps: int.parse(reps),
+    rir: int.parse(rir),
   );
-  if (rir == null || rir < 0 || rir > 5) {
-    throw const FormatException('Choose an RIR between 0 and 5.');
-  }
+}
 
-  return (weight: weight, reps: reps, rir: rir);
+String? validateSetWeight(String text) {
+  if (text.trim().isEmpty) return null;
+  final value = double.tryParse(text);
+  return value == null || !value.isFinite || value < 0 || value > 500
+      ? 'Enter a weight between 0 and 500 kg.'
+      : null;
+}
+
+String? validateSetReps(String text) {
+  final value = int.tryParse(text.trim());
+  return value == null || value < 1 || value > 50
+      ? 'Enter a whole number of reps between 1 and 50.'
+      : null;
+}
+
+String? validateSetRir(String text) {
+  final value = int.tryParse(text);
+  return value == null || value < 0 || value > 5
+      ? 'Choose an RIR between 0 and 5.'
+      : null;
 }

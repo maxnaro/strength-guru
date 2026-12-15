@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
-import '../theme/tokens.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/tokens.dart';
 import '../util/set_description.dart';
 import 'workout_action.dart';
 
@@ -66,7 +66,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
 
   SetDraft _prefill(SetEntry? suggestion) {
     final saved = widget.initialEntry;
-    // A matching back-off set is more relevant than today's preceding set.
     final previous = suggestion ?? widget.recentSessionEntry;
     final source = saved ?? previous;
     return (
@@ -108,7 +107,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       label: 'WEIGHT (KG)',
       accentColor: groupColor,
       enabled: !_logging,
-      validateInput: _validateWeight,
+      validateInput: validateSetWeight,
       onClear: () =>
           _change((weight: null, reps: values.reps, rir: values.rir)),
       onChanged: (v) =>
@@ -122,7 +121,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       label: 'REPS',
       accentColor: groupColor,
       enabled: !_logging,
-      validateInput: _validateReps,
+      validateInput: validateSetReps,
       onChanged: (v) =>
           _change((weight: values.weight, reps: v.toInt(), rir: values.rir)),
     );
@@ -137,7 +136,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row
           Row(
             children: [
               Text(
@@ -170,7 +168,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             ),
             const SizedBox(height: 10),
           ],
-          // Steppers
           LayoutBuilder(
             builder: (context, constraints) => constraints.maxWidth < 300
                 ? Column(
@@ -355,6 +352,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
         }
 
         return AlertDialog(
+          backgroundColor: pal(dialogContext).surface,
           scrollable: true,
           title: const Text('Enter a set description'),
           content: Form(
@@ -379,11 +377,15 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+            SGButton.ghost(
+              label: 'Cancel',
+              onTap: () => Navigator.pop(dialogContext),
             ),
-            TextButton(onPressed: apply, child: const Text('Review set')),
+            SGButton.solid(
+              label: 'Review set',
+              color: widget.group.color,
+              onTap: apply,
+            ),
           ],
         );
       },
@@ -393,31 +395,12 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     }
   }
 
-  String? _validateWeight(String text) {
-    final value = double.tryParse(text);
-    if (text.trim().isNotEmpty &&
-        (value == null || !value.isFinite || value < 0 || value > 500)) {
-      return 'Enter a weight between 0 and 500 kg.';
-    }
-    return null;
-  }
-
-  String? _validateReps(String text) {
-    final value = int.tryParse(text.trim());
-    if (value == null || value < 1 || value > 50) {
-      return 'Enter a whole number of reps between 1 and 50.';
-    }
-    return null;
-  }
-
   Future<void> _handleLogSet(SetDraft values) async {
     if (_logging) return;
     final problem =
-        _validateWeight(values.weight?.toString() ?? '') ??
-        _validateReps(values.reps.toString()) ??
-        (values.rir < 0 || values.rir > 5
-            ? 'Choose an RIR between 0 and 5.'
-            : null);
+        validateSetWeight(values.weight?.toString() ?? '') ??
+        validateSetReps(values.reps.toString()) ??
+        validateSetRir(values.rir.toString());
     if (problem != null) {
       setState(() => _error = problem);
       return;
