@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:string_similarity/string_similarity.dart';
@@ -648,7 +649,7 @@ class _ReviewViewState extends State<_ReviewView> {
                   color: p.inputBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: TextField(
+                child: SystemTextField(
                   controller: widget.nameController,
                   style: SGText.display(20, color: p.text),
                   decoration: InputDecoration(
@@ -948,7 +949,7 @@ class _ImportDaySectionState extends State<_ImportDaySection> {
                 ),
                 child: SizedBox(
                   width: 110,
-                  child: TextField(
+                  child: SystemTextField(
                     controller: _labelController,
                     onChanged: (val) => widget.day.label = val,
                     style: SGText.display(13, color: p.text),

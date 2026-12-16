@@ -70,11 +70,9 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
 
   const description = page.getByRole('textbox', { name: 'Program description' });
   await description.click();
-  // Flutter sets autocorrect when its active editor replaces the semantics placeholder.
-  const descriptionInput = page.locator('textarea[autocorrect=on]:focus');
-  await expect(descriptionInput).toBeFocused();
+  await expect(description).toBeFocused();
   await page.keyboard.type('A simple strength plan', { delay: 25 });
-  await expect(descriptionInput).toHaveValue('A simple strength plan');
+  await expect(description).toHaveValue('A simple strength plan');
   await page.getByRole('button', { name: 'Generate Program', exact: true }).click();
   await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Program generation failed');
   await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Stubbed generation failure.');
@@ -83,18 +81,17 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   const planName = page.getByRole('textbox', { name: 'Plan name' });
   await expect(page.getByRole('button', { name: 'Fix with AI', exact: true })).toBeVisible();
   await planName.click();
-  const nameInput = page.locator('input[autocorrect=on]:focus');
-  await expect(nameInput).toHaveValue('Generated Review Plan');
+  await expect(planName).toHaveValue('Generated Review Plan');
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('Edited Review Plan', { delay: 25 });
-  await expect(nameInput).toHaveValue('Edited Review Plan');
+  await expect(planName).toHaveValue('Edited Review Plan');
 
   await page.getByRole('button', { name: 'Fix with AI', exact: true }).click();
   const save = page.getByRole('button', { name: 'Save Reviewed Plan', exact: true });
   await expect(save).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fix with AI', exact: true })).toHaveCount(0);
   await planName.click();
-  await expect(nameInput).toHaveValue('Edited Review Plan');
+  await expect(planName).toHaveValue('Edited Review Plan');
   expect(generationAttempt).toBe(3);
 
   await save.click();

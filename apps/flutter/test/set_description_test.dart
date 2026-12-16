@@ -63,7 +63,7 @@ void main() {
     final log = action('Log set 1');
     await tester.longPress(log);
     await tester.pumpAndSettle();
-    final description = find.byType(TextFormField);
+    final description = find.byType(TextField);
     await tester.enterText(description, '80 kg for 8 at 9 RIR');
     await tester.tap(find.text('Review set'));
     await tester.pumpAndSettle();

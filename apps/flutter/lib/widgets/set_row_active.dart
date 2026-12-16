@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
@@ -334,8 +335,9 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   Future<void> _showSetDescription() async {
     if (_logging) return;
     final formKey = GlobalKey<FormState>();
+    final description = TextEditingController();
     SetDraft? preview;
-    final draft = await showDialog<SetDraft>(
+    final route = DialogRoute<SetDraft>(
       context: context,
       builder: (dialogContext) {
         void apply() {
@@ -350,13 +352,19 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           title: const Text('Enter a set description'),
           content: Form(
             key: formKey,
-            child: TextFormField(
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Set description',
-                hintText: '80 kg for 8 at 2 RIR',
-                errorMaxLines: 3,
+            child: FormField<String>(
+              builder: (field) => SystemTextField(
+                controller: description,
+                style: SGText.body(16, color: pal(dialogContext).text),
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Set description',
+                  hintText: '80 kg for 8 at 2 RIR',
+                  errorMaxLines: 3,
+                  errorText: field.errorText,
+                ),
+                onChanged: field.didChange,
+                onSubmitted: (_) => apply(),
               ),
               validator: (text) {
                 try {
@@ -366,7 +374,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   return error.message;
                 }
               },
-              onFieldSubmitted: (_) => apply(),
             ),
           ),
           actions: [
@@ -383,6 +390,8 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
         );
       },
     );
+    final draft = await Navigator.of(context, rootNavigator: true).push(route);
+    route.completed.whenComplete(description.dispose);
     if (mounted && draft != null && !_logging) {
       _change(draft, closePicker: true);
     }

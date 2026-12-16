@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
@@ -86,7 +87,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
           ],
         ),
         const SizedBox(height: 12),
-        TextField(
+        SystemTextField(
           controller: _labelController,
           style: SGText.display(24, color: p.text),
           decoration: InputDecoration(

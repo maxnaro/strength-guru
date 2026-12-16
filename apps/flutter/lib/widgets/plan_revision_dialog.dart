@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 
 import '../models/meso_import_data.dart';
 import '../models/plan_revision_diff.dart';
@@ -134,8 +135,9 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
                 ],
                 const SizedBox(height: 16),
               ],
-              TextField(
+              SystemTextField(
                 controller: _request,
+                style: SGText.body(14, color: p.text),
                 enabled: !_busy,
                 minLines: 2,
                 maxLines: 4,
