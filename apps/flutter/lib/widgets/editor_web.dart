@@ -19,6 +19,7 @@ class PlatformEditor {
   final ValueChanged<String> onSubmit;
   final _listeners = <StreamSubscription<web.Event>>[];
   web.HTMLElement? _element;
+  web.ResizeObserver? _autofocusObserver;
   late Map<String, Object> _options;
 
   String get _text {
@@ -45,16 +46,27 @@ class PlatformEditor {
       }),
     ]);
     if (_options['autofocus'] == true) {
-      web.window.requestAnimationFrame(
-        ((num _) {
-          if (_element == null) return;
-          element.focus();
-          if (_options['selectAll'] == true &&
-              element.isA<web.HTMLInputElement>()) {
-            (element as web.HTMLInputElement).select();
-          }
-        }).toJS,
-      );
+      // Flutter can create the element several frames before attaching it.
+      _autofocusObserver = web.ResizeObserver(
+        (
+              JSArray<web.ResizeObserverEntry> entries,
+              web.ResizeObserver observer,
+            ) {
+              if (!element.isConnected ||
+                  element.offsetWidth == 0 ||
+                  element.offsetHeight == 0) {
+                return;
+              }
+              observer.disconnect();
+              if (_element != element) return;
+              element.focus();
+              if (_options['selectAll'] == true &&
+                  element.isA<web.HTMLInputElement>()) {
+                (element as web.HTMLInputElement).select();
+              }
+            }
+            .toJS,
+      )..observe(element);
     }
   }
 
@@ -99,6 +111,7 @@ class PlatformEditor {
   }
 
   void dispose() {
+    _autofocusObserver?.disconnect();
     for (final listener in _listeners) {
       listener.cancel();
     }
