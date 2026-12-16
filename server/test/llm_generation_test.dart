@@ -73,6 +73,44 @@ Future<MesoImportData> _generate(
 }
 
 void main() {
+  test('fix splits context overflow and retains structured output', () async {
+    final input = MesoImportData(
+      name: 'Block',
+      numWeeks: 1,
+      days: [
+        for (final index in [0, 2])
+          ImportDay(dayIdx: index, label: 'Rest', exercises: []),
+      ],
+    );
+    final bodies = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      bodies.add(body);
+      if (bodies.length == 1) {
+        return http.Response(
+          '{"error":{"type":"exceed_context_size_error"}}',
+          400,
+        );
+      }
+      if (bodies.length == 4) return _completion('{"advisories":[]}');
+      final prompt = body['messages'][0]['content'] as String;
+      return _completion(
+        prompt.split('CURRENT PLAN JSON:\n').last.split('\n').first,
+      );
+    });
+    final result = await LlmService(
+      client: client,
+      strictOutputs: true,
+    ).fixPlanAdvisories(input, [], apiUrl: _url);
+    expect(result.toJson(), input.toJson());
+    expect(bodies, hasLength(4));
+    expect(bodies.every((body) => body.containsKey('response_format')), isTrue);
+    for (final body in bodies.skip(1).take(2)) {
+      final schema = body['response_format']['schema'];
+      expect(schema['properties']['days']['maxItems'], 1);
+    }
+  });
+
   test(
     'generation keeps explicit catalog matches and preserves new variations',
     () async {
