@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter/services.dart';
 
 import 'tokens.dart';
@@ -34,7 +35,7 @@ class SGTextInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    return TextField(
+    return SystemTextField(
       controller: controller,
       maxLines: maxLines,
       minLines: minLines,

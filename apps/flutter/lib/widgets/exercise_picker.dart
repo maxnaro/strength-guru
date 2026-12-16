@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
@@ -121,7 +122,7 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
                         color: p.chipBg,
                         borderRadius: BorderRadius.circular(SGRadius.chip),
                       ),
-                      child: TextField(
+                      child: SystemTextField(
                         controller: _nameCtrl,
                         style: SGText.body(15, color: p.text),
                         textAlignVertical: TextAlignVertical.center,
