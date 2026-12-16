@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -205,7 +206,7 @@ Future<String?> _showNameDialog(
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 16),
-        TextField(
+        SystemTextField(
           controller: controller,
           autofocus: true,
           style: SGText.body(15, color: p.text),
@@ -431,7 +432,7 @@ class _CreationForm extends StatelessWidget {
           style: SGText.body(13, color: palette.textDim),
         ),
         const SizedBox(height: 16),
-        TextField(
+        SystemTextField(
           controller: controller,
           autofocus: true,
           style: SGText.body(15, color: palette.text),

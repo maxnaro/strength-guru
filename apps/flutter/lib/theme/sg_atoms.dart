@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:strength_guru/widgets/system_text_field.dart';
 import '../widgets/workout_action.dart';
 import 'tokens.dart';
 import 'groups.dart';
@@ -432,7 +433,7 @@ class _SGStepperState extends State<SGStepper> {
             title: widget.label != null
                 ? Text(widget.label!, style: SGText.mono(11, color: p.textDim))
                 : null,
-            content: TextField(
+            content: SystemTextField(
               controller: ctrl,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(
