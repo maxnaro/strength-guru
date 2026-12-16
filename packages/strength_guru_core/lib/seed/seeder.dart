@@ -68,6 +68,7 @@ class Seeder {
       final existingExercises = await db.select(db.exercises).get();
       final nameToExId = {for (var e in existingExercises) e.name: e.id};
 
+      const deloadWeeks = {3, 8};
       final startDate = _thisWeekMonday();
       final mesoId = newId();
       await db
@@ -79,7 +80,7 @@ class Seeder {
               startDate: startDate,
               isActive: const Value(true),
               numWeeks: const Value(9),
-              deloadWeeks: const Value('3,8'),
+              deloadWeeks: Value(deloadWeeks.join(',')),
             ),
           );
 
@@ -121,6 +122,25 @@ class Seeder {
             );
       }
 
+      // Only stable, low-fatigue work goes to failure on the final set.
+      const accessories = {
+        'cable_chest_flyes',
+        'dumbbell_chest_flyes',
+        'dumbbell_lateral_raises',
+        'cable_lateral_raises',
+        'cable_rear_delt_flyes',
+        'dumbbell_rear_delt_flyes',
+        'quad_extensions',
+        'standing_calf_raises',
+        'lat_pullovers',
+        'seated_hamstring_curls',
+        'lying_hamstring_curls',
+        'straight_bar_pushdowns',
+        'overhead_extensions',
+        'single_arm_extensions',
+        'preacher_curls',
+        'single_arm_drag_curls',
+      };
       final weeklyRir = [2, 2, 1, 4, 1, 1, 2, 0, 4];
       final topSetReps = [6, 5, 4, 4, 3, 2, 1, 1, 5];
 
@@ -142,7 +162,10 @@ class Seeder {
           final targetReps = List.filled(def.baseSets, def.baseReps);
           final targetRir = List.filled(def.baseSets, rir);
 
-          if (exercisesWithTopSet.contains(def.key)) {
+          if (accessories.contains(def.key) && !deloadWeeks.contains(w)) {
+            targetRir.fillRange(0, def.baseSets - 1, 1);
+            targetRir.last = 0;
+          } else if (exercisesWithTopSet.contains(def.key)) {
             targetReps[0] = topSetReps[effectiveW];
             // Backoff sets for these are 12 reps (hardcoded from previous ExerciseDef backoff)
             for (var i = 1; i < targetReps.length; i++) {
