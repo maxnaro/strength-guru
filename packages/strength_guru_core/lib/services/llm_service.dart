@@ -549,7 +549,6 @@ class LlmService {
       final advisoryText = advisories
           .map((a) => '- [${a.scope}] ${a.message}')
           .join('\n');
-      final planJson = jsonEncode(data.toJson());
       final deloadWeeks = _deloadWeekIndices(data.numWeeks);
       final deloadNote = deloadWeeks.isEmpty
           ? ''
@@ -573,7 +572,6 @@ class LlmService {
           : exerciseLibrary.isEmpty
           ? ''
           : '\nEXERCISE LIBRARY (prefer these exact names):\n${exerciseLibrary.map((e) => e.name).join('\n')}';
-      final dayIdxList = data.days.map((d) => d.dayIdx).join(', ');
       final dayDetailTable = data.days
           .map((d) {
             if (d.exercises.isEmpty)
@@ -590,8 +588,12 @@ class LlmService {
           })
           .join('\n');
 
-      final prompt =
-          '''You are an evidence-based S&C coach fixing a mesocycle plan.
+      onReasoning?.call('# Fixing Plan\n');
+      Future<MesoImportData> fixBatch(MesoImportData batch) async {
+        final planJson = jsonEncode(batch.toJson());
+        final dayIdxList = batch.days.map((d) => d.dayIdx).join(', ');
+        final prompt =
+            '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
 
@@ -602,42 +604,61 @@ $libNote
 CURRENT PLAN PER DAY (preserve exercise count; rebalance compounds/sets across days to fix issues):
 $dayDetailTable
 
-CURRENT PLAN JSON:
+${batch == data ? '' : 'Use the full summary for context. Only edit and return the days in this batch.\n'}CURRENT PLAN JSON:
 $planJson
 
 TASK:
-Return the COMPLETE plan. All ${data.days.length} days MUST appear in the response in dayIdx order ($dayIdxList). Rest days and unchanged training days MUST be echoed back verbatim — do NOT omit, do NOT collapse them.
-- numWeeks: ${data.numWeeks} — DO NOT change this value.
+Return the COMPLETE plan. All ${batch.days.length} days MUST appear in the response in dayIdx order ($dayIdxList). Rest days and unchanged training days MUST be echoed back verbatim — do NOT omit, do NOT collapse them.
+- numWeeks: ${batch.numWeeks} — DO NOT change this value.
 - Each training day MUST return the same number of exercises as listed above (or more if adding). Do NOT delete exercises without a direct replacement.
 - Adjust sets/reps to fix volume issues.
 - Change exercises if necessary to address balance or SAID principle issues.
 
 Respond with JSON only — no markdown, no commentary.
-SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label":"...","exercises":${strictOutputs ? '[{"name":"<name>","muscleGroup":"<group>","weekTargets":[{"weekIdx":0,"reps":[8,8],"rir":[3,3]}]}]' : '[]'}}]}''';
+SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label":"...","exercises":${strictOutputs ? '[{"name":"<name>","muscleGroup":"<group>","weekTargets":[{"weekIdx":0,"reps":[8,8],"rir":[3,3]}]}]' : '[]'}}]}''';
 
-      onReasoning?.call('# Fixing Plan\n');
-      MesoImportData? result;
-      for (int attempt = 0; attempt < 3 && result == null; attempt++) {
-        try {
-          if (attempt > 0) {
-            await Future.delayed(Duration(milliseconds: 300 * attempt));
+        MesoImportData? result;
+        for (int attempt = 0; attempt < 3 && result == null; attempt++) {
+          try {
+            if (attempt > 0) {
+              await Future.delayed(Duration(milliseconds: 300 * attempt));
+            }
+            final text = await _chat(
+              apiUrl,
+              prompt,
+              onReasoning: attempt == 0 ? onReasoning : null,
+              stage: 'fix',
+              attempt: attempt,
+              schema: strictOutputs ? _fixSchema(batch) : null,
+              validate: (text) => _parseFixedPlan(text, batch, catalog),
+            );
+            result = _parseFixedPlan(text, batch, catalog);
+          } on _FixContextLimit {
+            if (batch.days.length < 2) rethrow;
+            final middle = batch.days.length ~/ 2;
+            Future<MesoImportData> part(int start, int end) => fixBatch(
+              MesoImportData(
+                name: batch.name,
+                numWeeks: batch.numWeeks,
+                days: batch.days.sublist(start, end),
+              ),
+            );
+            final left = await part(0, middle);
+            final right = await part(middle, batch.days.length);
+            return MesoImportData(
+              name: batch.name,
+              numWeeks: batch.numWeeks,
+              days: [...left.days, ...right.days],
+            );
+          } catch (_) {
+            if (attempt == 2) rethrow;
           }
-          final text = await _chat(
-            apiUrl,
-            prompt,
-            onReasoning: attempt == 0 ? onReasoning : null,
-            stage: 'fix',
-            attempt: attempt,
-            schema: strictOutputs ? _fixSchema(data) : null,
-            validate: (text) => _parseFixedPlan(text, data, catalog),
-          );
-          result = _parseFixedPlan(text, data, catalog);
-        } catch (_) {
-          if (attempt == 2) rethrow;
         }
+
+        return result!;
       }
 
-      final fixed = _mergeFixedDays(data, result!);
+      final fixed = _mergeFixedDays(data, await fixBatch(data));
 
       // Re-validate
       final volAdvisories = VolumeValidator.validate(
@@ -815,6 +836,16 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
         : value;
 
     Never reject(int status, String body) {
+      // A smaller prompt is needed even when structured output is supported.
+      if (metrics['stage'] == 'fix' &&
+          (status == 413 ||
+              (status == 400 &&
+                  RegExp(
+                    r'context[_ ](size|window|length)|exceed_context|prompt (is )?too long|n_ctx',
+                    caseSensitive: false,
+                  ).hasMatch(body)))) {
+        throw _FixContextLimit();
+      }
       if (options.isNotEmpty &&
           (status == 400 || status == 422 || status == 501)) {
         throw _UnsupportedInferenceOptions();
@@ -1606,8 +1637,7 @@ $csvLines''';
         'STRENGTH — maximal force; prioritise heavy compound movements',
       'hypertrophy' =>
         'HYPERTROPHY — muscle size; moderate–high volume, varied rep ranges',
-      _ =>
-        'MIX — balanced strength + hypertrophy; compounds heavy, accessories moderate volume',
+      _ => 'MIX — balanced strength + hypertrophy; compounds heavy, accessories moderate volume',
     };
 
     final sportSection = sportContext.trim().isEmpty
@@ -2406,3 +2436,7 @@ class LlmException implements Exception {
 }
 
 class _UnsupportedInferenceOptions implements Exception {}
+
+class _FixContextLimit extends LlmException {
+  _FixContextLimit() : super('Plan fix exceeds the inference context window.');
+}
