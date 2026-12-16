@@ -614,6 +614,7 @@ Return the COMPLETE plan. All ${data.days.length} days MUST appear in the respon
 - numWeeks: ${data.numWeeks} — DO NOT change this value.
 - Each training day MUST return the same number of exercises as listed above (or more if adding). Do NOT delete exercises without a direct replacement.
 - Adjust sets/reps to fix volume issues.
+- Preserve unaffected effort targets. When correcting effort, progress RIR mainly on demanding lifts and keep low-fatigue accessories at 0–1 RIR outside deloads unless constraints require otherwise.
 - Change exercises if necessary to address balance or SAID principle issues.
 
 Respond with JSON only — no markdown, no commentary.
@@ -1889,7 +1890,7 @@ Primary compound(s) for this day: $primaryStr''';
             ex.weekTargets.where((t) => t.weekIdx == 0).firstOrNull ??
             ex.weekTargets.firstOrNull;
         final setsReps = w0 != null
-            ? '${w0.reps.length}×${w0.reps.isNotEmpty ? w0.reps.first : "?"}@RIR${w0.rir.isNotEmpty ? w0.rir.first : "?"}'
+            ? _effortSummary(w0)
             : '';
         sb.writeln(
           '  ${ex.name} (${ex.muscleGroup})${setsReps.isNotEmpty ? " — W1: $setsReps" : ""}',
@@ -1956,9 +1957,11 @@ WEEKLY VOLUME: $weeklyVolume
 - Use the per-muscle ${compactGeneration ? "starting" : '"remaining"'} set budget from the DAY BRIEF as a rough guide, not a hard target.
 - COMPOUND OVERLAP RULE: if a pulling compound (row, pull-up, chin-up) covers back across 3+ sets this week, biceps DO NOT need dedicated curls unless there is a specific gap. If an RDL or squat covers hamstrings/glutes across 3+ sets, do not force leg curls or hip thrusts on the same day. Add isolation only for muscles with a genuine stimulus gap after compounds are placed.
 
-${strictOutputs ? '''═══ PROGRESSION ═══
-RIR is reps in reserve. Choose targets that match the lift, goal, experience, and recovery demands. Keep technique and repeatability as priorities for primary compounds. Use 0 RIR selectively where appropriate, such as an explicitly requested test or a suitable isolation exercise.
-Progress can come from load, reps, sets, technique, or planned effort. Fixed reps and RIR across weeks are valid when load is intended to progress. Allow recovery weeks and repeatable targets. Add sets when the additional volume addresses a goal and the lifter can recover from it.''' : '''═══ RIR PROGRESSION — PRIMARY DRIVER ═══
+${!_legacyCompactPrompt ? '''═══ PROGRESSION ═══
+Prescribe reps in reserve (RIR) per exercise and set according to systemic fatigue. Avoid one RIR for the whole session. Respect explicit effort targets, recovery limits, tests and deloads.
+- Systemically demanding lifts (squats, deadlifts, heavy presses): use RIR progression across training weeks, typically starting at 2–3 and working toward 1. Leave enough reserve for repeatable technique. Set top and back-off effort independently.
+- Low-fatigue accessories (curls, lateral raises, pushdowns): stay at 0–1 RIR from the first training week. For example, use 1, 1, 0 across three sets when technical failure is appropriate. Progress reps or load while keeping effort stable.
+Add sets when the additional volume addresses a goal and the lifter can recover from it.''' : '''═══ RIR PROGRESSION — PRIMARY DRIVER ═══
 RIR = reps in reserve (0 = failure, 1 = one rep left). Proximity to failure is the primary hypertrophy driver — the RIR arc across weeks is more important than hitting a specific set count.
 $legacyRirNote
 Progressive overload: each week show a rep increase OR an RIR decrease (or both). NEVER keep reps AND rir identical across consecutive normal weeks — progression is mandatory.
@@ -2183,7 +2186,7 @@ TASK: Identify up to 5 issues. Check only:
 1. Constraint honoring — only flag missing items the description EXPLICITLY names. Do NOT flag a missing 1RM/max test/AMRAP/peaking week unless the description literally requests one.
 2. Sport specificity — SAID principle misapplied for stated sport (skip if sportContext is general/empty)
 3. Volume — flagrant MEV/MRV violation vs stated goal (not minor deviations)
-4. ${strictOutputs ? 'Progression — flag changes that conflict with a stated progression goal or recovery constraint. Allow stable reps and RIR when load can progress.' : 'Progression — reps/RIR flat or regresses across consecutive normal (non-deload) weeks'}
+4. ${!_legacyCompactPrompt ? 'Progression — flag a blanket session RIR that ignores differences in systemic fatigue. Expect effort progression mainly on demanding lifts. Allow stable 0–1 RIR on low-fatigue accessories and progression via load. Respect explicit constraints and deloads.' : 'Progression — reps/RIR flat or regresses across consecutive normal (non-deload) weeks'}
 
 Frame issues at mesocycle scope. Only name specific weeks when the issue is week-specific (e.g., a progression break between W2→W3).
 
@@ -2234,6 +2237,14 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
         .toList();
   }
 
+  // Legacy compact checkpoints use a hash of the original prompt text.
+  bool get _legacyCompactPrompt => compactGeneration && !strictOutputs;
+
+  String _effortSummary(ImportWeekTarget t) {
+    if (!_legacyCompactPrompt) return '${t.reps}@RIR${t.rir}';
+    return '${t.reps.length}×${t.reps.isNotEmpty ? t.reps.first : '?'}@RIR${t.rir.isNotEmpty ? t.rir.first : '?'}';
+  }
+
   String _serializePlanForCritic(MesoImportData data) {
     final sb = StringBuffer();
     for (final day in data.days) {
@@ -2246,7 +2257,7 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
         final targets = ex.weekTargets
             .map(
               (t) =>
-                  'W${t.weekIdx + 1}: ${t.reps.length}×${t.reps.isNotEmpty ? t.reps.first : '?'}@RIR${t.rir.isNotEmpty ? t.rir.first : '?'}',
+                  'W${t.weekIdx + 1}: ${_effortSummary(t)}',
             )
             .join(', ');
         sb.writeln('  ${ex.name} (${ex.muscleGroup}) — $targets');

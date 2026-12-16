@@ -548,6 +548,11 @@ void main() {
         requests[2]['messages'][0]['content'],
         contains('reviewing a generated mesocycle'),
       );
+      expect(
+        requests[1]['messages'][0]['content'],
+        contains('0–1 RIR from the first training week'),
+      );
+      expect(requests[2]['messages'][0]['content'], contains('@RIR[3, 3, 2]'));
       expect(result.name, 'Test plan');
       expect(result.days.first.exercises.single.weekTargets[0].reps, [8, 8, 6]);
       expect(result.days.first.exercises.single.weekTargets[0].rir, [3, 3, 2]);
