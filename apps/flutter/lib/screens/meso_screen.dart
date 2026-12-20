@@ -89,7 +89,46 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     final weekLabel = currentWeek == null
         ? '${meso.numWeeks} WEEKS'
         : 'WEEK ${currentWeek + 1} OF ${meso.numWeeks}';
-    return SingleChildScrollView(
+    Widget pane([_MesoViz? fixedView]) => _planPane(
+      p,
+      meso,
+      topPad,
+      bottomPad,
+      currentWeek,
+      weekLabel,
+      fixedView,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 800) return pane();
+        return Row(
+          children: [
+            Expanded(child: pane(_MesoViz.calendar)),
+            VerticalDivider(
+              width: 1,
+              color: p.borderStrong,
+              indent: 24,
+              endIndent: 24,
+            ),
+            Expanded(child: pane(_MesoViz.timeline)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _planPane(
+    SGPalette p,
+    Mesocycle meso,
+    double topPad,
+    double bottomPad,
+    int? currentWeek,
+    String weekLabel,
+    _MesoViz? fixedView,
+  ) {
+    final view = fixedView ?? _viz;
+    final scrollView = SingleChildScrollView(
+      primary: fixedView == null ? null : false,
       padding: EdgeInsets.only(bottom: bottomPad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,45 +212,76 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
           const SizedBox(height: 16),
           Padding(
             padding: _screenInsets,
-            child: SGToggle(
-              first: (_MesoViz.calendar, 'Calendar'),
-              second: (_MesoViz.timeline, 'Timeline'),
-              selected: _viz,
-              onChanged: (v) => setState(() => _viz = v),
-            ),
+            child: fixedView != null
+                ? Text(
+                    view == _MesoViz.calendar ? 'Calendar' : 'Timeline',
+                    style: SGText.display(22, color: p.text),
+                  )
+                : SGToggle(
+                    first: (_MesoViz.calendar, 'Calendar'),
+                    second: (_MesoViz.timeline, 'Timeline'),
+                    selected: _viz,
+                    onChanged: (v) => setState(() => _viz = v),
+                  ),
           ),
           const SizedBox(height: 16),
-          if (_viz == _MesoViz.calendar) ...[
+          if (view == _MesoViz.calendar) ...[
             _CalendarView(meso: meso, onOpenLog: widget.onOpenLog),
             if (currentWeek != null)
               _WeeklyVolume(meso: meso, weekIdx: currentWeek),
           ] else
             _TimelineView(meso: meso),
-          const SizedBox(height: 20),
-          Padding(
-            padding: _screenInsets,
-            child: Column(
-              children: [
-                SGButton.solid(
-                  label: "Today's Session →",
-                  color: p.text,
-                  fullWidth: true,
-                  onTap: () => widget.onOpenLog(null),
-                ),
-                const SizedBox(height: 8),
-                SGButton.ghost(
-                  label: '+ Add week',
-                  color: p.textDim,
-                  fullWidth: true,
-                  onTap: () => _addWeek(meso),
-                ),
-              ],
+          if (fixedView != _MesoViz.timeline) ...[
+            const SizedBox(height: 20),
+            Padding(
+              padding: _screenInsets,
+              child: Column(
+                children: [
+                  SGButton.soft(
+                    label: "Today's Session →",
+                    color: p.text,
+                    fullWidth: true,
+                    onTap: () => widget.onOpenLog(null),
+                  ),
+                  const SizedBox(height: 8),
+                  SGButton.ghost(
+                    label: '+ Add week',
+                    color: p.textDim,
+                    fullWidth: true,
+                    onTap: () => _addWeek(meso),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          Center(child: _SettingsRow(meso: meso)),
+            const SizedBox(height: 20),
+            Center(child: _SettingsRow(meso: meso)),
+          ],
         ],
       ),
+    );
+    if (fixedView == _MesoViz.timeline) return scrollView;
+    return Column(
+      children: [
+        Expanded(child: scrollView),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad),
+          child: SGButton.solid(
+            label: 'View block report',
+            fullWidth: true,
+            onTap: () {
+              if (fixedView == _MesoViz.calendar) {
+                ref.read(tabIndexProvider.notifier).state = 2;
+                return;
+              }
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => BlockReportScreen(meso: meso),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -388,7 +458,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                         onTap: toggleDeload,
                         child: SizedBox(
                           width: _weekLabelWidth,
-                          height: 36,
+                          height: 44,
                           child: Center(
                             child: Text(
                               'W${weekIdx + 1}${isDeload ? ' D' : ''}',
@@ -434,11 +504,12 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                               '${sessionExists ? 'sets logged' : group.label}'
                               '${isDeload ? ', deload' : ''}',
                           child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
                             onTap: () => widget.onOpenLog(
                               DayKey(widget.meso.id, weekIdx, dayIdx),
                             ),
                             child: SizedBox(
-                              height: 36,
+                              height: 44,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 3,
@@ -505,34 +576,31 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
           const SizedBox(height: 8),
           Consumer(
             builder: (context, ref, _) {
-              final usedSplits = <String, Color>{};
-
-              for (var d = 0; d < 7; d++) {
-                final group = calendarGroups[(0, d)];
-
-                if (group != null && group != MuscleGroup.rest) {
-                  final daySettingsAsync = ref.watch(
-                    programDayProvider(ProgramDayKey(widget.meso.id, d)),
-                  );
-                  final labelText =
-                      daySettingsAsync.value?.label ?? group.label;
-
-                  if (!usedSplits.containsKey(labelText)) {
-                    usedSplits[labelText] = group.color;
-                  }
+              final usedSplits = <(String, Color)>{};
+              for (final entry in calendarGroups.entries) {
+                final (week, day) = entry.key;
+                final group = entry.value;
+                if (_locallyDeletedWeeks.contains(week) ||
+                    group == MuscleGroup.rest) {
+                  continue;
                 }
+                final settings = ref.watch(
+                  programDayProvider(ProgramDayKey(widget.meso.id, day)),
+                );
+                usedSplits.add((
+                  settings.value?.label ?? group.label,
+                  group.color,
+                ));
               }
-
               if (usedSplits.isEmpty) return const SizedBox.shrink();
-
-              final sortedSplits = usedSplits.entries.toList()
-                ..sort((a, b) => a.key.compareTo(b.key));
+              final sortedSplits = usedSplits.toList()
+                ..sort((a, b) => a.$1.compareTo(b.$1));
 
               return Wrap(
                 spacing: 12,
                 runSpacing: 6,
                 children: [
-                  for (final entry in sortedSplits)
+                  for (final (label, color) in sortedSplits)
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -541,14 +609,11 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                           height: 8,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: entry.value,
+                            color: color,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          entry.key,
-                          style: SGText.mono(10, color: p.textDim),
-                        ),
+                        Text(label, style: SGText.mono(10, color: p.textDim)),
                       ],
                     ),
                 ],
