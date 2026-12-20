@@ -345,7 +345,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: p.surface,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(SGRadius.card),
                       border: Border.all(color: p.border),
                     ),
                     child: Column(
@@ -503,7 +503,7 @@ class _MesoPicker extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: p.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(color: p.border, width: 0.5),
         ),
         child: Row(
@@ -559,7 +559,7 @@ class _OptionTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: selected ? p.accent.withValues(alpha: 0.10) : p.chipBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(
             color: selected
                 ? p.accent.withValues(alpha: 0.35)

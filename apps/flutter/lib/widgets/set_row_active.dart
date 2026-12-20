@@ -199,7 +199,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           decoration: BoxDecoration(
             color: p.surface,
             border: Border.all(color: p.border),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(SGRadius.card),
           ),
           child: Padding(
             padding: const EdgeInsets.all(10),
@@ -521,7 +521,7 @@ class _SetComparison extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
         decoration: BoxDecoration(
           color: p.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(
             color: emphasized
                 ? Color.lerp(p.borderStrong, p.accent, .5)!
@@ -593,7 +593,7 @@ class _SetRowTransitionState extends State<SetRowTransition> {
       Widget decorate(Color? color, Widget? editor) => DecoratedBox(
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(SGRadius.card),
         ),
         child: editor,
       );

@@ -218,7 +218,7 @@ class _ResultsView extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: p.success.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(color: p.success.withValues(alpha: 0.3), width: 0.5),
         ),
         child: Row(
@@ -242,7 +242,7 @@ class _ResultsView extends StatelessWidget {
         width: double.infinity,
         decoration: BoxDecoration(
           color: p.warn.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(color: p.warn.withValues(alpha: 0.3), width: 0.5),
         ),
         child: Theme(

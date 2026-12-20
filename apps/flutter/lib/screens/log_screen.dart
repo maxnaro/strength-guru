@@ -1335,7 +1335,7 @@ class _WorkoutSurface extends StatelessWidget {
       color: p.surface,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: p.border),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(SGRadius.card),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,

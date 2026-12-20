@@ -116,7 +116,7 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
                   ),
                   decoration: BoxDecoration(
                     color: p.accent.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(SGRadius.card),
                   ),
                   child: Row(
                     children: [
@@ -143,7 +143,7 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: p.inputBg,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(SGRadius.card),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

@@ -498,7 +498,7 @@ class _ReasoningBoxState extends State<_ReasoningBox> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: p.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(SGRadius.card),
               border: Border.all(color: p.border, width: 0.5),
             ),
             child: Markdown(
@@ -579,7 +579,7 @@ class _ErrorView extends StatelessWidget {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(SGRadius.card),
                         border: Border.all(color: palette.border, width: 0.5),
                       ),
                       child: SingleChildScrollView(
