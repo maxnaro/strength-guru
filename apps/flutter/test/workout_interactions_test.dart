@@ -15,6 +15,7 @@ Future<void> showSet(
   double scale = 1,
   bool reduced = false,
   bool perHand = false,
+  int targetReps = 6,
   SetEntry? savedEntry,
   SetEntry? previous,
   VoidCallback? cancel,
@@ -43,7 +44,7 @@ Future<void> showSet(
                     setCount: 4,
                     exerciseId: 'dips',
                     sessionId: null,
-                    targetReps: 6,
+                    targetReps: targetReps,
                     targetRir: 2,
                     suggestedWeight: null,
                     initialEntry: savedEntry,
@@ -95,6 +96,37 @@ void main() {
       tester.getTopLeft(find.text('TARGET')).dx,
       lessThan(tester.getTopLeft(find.text('LAST SESSION')).dx),
     );
+  });
+
+  testWidgets('actual values never replace the prescribed load, reps or RIR', (
+    tester,
+  ) async {
+    final saved = <(double?, int, int)>[];
+    await showSet(
+      tester,
+      targetReps: 11,
+      perHand: true,
+      previous: SetEntry(
+        id: 'previous',
+        sessionId: 'previous-session',
+        exerciseId: 'dips',
+        setIndex: 0,
+        weight: 32,
+        reps: 10,
+        rir: 3,
+        done: true,
+      ),
+      save: (weight, reps, rir) async => saved.add((weight, reps, rir)),
+    );
+    await tester.enterText(field('kg per hand'), '27.5');
+    await tester.enterText(field('Reps'), '9');
+    await tester.enterText(field('RIR'), '1');
+    await tester.pumpAndSettle();
+    expect(find.text('32 kg × 11 · 2 RIR'), findsOneWidget);
+    expect(find.text('32 kg × 10 · 3 RIR'), findsOneWidget);
+    await tester.tap(action('Log set 1'));
+    await tester.pumpAndSettle();
+    expect(saved, [(27.5, 9, 1)]);
   });
 
   testWidgets('a saved-set edit can be cancelled without writing', (

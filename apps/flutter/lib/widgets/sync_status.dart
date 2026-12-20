@@ -31,6 +31,7 @@ class SyncStatus extends ConsumerWidget {
         if (compact) {
           final p = pal(context);
           return Semantics(
+            container: true,
             button: true,
             label: label,
             excludeSemantics: true,

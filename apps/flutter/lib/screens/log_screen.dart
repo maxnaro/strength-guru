@@ -670,7 +670,12 @@ class _DayView extends ConsumerWidget {
             Expanded(
               child: Text('CURRENT EXERCISE', style: _eyebrow(p.textDim)),
             ),
-            const Flexible(child: SyncStatus(compact: true)),
+            const Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SyncStatus(compact: true),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 6),
@@ -953,7 +958,7 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
             color: active
                 ? group.color
                 : group.tint(Theme.of(context).brightness),
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(SGRadius.card),
             border: Border.all(
               color: active ? Colors.transparent : p.border,
               width: 0.5,
@@ -1011,24 +1016,28 @@ class _SessionHeader extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: InkWell(
-            onTap: chooseDay,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      'WEEK ${day.weekIdx + 1} · ${days[day.dayIdx]}',
-                      style: SGText.body(
-                        11,
-                        weight: FontWeight.w800,
-                        color: p.text,
-                      ).copyWith(letterSpacing: 1),
+          child: Semantics(
+            container: true,
+            button: true,
+            child: InkWell(
+              onTap: chooseDay,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'WEEK ${day.weekIdx + 1} · ${days[day.dayIdx]}',
+                        style: SGText.body(
+                          11,
+                          weight: FontWeight.w800,
+                          color: p.text,
+                        ).copyWith(letterSpacing: 1),
+                      ),
                     ),
-                  ),
-                  Icon(Icons.expand_more, size: 16, color: p.textDim),
-                ],
+                    Icon(Icons.expand_more, size: 16, color: p.textDim),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1037,7 +1046,11 @@ class _SessionHeader extends StatelessWidget {
           Text(count!, style: SGText.body(12, color: p.textDim)),
         const SizedBox(width: 8),
         if (MediaQuery.sizeOf(context).width < 900)
-          const ThemePicker(compact: true),
+          Semantics(
+            container: true,
+            button: true,
+            child: const ThemePicker(compact: true),
+          ),
       ],
     );
   }
@@ -1249,11 +1262,7 @@ class _ExerciseCard extends ConsumerWidget {
                 children: [
                   Text(
                     group.label.toUpperCase(),
-                    style: _eyebrow(
-                      Theme.of(context).brightness == Brightness.dark
-                          ? group.color
-                          : Color.lerp(group.color, Colors.black, .55)!,
-                    ),
+                    style: _eyebrow(p.readableGroupColor(group.color)),
                   ),
                   const SizedBox(height: 4),
                   Text(

@@ -292,6 +292,9 @@ class SGPalette extends ThemeExtension<SGPalette> {
   final Color inputBg;
   final Color railBg;
 
+  Color readableGroupColor(Color source) =>
+      _readableAccent(source, text, [bg, surface]);
+
   Color get onAccent => contrastForeground(accent);
 
   factory SGPalette.fromAppearance(

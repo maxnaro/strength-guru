@@ -225,7 +225,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Flexible(
+                    Expanded(
                       child: Text(
                         _restoredDraft ? 'DRAFT RESTORED' : 'ACTUAL',
                         style: SGText.mono(
@@ -564,7 +564,7 @@ class _SetComparison extends StatelessWidget {
                 12,
                 weight: FontWeight.w800,
                 ls: 1.44,
-                color: tint ?? p.textDim,
+                color: tint == null ? p.textDim : p.readableGroupColor(tint!),
               ),
             ),
             const SizedBox(height: 4),

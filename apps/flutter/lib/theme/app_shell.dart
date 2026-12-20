@@ -116,9 +116,24 @@ class ThemePicker extends StatelessWidget {
             AppShell.editAppearance(context);
         }
       },
-      icon: compact ? Icon(Icons.circle, size: 14, color: p.accent) : null,
+
       child: compact
-          ? null
+          ? Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: p.surface,
+                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(SGRadius.card),
+              ),
+              child: Icon(
+                Theme.of(context).brightness == Brightness.dark
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
+                size: 17,
+                color: p.text,
+              ),
+            )
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               child: Row(
@@ -128,6 +143,7 @@ class ThemePicker extends StatelessWidget {
                   Icon(Icons.circle, size: 14, color: p.accent),
                   Text(
                     'Theme',
+                    semanticsLabel: '',
                     style: SGText.body(14, weight: FontWeight.w700),
                   ),
                 ],
