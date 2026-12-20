@@ -75,12 +75,6 @@ flutter:
   assets:
     - assets/images/
   fonts:
-    - family: Archivo
+    - family: Manrope
       fonts:
-        - asset: assets/fonts/Archivo.ttf
-    - family: InterTight
-      fonts:
-        - asset: assets/fonts/InterTight.ttf
-    - family: JetBrainsMono
-      fonts:
-        - asset: assets/fonts/JetBrainsMono.ttf
+        - asset: assets/fonts/Manrope.ttf

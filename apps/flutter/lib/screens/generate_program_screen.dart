@@ -14,6 +14,7 @@ import '../services/llm_service.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
+import '../theme/sg_list.dart';
 import 'athlete_profile_screen.dart';
 import '../widgets/training_preferences.dart';
 
@@ -260,8 +261,27 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Tell us how you like to train, what equipment you have and any exercises to avoid.',
+                    'Include your equipment, schedule and any exercises to avoid.',
                     style: SGText.body(14, color: p.textDim),
+                  ),
+                  const SizedBox(height: 16),
+                  SGPanel(
+                    child: Row(
+                      spacing: 10,
+                      children: [
+                        Icon(
+                          Icons.rate_review_outlined,
+                          color: p.accent,
+                          size: 18,
+                        ),
+                        Expanded(
+                          child: Text(
+                            'You can review and edit each day before saving.',
+                            style: SGText.body(13, color: p.text),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 24),
                   if (_mesocycles.isNotEmpty) ...[
@@ -316,7 +336,8 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                   TrainingPreferences(
                     experience: _experience,
                     goal: _goal,
-                    onExperienceChanged: (v) => _updateDraft(() => _experience = v),
+                    onExperienceChanged: (v) =>
+                        _updateDraft(() => _experience = v),
                     onGoalChanged: (v) => _updateDraft(() => _goal = v),
                   ),
                   const SizedBox(height: 24),

@@ -80,8 +80,8 @@ test('redirects retired workout routes to the workout log', async ({ page, baseU
     await page.goto(`/${retired}?week=0&day=0`);
     await enableFlutterSemantics(page);
     await expect(page).toHaveURL(new URL('/?week=0&day=0', baseURL).toString());
-    await expect(page.getByRole('button', { name: 'LOG', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'MESO', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Workout', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Plan', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^(TODAY|HISTORY)$/ })).toHaveCount(0);
   }
 });
@@ -107,8 +107,8 @@ test('owners create, copy, and revoke invitations and an invited guest opens a s
   }
   await page.getByRole('button', { name: 'Revoke invitation', exact: true }).first().click();
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
-  await expect(page.getByText(/^revoked ·/).or(
-    page.getByRole('group', { name: /^revoked ·/ }),
+  await expect(page.getByText(/Revoked/).or(
+    page.getByRole('group', { name: /Revoked/ }),
   ).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy invitation link' })).toHaveCount(0);
 

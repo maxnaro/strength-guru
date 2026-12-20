@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../providers.dart';
+import '../services/api.dart';
+import '../theme/sg_atoms.dart';
+import '../theme/sg_list.dart';
+import '../theme/tokens.dart';
+import '../widgets/about_sheet.dart';
+import '../widgets/ai_jobs_sheet.dart';
+import '../widgets/sync_status.dart';
+import '../widgets/brand_mark.dart';
+
+class AccountProfileScreen extends ConsumerStatefulWidget {
+  const AccountProfileScreen({
+    super.key,
+    required this.onAppearance,
+    required this.onInvitations,
+    this.signOut,
+  });
+
+  final VoidCallback onAppearance;
+  final VoidCallback onInvitations;
+  final VoidCallback? signOut;
+
+  @override
+  ConsumerState<AccountProfileScreen> createState() =>
+      _AccountProfileScreenState();
+}
+
+class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
+  String _version = '…';
+
+  @override
+  void initState() {
+    super.initState();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _version = info.version);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    final owner = ref.watch(accountOwnerProvider);
+    final sync = ref.watch(syncClientProvider);
+    return StreamBuilder<void>(
+      stream: sync?.events.stream,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(title: const Text('Profile')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            SGPanel(
+              child: Row(
+                spacing: 12,
+                children: [
+                  const BrandMark(height: 45),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Your account',
+                          style: SGText.display(19, color: p.text),
+                        ),
+                        Text(
+                          sync?.connected == true
+                              ? 'Server connected'
+                              : 'Saved on this device',
+                          style: SGText.body(14, color: p.textDim),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (sync != null)
+                    SGChip(
+                      owner ? 'Owner' : 'Member',
+                      tone: owner ? ChipTone.accent : ChipTone.neutral,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            _heading('PREFERENCES', p.textFaint),
+            SGListItem(
+              title: 'Appearance',
+              subtitle: 'Dark, light or system',
+              trailing: Icon(Icons.chevron_right, color: p.textDim),
+              onTap: widget.onAppearance,
+            ),
+            const SizedBox(height: 24),
+            if (sync != null) _heading('ACCOUNT', p.textFaint),
+            if (sync != null)
+              SGListItem(
+                title: 'Invitations',
+                subtitle: owner
+                    ? 'Manage private invitation links'
+                    : 'Owner access required',
+                trailing: Icon(Icons.chevron_right, color: p.textDim),
+                onTap: widget.onInvitations,
+              ),
+            if (sync != null) ...[
+              SGListItem(
+                title: 'Sync and pending changes',
+                subtitle: sync.conflicts > 0
+                    ? '${sync.conflicts} changes need review'
+                    : sync.pending > 0
+                    ? '${sync.pending} changes waiting to sync'
+                    : sync.connected
+                    ? 'All changes synced'
+                    : 'Offline · saved on this device',
+                trailing: Icon(Icons.chevron_right, color: p.textDim),
+                onTap: () => showSyncReview(context, ref),
+              ),
+              SGListItem(
+                title: 'Saved jobs',
+                subtitle: 'Review drafts and generation results',
+                trailing: Icon(Icons.chevron_right, color: p.textDim),
+                onTap: () => showSGSheet<void>(
+                  context,
+                  maxHeightFraction: .72,
+                  child: const AiJobsSheet(),
+                ),
+              ),
+            ],
+            const SizedBox(height: 24),
+            _heading('ABOUT', p.textFaint),
+            SGListItem(
+              title: 'About Strength Guru',
+              subtitle: 'Backup, restore · Version $_version',
+              trailing: Icon(Icons.chevron_right, color: p.textDim),
+              onTap: () =>
+                  showSGSheet<void>(context, child: const AboutSheet()),
+            ),
+            if (widget.signOut != null) ...[
+              const SizedBox(height: 24),
+              SGButton.ghost(
+                label: 'Sign out',
+                color: p.warn,
+                fullWidth: true,
+                onTap: widget.signOut,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _heading(String label, Color color) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(label, style: SGText.mono(10, color: color, ls: 1.2)),
+  );
+}

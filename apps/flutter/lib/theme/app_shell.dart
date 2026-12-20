@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+
+import '../platform/appearance_store.dart';
+import 'appearance.dart';
+import 'tokens.dart';
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.home, this.messengerKey});
+
+  final Widget home;
+  final GlobalKey<ScaffoldMessengerState>? messengerKey;
+
+  static _AppShellState _of(BuildContext context) =>
+      context.findAncestorStateOfType<_AppShellState>()!;
+
+  static Future<void> editAppearance(BuildContext context) async {
+    final state = _of(context);
+    final result = await showAppearance(
+      context,
+      state.appearance,
+      onPreview: state.preview,
+    );
+    if (result != null && state.mounted) state.save(result);
+  }
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  final _appearanceStore = AppearanceStore();
+  late SGAppearance appearance = _appearanceStore.initial;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppearance();
+  }
+
+  Future<void> _loadAppearance() async {
+    final initial = appearance;
+    final stored = await _appearanceStore.restore();
+    if (stored != null && mounted && identical(appearance, initial)) {
+      setState(() => appearance = stored);
+    }
+  }
+
+  @override
+  void dispose() {
+    _appearanceStore.dispose();
+    super.dispose();
+  }
+
+  void preview(SGAppearance value) {
+    if (mounted) setState(() => appearance = value);
+  }
+
+  Future<void> save(SGAppearance value) async {
+    preview(value);
+    try {
+      await _appearanceStore.write(value);
+    } catch (_) {
+      if (!mounted) return;
+      widget.messengerKey?.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text('Could not save the theme on this device.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = switch (appearance.mode) {
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.light => Brightness.light,
+      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    };
+    return MaterialApp(
+      title: 'Strength Guru',
+      color: appearance.paletteFor(brightness).bg,
+      scaffoldMessengerKey: widget.messengerKey,
+      theme: buildTheme(Brightness.light, appearance: appearance),
+      darkTheme: buildTheme(Brightness.dark, appearance: appearance),
+      themeMode: appearance.mode,
+      themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      home: widget.home,
+    );
+  }
+}
+
+class ThemePicker extends StatelessWidget {
+  const ThemePicker({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppShell._of(context);
+    return PopupMenuButton<ThemeMode>(
+      tooltip: 'Theme',
+      onSelected: (mode) => state.save(state.appearance.withMode(mode)),
+      icon: const Icon(Icons.contrast, size: 20),
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: ThemeMode.system, child: Text('Auto')),
+        PopupMenuItem(value: ThemeMode.light, child: Text('Light')),
+        PopupMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+      ],
+    );
+  }
+}

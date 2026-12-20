@@ -10,6 +10,7 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 import 'guide_sheet.dart';
+import 'brand_mark.dart';
 
 class ExercisePicker extends ConsumerStatefulWidget {
   final MuscleGroup defaultGroup;
@@ -246,7 +247,7 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
               ],
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: LoadingMark()),
           error: (err, _) => Text('Error: $err'),
         ),
       ],

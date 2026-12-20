@@ -5,6 +5,8 @@ void main() {
   group('safeReturnPath', () {
     test('keeps exact top-level app routes', () {
       expect(safeReturnPath('/today'), '/today');
+      expect(safeReturnPath('/progress'), '/progress');
+      expect(safeReturnPath('/profile'), '/profile');
       expect(safeReturnPath('/'), '/');
     });
 

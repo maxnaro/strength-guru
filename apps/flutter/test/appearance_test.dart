@@ -1,0 +1,149 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/theme/appearance.dart';
+import 'package:strength_guru/theme/sg_navigation.dart';
+import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/brand_mark.dart';
+
+void main() {
+  test('appearance preserves legacy mode and round-trips the source hex', () {
+    final prefs = <String, String?>{'sg-theme': 'light'};
+    final initial = SGAppearance.read((key) => prefs[key]);
+    expect(initial.mode, ThemeMode.light);
+    expect(initial.preset, SGThemePreset.charcoal);
+
+    final choice = initial
+        .withMode(ThemeMode.system)
+        .withPreset(SGThemePreset.gruvbox)
+        .withAccent(parseAccent('#101114'));
+    choice.write((key, value) => prefs[key] = value);
+    final saved = SGAppearance.read((key) => prefs[key]);
+    expect(prefs['sg-theme'], 'auto');
+    expect(saved.mode, ThemeMode.system);
+    expect(saved.preset, SGThemePreset.gruvbox);
+    expect(saved.customAccent, const Color(0xFF101114));
+    expect(saved.paletteFor(Brightness.dark).accent, isNot(saved.customAccent));
+    expect(parseAccent('10#1114'), isNull);
+  });
+
+  test('preset and custom accents meet contrast in both brightness modes', () {
+    for (final preset in SGThemePreset.values) {
+      for (final brightness in Brightness.values) {
+        for (final hex in [null, '000000', 'FFFFFF', '777777', 'FF0000']) {
+          final choice = SGAppearance(
+            preset: preset,
+            customAccent: hex == null ? null : parseAccent(hex),
+          );
+          final p = choice.paletteFor(brightness);
+          for (final surface in [p.bg, p.surface, p.chipBg]) {
+            expect(
+              contrastRatio(p.accent, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: '${preset.label}, ${brightness.name}, $hex',
+            );
+          }
+          expect(
+            contrastRatio(p.accent, p.onAccent),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets(
+    'appearance validates a custom accent and returns a saved draft',
+    (tester) async {
+      SGAppearance? saved;
+      final previews = <SGAppearance>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => saved = await showAppearance(
+                  context,
+                  const SGAppearance(),
+                  onPreview: previews.add,
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Ocean'));
+      await tester.tap(find.text('Ocean'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, '#123');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter six hex digits'), findsOneWidget);
+      await tester.enterText(field, '#A2C8FF');
+      await tester.pumpAndSettle();
+      final save = find.text('Save theme');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saved?.preset, SGThemePreset.ocean);
+      expect(saved?.customAccent, const Color(0xFFA2C8FF));
+      expect(previews.last, same(saved));
+    },
+  );
+
+  testWidgets('a long load rumbles briefly and respects reduced motion', (
+    tester,
+  ) async {
+    Widget mark(bool reduced) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: const Center(child: LoadingMark()),
+      ),
+    );
+    await tester.pumpWidget(mark(false));
+    final logo = find.byType(BrandMark);
+    final centre = tester.getCenter(logo);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(tester.getCenter(logo), isNot(centre));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getCenter(logo), centre);
+    await tester.pumpWidget(mark(true));
+    await tester.pump(const Duration(milliseconds: 1350));
+    expect(tester.getCenter(logo), centre);
+  });
+
+  testWidgets('both navigation layouts expose all four destinations', (
+    tester,
+  ) async {
+    for (final rail in [false, true]) {
+      final selected = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Scaffold(
+            body: rail
+                ? SGNavigationRail(currentIndex: 0, onTabChanged: selected.add)
+                : null,
+            bottomNavigationBar: rail
+                ? null
+                : SGTabBar(currentIndex: 0, onTabChanged: selected.add),
+          ),
+        ),
+      );
+      for (final (index, name) in [
+        'Workout',
+        'Plan',
+        'Progress',
+        'Profile',
+      ].indexed) {
+        await tester.tap(find.text(name));
+        expect(selected.last, index);
+      }
+    }
+  });
+}

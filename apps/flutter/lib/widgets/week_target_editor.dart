@@ -190,7 +190,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: SGButton.ghost(
-              label: 'Make all sets same as Set 1',
+              label: 'Match all sets to set 1',
               color: p.textDim,
               fullWidth: true,
               onTap: _saving
@@ -212,7 +212,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
         const SizedBox(height: 20),
         if (widget.hasLaterTargets != null) ...[
           SGButton.ghost(
-            label: 'Apply from this week →',
+            label: 'Apply from week ${widget.weekIdx + 1}',
             color: p.textDim,
             fullWidth: true,
             onTap: _saving ? null : () => _apply(forward: true),

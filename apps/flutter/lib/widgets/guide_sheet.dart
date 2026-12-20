@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/api.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
+import 'brand_mark.dart';
 
 class GuideSheet extends ConsumerStatefulWidget {
   final String exerciseName;
@@ -44,7 +45,7 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
                     'Could not load guides. You can still search YouTube.',
                     style: SGText.body(14, color: p.textDim),
                   );
-                if (!snapshot.hasData) return const CircularProgressIndicator();
+                if (!snapshot.hasData) return const LoadingMark();
                 return Column(
                   children: [
                     for (final video in snapshot.data!['videos'] as List)

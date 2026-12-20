@@ -11,9 +11,12 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 import '../widgets/week_target_editor.dart';
+import '../widgets/weekly_volume_bars.dart';
 
 class WeeklyReviewScreen extends ConsumerStatefulWidget {
-  const WeeklyReviewScreen({super.key, required this.meso});
+  const WeeklyReviewScreen({super.key, required this.meso, this.initialWeek});
+
+  final int? initialWeek;
 
   final Mesocycle meso;
 
@@ -39,7 +42,9 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       now.month,
       now.day,
     ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
-    _week = (days ~/ 7 - 1).clamp(0, meso.numWeeks - 1).toInt();
+    _week = (widget.initialWeek ?? (days ~/ 7 - 1))
+        .clamp(0, meso.numWeeks - 1)
+        .toInt();
     _review = _load();
   }
 
@@ -125,14 +130,23 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Weekly training review')),
+      appBar: AppBar(
+        title: Text(
+          Navigator.canPop(context) ? 'Weekly training review' : 'Progress',
+        ),
+      ),
       body: FutureBuilder<WeeklyReview>(
         future: _review,
         builder: (context, snapshot) {
           final review = snapshot.data;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
+              Text(
+                'Weekly volume',
+                style: SGText.display(24, color: pal(context).text),
+              ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: _week,
                 decoration: const InputDecoration(labelText: 'Review week'),
@@ -160,28 +174,12 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                   onTap: () => setState(() => _review = _load()),
                 )
               else if (review != null) ...[
-                Text(
-                  '${review.sets} of ${review.plannedSets} planned sets completed'
-                  ' · ${review.sessions} logged sessions',
-                ),
-                if (review.byGroup.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text(
-                      review.byGroup.entries
-                          .map(
-                            (item) =>
-                                '${item.key.label} ${item.value.completed}/${item.value.planned}',
-                          )
-                          .join(' · '),
-                      semanticsLabel: review.byGroup.entries
-                          .map(
-                            (item) =>
-                                '${item.key.label}, ${item.value.completed} completed, ${item.value.planned} planned',
-                          )
-                          .join('. '),
-                    ),
-                  ),
+                _volumeSummary(review),
+                if (review.byGroup.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  WeeklyVolumeBars(review: review),
+                ],
+                _sectionHeading('Training signals'),
                 if (review.sets == 0)
                   const SGListMessage(
                     'Log completed sets to start a weekly review.',
@@ -219,6 +217,57 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       ),
     );
   }
+
+  Widget _volumeSummary(WeeklyReview review) {
+    final p = pal(context);
+    final ratio = review.plannedSets == 0
+        ? 0.0
+        : (review.sets / review.plannedSets).clamp(0.0, 1.0);
+    return SGPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('${review.sets}', style: SGText.display(34, color: p.text)),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Text(
+                  ' / ${review.plannedSets} sets',
+                  style: SGText.body(14, color: p.textDim),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${(ratio * 100).round()}%',
+                style: SGText.mono(12, color: p.accentText),
+              ),
+            ],
+          ),
+          SGProgressRail(progress: ratio, color: p.accent),
+          Row(
+            children: [
+              Icon(Icons.calendar_month_outlined, size: 16, color: p.textDim),
+              const SizedBox(width: 6),
+              Text(
+                review.sessions == 1
+                    ? '1 logged session'
+                    : '${review.sessions} logged sessions',
+                style: SGText.body(13, color: p.textDim),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionHeading(String title) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 10),
+    child: Text(title, style: SGText.display(18, color: pal(context).text)),
+  );
 
   Widget _recommendationCard(ReviewRecommendation item) {
     final target = item.target;

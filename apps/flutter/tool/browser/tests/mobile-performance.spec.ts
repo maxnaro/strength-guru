@@ -29,7 +29,7 @@ test('mobile calendar and first saved set timings', async ({ page }) => {
   await log.click();
   await page.getByRole('button', { name: 'Log set 2', exact: true }).waitFor();
   const save = Math.round(performance.now() - saving);
-  await page.getByRole('button', { name: 'MESO', exact: true }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('button', { name: /^Week 1, Monday, sets logged/ }).waitFor({ state: 'attached' });
   console.log('Mobile timings (ms)', JSON.stringify({ cold, warm, edit, save }));
 });

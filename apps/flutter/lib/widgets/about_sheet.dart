@@ -62,12 +62,23 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
         ),
         const SizedBox(height: 24),
         SGButton.soft(
-          label: 'GitHub Repository',
+          label: 'Source code',
           leadingIcon: Icon(Icons.code, size: 18, color: p.accent),
           color: p.accent,
           fullWidth: true,
           onTap: () => launchUrl(
             Uri.parse(_repoUrl),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SGButton.soft(
+          label: 'Release notes',
+          leadingIcon: Icon(Icons.article_outlined, size: 18, color: p.accent),
+          color: p.accent,
+          fullWidth: true,
+          onTap: () => launchUrl(
+            Uri.parse('$_repoUrl/releases'),
             mode: LaunchMode.externalApplication,
           ),
         ),
@@ -100,6 +111,13 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        SGButton.ghost(
+          label: 'Open-source licences',
+          color: p.textDim,
+          fullWidth: true,
+          onTap: () => showLicensePage(context: context, applicationName: 'Strength Guru'),
         ),
         if (_isWorking) ...[
           const SizedBox(height: 16),

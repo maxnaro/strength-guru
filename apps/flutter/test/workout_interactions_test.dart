@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
@@ -13,14 +14,17 @@ Future<void> showSet(
   double width = 352,
   double scale = 1,
   bool reduced = false,
+  bool perHand = false,
+  SetEntry? savedEntry,
+  SetEntry? previous,
+  VoidCallback? cancel,
   Future<void> Function(double?, int, int)? save,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        suggestedSetProvider(
-          const PrevSetKey('dips', 0),
-        ).overrideWith((ref) => Stream.value(null)),
+        suggestedSetProvider(const PrevSetKey('dips', 0))
+            .overrideWith((ref) => Stream.value(previous)),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -40,6 +44,9 @@ Future<void> showSet(
                   targetReps: 6,
                   targetRir: 2,
                   suggestedWeight: null,
+                  initialEntry: savedEntry,
+                  perHand: perHand,
+                  onCancel: cancel,
                   group: MuscleGroup.chest,
                   onDraft: (_) {},
                   onLogSet: save ?? (_, _, _) async {},
@@ -59,6 +66,60 @@ Finder action(String label) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('compares the planned and previous set with per-hand weight', (
+    tester,
+  ) async {
+    final previous = SetEntry(
+      id: 'previous',
+      sessionId: 'previous-session',
+      exerciseId: 'dips',
+      setIndex: 0,
+      weight: 27.5,
+      reps: 5,
+      rir: 3,
+      done: true,
+    );
+    await showSet(tester, previous: previous, perHand: true);
+
+    expect(find.text('Target'), findsOneWidget);
+    expect(find.text('6 reps · 2 RIR'), findsOneWidget);
+    expect(find.text('Last session'), findsOneWidget);
+    expect(find.text('27.5 kg/hand · 5 reps · 3 RIR'), findsOneWidget);
+    expect(find.text('KG PER HAND'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Target')).dx,
+      lessThan(tester.getTopLeft(find.text('Last session')).dx),
+    );
+  });
+
+  testWidgets('a saved-set edit can be cancelled without writing', (
+    tester,
+  ) async {
+    var cancelled = false;
+    final saved = SetEntry(
+      id: 'saved',
+      sessionId: 'current-session',
+      exerciseId: 'dips',
+      setIndex: 0,
+      weight: 27.5,
+      reps: 6,
+      rir: 2,
+      done: true,
+    );
+    await showSet(
+      tester,
+      savedEntry: saved,
+      cancel: () => cancelled = true,
+      save: (_, _, _) async => fail('Cancelling must not save the edit.'),
+    );
+    await tester.tap(action('Increase REPS'));
+    await tester.pumpAndSettle();
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('27.5 kg · 6 reps · 2 RIR'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    expect(cancelled, isTrue);
+  });
+
   testWidgets('RIR stays in place and the chosen value is saved once', (
     tester,
   ) async {

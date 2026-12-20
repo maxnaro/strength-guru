@@ -66,7 +66,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await page.goto('/plan');
   await enableFlutterSemantics(page);
   await page.getByRole('button', { name: 'Zercher Focus', exact: true }).click();
-  await page.getByText('Generate from description', { exact: true }).click();
+  await page.getByRole('button', { name: /^Describe a plan/ }).click();
 
   const description = page.getByRole('textbox', { name: 'Program description' });
   await description.click();
@@ -80,7 +80,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Stubbed generation failure.');
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
 
-  const planName = page.getByRole('textbox', { name: 'Plan name' });
+  const planName = page.getByRole('textbox', { name: 'Plan name' }).and(page.locator('[aria-label]'));
   await expect(page.getByRole('button', { name: 'Fix with AI', exact: true })).toBeVisible();
   await planName.click();
   const nameInput = page.locator('input[autocorrect=on]:focus');
