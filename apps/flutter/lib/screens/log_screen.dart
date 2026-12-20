@@ -11,6 +11,8 @@ import '../db/queries.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
+import '../theme/app_shell.dart';
+import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
@@ -303,40 +305,6 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          _SessionHeader(
-            title:
-                ref
-                    .watch(
-                      programDayProvider(
-                        ProgramDayKey(meso.id, effective.dayIdx),
-                      ),
-                    )
-                    .value
-                    ?.label ??
-                '${(ref.watch(dayGroupProvider(effective)).value ?? MuscleGroup.rest).label} Session',
-            effective: effective,
-            topPad: topPad,
-            isToday:
-                today != null &&
-                effective.weekIdx == today.weekIdx &&
-                effective.dayIdx == today.dayIdx,
-            onTapToday: today == null
-                ? null
-                : () {
-                    _selectDay(
-                      today,
-                      WorkoutRoute.session(meso.isActive ? null : today),
-                    );
-                  },
-          ),
-          _DayPickerStrip(
-            meso: meso,
-            effective: effective,
-            onDaySelected: (weekIdx, dayIdx) {
-              final day = DayKey(meso.id, weekIdx, dayIdx);
-              if (day != effective) _selectDay(day, WorkoutRoute.session(day));
-            },
-          ),
           Expanded(
             child: PageView.builder(
               controller: _pageController,
@@ -354,6 +322,39 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                   meso: meso,
                   dayKey: pageKey,
                   bottomPad: bottomPad,
+                  topPad: topPad,
+                  chooseDay: () => showSGSheet<void>(
+                    context,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _DayPickerStrip(
+                          meso: meso,
+                          effective: pageKey,
+                          onDaySelected: (week, day) {
+                            Navigator.pop(context);
+                            final chosen = DayKey(meso.id, week, day);
+                            if (chosen != effective) {
+                              _selectDay(chosen, WorkoutRoute.session(chosen));
+                            }
+                          },
+                        ),
+                        if (today != null && today != pageKey)
+                          SGButton.ghost(
+                            label: 'Today',
+                            onTap: () {
+                              Navigator.pop(context);
+                              _selectDay(
+                                today,
+                                WorkoutRoute.session(
+                                  meso.isActive ? null : today,
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                   userActiveSet: pageKey == effective ? widget.route.set : null,
                   extraSetsBySlotId: _extras[pageKey] ?? const {},
                   drafts: _drafts.putIfAbsent(pageKey, () => {}),
@@ -461,6 +462,8 @@ class _DayView extends ConsumerWidget {
   final Mesocycle meso;
   final DayKey dayKey;
   final double bottomPad;
+  final double topPad;
+  final VoidCallback chooseDay;
   final ({String slotId, int setIndex})? userActiveSet;
   final Map<String, int> extraSetsBySlotId;
   final Map<(String, int), SetDraft> drafts;
@@ -489,6 +492,8 @@ class _DayView extends ConsumerWidget {
     required this.meso,
     required this.dayKey,
     required this.bottomPad,
+    required this.topPad,
+    required this.chooseDay,
     required this.userActiveSet,
     required this.extraSetsBySlotId,
     required this.drafts,
@@ -560,19 +565,25 @@ class _DayView extends ConsumerWidget {
         ? explicit
         : implicitActive;
 
+    final inset = MediaQuery.sizeOf(context).width <= 350 ? 12.0 : 20.0;
+    final padding = EdgeInsets.fromLTRB(
+      inset,
+      topPad + inset,
+      inset,
+      bottomPad,
+    );
     if (isRestDay) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Rest day', style: SGText.display(24, color: p.text)),
-            SGButton.ghost(
-              label: 'Next training day',
-              color: p.accent,
-              onTap: nextTrainingDay,
-            ),
-          ],
-        ),
+      return ListView(
+        padding: padding,
+        children: [
+          _SessionHeader(day: dayKey, chooseDay: chooseDay),
+          Text('Rest day', style: SGText.display(31, color: p.text)),
+          SGButton.ghost(
+            label: 'Next training day',
+            color: p.accent,
+            onTap: nextTrainingDay,
+          ),
+        ],
       );
     }
 
@@ -604,24 +615,33 @@ class _DayView extends ConsumerWidget {
     final logged = progress.nonNulls.length;
     final complete = implicitActive == null;
 
+    final title =
+        ref
+            .watch(programDayProvider(ProgramDayKey(meso.id, dayKey.dayIdx)))
+            .value
+            ?.label ??
+        items
+            .map((item) => MuscleGroupX.fromString(item.group).label)
+            .toSet()
+            .join(' & ');
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 6, 16, bottomPad),
+      padding: padding,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                complete ? 'Workout complete' : 'Workout progress',
-                style: SGText.body(13, weight: FontWeight.w700, color: p.text),
-              ),
-            ),
-            Text(
-              '$logged / ${progress.length} sets',
-              style: SGText.body(12, color: p.textDim),
-            ),
-          ],
+        _SessionHeader(
+          day: dayKey,
+          chooseDay: chooseDay,
+          count: '$logged / ${progress.length} sets',
         ),
-        const SizedBox(height: 7),
+        const SizedBox(height: 10),
+        Text(
+          complete ? 'Workout complete' : title,
+          style: SGText.display(31, color: p.text).copyWith(
+            height: 1.17,
+            letterSpacing: -1.4,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 12),
         Semantics(
           label: 'Workout progress',
           value: '$logged of ${progress.length} sets',
@@ -634,7 +654,7 @@ class _DayView extends ConsumerWidget {
                         ? Duration.zero
                         : const Duration(milliseconds: 240),
                     height: 4,
-                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(2),
                       color: color ?? p.railBg,
@@ -644,7 +664,16 @@ class _DayView extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 13),
+        Row(
+          children: [
+            Expanded(
+              child: Text('CURRENT EXERCISE', style: _eyebrow(p.textDim)),
+            ),
+            const Flexible(child: SyncStatus(compact: true)),
+          ],
+        ),
+        const SizedBox(height: 6),
         _ExerciseCard(
           key: ValueKey(selected.slot.id),
           item: selected,
@@ -682,15 +711,14 @@ class _DayView extends ConsumerWidget {
         ),
         if (otherItems.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text(
-            'Other exercises',
-            style: SGText.body(13, weight: FontWeight.w700, color: p.textDim),
-          ),
+          Text('OTHER EXERCISES', style: _eyebrow(p.textDim)),
           const SizedBox(height: 6),
           _WorkoutSurface(
             child: Column(
               children: [
-                for (final item in otherItems)
+                for (final item in otherItems) ...[
+                  if (item != otherItems.first)
+                    Divider(height: 1, color: p.border),
                   _ExerciseChoice(
                     item: item,
                     entries: entriesBySlot[item.slot.id] ?? const [],
@@ -698,6 +726,7 @@ class _DayView extends ConsumerWidget {
                     drafts: drafts,
                     onSelect: (index) => onActivate(item.slot.id, index),
                   ),
+                ],
               ],
             ),
           ),
@@ -952,21 +981,21 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
   }
 }
 
+TextStyle _eyebrow(Color color) => SGText.body(
+  12,
+  weight: FontWeight.w800,
+  color: color,
+).copyWith(letterSpacing: 1.2);
+
 class _SessionHeader extends StatelessWidget {
-  final String title;
-  final DayKey effective;
-  final double topPad;
-  final bool isToday;
-  final VoidCallback? onTapToday;
-
   const _SessionHeader({
-    required this.title,
-    required this.effective,
-    required this.topPad,
-    required this.isToday,
-    this.onTapToday,
+    required this.day,
+    required this.chooseDay,
+    this.count,
   });
-
+  final DayKey day;
+  final VoidCallback chooseDay;
+  final String? count;
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
@@ -979,32 +1008,37 @@ class _SessionHeader extends StatelessWidget {
       'Saturday',
       'Sunday',
     ];
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'WEEK ${effective.weekIdx + 1} · ${days[effective.dayIdx]}',
-                  style: SGText.body(
-                    11,
-                    weight: FontWeight.w800,
-                    color: p.textDim,
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: chooseDay,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'WEEK ${day.weekIdx + 1} · ${days[day.dayIdx]}',
+                      style: SGText.body(
+                        11,
+                        weight: FontWeight.w800,
+                        color: p.text,
+                      ).copyWith(letterSpacing: 1),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(title, style: SGText.display(27, color: p.text)),
-              ],
+                  Icon(Icons.expand_more, size: 16, color: p.textDim),
+                ],
+              ),
             ),
           ),
-          if (!isToday && onTapToday != null)
-            SGButton.ghost(label: 'Today', onTap: onTapToday),
-        ],
-      ),
+        ),
+        if (count != null)
+          Text(count!, style: SGText.body(12, color: p.textDim)),
+        const SizedBox(width: 8),
+        if (MediaQuery.sizeOf(context).width < 900)
+          const ThemePicker(compact: true),
+      ],
     );
   }
 }
@@ -1067,8 +1101,10 @@ class _ExerciseChoice extends StatelessWidget {
     final index = draftIndex ?? available.firstOrNull ?? 0;
     return ListTile(
       dense: true,
+      minTileHeight: 44,
+      horizontalTitleGap: 7,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-      leading: SGGroupDot(MuscleGroupX.fromString(item.group), size: 7),
+      leading: SGGroupDot(MuscleGroupX.fromString(item.group), size: 6),
       minLeadingWidth: 8,
       title: Text(
         item.name,
@@ -1159,7 +1195,15 @@ class _ExerciseCard extends ConsumerWidget {
     );
     final baseNumSets = target?.reps.length ?? 3;
     final editor = index == null
-        ? const SizedBox.shrink()
+        ? _WorkoutSurface(
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Text(
+                'Exercise complete · $numSets / $numSets sets',
+                style: SGText.body(15, weight: FontWeight.w800, color: p.text),
+              ),
+            ),
+          )
         : SetRowActive(
             key: ValueKey(index),
             setIndex: index,
@@ -1203,24 +1247,23 @@ class _ExerciseCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      SGGroupDot(group, size: 7),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          group.label.toUpperCase(),
-                          style: SGText.body(
-                            11,
-                            weight: FontWeight.w800,
-                            color: p.textDim,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    group.label.toUpperCase(),
+                    style: _eyebrow(
+                      Theme.of(context).brightness == Brightness.dark
+                          ? group.color
+                          : Color.lerp(group.color, Colors.black, .55)!,
+                    ),
                   ),
                   const SizedBox(height: 4),
-                  Text(exercise.name, style: SGText.display(24, color: p.text)),
+                  Text(
+                    exercise.name,
+                    style: SGText.display(24, color: p.text).copyWith(
+                      height: 1.12,
+                      letterSpacing: -1.32,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1237,6 +1280,16 @@ class _ExerciseCard extends ConsumerWidget {
                   value: onSwap,
                   child: Text('Swap ${exercise.name}'),
                 ),
+                for (final i in indexes)
+                  if (i != index && !completed.containsKey(i))
+                    PopupMenuItem(
+                      value: () => onActivate(i),
+                      child: SetRowInactive(
+                        setIndex: i,
+                        targetReps: _targetAt(target?.reps, i, 10),
+                        targetRir: _targetAt(target?.rir, i, 2),
+                      ),
+                    ),
                 PopupMenuItem(value: onAddSet, child: const Text('Add set')),
                 if (extraSets > 0 &&
                     entries.every(
@@ -1253,7 +1306,7 @@ class _ExerciseCard extends ConsumerWidget {
         const SizedBox(height: 12),
         SetRowTransition(animate: false, highlight: null, child: editor),
         ?rest,
-        for (final i in indexes)
+        for (final i in indexes.reversed)
           if (completed[i] case final entry? when i != index)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -1285,30 +1338,6 @@ class _ExerciseCard extends ConsumerWidget {
                 ),
               ),
             ),
-        if (indexes.any((i) => i != index && !completed.containsKey(i)))
-          ExpansionTile(
-            expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
-                ? AnimationStyle.noAnimation
-                : null,
-            tilePadding: EdgeInsets.zero,
-            title: Text(
-              'Upcoming sets',
-              style: SGText.body(13, color: p.textDim),
-            ),
-            children: [
-              for (final i in indexes)
-                if (i != index && !completed.containsKey(i))
-                  SetRowInactive(
-                    setIndex: i,
-                    targetReps: _targetAt(target?.reps, i, 10),
-                    targetRir: _targetAt(target?.rir, i, 2),
-                    onTap: () {
-                      _showEditor(context);
-                      onActivate(i);
-                    },
-                  ),
-            ],
-          ),
       ],
     );
   }

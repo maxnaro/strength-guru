@@ -821,6 +821,8 @@ class _ReviewViewState extends State<_ReviewView> {
   }
 }
 
+const double _importNameWidth = 130;
+
 class _ImportTimelineView extends StatelessWidget {
   final MesoImportData data;
   final SGPalette palette;
@@ -841,18 +843,24 @@ class _ImportTimelineView extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: SizedBox(
-        width: kTimelineNameColW + data.numWeeks * (kTimelineCellW + 2) + 60,
+        width:
+            _importNameWidth +
+            data.numWeeks *
+                (timelineCellWidth(context) + 2 * kTimelineCellMargin) +
+            60,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const SizedBox(width: kTimelineNameColW),
+                const SizedBox(width: _importNameWidth),
                 ...List.generate(
                   data.numWeeks,
                   (w) => Container(
-                    width: kTimelineCellW,
-                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                    width: timelineCellWidth(context),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: kTimelineCellMargin,
+                    ),
                     alignment: Alignment.center,
                     child: Text(
                       'W${w + 1}',
@@ -1086,7 +1094,7 @@ class _ImportTimelineRow extends StatelessWidget {
               ),
             ),
             child: SizedBox(
-              width: kTimelineNameColW,
+              width: _importNameWidth,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

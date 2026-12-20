@@ -12,7 +12,8 @@ import '../theme/tokens.dart';
 import 'ai_jobs_sheet.dart';
 
 class SyncStatus extends ConsumerWidget {
-  const SyncStatus({super.key});
+  const SyncStatus({super.key, this.compact = false});
+  final bool compact;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(syncClientProvider);
@@ -27,6 +28,54 @@ class SyncStatus extends ConsumerWidget {
             : sync.connected
             ? 'Synced'
             : 'Offline · saved on this device';
+        if (compact) {
+          final p = pal(context);
+          return Semantics(
+            button: true,
+            label: label,
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: () => showSyncReview(context, ref),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  border: Border.all(color: p.border),
+                  borderRadius: BorderRadius.circular(SGRadius.card),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.circle,
+                      size: 6,
+                      color: sync.connected && sync.conflicts == 0
+                          ? const Color(0xff91ad86)
+                          : p.accent,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        sync.conflicts > 0
+                            ? '${sync.conflicts} conflicts'
+                            : sync.pending > 0
+                            ? '${sync.pending} pending'
+                            : sync.connected
+                            ? 'Online'
+                            : 'Offline',
+                        style: SGText.body(
+                          12,
+                          weight: FontWeight.w700,
+                          color: p.textDim,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         return Material(
           color: Theme.of(context).colorScheme.surface,
           child: InkWell(
