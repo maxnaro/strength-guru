@@ -34,11 +34,51 @@ class ReviewRecommendation {
   bool get canEdit => target != null && reps.length == rir.length;
 }
 
+typedef ReportSet = ({
+  SetEntry entry,
+  Exercise exercise,
+  int? targetReps,
+  int? targetRir,
+});
+
+enum TrendMetric {
+  estimate('Est. 1RM'),
+  load('Load'),
+  reps('Reps');
+
+  const TrendMetric(this.label);
+  final String label;
+
+  double? value(SetEntry set) {
+    final weight = set.weight;
+    final reps = set.reps;
+    if (this == TrendMetric.reps) return reps?.toDouble();
+    if (weight == null || weight <= 0) return null;
+    if (this == load) return weight;
+    return reps == null || reps <= 0 ? null : weight * (1 + reps / 30);
+  }
+
+  SetEntry? best(WeeklyReview week, String exerciseId) {
+    SetEntry? best;
+    for (final set in week.loggedSets) {
+      if (set.exercise.id != exerciseId) continue;
+      final score = value(set.entry);
+      if (score != null && (best == null || score > value(best)!)) {
+        best = set.entry;
+      }
+    }
+    return best;
+  }
+}
+
 class WeeklyReview {
   const WeeklyReview({
     required this.sets,
     required this.plannedSets,
     required this.sessions,
+    required this.scheduledDays,
+    required this.completedDays,
+    required this.loggedSets,
     required this.byGroup,
     required this.recommendations,
     required this.feedback,
@@ -47,6 +87,9 @@ class WeeklyReview {
   final int sets;
   final int plannedSets;
   final int sessions;
+  final int scheduledDays;
+  final int completedDays;
+  final List<ReportSet> loggedSets;
   final Map<MuscleGroup, ({int planned, int completed})> byGroup;
   final List<ReviewRecommendation> recommendations;
   final Map<String, String> feedback;
@@ -223,12 +266,16 @@ Future<WeeklyReview> loadWeeklyReview(
   final currentTargets = await db.getWeekTargets(meso.id, week);
   final plannedByGroup = <MuscleGroup, int>{};
   final completedByGroup = <MuscleGroup, int>{};
+  final scheduledDays = <int>{};
+  final completedDays = <int>{};
+  final loggedSets = <ReportSet>[];
   var plannedSets = 0;
   for (var day = 0; day < 7; day++) {
     for (final slotId in slotIds(week, day)) {
       final slot = slotById[slotId];
       if (slot == null) continue;
       final sets = currentTargets[slotId]?.reps.length ?? 3;
+      if (sets > 0) scheduledDays.add(day);
       plannedSets += sets;
       plannedByGroup.update(
         group(slot.exerciseId),
@@ -266,7 +313,23 @@ Future<WeeklyReview> loadWeeklyReview(
       if (matching.length == 1) slotId = matching.single;
       if (session.weekIdx == week + 1) startedNext.addAll(matching);
     }
-    if (slotId == null || slotById[slotId]?.exerciseId != entry.exerciseId) {
+    final matches =
+        slotId != null && slotById[slotId]?.exerciseId == entry.exerciseId;
+    if (session.weekIdx == week) {
+      if (scheduledDays.contains(session.dayIdx)) {
+        completedDays.add(session.dayIdx);
+      }
+      final target = matches && entry.setIndex >= 0
+          ? currentTargets[slotId]
+          : null;
+      loggedSets.add((
+        entry: entry,
+        exercise: exercises[entry.exerciseId]!,
+        targetReps: target?.reps.elementAtOrNull(entry.setIndex),
+        targetRir: target?.rir.elementAtOrNull(entry.setIndex),
+      ));
+    }
+    if (!matches) {
       continue;
     }
     if (session.weekIdx == week + 1) {
@@ -315,6 +378,9 @@ Future<WeeklyReview> loadWeeklyReview(
     sets: count,
     plannedSets: plannedSets,
     sessions: sessions.length,
+    scheduledDays: scheduledDays.length,
+    completedDays: completedDays.length,
+    loggedSets: loggedSets,
     byGroup: {
       for (final group in MuscleGroup.values)
         if (plannedByGroup.containsKey(group) ||

@@ -147,7 +147,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
           fullWidth: true,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => _BlockReportScreen(meso: meso),
+              builder: (_) => BlockReportScreen(meso: meso),
             ),
           ),
         ),
@@ -519,16 +519,21 @@ class _ReportMetrics extends StatelessWidget {
   }
 }
 
-class _BlockReportScreen extends ConsumerStatefulWidget {
-  const _BlockReportScreen({required this.meso});
+class BlockReportScreen extends ConsumerStatefulWidget {
+  const BlockReportScreen({
+    super.key,
+    required this.meso,
+    this.embedded = false,
+  });
+  final bool embedded;
 
   final Mesocycle meso;
 
   @override
-  ConsumerState<_BlockReportScreen> createState() => _BlockReportScreenState();
+  ConsumerState<BlockReportScreen> createState() => _BlockReportScreenState();
 }
 
-class _BlockReportScreenState extends ConsumerState<_BlockReportScreen> {
+class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
   late Future<List<WeeklyReview>> _weeks;
 
   @override
@@ -566,59 +571,142 @@ class _BlockReportScreenState extends ConsumerState<_BlockReportScreen> {
     final inProgress =
         DateTime(now.year, now.month, now.day).compareTo(end) <= 0;
     return Scaffold(
-      appBar: sgAppBar(context, 'Block report'),
+      appBar: widget.embedded ? null : sgAppBar(context, 'Block report'),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: FutureBuilder<List<WeeklyReview>>(
-            future: _weeks,
-            builder: (context, snapshot) {
-              final weeks = snapshot.data;
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-                children: [
-                  Text(
-                    'BLOCK REPORT / ${dateFormat.format(start).toUpperCase()} – ${dateFormat.format(end).toUpperCase()}',
-                    style: SGText.body(13, color: p.textDim),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(meso.name, style: SGText.display(31, color: p.text)),
-                  const SizedBox(height: 24),
-                  if (snapshot.connectionState == ConnectionState.waiting)
-                    const LinearProgressIndicator()
-                  else if (snapshot.hasError)
-                    SGButton.soft(
-                      label: 'Could not load the report. Retry',
-                      onTap: () => setState(() => _weeks = _load()),
-                    )
-                  else if (weeks != null && weeks.isNotEmpty) ...[
-                    _ReportMetrics(
-                      metrics: [
-                        (
-                          label: 'Logged sessions',
-                          value:
-                              '${weeks.fold(0, (sum, week) => sum + week.sessions)}',
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: LayoutBuilder(
+            builder: (context, constraints) => FutureBuilder<List<WeeklyReview>>(
+              future: _weeks,
+              builder: (context, snapshot) {
+                final weeks = snapshot.data;
+                final scheduled =
+                    weeks?.fold(0, (sum, w) => sum + w.scheduledDays) ?? 0;
+                final completed =
+                    weeks?.fold(0, (sum, w) => sum + w.completedDays) ?? 0;
+                final sets =
+                    weeks?.expand((w) => w.loggedSets).toList() ??
+                    <ReportSet>[];
+                final wide = constraints.maxWidth >= 820;
+                final summary = ListView(
+                  primary: false,
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                  children: [
+                    Text(
+                      'BLOCK REPORT / ${dateFormat.format(start).toUpperCase()} – ${dateFormat.format(end).toUpperCase()}',
+                      style: SGText.body(13, color: p.textDim),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(meso.name, style: SGText.display(31, color: p.text)),
+                    const SizedBox(height: 24),
+                    if (snapshot.connectionState == ConnectionState.waiting)
+                      const LinearProgressIndicator()
+                    else if (snapshot.hasError)
+                      SGButton.soft(
+                        label: 'Could not load the report. Retry',
+                        onTap: () => setState(() => _weeks = _load()),
+                      )
+                    else if (weeks != null && weeks.isNotEmpty) ...[
+                      _ReportMetrics(
+                        metrics: [
+                          (
+                            label: 'Sessions',
+                            value: '$completed of $scheduled',
+                          ),
+                          (
+                            label: 'Adherence',
+                            value: scheduled == 0
+                                ? '—'
+                                : '${(completed * 100 / scheduled).round()}%',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Scheduled days with at least one completed set. Rest days are excluded.',
+                        style: SGText.body(13, color: p.textDim),
+                      ),
+                      const SizedBox(height: 16),
+                      _WeekChart(
+                        title: 'Working sets · ${sets.length} total',
+                        values: [for (final w in weeks) w.sets.toDouble()],
+                        deloadWeeks: deloadWeeks,
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Actual vs target',
+                        style: SGText.display(18, color: p.text),
+                      ),
+                      const SizedBox(height: 10),
+                      SGListItem(
+                        title: 'Reps per set',
+                        trailing: Text(
+                          _comparison(
+                            sets,
+                            (s) => s.entry.reps,
+                            (s) => s.targetReps,
+                          ),
                         ),
-                        (
-                          label: 'Working sets',
-                          value:
-                              '${weeks.fold(0, (sum, week) => sum + week.sets)}',
+                      ),
+                      const SizedBox(height: 8),
+                      SGListItem(
+                        title: 'Average RIR',
+                        trailing: Text(
+                          _comparison(
+                            sets,
+                            (s) => s.entry.rir,
+                            (s) => s.targetRir,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Averages use completed sets with both a logged value and a target.',
+                        style: SGText.body(13, color: p.textDim),
+                      ),
+                      if (!wide) ...[
+                        const SizedBox(height: 16),
+                        SGListItem(
+                          title: 'Exercise trends',
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => Scaffold(
+                                appBar: sgAppBar(context, 'Exercise trends'),
+                                body: _ExerciseTrends(
+                                  weeks: weeks,
+                                  deloadWeeks: deloadWeeks,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 16),
-                    _WorkingSetsChart(weeks: weeks, deloadWeeks: deloadWeeks),
-                    if (inProgress) ...[
-                      const SizedBox(height: 16),
-                      const SGListItem(
-                        title: 'Report in progress',
-                        subtitle: 'Totals reflect the sets logged so far.',
-                      ),
+                      if (inProgress) ...[
+                        const SizedBox(height: 16),
+                        const SGListItem(
+                          title: 'Report in progress',
+                          subtitle: 'Totals reflect the sets logged so far.',
+                        ),
+                      ],
                     ],
                   ],
-                ],
-              );
-            },
+                );
+                if (!wide || weeks == null || weeks.isEmpty) return summary;
+                return Row(
+                  children: [
+                    Expanded(child: summary),
+                    VerticalDivider(width: 1, color: p.border),
+                    Expanded(
+                      child: _ExerciseTrends(
+                        weeks: weeks,
+                        deloadWeeks: deloadWeeks,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -626,31 +714,168 @@ class _BlockReportScreenState extends ConsumerState<_BlockReportScreen> {
   }
 }
 
-class _WorkingSetsChart extends StatelessWidget {
-  const _WorkingSetsChart({required this.weeks, required this.deloadWeeks});
+String _comparison(
+  List<ReportSet> sets,
+  int? Function(ReportSet) actual,
+  int? Function(ReportSet) target,
+) {
+  var count = 0, logged = 0, planned = 0;
+  for (final set in sets) {
+    final a = actual(set), t = target(set);
+    if (a == null || t == null) continue;
+    count++;
+    logged += a;
+    planned += t;
+  }
+  return count == 0
+      ? '— / —'
+      : '${(logged / count).toStringAsFixed(1)} / ${(planned / count).toStringAsFixed(1)}';
+}
 
+class _ExerciseTrends extends StatefulWidget {
+  const _ExerciseTrends({required this.weeks, required this.deloadWeeks});
   final List<WeeklyReview> weeks;
+  final Set<int> deloadWeeks;
+  @override
+  State<_ExerciseTrends> createState() => _ExerciseTrendsState();
+}
+
+class _ExerciseTrendsState extends State<_ExerciseTrends> {
+  String? selected;
+  TrendMetric? metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    final exercises = {
+      for (final w in widget.weeks)
+        for (final s in w.loggedSets) s.exercise.id: s.exercise,
+    }.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+    if (exercises.isEmpty) {
+      return const Center(
+        child: SGListMessage('Log a working set to see exercise trends.'),
+      );
+    }
+    final exercise = exercises.firstWhere(
+      (e) => e.id == selected,
+      orElse: () => exercises.first,
+    );
+    final active =
+        metric ??
+        (widget.weeks.any(
+              (week) => TrendMetric.estimate.best(week, exercise.id) != null,
+            )
+            ? TrendMetric.estimate
+            : TrendMetric.reps);
+    final best = [
+      for (final week in widget.weeks) active.best(week, exercise.id),
+    ];
+    final values = [
+      for (final set in best) set == null ? null : active.value(set),
+    ];
+    final unit = active == TrendMetric.reps ? ' reps' : ' kg';
+    return ListView(
+      primary: false,
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          'PROGRESS / ${exercise.group.toUpperCase()}',
+          style: SGText.body(13, color: p.textDim),
+        ),
+        const SizedBox(height: 10),
+        Text(exercise.name, style: SGText.display(31, color: p.text)),
+        const SizedBox(height: 20),
+        DropdownButton<String>(
+          isExpanded: true,
+          value: exercise.id,
+          items: [
+            for (final e in exercises)
+              DropdownMenuItem(
+                value: e.id,
+                child: Text(e.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (id) => setState(() {
+            selected = id;
+            metric = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final m in TrendMetric.values)
+              ChoiceChip(
+                label: Text(m.label),
+                selected: active == m,
+                onSelected: (_) => setState(() => metric = m),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _WeekChart(
+          title: switch (active) {
+            TrendMetric.estimate => 'Best estimated 1RM · kg',
+            TrendMetric.load => 'Heaviest load · kg',
+            TrendMetric.reps => 'Most reps',
+          },
+          values: values,
+          deloadWeeks: widget.deloadWeeks,
+        ),
+        if (active == TrendMetric.estimate)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Epley estimate = load × (1 + reps ÷ 30)',
+              style: SGText.body(13, color: p.textDim),
+            ),
+          ),
+        const SizedBox(height: 20),
+        Text('Best working sets', style: SGText.display(18, color: p.text)),
+        if (best.every((s) => s == null))
+          const SGListMessage('No recorded sets for this metric.'),
+        for (final (i, set) in best.indexed.toList().reversed)
+          if (set != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SGListItem(
+                title: 'Week ${i + 1}',
+                subtitle:
+                    '${set.weight == null ? "" : "${NumberFormat("0.##").format(set.weight)} kg × "}${set.reps ?? "—"} reps',
+                trailing: Text('${NumberFormat("0.#").format(values[i])}$unit'),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _WeekChart extends StatelessWidget {
+  const _WeekChart({
+    required this.title,
+    required this.values,
+    required this.deloadWeeks,
+  });
+
+  final List<double?> values;
+  final String title;
   final Set<int> deloadWeeks;
 
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final maxSets = weeks
-        .map((week) => week.sets)
-        .reduce((a, b) => a > b ? a : b);
+    final peak = values.nonNulls.fold(0.0, (a, b) => a > b ? a : b);
+    final format = NumberFormat('0.#');
     return SGPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          Text(
-            'Working sets by week',
-            style: SGText.display(18, color: p.text),
-          ),
+          Text(title, style: SGText.display(18, color: p.text)),
           LayoutBuilder(
             builder: (context, constraints) {
               final minWidth = MediaQuery.textScalerOf(context).scale(45);
-              final columnWidth = (constraints.maxWidth / weeks.length).clamp(
+              final columnWidth = (constraints.maxWidth / values.length).clamp(
                 minWidth,
                 double.infinity,
               );
@@ -659,24 +884,24 @@ class _WorkingSetsChart extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    for (final (index, week) in weeks.indexed)
+                    for (final (index, value) in values.indexed)
                       Semantics(
                         label:
-                            'Week ${index + 1}${deloadWeeks.contains(index) ? ', deload' : ''}: ${week.sets} working sets',
+                            'Week ${index + 1}${deloadWeeks.contains(index) ? ', deload' : ''}: ${value == null ? 'No data' : format.format(value)}',
                         excludeSemantics: true,
                         child: SizedBox(
                           width: columnWidth,
                           child: Column(
                             children: [
                               Text(
-                                '${week.sets}',
+                                value == null ? '—' : format.format(value),
                                 style: SGText.body(13, color: p.text),
                               ),
                               const SizedBox(height: 4),
                               Container(
-                                height: maxSets == 0
+                                height: peak == 0 || value == null
                                     ? 0
-                                    : 78 * week.sets / maxSets,
+                                    : 78 * value / peak,
                                 width: columnWidth * .6,
                                 decoration: BoxDecoration(
                                   color: deloadWeeks.contains(index)
