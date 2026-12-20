@@ -15,35 +15,39 @@ class WeeklyVolumeBars extends StatelessWidget {
     final p = pal(context);
     final groups = review.byGroup.entries.toList()
       ..sort((a, b) => b.value.planned.compareTo(a.value.planned));
-    return Column(
-      spacing: 10,
+
+    return Table(
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      columnWidths: const {
+        0: FlexColumnWidth(2),
+        1: FlexColumnWidth(3),
+        2: IntrinsicColumnWidth(),
+      },
       children: [
         for (final entry in groups)
-          Row(
-            spacing: 12,
+          TableRow(
             children: [
-              Expanded(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
                   entry.key.label,
-                  style: SGText.body(13, color: p.text),
+                  style: SGText.body(15, color: p.text),
                 ),
               ),
-              Expanded(
-                flex: 2,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: SGProgressRail(
+                  height: 9,
                   progress: entry.value.planned == 0
                       ? 0
                       : entry.value.completed / entry.value.planned,
                   color: entry.key.color,
                 ),
               ),
-              SizedBox(
-                width: 58,
-                child: Text(
-                  '${entry.value.completed} / ${entry.value.planned}',
-                  textAlign: TextAlign.end,
-                  style: SGText.mono(11, color: p.textDim),
-                ),
+              Text(
+                '${entry.value.completed} / ${entry.value.planned}',
+                textAlign: TextAlign.end,
+                style: SGText.mono(15, color: p.text),
               ),
             ],
           ),

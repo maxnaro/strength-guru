@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 
-const double kTimelineCellW = 60;
-const double kTimelineCellH = 42;
-const double kTimelineNameColW = 130;
+const double kTimelineCellW = 54;
+const double _timelineCellMinHeight = 44;
+const double kTimelineCellMargin = 2;
+
+double timelineCellWidth(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(kTimelineCellW);
 
 String formatTimelineReps(List<int> reps) {
   if (reps.isEmpty) return '—';
@@ -59,6 +62,12 @@ class TimelineCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final foreground = contrastRatio(bgColor, palette.text) >= 4.5
+        ? palette.text
+        : contrastForeground(bgColor);
+    final secondary = contrastRatio(bgColor, palette.textDim) >= 4.5
+        ? palette.textDim
+        : foreground;
     return Semantics(
       button: true,
       label: label,
@@ -66,30 +75,32 @@ class TimelineCell extends StatelessWidget {
         borderRadius: BorderRadius.circular(SGRadius.card),
         onTap: onTap,
         child: Container(
-          width: kTimelineCellW,
-          height: kTimelineCellH,
-          margin: const EdgeInsets.symmetric(horizontal: 1),
+          width: timelineCellWidth(context),
+          constraints: const BoxConstraints(minHeight: _timelineCellMinHeight),
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          margin: const EdgeInsets.symmetric(horizontal: kTimelineCellMargin),
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(SGRadius.card),
             border: Border.all(color: borderColor, width: borderWidth),
           ),
           child: reps == null
-              ? Icon(Icons.add, size: 14, color: palette.textFaint)
+              ? Center(child: Icon(Icons.add, size: 14, color: secondary))
               : Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       formatTimelineReps(reps!),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SGText.display(11, color: palette.text),
+                      style: SGText.display(12, color: foreground),
                     ),
                     Text(
                       formatTimelineRir(rir ?? const []),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SGText.mono(9, color: palette.textDim),
+                      style: SGText.mono(10, color: secondary),
                     ),
                   ],
                 ),
