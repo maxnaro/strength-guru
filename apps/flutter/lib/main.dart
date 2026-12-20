@@ -470,13 +470,16 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
 
     final content = Column(
       children: [
-        Row(
-          children: [
-            if (invitations) BackButton(onPressed: () => selectTab(3)),
-            const Expanded(child: SyncStatus()),
-            const ThemePicker(),
-          ],
-        ),
+        if ((!desktop && index != 0) || invitations)
+          Row(
+            children: [
+              if (invitations) BackButton(onPressed: () => selectTab(3)),
+              if (!desktop) ...[
+                const Expanded(child: SyncStatus()),
+                const ThemePicker(),
+              ],
+            ],
+          ),
         Expanded(
           child: IndexedStack(
             index: index,
@@ -497,7 +500,18 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
         child: Row(
           children: [
             if (desktop)
-              SGNavigationRail(currentIndex: index, onTabChanged: selectTab),
+              SGNavigationRail(
+                currentIndex: index,
+                onTabChanged: selectTab,
+                footer: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const ThemePicker(),
+                    if (index != 0) const SyncStatus(),
+                  ],
+                ),
+              ),
             Expanded(
               child: Center(
                 child: ConstrainedBox(

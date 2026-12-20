@@ -96,6 +96,44 @@ void main() {
     },
   );
 
+  testWidgets('appearance loads the saved accent and restores it on cancel', (
+    tester,
+  ) async {
+    const initial = SGAppearance(customAccent: Color(0xFFA2C8FF));
+    final previews = <SGAppearance>[];
+    SGAppearance? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => saved = await showAppearance(
+                context,
+                initial,
+                onPreview: previews.add,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final field = find.byType(TextField);
+    expect(tester.widget<TextField>(field).controller?.text, '#A2C8FF');
+    await tester.tap(find.text('Ocean'));
+    await tester.pumpAndSettle();
+    expect(previews.last.preset, SGThemePreset.ocean);
+
+    await tester.tap(find.byTooltip('Cancel theme changes'));
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(previews.last, same(initial));
+  });
+
   testWidgets('a long load rumbles briefly and respects reduced motion', (
     tester,
   ) async {

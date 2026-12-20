@@ -11,32 +11,46 @@ Future<SGAppearance?> showAppearance(
   SGAppearance appearance, {
   ValueChanged<SGAppearance>? onPreview,
 }) async {
-  final result = await showModalBottomSheet<SGAppearance>(
+  final reduced = MediaQuery.disableAnimationsOf(context);
+  final result = await showGeneralDialog<SGAppearance>(
     context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 520),
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
-    builder: (_) =>
-        _AppearanceSheet(appearance: appearance, onPreview: onPreview),
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: const Color(0x66080A0D),
+    transitionDuration: reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 230),
+    pageBuilder: (context, _, _) => Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: SizedBox(
+        width: 410,
+        height: double.infinity,
+        child: _AppearancePanel(appearance: appearance, onPreview: onPreview),
+      ),
+    ),
+    transitionBuilder: (context, animation, _, child) => SlideTransition(
+      position: animation
+          .drive(CurveTween(curve: Curves.easeOutCubic))
+          .drive(Tween(begin: const Offset(1, 0), end: Offset.zero)),
+      textDirection: Directionality.of(context),
+      child: child,
+    ),
   );
   if (result == null && context.mounted) onPreview?.call(appearance);
   return result;
 }
 
-class _AppearanceSheet extends StatefulWidget {
-  const _AppearanceSheet({required this.appearance, this.onPreview});
+class _AppearancePanel extends StatefulWidget {
+  const _AppearancePanel({required this.appearance, this.onPreview});
 
   final SGAppearance appearance;
   final ValueChanged<SGAppearance>? onPreview;
 
   @override
-  State<_AppearanceSheet> createState() => _AppearanceSheetState();
+  State<_AppearancePanel> createState() => _AppearancePanelState();
 }
 
-class _AppearanceSheetState extends State<_AppearanceSheet> {
+class _AppearancePanelState extends State<_AppearancePanel> {
   late SGAppearance _draft = widget.appearance;
   final _hex = TextEditingController();
   Brightness? _fieldBrightness;
@@ -52,9 +66,10 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final brightness = _brightness();
-    if (_fieldBrightness != brightness &&
-        _draft.customAccent == null &&
-        _validHex) {
+    if (_fieldBrightness == null ||
+        (_fieldBrightness != brightness &&
+            _draft.customAccent == null &&
+            _validHex)) {
       _hex.text = accentHex(_draft.paletteFor(brightness).accentSource);
     }
     _fieldBrightness = brightness;
@@ -103,17 +118,13 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       curve: Curves.easeOutCubic,
       child: Builder(
         builder: (context) => Material(
-          color: pal(context).surface,
-          clipBehavior: Clip.antiAlias,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(SGRadius.sheet),
-          ),
+          color: pal(context).bg,
+          elevation: 12,
           child: SafeArea(
-            top: false,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 20,
-                12,
+                18,
                 20,
                 20 + MediaQuery.viewInsetsOf(context).bottom,
               ),
@@ -123,7 +134,12 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Appearance', style: SGText.display(22)),
+                      Flexible(
+                        child: Semantics(
+                          header: true,
+                          child: Text('Appearance', style: SGText.display(26)),
+                        ),
+                      ),
                       IconButton(
                         tooltip: 'Cancel theme changes',
                         onPressed: () => Navigator.pop(context),
@@ -131,7 +147,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   const _WorkoutPreview(),
                   const SizedBox(height: 20),
                   Text('Mode', style: SGText.display(14)),
@@ -174,7 +190,9 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Custom accent', style: SGText.display(14)),
+                      Flexible(
+                        child: Text('Custom accent', style: SGText.display(14)),
+                      ),
                       TextButton(
                         onPressed: _draft.customAccent != null || !_validHex
                             ? () => _update(_draft.withAccent(null))
@@ -186,7 +204,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                   Row(
                     spacing: 12,
                     children: [
-                      _Swatch(color: pal(context).accent, size: 28),
+                      _Swatch(color: pal(context).accent),
                       Expanded(
                         child: SGTextInput(
                           controller: _hex,
@@ -248,10 +266,9 @@ class _WorkoutPreview extends StatelessWidget {
     return Semantics(
       label: 'Workout preview',
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: p.bg,
-          border: Border.all(color: p.border),
+          color: p.surface,
           borderRadius: BorderRadius.circular(SGRadius.card),
         ),
         child: Column(
@@ -262,7 +279,7 @@ class _WorkoutPreview extends StatelessWidget {
               spacing: 8,
               children: [
                 Expanded(
-                  child: Text('Incline press', style: SGText.display(17)),
+                  child: Text('Incline press', style: SGText.display(19)),
                 ),
                 Text('Set 2 of 4', style: SGText.body(12, color: p.textDim)),
               ],
@@ -270,7 +287,7 @@ class _WorkoutPreview extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('27.5 kg × 9', style: SGText.display(16)),
+                Text('27.5 kg × 9', style: SGText.body(14, color: p.textDim)),
                 Text('1 RIR', style: SGText.body(13, color: p.textDim)),
               ],
             ),
@@ -318,13 +335,7 @@ class _PresetChoices extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns =
-            constraints.maxWidth >= 320 &&
-                MediaQuery.textScalerOf(context).scale(13) <= 18
-            ? 3
-            : 2;
-        final width =
-            (constraints.maxWidth - (columns - 1) * spacing) / columns;
+        final width = (constraints.maxWidth - spacing) / 2;
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
@@ -336,7 +347,7 @@ class _PresetChoices extends StatelessWidget {
                   selected: selected == preset,
                   button: true,
                   child: Material(
-                    color: p.chipBg,
+                    color: p.surface,
                     shape: RoundedRectangleBorder(
                       borderRadius: radius,
                       side: BorderSide(
@@ -348,23 +359,34 @@ class _PresetChoices extends StatelessWidget {
                       borderRadius: radius,
                       onTap: () => onChanged(preset),
                       child: Padding(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(10),
                         child: Column(
-                          spacing: 4,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 6,
                           children: [
                             _PresetSwatches(
                               preset: preset,
                               brightness: brightness,
                             ),
-                            Text(
-                              preset.label,
-                              textAlign: TextAlign.center,
-                              style: SGText.body(
-                                13,
-                                weight: selected == preset
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
+                            Row(
+                              spacing: 4,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    preset.label,
+                                    style: SGText.body(
+                                      14,
+                                      weight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (selected == preset)
+                                  Icon(
+                                    SGIcons.check,
+                                    color: p.accent,
+                                    size: 16,
+                                  ),
+                              ],
                             ),
                           ],
                         ),
@@ -389,31 +411,38 @@ class _PresetSwatches extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SGAppearance(preset: preset).paletteFor(brightness);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      spacing: 4,
-      children: [
-        _Swatch(color: p.bg),
-        _Swatch(color: p.chipBg),
-        _Swatch(color: p.accentSource),
-      ],
+    return Container(
+      height: 26,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: pal(context).border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(flex: 2, child: ColoredBox(color: p.bg)),
+          Expanded(child: ColoredBox(color: p.surface)),
+          Expanded(child: ColoredBox(color: p.chipBg)),
+          Expanded(child: ColoredBox(color: p.accentSource)),
+        ],
+      ),
     );
   }
 }
 
 class _Swatch extends StatelessWidget {
-  const _Swatch({required this.color, this.size = 13});
+  const _Swatch({required this.color});
 
   final Color color;
-  final double size;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
+    width: 44,
+    height: 44,
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: BorderRadius.circular(SGRadius.btn),
       border: Border.all(color: pal(context).borderStrong),
     ),
   );

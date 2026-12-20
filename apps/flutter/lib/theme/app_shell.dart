@@ -91,20 +91,57 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+enum _ThemeMenuAction { system, light, dark, appearance }
+
 class ThemePicker extends StatelessWidget {
-  const ThemePicker({super.key});
+  const ThemePicker({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final state = AppShell._of(context);
-    return PopupMenuButton<ThemeMode>(
+    final p = pal(context);
+    return PopupMenuButton<_ThemeMenuAction>(
       tooltip: 'Theme',
-      onSelected: (mode) => state.save(state.appearance.withMode(mode)),
-      icon: const Icon(Icons.contrast, size: 20),
+      onSelected: (action) {
+        switch (action) {
+          case _ThemeMenuAction.system:
+            state.save(state.appearance.withMode(ThemeMode.system));
+          case _ThemeMenuAction.light:
+            state.save(state.appearance.withMode(ThemeMode.light));
+          case _ThemeMenuAction.dark:
+            state.save(state.appearance.withMode(ThemeMode.dark));
+          case _ThemeMenuAction.appearance:
+            AppShell.editAppearance(context);
+        }
+      },
+      icon: compact ? Icon(Icons.circle, size: 14, color: p.accent) : null,
+      child: compact
+          ? null
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Icon(Icons.circle, size: 14, color: p.accent),
+                  Text(
+                    'Theme',
+                    style: SGText.body(14, weight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
       itemBuilder: (_) => const [
-        PopupMenuItem(value: ThemeMode.system, child: Text('Auto')),
-        PopupMenuItem(value: ThemeMode.light, child: Text('Light')),
-        PopupMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+        PopupMenuItem(value: _ThemeMenuAction.system, child: Text('Auto')),
+        PopupMenuItem(value: _ThemeMenuAction.light, child: Text('Light')),
+        PopupMenuItem(value: _ThemeMenuAction.dark, child: Text('Dark')),
+        PopupMenuDivider(),
+        PopupMenuItem(
+          value: _ThemeMenuAction.appearance,
+          child: Text('Appearance'),
+        ),
       ],
     );
   }
