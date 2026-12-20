@@ -34,7 +34,7 @@ test('profile saves a palette across reloads and preserves the workout on tab ch
 
   await button('Workout').click();
   await expect(page).toHaveURL(/\/log\?week=0&day=0$/);
-  await expect(page.getByText(/WEEK 1 · Monday/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /WEEK 1 · Monday/ })).toBeVisible();
   await page.reload();
   await enableFlutterSemantics(page);
   await expect(chrome).toHaveAttribute('content', '#221a0f');

@@ -7,7 +7,7 @@ test.beforeEach(async ({ request, baseURL }) => reseed(request, baseURL!));
 test('reopens on today while explicit session links still work', async ({ page }) => {
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
-  await page.getByText(/^WEEK \d+ · /).first().click();
+  await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
   await page.getByRole('button', { name: /^Tue,/ }).click();
   await expect(page).toHaveURL(/w=0&d=1/);
   const link = page.url();
@@ -18,7 +18,7 @@ test('reopens on today while explicit session links still work', async ({ page }
   await page.goto('/plan');
   await page.goto(link);
   await enableFlutterSemantics(page);
-  await expect(page.getByText(/WEEK 1 · Tuesday/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /WEEK 1 · Tuesday/ })).toBeVisible();
 });
 
 test('preserves an inline set draft across day and week navigation', async ({ page, request }) => {
@@ -32,19 +32,19 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
   await reps.click();
   await editor.fill('11.5');
   await log.click();
-  await expect(page.getByText('Enter a whole number of reps between 1 and 50.')).toBeAttached();
+  await expect(page.getByRole('group', { name: /Enter a whole number of reps between 1 and 50/ })).toBeAttached();
   const synced = await (await request.get('/api/v1/sync')).json();
   expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
   await reps.click();
   await editor.fill('11');
-  await page.getByText(/^WEEK \d+ · /).first().click();
+  await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
   await page.getByRole('button', { name: /^Tue,/ }).click();
   await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
-  await page.getByText(/^WEEK \d+ · /).first().click();
+  await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
   await page.getByRole('button', { name: 'WEEK 2', exact: true }).click();
   await expect(page).toHaveURL(/w=1&d=1(?:&|$)/);
-  await expect(page.getByText(/WEEK 2 · Tuesday/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /WEEK 2 · Tuesday/ })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
   await page.goForward();
@@ -52,7 +52,7 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
   await page.goBack();
   await page.goBack();
   await expect(page).toHaveURL(/week=0&day=0/);
-  await expect(page.getByText(/WEEK 1 · Monday/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /WEEK 1 · Monday/ })).toBeVisible();
   await reps.click();
   await expect(editor).toHaveValue('11');
 
@@ -196,7 +196,7 @@ test('prefills each set from its own previous completion', async ({ page }) => {
     await expect(log(set + 1)).toBeVisible();
   }
 
-  await page.getByText(/^WEEK \d+ · /).first().click();
+  await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
   await page.getByRole('button', { name: 'WEEK 2', exact: true }).click();
   await expect(page.getByRole('group', { name: /Last: — x 6 · RIR/ })).toBeVisible();
   await log(1).click();
@@ -204,4 +204,28 @@ test('prefills each set from its own previous completion', async ({ page }) => {
   await expect(page.getByRole('group', { name: /Last: — x 11 · RIR/ })).toBeVisible();
   await repsField.click();
   await expect(input).toHaveValue('11');
+});
+
+test('restores an inline set after switching exercises and cancels an edit without a second sync record', async ({ page, request }) => {
+  const entries = async () => (await (await request.get('/api/v1/sync')).json()).snapshot.set_entries;
+  const initial = await entries();
+  await page.goto('/?w=0&d=0');
+  await enableFlutterSemantics(page);
+  const field = async (name: string) => {
+    await page.getByRole('textbox', { name, exact: true }).click();
+    return page.locator('input:focus');
+  };
+  const values = [['Weight (kg)', '27.5'], ['Reps', '9'], ['RIR', '1']];
+  for (const [name, value] of values) await (await field(name)).fill(value);
+  await page.getByRole('button', { name: /^Barbell Shoulder Press/ }).click();
+  await page.getByRole('button', { name: /^Dips/ }).click();
+  for (const [name, value] of values) await expect(await field(name)).toHaveValue(value);
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  const saved = page.getByRole('button', { name: /^Set 1 saved.*27\.5 kg × 9 · 1 RIR/ });
+  await saved.click();
+  await (await field('Reps')).fill('12');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(saved).toBeVisible();
+  await expect.poll(async () => (await entries()).length).toBe(initial.length + 1);
+  expect(await entries()).toContainEqual(expect.objectContaining({ weight: 27.5, reps: 9, rir: 1 }));
 });
