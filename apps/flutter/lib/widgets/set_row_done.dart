@@ -25,12 +25,11 @@ class SetRowDone extends StatelessWidget {
     final rir = entry.rir;
     final belowTarget = rir != null && rir < targetRir;
 
-    final summary = [
-      if (entry.weight case final weight?)
-        '${_fmt(weight)} ${perHand ? 'kg/hand' : 'kg'}',
-      '${entry.reps ?? '—'} reps',
-      '${rir ?? '—'} RIR',
-    ].join(' · ');
+    final weight = entry.weight;
+    final reps = entry.reps ?? '—';
+    final summary = weight == null
+        ? '$reps reps · ${rir ?? '—'} RIR'
+        : '${_fmt(weight)} ${perHand ? 'kg/hand' : 'kg'} × $reps · ${rir ?? '—'} RIR';
 
     return Semantics(
       label: 'Set ${setIndex + 1} saved',
@@ -42,36 +41,42 @@ class SetRowDone extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
             child: Row(
               children: [
-                Icon(SGIcons.check, size: 16, color: p.success),
-                const SizedBox(width: 5),
-                Text(
-                  'Set ${setIndex + 1}',
-                  style: SGText.body(
-                    12,
-                    weight: FontWeight.w800,
-                    color: p.text,
-                  ),
-                ),
-                const SizedBox(width: 8),
+                Icon(SGIcons.check, size: 14, color: p.accentText),
+                const SizedBox(width: 4),
                 Expanded(
-                  child: Text(
-                    summary,
-                    style: SGText.body(
-                      12,
-                      color: belowTarget ? p.warn : p.textDim,
+                  child: Text.rich(
+                    TextSpan(
+                      style: SGText.body(12, color: p.textDim),
+                      children: [
+                        TextSpan(
+                          text: 'Set ${setIndex + 1}  ',
+                          style: SGText.body(
+                            12,
+                            weight: FontWeight.w800,
+                            color: p.text,
+                          ),
+                        ),
+                        TextSpan(
+                          text: summary,
+                          style: belowTarget ? TextStyle(color: p.warn) : null,
+                        ),
+                      ],
                     ),
                   ),
                 ),
                 if (onTap != null)
-                  Text(
-                    'Edit',
-                    style: SGText.body(
-                      12,
-                      weight: FontWeight.w800,
-                      color: p.accentText,
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(
+                      'Edit',
+                      style: SGText.body(
+                        14,
+                        weight: FontWeight.w800,
+                        color: p.accentText,
+                      ),
                     ),
                   ),
               ],

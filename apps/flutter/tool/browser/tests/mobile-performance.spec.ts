@@ -40,10 +40,11 @@ test('mobile frame gaps during week changes', async ({ page }) => {
   test.skip(process.env.TEST_MOBILE_PERF !== '1', 'Opt-in timing run');
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
-  await page.getByRole('button', { name: /^Edit REPS/ }).first().waitFor();
+  await page.getByRole('textbox', { name: 'Reps', exact: true }).waitFor();
   await page.waitForTimeout(1200);
 
   for (const week of [2, 1, 2, 1, 2, 1]) {
+    await page.getByText(/^WEEK \d+ · /).first().click();
     const button = page.getByRole('button', { name: 'WEEK ' + week, exact: true });
     await button.waitFor();
     const sample = await page.evaluateHandle(() => ({

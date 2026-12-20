@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/util/set_description.dart';
 
-import 'workout_interactions_test.dart' show action, showSet;
+import 'workout_interactions_test.dart' show action, field, showSet;
 
 void main() {
   test('parses a single weighted or bodyweight set', () {
@@ -76,10 +76,10 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('80'), findsOneWidget);
     expect(find.text('8'), findsOneWidget);
-    expect(find.text('RIR 3'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
     expect(saved, isEmpty);
 
-    await tester.tap(action('Increase REPS'));
+    await tester.enterText(field('Reps'), '9');
     await tester.pumpAndSettle();
     await tester.tap(log);
     await tester.pumpAndSettle();
