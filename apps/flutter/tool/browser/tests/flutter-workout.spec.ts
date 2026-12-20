@@ -150,21 +150,21 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
 
   await page.goto(workout);
   await enableFlutterSemantics(page);
-  await expect(page.getByLabel('Synced', { exact: true })).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Synced', exact: true })).toBeAttached();
   await expect.poll(() => page.evaluate(() =>
     navigator.serviceWorker.controller?.scriptURL,
   )).toBe(new URL('/sw.js', baseURL).href);
 
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
-  await expect(page.getByLabel(/changes? pending sync/)).toBeAttached();
+  await expect(page.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
   await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
   await page.close();
 
   const reopened = await context.newPage();
   await reopened.goto(workout, { waitUntil: 'domcontentloaded' });
   await enableFlutterSemantics(reopened);
-  await expect(reopened.getByLabel(/changes? pending sync/)).toBeAttached();
+  await expect(reopened.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
   await expect(reopened.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
   expect(await entries()).toHaveLength(initialCount);
 
@@ -182,7 +182,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
     });
   }
   await context.setOffline(false);
-  await expect(reopened.getByLabel('Synced', { exact: true })).toBeAttached();
+  await expect(reopened.getByRole('button', { name: 'Synced', exact: true })).toBeAttached();
   if (browserName === 'chromium') expect(acknowledgementLost).toBe(true);
   await expect.poll(async () => (await entries()).length).toBe(initialCount + 1);
 });
