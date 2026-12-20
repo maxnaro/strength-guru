@@ -11,6 +11,8 @@ import 'workout_action.dart';
 
 export '../util/set_description.dart' show SetDraft;
 
+typedef SetInput = ({String weight, String reps, String rir});
+
 class SetRowActive extends ConsumerStatefulWidget {
   final int setIndex;
   final int setCount;
@@ -21,8 +23,8 @@ class SetRowActive extends ConsumerStatefulWidget {
   final double? suggestedWeight;
   final SetEntry? initialEntry;
   final SetEntry? recentSessionEntry;
-  final SetDraft? draft;
-  final ValueChanged<SetDraft> onDraft;
+  final SetInput? draft;
+  final ValueChanged<SetInput> onDraft;
   final MuscleGroup group;
   final bool perHand;
   final VoidCallback? onCancel;
@@ -52,12 +54,12 @@ class SetRowActive extends ConsumerStatefulWidget {
 }
 
 class _SetRowActiveState extends ConsumerState<SetRowActive> {
-  SetDraft? _draft;
+  SetInput? _draft;
   late final bool _restoredDraft;
   final _weight = TextEditingController();
   final _reps = TextEditingController();
   final _rir = TextEditingController();
-  SetDraft? _displayed;
+  SetInput? _displayed;
   bool _showReason = false;
   bool _logging = false;
   String? _error;
@@ -74,17 +76,22 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     _restoredDraft = _draft != null;
   }
 
-  SetDraft _prefill(SetEntry? suggestion) {
+  SetInput _input(SetDraft values) => (
+    weight: values.weight == null ? '' : _fmt(values.weight!),
+    reps: '${values.reps}',
+    rir: '${values.rir}',
+  );
+
+  SetInput _prefill(SetEntry? suggestion) {
     final saved = widget.initialEntry;
-    final previous = suggestion ?? widget.recentSessionEntry;
-    final source = saved ?? previous;
-    return (
+    final source = saved ?? suggestion ?? widget.recentSessionEntry;
+    return _input((
       weight: source == null && widget.setIndex == 0
           ? widget.suggestedWeight
           : source?.weight,
-      reps: saved?.reps ?? previous?.reps ?? widget.targetReps,
-      rir: saved?.rir ?? previous?.rir ?? widget.targetRir,
-    );
+      reps: saved?.reps ?? widget.targetReps,
+      rir: saved?.rir ?? widget.targetRir,
+    ));
   }
 
   @override
@@ -95,15 +102,16 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     super.dispose();
   }
 
-  void _display(SetDraft values, {bool reset = false}) {
-    if (!reset && _displayed == values) return;
+  void _display(SetInput values) {
+    if (_displayed == values) return;
     _displayed = values;
-    _weight.text = values.weight == null ? '' : _fmt(values.weight!);
-    _reps.text = '${values.reps}';
-    _rir.text = '${values.rir}';
+    _weight.text = values.weight;
+    _reps.text = values.reps;
+    _rir.text = values.rir;
   }
 
-  void _change(SetDraft values) {
+  void _change() {
+    final values = (weight: _weight.text, reps: _reps.text, rir: _rir.text);
     _displayed = values;
     setState(() {
       _draft = values;
@@ -249,46 +257,13 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                         label: widget.perHand ? 'kg per hand' : 'Weight (kg)',
                         controller: _weight,
                         decimal: true,
-                        onChanged: (text) {
-                          if (validateSetWeight(text) != null) return;
-                          final current = _draft ?? values;
-                          _change((
-                            weight: double.tryParse(text),
-                            reps: current.reps,
-                            rir: current.rir,
-                          ));
-                        },
                       ),
                     ),
                     Expanded(
-                      child: _field(
-                        label: 'Reps',
-                        controller: _reps,
-                        onChanged: (text) {
-                          if (validateSetReps(text) != null) return;
-                          final current = _draft ?? values;
-                          _change((
-                            weight: current.weight,
-                            reps: int.parse(text),
-                            rir: current.rir,
-                          ));
-                        },
-                      ),
+                      child: _field(label: 'Reps', controller: _reps),
                     ),
                     Expanded(
-                      child: _field(
-                        label: 'RIR',
-                        controller: _rir,
-                        onChanged: (text) {
-                          if (validateSetRir(text) != null) return;
-                          final current = _draft ?? values;
-                          _change((
-                            weight: current.weight,
-                            reps: current.reps,
-                            rir: int.parse(text),
-                          ));
-                        },
-                      ),
+                      child: _field(label: 'RIR', controller: _rir),
                     ),
                   ],
                 ),
@@ -367,7 +342,6 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   Widget _field({
     required String label,
     required TextEditingController controller,
-    required ValueChanged<String> onChanged,
     bool decimal = false,
   }) {
     final p = pal(context);
@@ -395,7 +369,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             textInputAction: identical(controller, _rir)
                 ? TextInputAction.done
                 : TextInputAction.next,
-            onChanged: onChanged,
+            onChanged: (_) => _change(),
             style: SGText.body(22, weight: FontWeight.w800, color: p.text),
             decoration: InputDecoration(
               constraints: const BoxConstraints(minHeight: 49),
@@ -488,8 +462,8 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       },
     );
     if (mounted && draft != null && !_logging) {
-      _display(draft, reset: true);
-      _change(draft);
+      _display(_input(draft));
+      _change();
     }
   }
 

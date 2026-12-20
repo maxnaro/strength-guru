@@ -61,7 +61,8 @@ class SGToggle<T> extends StatelessWidget {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onChanged(value),
-                      child: Padding(
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Center(
                           child: Text(

@@ -102,6 +102,28 @@ class ThemePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppShell._of(context);
     final p = pal(context);
+    if (compact) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return IconButton(
+        tooltip: dark ? 'Switch to light theme' : 'Switch to dark theme',
+        onPressed: () => state.save(
+          state.appearance.withMode(dark ? ThemeMode.light : ThemeMode.dark),
+        ),
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(44),
+          backgroundColor: p.surface,
+          foregroundColor: p.text,
+          side: BorderSide(color: p.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(SGRadius.card),
+          ),
+        ),
+        icon: Icon(
+          dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          size: 17,
+        ),
+      );
+    }
     return PopupMenuButton<_ThemeMenuAction>(
       tooltip: 'Theme',
       onSelected: (action) {
@@ -117,38 +139,21 @@ class ThemePicker extends StatelessWidget {
         }
       },
 
-      child: compact
-          ? Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: p.surface,
-                border: Border.all(color: p.border),
-                borderRadius: BorderRadius.circular(SGRadius.card),
-              ),
-              child: Icon(
-                Theme.of(context).brightness == Brightness.dark
-                    ? Icons.light_mode_outlined
-                    : Icons.dark_mode_outlined,
-                size: 17,
-                color: p.text,
-              ),
-            )
-          : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  Icon(Icons.circle, size: 14, color: p.accent),
-                  Text(
-                    'Theme',
-                    semanticsLabel: '',
-                    style: SGText.body(14, weight: FontWeight.w700),
-                  ),
-                ],
-              ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Icon(Icons.circle, size: 14, color: p.accent),
+            Text(
+              'Theme',
+              semanticsLabel: '',
+              style: SGText.body(14, weight: FontWeight.w700),
             ),
+          ],
+        ),
+      ),
       itemBuilder: (_) => const [
         PopupMenuItem(value: _ThemeMenuAction.system, child: Text('Auto')),
         PopupMenuItem(value: _ThemeMenuAction.light, child: Text('Light')),

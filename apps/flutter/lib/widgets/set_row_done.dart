@@ -8,6 +8,7 @@ class SetRowDone extends StatelessWidget {
   final SetEntry entry;
   final int targetRir;
   final bool perHand;
+  final String? syncLabel;
   final VoidCallback? onTap;
 
   const SetRowDone({
@@ -17,6 +18,7 @@ class SetRowDone extends StatelessWidget {
     required this.targetRir,
     this.onTap,
     this.perHand = false,
+    this.syncLabel,
   });
 
   @override
@@ -63,6 +65,8 @@ class SetRowDone extends StatelessWidget {
                           text: summary,
                           style: belowTarget ? TextStyle(color: p.warn) : null,
                         ),
+                        if (syncLabel != null)
+                          TextSpan(text: '  ·  $syncLabel'),
                       ],
                     ),
                   ),

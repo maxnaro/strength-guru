@@ -118,6 +118,8 @@ void main() {
       ),
       save: (weight, reps, rir) async => saved.add((weight, reps, rir)),
     );
+    expect(tester.widget<TextField>(field('Reps')).controller!.text, '11');
+    expect(tester.widget<TextField>(field('RIR')).controller!.text, '2');
     await tester.enterText(field('kg per hand'), '27.5');
     await tester.enterText(field('Reps'), '9');
     await tester.enterText(field('RIR'), '1');

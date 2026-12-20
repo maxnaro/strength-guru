@@ -470,7 +470,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
 
     final content = Column(
       children: [
-        if ((!desktop && index != 0) || invitations)
+        if ((!desktop && index == 3) || invitations)
           Row(
             children: [
               if (invitations) BackButton(onPressed: () => selectTab(3)),
@@ -506,16 +506,13 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
                 footer: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const ThemePicker(),
-                    if (index != 0) const SyncStatus(),
-                  ],
+                  children: [const ThemePicker(), const SyncStatus()],
                 ),
               ),
             Expanded(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: desktop ? 840 : 680),
+                  constraints: BoxConstraints(maxWidth: desktop ? 875 : 680),
                   child: content,
                 ),
               ),
@@ -555,6 +552,32 @@ class _ProgressTab extends ConsumerWidget {
                       ),
                     ],
                   ),
+                )
+              : MediaQuery.sizeOf(context).width >= 1045
+              ? Column(
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WeeklyReviewScreen(
+                              meso: meso,
+                              initialWeek: ref.read(todayKeyProvider)?.weekIdx,
+                            ),
+                          ),
+                        ),
+                        child: const Text('Weekly volume'),
+                      ),
+                    ),
+                    Expanded(
+                      child: BlockReportScreen(
+                        key: ValueKey(meso.id),
+                        meso: meso,
+                        embedded: true,
+                      ),
+                    ),
+                  ],
                 )
               : WeeklyReviewScreen(
                   key: ValueKey(meso.id),
