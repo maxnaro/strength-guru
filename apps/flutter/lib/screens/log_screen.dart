@@ -1427,8 +1427,9 @@ class _ExerciseCard extends ConsumerWidget {
             initialEntry: completed[index],
             draft: drafts[(item.slot.id, index)],
             onDraft: (draft) {
-              if (!completed.containsKey(index))
+              if (!completed.containsKey(index)) {
                 drafts[(item.slot.id, index)] = draft;
+              }
             },
             onCancel: () {
               drafts.remove((item.slot.id, index));
