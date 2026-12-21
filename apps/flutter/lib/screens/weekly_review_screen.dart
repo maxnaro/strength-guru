@@ -6,6 +6,7 @@ import 'package:strength_guru_core/sync/protocol.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../services/api.dart';
+import '../services/block_records.dart';
 import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
@@ -27,7 +28,6 @@ class WeeklyReviewScreen extends ConsumerStatefulWidget {
 
 class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   late int _week;
-  late Future<WeeklyReview> _review;
   bool _saving = false;
   bool _interpreting = false;
   String? _interpretation;
@@ -46,11 +46,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     _week = (widget.initialWeek ?? (days ~/ 7 - 1))
         .clamp(0, meso.numWeeks - 1)
         .toInt();
-    _review = _load();
   }
-
-  Future<WeeklyReview> _load() =>
-      loadWeeklyReview(ref.read(dbProvider), widget.meso, _week);
 
   Future<void> _save(
     ReviewRecommendation recommendation,
@@ -79,7 +75,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       }
       if (!mounted) return;
       ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
-      setState(() => _review = _load());
+      ref.invalidate(weeklyReviewProvider((widget.meso, _week)));
     } catch (error) {
       if (decision == 'Edited') rethrow;
       if (!mounted) return;
@@ -153,7 +149,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         ),
       ),
       body: FutureBuilder<WeeklyReview>(
-        future: _review,
+        future: ref.watch(weeklyReviewProvider((meso, _week)).future),
         builder: (context, snapshot) {
           final review = snapshot.data;
           return ListView(
@@ -181,7 +177,9 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
               else if (snapshot.hasError)
                 SGButton.soft(
                   label: 'Could not load the review. Retry',
-                  onTap: () => setState(() => _review = _load()),
+                  onTap: () => ref.invalidate(
+                    weeklyReviewProvider((widget.meso, _week)),
+                  ),
                 )
               else if (review != null) ...[
                 _volumeSummary(review),
@@ -241,7 +239,6 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     setState(() {
       _week = week;
       _interpretation = null;
-      _review = _load();
     });
   }
 
@@ -305,6 +302,11 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
           const SGListItem(
             title: 'Custom exercises',
             subtitle: 'Unassigned exercises appear under Other.',
+          ),
+          const SGListItem(
+            title: 'Warmups',
+            subtitle:
+                'Leave warmups unlogged to exclude them from working sets.',
           ),
           const SGListItem(
             title: 'Deload weeks',
@@ -732,6 +734,56 @@ String _comparison(
       : '${(logged / count).toStringAsFixed(1)} / ${(planned / count).toStringAsFixed(1)}';
 }
 
+final _records = FutureProvider.autoDispose
+    .family<List<BlockRecord>, (String, TrendMetric)>((ref, key) {
+      return blockRecords(ref.watch(dbProvider), key.$1, key.$2);
+    });
+
+class _BlockRecords extends ConsumerWidget {
+  const _BlockRecords(this.exerciseId, this.metric, this.unit);
+  final String exerciseId;
+  final TrendMetric metric;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = _records((exerciseId, metric));
+    return ref
+        .watch(provider)
+        .when(
+          loading: () => const LinearProgressIndicator(),
+          error: (_, _) => SGButton.soft(
+            label: 'Retry block comparison',
+            onTap: () => ref.invalidate(provider),
+          ),
+          data: (records) {
+            if (records.isEmpty)
+              return const SGListMessage('No working sets for this metric.');
+            final highest = records
+                .map((r) => r.score)
+                .reduce((a, b) => a > b ? a : b);
+            return Column(
+              children: [
+                for (final record in records)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SGListItem(
+                      title: record.block.name,
+                      subtitle: DateFormat(
+                        'd MMM yyyy',
+                      ).format(record.block.startDate),
+                      trailing: Text(
+                        '${record.score == highest ? "Best · " : ""}${NumberFormat("0.#").format(record.score)}$unit',
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+  }
+}
+
 class _ExerciseTrends extends StatefulWidget {
   const _ExerciseTrends({required this.weeks, required this.deloadWeeks});
   final List<WeeklyReview> weeks;
@@ -845,6 +897,18 @@ class _ExerciseTrendsState extends State<_ExerciseTrends> {
                 trailing: Text('${NumberFormat("0.#").format(values[i])}$unit'),
               ),
             ),
+        const SizedBox(height: 16),
+        ExpansionTile(
+          key: ValueKey((exercise.id, active)),
+          title: Text(
+            'Records across blocks',
+            style: SGText.display(18, color: p.text),
+          ),
+          subtitle: Text(
+            'Best ${active.label} from completed sets in each block. Ties share the record.',
+          ),
+          children: [_BlockRecords(exercise.id, active, unit)],
+        ),
       ],
     );
   }
