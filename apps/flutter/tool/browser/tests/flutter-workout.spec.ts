@@ -34,6 +34,7 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
 
   const log = page.getByRole('button', { name: 'Log set 1', exact: true });
   await (await workoutField(page, 'Reps')).fill('11.5');
+  await expect(await workoutField(page, 'RIR')).toBeFocused();
   await log.click();
   const validationError = page.getByRole('group', { name: /Enter a whole number of reps between 1 and 50/ });
   await expect(validationError).toBeAttached();
@@ -41,8 +42,8 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
   expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
   const correctedReps = await workoutField(page, 'Reps');
-  await correctedReps.selectText();
-  await page.keyboard.type('11', { delay: 25 });
+  await expect(correctedReps).toHaveValue('11.5');
+  await correctedReps.fill('11');
   await expect(correctedReps).toHaveValue('11');
   await expect(validationError).not.toBeAttached();
   await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
