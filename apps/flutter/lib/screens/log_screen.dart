@@ -956,10 +956,11 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
   void _scrollToActive() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final key = _weekKeys[widget.effective.weekIdx];
-      if (key.currentContext != null) {
-        Scrollable.ensureVisible(
-          key.currentContext!,
+      final chip = _weekKeys[widget.effective.weekIdx].currentContext;
+      final renderObject = chip?.findRenderObject();
+      if (chip != null && renderObject != null) {
+        Scrollable.of(chip).position.ensureVisible(
+          renderObject,
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 180),
@@ -985,49 +986,50 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
           children: [
             SizedBox(
               height: 52,
-              child: ListView.builder(
+              child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 18),
-                itemCount: widget.meso.numWeeks,
-                itemBuilder: (ctx, i) {
-                  final active = widget.effective.weekIdx == i;
-                  return Semantics(
-                    key: _weekKeys[i],
-                    label: 'WEEK ${i + 1}',
-                    button: true,
-                    selected: active,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () =>
-                          widget.onDaySelected(i, widget.effective.dayIdx),
-                      child: Container(
-                        margin: const EdgeInsets.only(
-                          right: 8,
-                          top: 8,
-                          bottom: 8,
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: active ? p.text : p.chipBg,
-                          borderRadius: BorderRadius.circular(SGRadius.chip),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'WEEK ${i + 1}',
-                            semanticsLabel: '',
-                            style: SGText.mono(
-                              11,
-                              color: active ? p.bg : p.textDim,
-                              weight: active
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
+                child: Row(
+                  children: List.generate(widget.meso.numWeeks, (i) {
+                    final active = widget.effective.weekIdx == i;
+                    return Semantics(
+                      key: _weekKeys[i],
+                      label: 'WEEK ${i + 1}',
+                      button: true,
+                      selected: active,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            widget.onDaySelected(i, widget.effective.dayIdx),
+                        child: Container(
+                          margin: const EdgeInsets.only(
+                            right: 8,
+                            top: 4,
+                            bottom: 4,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          decoration: BoxDecoration(
+                            color: active ? p.text : p.chipBg,
+                            borderRadius: BorderRadius.circular(SGRadius.card),
+                          ),
+                          child: Center(
+                            child: Text(
+                              'WEEK ${i + 1}',
+                              semanticsLabel: '',
+                              style: SGText.mono(
+                                11,
+                                color: active ? p.bg : p.textDim,
+                                weight: active
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  }),
+                ),
               ),
             ),
             Positioned(

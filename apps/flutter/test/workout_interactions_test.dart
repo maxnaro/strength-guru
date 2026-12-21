@@ -218,6 +218,10 @@ void main() {
         saved.add((weight: weight, reps: reps, rir: rir));
       },
     );
+    expect(
+      tester.getTopLeft(field('Reps')).dy,
+      greaterThan(tester.getBottomLeft(field('Weight (kg)')).dy),
+    );
     for (final label in ['Weight (kg)', 'Reps', 'RIR']) {
       expect(
         tester.getSize(field(label)).shortestSide,
@@ -227,11 +231,13 @@ void main() {
     await tester.enterText(field('Weight (kg)'), '27.5');
     await tester.enterText(field('Reps'), '9');
     await tester.enterText(field('RIR'), '6');
+    await tester.ensureVisible(action('Log set 1'));
     await tester.tap(action('Log set 1'));
     await tester.pumpAndSettle();
     expect(find.text('Choose an RIR between 0 and 5.'), findsOneWidget);
     expect(saved, isEmpty);
     await tester.enterText(field('RIR'), '1');
+    await tester.ensureVisible(action('Log set 1'));
     await tester.tap(action('Log set 1'));
     await tester.pumpAndSettle();
     expect(saved, [(weight: 27.5, reps: 9, rir: 1)]);

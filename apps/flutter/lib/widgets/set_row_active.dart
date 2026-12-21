@@ -248,24 +248,34 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  spacing: 7,
-                  children: [
-                    Expanded(
-                      child: _field(
+                LayoutBuilder(
+                  builder: (context, bounds) {
+                    final stacked =
+                        bounds.maxWidth < 280 ||
+                        MediaQuery.textScalerOf(context).scale(16) >= 20;
+                    final fields = [
+                      _field(
                         label: widget.perHand ? 'kg per hand' : 'Weight (kg)',
                         controller: _weight,
                         decimal: true,
+                        stacked: stacked,
                       ),
-                    ),
-                    Expanded(
-                      child: _field(label: 'Reps', controller: _reps),
-                    ),
-                    Expanded(
-                      child: _field(label: 'RIR', controller: _rir),
-                    ),
-                  ],
+                      _field(
+                        label: 'Reps',
+                        controller: _reps,
+                        stacked: stacked,
+                      ),
+                      _field(label: 'RIR', controller: _rir, stacked: stacked),
+                    ];
+                    if (stacked) return Column(spacing: 10, children: fields);
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: 7,
+                      children: [
+                        for (final field in fields) Expanded(child: field),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -342,6 +352,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   Widget _field({
     required String label,
     required TextEditingController controller,
+    required bool stacked,
     bool decimal = false,
   }) {
     final p = pal(context);
@@ -349,47 +360,68 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       borderRadius: BorderRadius.circular(SGRadius.card),
       borderSide: BorderSide(color: p.border),
     );
+    final caption = ExcludeSemantics(
+      child: Text(
+        label,
+        style: SGText.body(
+          stacked ? 16 : 12,
+          weight: FontWeight.w700,
+          color: p.textDim,
+        ),
+      ),
+    );
+    final input = Semantics(
+      label: label,
+      child: TextField(
+        key: ValueKey(label),
+        controller: controller,
+        enabled: !_logging,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+        textInputAction: identical(controller, _rir)
+            ? TextInputAction.done
+            : TextInputAction.next,
+        onChanged: (_) => _change(),
+        textAlign: stacked ? TextAlign.end : TextAlign.start,
+        style: SGText.body(22, weight: FontWeight.w800, color: p.text),
+        decoration: InputDecoration(
+          constraints: BoxConstraints(minHeight: stacked ? 62 : 49),
+          isDense: true,
+          filled: true,
+          fillColor: p.inputBg,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 10,
+          ),
+          border: stacked ? InputBorder.none : border,
+          enabledBorder: stacked ? InputBorder.none : border,
+          disabledBorder: stacked ? InputBorder.none : border,
+          focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: p.accent, width: 2),
+          ),
+        ),
+      ),
+    );
+    if (stacked) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.inputBg,
+          border: Border.all(color: p.border),
+          borderRadius: BorderRadius.circular(SGRadius.card),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 12),
+          child: Row(
+            children: [
+              Expanded(child: caption),
+              Expanded(child: input),
+            ],
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ExcludeSemantics(
-          child: Text(
-            label,
-            style: SGText.body(12, weight: FontWeight.w700, color: p.textDim),
-          ),
-        ),
-        const SizedBox(height: 3),
-        Semantics(
-          label: label,
-          child: TextField(
-            key: ValueKey(label),
-            controller: controller,
-            enabled: !_logging,
-            keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-            textInputAction: identical(controller, _rir)
-                ? TextInputAction.done
-                : TextInputAction.next,
-            onChanged: (_) => _change(),
-            style: SGText.body(22, weight: FontWeight.w800, color: p.text),
-            decoration: InputDecoration(
-              constraints: const BoxConstraints(minHeight: 49),
-              isDense: true,
-              filled: true,
-              fillColor: p.inputBg,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 10,
-              ),
-              border: border,
-              enabledBorder: border,
-              disabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: BorderSide(color: p.accent, width: 2),
-              ),
-            ),
-          ),
-        ),
-      ],
+      children: [caption, const SizedBox(height: 3), input],
     );
   }
 
