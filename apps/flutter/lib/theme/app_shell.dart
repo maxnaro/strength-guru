@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../platform/appearance_store.dart';
 import 'appearance.dart';
+import 'relative_layout.dart';
 import 'tokens.dart';
 
 class AppShell extends StatefulWidget {
@@ -86,6 +87,7 @@ class _AppShellState extends State<AppShell> {
       themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 180),
+      builder: (context, child) => RelativeLayout(child: child!),
       home: widget.home,
     );
   }

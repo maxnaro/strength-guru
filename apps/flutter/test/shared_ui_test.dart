@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/screens/invitations_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/relative_layout.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_forms.dart';
 import 'package:strength_guru/theme/sg_list.dart';
@@ -14,6 +15,57 @@ import 'package:strength_guru/widgets/import_week_edit_sheet.dart';
 import 'package:strength_guru/widgets/week_target_editor.dart';
 
 void main() {
+  testWidgets('root sizing scales gaps, controls and text once', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var tapped = false;
+    const key = Key('control');
+    for (final (size, scale, layout) in [
+      (const Size(800, 900), 1.0, 1.0),
+      (const Size(800, 900), 1.5, 1.5),
+      (const Size(400, 852), 2.0, 1.25),
+      (const Size(320, 568), 2.0, 1.0),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: size,
+            textScaler: TextScaler.linear(scale),
+            viewInsets: const EdgeInsets.only(bottom: 240),
+            padding: const EdgeInsets.only(top: 30),
+          ),
+          child: RelativeLayout(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: GestureDetector(
+                  key: key,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => tapped = true,
+                  child: const SizedBox.square(dimension: 48),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final control = find.byKey(key);
+      final media = MediaQuery.of(tester.element(control));
+      expect(media.size, size / layout);
+      expect(media.viewInsets.bottom * layout, closeTo(240, .001));
+      expect(media.padding.top * layout, closeTo(30, .001));
+      expect(media.textScaler.scale(14) * layout, closeTo(14 * scale, .001));
+      expect(tester.getTopLeft(control).dx, closeTo(16 * layout, .001));
+      expect(tester.getBottomRight(control).dx, closeTo(64 * layout, .001));
+      tapped = false;
+      await tester.tapAt(Offset(60, 60) * layout);
+      expect(tapped, isTrue);
+    }
+  });
+
   testWidgets('a failed target update keeps the draft open for retry', (
     tester,
   ) async {
