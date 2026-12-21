@@ -35,11 +35,16 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
   const log = page.getByRole('button', { name: 'Log set 1', exact: true });
   await (await workoutField(page, 'Reps')).fill('11.5');
   await log.click();
-  await expect(page.getByRole('group', { name: /Enter a whole number of reps between 1 and 50/ })).toBeAttached();
+  const validationError = page.getByRole('group', { name: /Enter a whole number of reps between 1 and 50/ });
+  await expect(validationError).toBeAttached();
   const synced = await (await request.get('/api/v1/sync')).json();
   expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
-  await (await workoutField(page, 'Reps')).fill('11');
+  const correctedReps = await workoutField(page, 'Reps');
+  await correctedReps.selectText();
+  await page.keyboard.type('11', { delay: 25 });
+  await expect(correctedReps).toHaveValue('11');
+  await expect(validationError).not.toBeAttached();
   await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
   await page.getByRole('button', { name: /^Tue,/ }).click();
   await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
@@ -187,10 +192,15 @@ test('compares the matching set from the previous session while prefilling the p
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
   const log = (set: number) => page.getByRole('button', { name: 'Log set ' + set, exact: true });
+  const duplicateSaveGuardMs = 400;
   for (const [set, reps] of [[1, '6'], [2, '11']] as const) {
     await (await workoutField(page, 'Reps')).fill(reps);
     await log(set).click();
     await expect(log(set + 1)).toBeVisible();
+    if (set === 1) {
+      await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeAttached();
+      await page.waitForTimeout(duplicateSaveGuardMs);
+    }
   }
 
   await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
