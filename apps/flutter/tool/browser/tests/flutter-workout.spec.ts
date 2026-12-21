@@ -1,6 +1,12 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { enableFlutterSemantics, reseed } from './helpers';
+
+async function workoutField(page: Page, name: string) {
+  const field = page.getByRole('textbox', { name, exact: true });
+  await field.click();
+  return field.and(page.locator('input[autocorrect=on]:focus'));
+}
 
 test.beforeEach(async ({ request, baseURL }) => reseed(request, baseURL!));
 
@@ -26,18 +32,14 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
 
-  const reps = page.getByRole('textbox', { name: 'Reps', exact: true });
-  const editor = page.locator('input:focus');
   const log = page.getByRole('button', { name: 'Log set 1', exact: true });
-  await reps.click();
-  await editor.fill('11.5');
+  await (await workoutField(page, 'Reps')).fill('11.5');
   await log.click();
   await expect(page.getByRole('group', { name: /Enter a whole number of reps between 1 and 50/ })).toBeAttached();
   const synced = await (await request.get('/api/v1/sync')).json();
   expect(synced.snapshot.set_entries.length).toBe(initial.snapshot.set_entries.length);
 
-  await reps.click();
-  await editor.fill('11');
+  await (await workoutField(page, 'Reps')).fill('11');
   await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
   await page.getByRole('button', { name: /^Tue,/ }).click();
   await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
@@ -53,14 +55,12 @@ test('preserves an inline set draft across day and week navigation', async ({ pa
   await page.goBack();
   await expect(page).toHaveURL(/week=0&day=0/);
   await expect(page.getByRole('button', { name: /WEEK 1 · Monday/ })).toBeVisible();
-  await reps.click();
-  await expect(editor).toHaveValue('11');
+  await expect(await workoutField(page, 'Reps')).toHaveValue('11');
 
   const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/session'));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   expect((await refreshed).ok()).toBeTruthy();
-  await page.getByRole('textbox', { name: 'RIR', exact: true }).click();
-  await editor.fill('2');
+  await (await workoutField(page, 'RIR')).fill('2');
   await log.click();
   await expect(page.getByRole('button', { name: 'Log set 2', exact: true })).toBeVisible();
   await expect.poll(async () => {
@@ -186,12 +186,9 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
 test('compares the matching set from the previous session while prefilling the prescription', async ({ page }) => {
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
-  const repsField = page.getByRole('textbox', { name: 'Reps', exact: true });
-  const input = page.locator('input:focus');
   const log = (set: number) => page.getByRole('button', { name: 'Log set ' + set, exact: true });
   for (const [set, reps] of [[1, '6'], [2, '11']] as const) {
-    await repsField.click();
-    await input.fill(reps);
+    await (await workoutField(page, 'Reps')).fill(reps);
     await log(set).click();
     await expect(log(set + 1)).toBeVisible();
   }
@@ -202,8 +199,7 @@ test('compares the matching set from the previous session while prefilling the p
   await log(1).click();
   await expect(log(2)).toBeVisible();
   await expect(page.getByRole('group', { name: /TARGET 12 reps · 2 RIR Last: — x 11 · RIR/ })).toBeVisible();
-  await repsField.click();
-  await expect(input).toHaveValue('12');
+  await expect(await workoutField(page, 'Reps')).toHaveValue('12');
 });
 
 test('restores an inline set after switching exercises and cancels an edit without a second sync record', async ({ page, request }) => {
@@ -211,19 +207,15 @@ test('restores an inline set after switching exercises and cancels an edit witho
   const initial = await entries();
   await page.goto('/?w=0&d=0');
   await enableFlutterSemantics(page);
-  const field = async (name: string) => {
-    await page.getByRole('textbox', { name, exact: true }).click();
-    return page.locator('input:focus');
-  };
   const values = [['Weight (kg)', '27.5'], ['Reps', '9'], ['RIR', '1']];
-  for (const [name, value] of values) await (await field(name)).fill(value);
+  for (const [name, value] of values) await (await workoutField(page, name)).fill(value);
   await page.getByRole('button', { name: /^Barbell Shoulder Press/ }).click();
   await page.getByRole('button', { name: /^Dips/ }).click();
-  for (const [name, value] of values) await expect(await field(name)).toHaveValue(value);
+  for (const [name, value] of values) await expect(await workoutField(page, name)).toHaveValue(value);
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   const saved = page.getByRole('button', { name: /^Set 1 saved.*27\.5 kg × 9 · 1 RIR/ });
   await saved.click();
-  await (await field('Reps')).fill('12');
+  await (await workoutField(page, 'Reps')).fill('12');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(saved).toBeVisible();
   await expect.poll(async () => (await entries()).length).toBe(initial.length + 1);
@@ -233,16 +225,12 @@ test('restores an inline set after switching exercises and cancels an edit witho
 test('switching exercises preserves empty and incomplete fields', async ({ page }) => {
   await page.goto('/?w=0&d=0');
   await enableFlutterSemantics(page);
-  const field = async (name: string) => {
-    await page.getByRole('textbox', { name, exact: true }).click();
-    return page.locator('input:focus');
-  };
-  await (await field('Reps')).fill('');
-  await (await field('RIR')).fill('1.');
+  await (await workoutField(page, 'Reps')).fill('');
+  await (await workoutField(page, 'RIR')).fill('1.');
   await page.getByRole('button', { name: /^Barbell Shoulder Press/ }).click();
   await page.getByRole('button', { name: /^Dips/ }).click();
-  await expect(await field('Reps')).toHaveValue('');
-  await expect(await field('RIR')).toHaveValue('1.');
+  await expect(await workoutField(page, 'Reps')).toHaveValue('');
+  await expect(await workoutField(page, 'RIR')).toHaveValue('1.');
 });
 
 test('desktop presents the workout, plan and report alongside their companion views', async ({ page }) => {

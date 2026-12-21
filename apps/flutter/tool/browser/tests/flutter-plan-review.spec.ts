@@ -65,7 +65,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await reseed(request, baseURL!);
   await page.goto('/plan');
   await enableFlutterSemantics(page);
-  await page.getByRole('button', { name: 'Zercher Focus', exact: true }).click();
+  await page.getByRole('button', { name: 'Zercher Focus', exact: true }).first().click();
   await page.getByRole('button', { name: /^Describe a plan/ }).click();
 
   const description = page.getByRole('textbox', { name: 'Program description' });
