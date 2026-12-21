@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../db/queries.dart';
 import '../providers.dart';
 import '../services/api.dart';
 import '../theme/sg_atoms.dart';
@@ -44,6 +45,7 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
   Widget build(BuildContext context) {
     final p = pal(context);
     final owner = ref.watch(accountOwnerProvider);
+    final guidance = ref.watch(targetGuidanceProvider).value;
     final sync = ref.watch(syncClientProvider);
     return StreamBuilder<void>(
       stream: sync?.events.stream,
@@ -91,6 +93,36 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               onTap: widget.onAppearance,
             ),
             const SizedBox(height: 24),
+            if (guidance != null) ...[
+              SGListItem(
+                title: 'Target guidance',
+                subtitle: 'Show training suggestions in the workout logger',
+                trailing: Semantics(
+                  label: 'Target guidance',
+                  child: Switch(
+                    value: guidance,
+                    onChanged: (value) async {
+                      try {
+                        await ref
+                            .read(dbProvider)
+                            .setSetting(
+                              targetGuidanceKey,
+                              value ? 'on' : 'off',
+                            );
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Could not save target guidance.'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
             if (sync != null) _heading('ACCOUNT', p.textFaint),
             if (sync != null)
               SGListItem(
