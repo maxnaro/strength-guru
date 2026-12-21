@@ -762,16 +762,18 @@ class _BlockRecords extends ConsumerWidget {
                 .map((r) => r.score)
                 .reduce((a, b) => a > b ? a : b);
             return Column(
-              spacing: 8,
               children: [
                 for (final record in records)
-                  SGListItem(
-                    title: record.block.name,
-                    subtitle: DateFormat(
-                      'd MMM yyyy',
-                    ).format(record.block.startDate),
-                    trailing: Text(
-                      '${record.score == highest ? "Best · " : ""}${NumberFormat("0.#").format(record.score)}$unit',
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SGListItem(
+                      title: record.block.name,
+                      subtitle: DateFormat(
+                        'd MMM yyyy',
+                      ).format(record.block.startDate),
+                      trailing: Text(
+                        '${record.score == highest ? "Best · " : ""}${NumberFormat("0.#").format(record.score)}$unit',
+                      ),
                     ),
                   ),
               ],
