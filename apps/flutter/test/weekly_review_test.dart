@@ -6,6 +6,7 @@ import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/weekly_review_screen.dart';
+import 'package:strength_guru/services/block_records.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
@@ -142,6 +143,40 @@ void main() {
 
     return db;
   }
+
+  test(
+    'block records keep tied bests and exclude drafts and missing loads',
+    () async {
+      final db = await reportDatabase();
+      await db
+          .into(db.mesocycles)
+          .insert(
+            MesocyclesCompanion.insert(
+              id: 'older',
+              name: 'Training',
+              startDate: DateTime(2024),
+            ),
+          );
+      await db.customStatement(
+        "INSERT INTO session_logs (id, mesocycle_id, week_idx, day_idx) VALUES ('prior', 'older', 0, 0)",
+      );
+      await db.customStatement(
+        "INSERT INTO set_entries (id, session_id, exercise_id, set_index, reps, weight, done) VALUES ('old', 'prior', 'exercise', 0, 15, 60, 1)",
+      );
+      final records = await blockRecords(db, 'exercise', TrendMetric.estimate);
+      expect(records.map((r) => r.block.id), ['meso', 'older']);
+      expect(records.map((r) => r.score), [90, 90]);
+      expect(
+        (await blockRecords(
+          db,
+          'exercise',
+          TrendMetric.reps,
+        )).map((r) => r.score),
+        [12, 15],
+      );
+      expect(await blockRecords(db, 'other', TrendMetric.load), isEmpty);
+    },
+  );
 
   testWidgets(
     'report pairs exercise trends on desktop and opens them on mobile',

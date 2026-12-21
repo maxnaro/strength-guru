@@ -6,6 +6,7 @@ import 'package:strength_guru_core/sync/protocol.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../services/api.dart';
+import '../services/block_records.dart';
 import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
@@ -732,6 +733,53 @@ String _comparison(
       : '${(logged / count).toStringAsFixed(1)} / ${(planned / count).toStringAsFixed(1)}';
 }
 
+final _records = FutureProvider.autoDispose
+    .family<List<BlockRecord>, (String, TrendMetric)>((ref, key) {
+      return blockRecords(ref.watch(dbProvider), key.$1, key.$2);
+    });
+
+class _BlockRecords extends ConsumerWidget {
+  const _BlockRecords(this.exerciseId, this.metric, this.unit);
+  final String exerciseId;
+  final TrendMetric metric;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = _records((exerciseId, metric));
+    return ref
+        .watch(provider)
+        .when(
+          loading: () => const LinearProgressIndicator(),
+          error: (_, _) => SGButton.soft(
+            label: 'Retry block comparison',
+            onTap: () => ref.invalidate(provider),
+          ),
+          data: (records) {
+            if (records.isEmpty)
+              return const SGListMessage('No working sets for this metric.');
+            final highest = records
+                .map((r) => r.score)
+                .reduce((a, b) => a > b ? a : b);
+            return Column(
+              children: [
+                for (final record in records)
+                  SGListItem(
+                    title: record.block.name,
+                    subtitle: DateFormat(
+                      'd MMM yyyy',
+                    ).format(record.block.startDate),
+                    trailing: Text(
+                      '${record.score == highest ? "Best · " : ""}${NumberFormat("0.#").format(record.score)}$unit',
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+  }
+}
+
 class _ExerciseTrends extends StatefulWidget {
   const _ExerciseTrends({required this.weeks, required this.deloadWeeks});
   final List<WeeklyReview> weeks;
@@ -845,6 +893,18 @@ class _ExerciseTrendsState extends State<_ExerciseTrends> {
                 trailing: Text('${NumberFormat("0.#").format(values[i])}$unit'),
               ),
             ),
+        const SizedBox(height: 16),
+        ExpansionTile(
+          key: ValueKey((exercise.id, active)),
+          title: Text(
+            'Records across blocks',
+            style: SGText.display(18, color: p.text),
+          ),
+          subtitle: Text(
+            'Best ${active.label} from completed sets in each block. Ties share the record.',
+          ),
+          children: [_BlockRecords(exercise.id, active, unit)],
+        ),
       ],
     );
   }
