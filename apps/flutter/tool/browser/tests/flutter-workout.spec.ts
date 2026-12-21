@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { devices, expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { enableFlutterSemantics, reseed } from './helpers';
 
@@ -260,24 +260,39 @@ test('switching exercises preserves empty and incomplete fields', async ({ page 
   await expect(await workoutField(page, 'RIR')).toHaveValue('1.');
 });
 
-test('desktop presents the workout, plan and report alongside their companion views', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 844 });
-  await page.goto('/?w=0&d=0');
-  await enableFlutterSemantics(page);
-  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
-  const log = button('Log set 1');
-  const edit = button('Edit day');
-  await expect(log).toBeVisible();
-  await expect(edit).toBeVisible();
-  await expect.poll(async () => {
-    const [left, right] = await Promise.all([log.boundingBox(), edit.boundingBox()]);
-    return left && right && left.x + left.width < right.x;
-  }).toBe(true);
-  await button(/^Barbell Shoulder Press/).click();
-  await expect(button('Exercise actions for Barbell Shoulder Press')).toBeAttached();
-  await button('Plan').click();
-  await expect(button(/^Week 1, Monday,/)).toBeVisible();
-  await expect(button('Edit day plan').first()).toBeVisible();
-  await button('View block report').first().click();
-  await expect(page.getByText(/Adherence/i).first()).toBeVisible();
+test.describe('desktop layout', () => {
+  // Set the browser context before opening Flutter. Resizing an iPhone page
+  // retains its 3x backing surface and touch emulation at desktop widths.
+  test.use({
+    viewport: { width: 1100, height: 844 },
+    screen: { width: 1100, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+    userAgent: async ({ browserName }, use) => {
+      const profiles = { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' };
+      await use(devices[profiles[browserName]].userAgent);
+    },
+  });
+
+  test('desktop presents the workout, plan and report alongside their companion views', async ({ page }) => {
+    await page.goto('/?w=0&d=0');
+    await enableFlutterSemantics(page);
+    const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+    const log = button('Log set 1');
+    const edit = button('Edit day');
+    await expect(log).toBeVisible();
+    await expect(edit).toBeVisible();
+    await expect.poll(async () => {
+      const [left, right] = await Promise.all([log.boundingBox(), edit.boundingBox()]);
+      return left && right && left.x + left.width < right.x;
+    }).toBe(true);
+    await button(/^Barbell Shoulder Press/).click();
+    await expect(button('Exercise actions for Barbell Shoulder Press')).toBeAttached();
+    await button('Plan').click();
+    await expect(button(/^Week 1, Monday,/)).toBeVisible();
+    await expect(button('Edit day plan').first()).toBeVisible();
+    await button('View block report').first().click();
+    await expect(page.getByText(/Adherence/i).first()).toBeVisible();
+  });
 });
