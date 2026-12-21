@@ -250,9 +250,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                 const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, bounds) {
-                    final stacked =
-                        bounds.maxWidth < 280 ||
-                        MediaQuery.textScalerOf(context).scale(16) >= 20;
+                    final stacked = _stackControls(context, bounds);
                     final fields = [
                       _field(
                         label: widget.perHand ? 'kg per hand' : 'Weight (kg)',
@@ -278,64 +276,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   },
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  spacing: 7,
-                  children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 49),
-                        child: _setTextEntry(
-                          WorkoutAction(
-                            label: _logging
-                                ? 'Saving set ${widget.setIndex + 1}'
-                                : _editingSaved
-                                ? 'Save changes'
-                                : 'Log set ${widget.setIndex + 1}',
-                            color: p.accent,
-                            onTap: save,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                _logging
-                                    ? 'Saving…'
-                                    : _editingSaved
-                                    ? 'Save changes'
-                                    : 'Log set ${widget.setIndex + 1}',
-                                textAlign: TextAlign.center,
-                                style: SGText.body(
-                                  16,
-                                  weight: FontWeight.w900,
-                                  color: p.onAccent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_editingSaved && widget.onCancel != null)
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(44, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: p.inputBg,
-                          foregroundColor: p.text,
-                          side: BorderSide(color: p.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(SGRadius.btn),
-                          ),
-                        ),
-                        onPressed: _logging ? null : widget.onCancel,
-                        child: Text(
-                          'Cancel',
-                          style: SGText.body(14, weight: FontWeight.w800),
-                        ),
-                      ),
-                  ],
-                ),
+                _saveActions(save),
                 if (_error case final error?)
                   Semantics(
                     liveRegion: true,
@@ -346,6 +287,76 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           ),
         ),
       ],
+    );
+  }
+
+  bool _stackControls(BuildContext context, BoxConstraints bounds) =>
+      bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(16) >= 20;
+
+  Widget _saveActions(VoidCallback? save) {
+    final p = pal(context);
+    final saveButton = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 49),
+      child: _setTextEntry(
+        WorkoutAction(
+          label: _logging
+              ? 'Saving set ${widget.setIndex + 1}'
+              : _editingSaved
+              ? 'Save changes'
+              : 'Log set ${widget.setIndex + 1}',
+          color: p.accent,
+          onTap: save,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Text(
+              _logging
+                  ? 'Saving…'
+                  : _editingSaved
+                  ? 'Save changes'
+                  : 'Log set ${widget.setIndex + 1}',
+              textAlign: TextAlign.center,
+              style: SGText.body(
+                16,
+                weight: FontWeight.w900,
+                color: p.onAccent,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!_editingSaved || widget.onCancel == null) return saveButton;
+    final cancelButton = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        backgroundColor: p.inputBg,
+        foregroundColor: p.text,
+        side: BorderSide(color: p.border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SGRadius.btn),
+        ),
+      ),
+      onPressed: _logging ? null : widget.onCancel,
+      child: Text('Cancel', style: SGText.body(14, weight: FontWeight.w800)),
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (_stackControls(context, bounds)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 7,
+            children: [saveButton, cancelButton],
+          );
+        }
+        return Row(
+          spacing: 7,
+          children: [
+            Expanded(child: saveButton),
+            cancelButton,
+          ],
+        );
+      },
     );
   }
 
