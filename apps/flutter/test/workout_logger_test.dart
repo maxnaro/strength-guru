@@ -8,6 +8,7 @@ import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
+import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
 
 Future<DayKey> seedWorkout(AppDatabase db) async {
@@ -68,7 +69,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dbProvider.overrideWithValue(db)],
-        child: MaterialApp(
+        child: AppShell(
           home: StatefulBuilder(
             builder: (context, setState) => LogScreen(
               route: route,
@@ -99,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(find.text('DB row'));
     expect(value('kg per hand'), isEmpty);
-    expect(find.text('Draft · 27.5 kg · 9 reps · 1 RIR'), findsOneWidget);
+    expect(find.text('Draft · 27.5 kg/hand · 9 reps · 1 RIR'), findsOneWidget);
     await tap(find.text('DB press'));
     expect(find.text('DRAFT RESTORED'), findsOneWidget);
     expect(value('kg per hand'), '27.5');

@@ -1293,7 +1293,8 @@ class _ExerciseChoice extends StatelessWidget {
     final summary = draft == null
         ? null
         : [
-            if (draft.weight.isNotEmpty) '${draft.weight} kg',
+            if (draft.weight.isNotEmpty)
+              '${draft.weight} ${_isPerHand(item.exercise) ? 'kg/hand' : 'kg'}',
             if (draft.reps.isNotEmpty) '${draft.reps} reps',
             if (draft.rir.isNotEmpty) '${draft.rir} RIR',
           ].join(' · ');
