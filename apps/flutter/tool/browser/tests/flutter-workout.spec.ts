@@ -161,7 +161,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   await reopened.goto(workout, { waitUntil: 'domcontentloaded' });
   await enableFlutterSemantics(reopened);
   await expect(reopened.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
-  await expect(reopened.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
+  await expect(reopened.getByRole('button', { name: /^Set 1 saved.*Queued/ })).toBeAttached();
   expect(await entries()).toHaveLength(initialCount);
 
   let acknowledgementLost = false;
@@ -183,7 +183,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   await expect.poll(async () => (await entries()).length).toBe(initialCount + 1);
 });
 
-test('prefills each set from its own previous completion', async ({ page }) => {
+test('compares the matching set from the previous session while prefilling the prescription', async ({ page }) => {
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
   const repsField = page.getByRole('textbox', { name: 'Reps', exact: true });
@@ -201,9 +201,9 @@ test('prefills each set from its own previous completion', async ({ page }) => {
   await expect(page.getByRole('group', { name: /Last: — x 6 · RIR/ })).toBeVisible();
   await log(1).click();
   await expect(log(2)).toBeVisible();
-  await expect(page.getByRole('group', { name: /Last: — x 11 · RIR/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: /TARGET 12 reps · 2 RIR Last: — x 11 · RIR/ })).toBeVisible();
   await repsField.click();
-  await expect(input).toHaveValue('11');
+  await expect(input).toHaveValue('12');
 });
 
 test('restores an inline set after switching exercises and cancels an edit without a second sync record', async ({ page, request }) => {
@@ -228,4 +228,41 @@ test('restores an inline set after switching exercises and cancels an edit witho
   await expect(saved).toBeVisible();
   await expect.poll(async () => (await entries()).length).toBe(initial.length + 1);
   expect(await entries()).toContainEqual(expect.objectContaining({ weight: 27.5, reps: 9, rir: 1 }));
+});
+
+test('switching exercises preserves empty and incomplete fields', async ({ page }) => {
+  await page.goto('/?w=0&d=0');
+  await enableFlutterSemantics(page);
+  const field = async (name: string) => {
+    await page.getByRole('textbox', { name, exact: true }).click();
+    return page.locator('input:focus');
+  };
+  await (await field('Reps')).fill('');
+  await (await field('RIR')).fill('1.');
+  await page.getByRole('button', { name: /^Barbell Shoulder Press/ }).click();
+  await page.getByRole('button', { name: /^Dips/ }).click();
+  await expect(await field('Reps')).toHaveValue('');
+  await expect(await field('RIR')).toHaveValue('1.');
+});
+
+test('desktop presents the workout, plan and report alongside their companion views', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 844 });
+  await page.goto('/?w=0&d=0');
+  await enableFlutterSemantics(page);
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+  const log = button('Log set 1');
+  const edit = button('Edit day');
+  await expect(log).toBeVisible();
+  await expect(edit).toBeVisible();
+  await expect.poll(async () => {
+    const [left, right] = await Promise.all([log.boundingBox(), edit.boundingBox()]);
+    return left && right && left.x + left.width < right.x;
+  }).toBe(true);
+  await button(/^Barbell Shoulder Press/).click();
+  await expect(button('Exercise actions for Barbell Shoulder Press')).toBeAttached();
+  await button('Plan').click();
+  await expect(button(/^Week 1, Monday,/)).toBeVisible();
+  await expect(button('Edit day plan').first()).toBeVisible();
+  await button('View block report').first().click();
+  await expect(page.getByText(/Adherence/i).first()).toBeVisible();
 });

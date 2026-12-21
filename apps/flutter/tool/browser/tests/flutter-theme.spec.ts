@@ -11,6 +11,13 @@ test('browser chrome follows the saved theme and changes in system mode', async 
   const themeColor = page.locator('#sg-theme-color');
   await expect(themeColor).toHaveAttribute('content', '#f4f1ea');
 
+  if (page.viewportSize()!.width < 900) {
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(themeColor).toHaveAttribute('content', '#0e0f12');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(themeColor).toHaveAttribute('content', '#f4f1ea');
+    await page.getByRole('button', { name: 'Profile', exact: true }).click();
+  }
   await page.getByRole('button', { name: 'Theme', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Auto', exact: true }).click();
   await expect(themeColor).toHaveAttribute('content', '#0e0f12');
