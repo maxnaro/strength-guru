@@ -762,6 +762,7 @@ class _BlockRecords extends ConsumerWidget {
                 .map((r) => r.score)
                 .reduce((a, b) => a > b ? a : b);
             return Column(
+              spacing: 8,
               children: [
                 for (final record in records)
                   SGListItem(
