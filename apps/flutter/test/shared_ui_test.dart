@@ -156,19 +156,19 @@ void main() {
     }
 
     await tap('Edit');
-    await tap('Make all sets same as Set 1');
+    await tap('Match all sets to set 1');
     final sets = find.widgetWithText(SGStepper, 'SETS');
     await tester.tap(
       find.descendant(of: sets, matching: find.byIcon(Icons.add)),
     );
     await tester.pumpAndSettle();
     expect(find.text('SET 3'), findsOneWidget);
-    await tap('Apply from this week →');
+    await tap('Apply from week 1');
     await tap('Cancel');
     expect(saves, isEmpty);
     expect(reps, [8, 6]);
     expect(rir, [3, 2]);
-    await tap('Apply from this week →');
+    await tap('Apply from week 1');
     await tap('Replace targets');
     expect(saves, [
       [8, 8, 8],

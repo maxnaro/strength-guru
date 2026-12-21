@@ -100,7 +100,7 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
       body: !ref.watch(accountOwnerProvider)
           ? const SGListMessage('Only the account owner can invite people.')
           : SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               child: Column(
                 spacing: 12,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,6 +134,7 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
                       ),
                     ),
                   if (_busy) LinearProgressIndicator(color: p.accent),
+                  if (_error == null && !_busy) _summary(p),
                   if (_error case final error?) ...[
                     SGListMessage(error, error: true),
                     SGButton.ghost(
@@ -150,10 +151,46 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
     );
   }
 
+  Widget _summary(SGPalette palette) {
+    final active = _invitations
+        .where((invite) => invite['status'] == 'active')
+        .length;
+    final accepted = _invitations
+        .where((invite) => invite['status'] == 'used')
+        .length;
+    return Row(
+      spacing: 12,
+      children: [
+        Expanded(
+          child: SGStat(
+            label: 'ACTIVE',
+            value: '$active',
+            accentBar: palette.accent,
+          ),
+        ),
+        Expanded(
+          child: SGStat(
+            label: 'ACCEPTED',
+            value: '$accepted',
+            accentBar: palette.success,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _invitation(Map<String, dynamic> invite) {
     final expires = DateTime.parse(invite['expiresAt'] as String).toLocal();
+    final status = invite['status'] as String? ?? 'unknown';
+    final detail = switch (status) {
+      'active' => 'Expires ${DateFormat.yMMMd().format(expires)}',
+      'used' => 'Accepted',
+      'revoked' => 'Revoked',
+      _ => 'Expired ${DateFormat.yMMMd().format(expires)}',
+    };
     return SGListItem(
-      title: '${invite['status']} · ${DateFormat.yMMMd().format(expires)}',
+      title: 'Invitation',
+      subtitle: detail,
       trailing: invite['status'] == 'active'
           ? SGButton.ghost(
               label: 'Revoke invitation',

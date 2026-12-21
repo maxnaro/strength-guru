@@ -8,9 +8,12 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../seed/seeder.dart';
+import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
+import '../widgets/weekly_volume_bars.dart';
 import '../widgets/meso_edit_sheet.dart';
 import '../widgets/meso_switcher.dart';
 import '../widgets/day_program_editor.dart';
@@ -19,6 +22,7 @@ import '../widgets/about_sheet.dart';
 import '../widgets/timeline_cell.dart';
 import '../widgets/progression_wizard_sheet.dart';
 import '../widgets/volume_validation_sheet.dart';
+import '../widgets/brand_mark.dart';
 
 enum _MesoViz { calendar, timeline }
 
@@ -32,21 +36,21 @@ class MesoScreen extends ConsumerStatefulWidget {
 }
 
 class _MesoScreenState extends ConsumerState<MesoScreen> {
+  static const _screenInsets = EdgeInsets.symmetric(horizontal: 20);
+
   _MesoViz _viz = _MesoViz.calendar;
 
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
     final topPad = MediaQuery.of(context).padding.top;
-    final bottomPad =
-        MediaQuery.of(context).padding.bottom + SGTabBar.kBaseHeight + 16;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 16;
     final mesoAsync = ref.watch(activeMesoProvider);
 
     return Scaffold(
       backgroundColor: p.bg,
       body: mesoAsync.when(
-        loading: () =>
-            Center(child: CircularProgressIndicator(color: p.accent)),
+        loading: () => Center(child: const LoadingMark()),
         error: (e, _) =>
             Center(child: Text('Error: $e', style: SGText.body(14))),
         data: (meso) {
@@ -59,40 +63,97 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
 
   Widget _noMesoView(BuildContext context, SGPalette p) {
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('No active plan.', style: SGText.display(22, color: p.text)),
-        const SizedBox(height: 12),
-        SGButton.solid(
-          label: 'New plan',
-          color: p.accent,
-          onTap: () => _showSwitcher(context),
-        ),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('No active plan.', style: SGText.display(22, color: p.text)),
+          const SizedBox(height: 12),
+          SGButton.solid(
+            label: 'New plan',
+            color: p.accent,
+            onTap: () => _showSwitcher(context),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildContent(BuildContext context, SGPalette p, Mesocycle meso,
-      double topPad, double bottomPad) {
-    return SingleChildScrollView(
+  Widget _buildContent(
+    BuildContext context,
+    SGPalette p,
+    Mesocycle meso,
+    double topPad,
+    double bottomPad,
+  ) {
+    final currentWeek = ref.watch(todayKeyProvider)?.weekIdx;
+    final weekLabel = currentWeek == null
+        ? '${meso.numWeeks} WEEKS'
+        : 'WEEK ${currentWeek + 1} OF ${meso.numWeeks}';
+    Widget pane([_MesoViz? fixedView]) => _planPane(
+      p,
+      meso,
+      topPad,
+      bottomPad,
+      currentWeek,
+      weekLabel,
+      fixedView,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 800) return pane();
+        return Row(
+          children: [
+            Expanded(child: pane(_MesoViz.calendar)),
+            VerticalDivider(
+              width: 1,
+              color: p.borderStrong,
+              indent: 24,
+              endIndent: 24,
+            ),
+            Expanded(child: pane(_MesoViz.timeline)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _planPane(
+    SGPalette p,
+    Mesocycle meso,
+    double topPad,
+    double bottomPad,
+    int? currentWeek,
+    String weekLabel,
+    _MesoViz? fixedView,
+  ) {
+    final view = fixedView ?? _viz;
+    final scrollView = SingleChildScrollView(
+      primary: fixedView == null ? null : false,
       padding: EdgeInsets.only(bottom: bottomPad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(height: topPad + 8),
+          SizedBox(height: topPad + 12),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: _screenInsets,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: Text('CURRENT MESOCYCLE',
-                          style: SGText.mono(11, color: p.textFaint, ls: 1.2)),
+                      child: Text(
+                        'TRAINING PLAN  /  $weekLabel',
+                        style: SGText.mono(12, color: p.textDim, ls: 0.8),
+                      ),
                     ),
                     IconButton(
                       tooltip: 'Validate training volume',
-                      icon: Icon(Icons.fact_check_outlined, size: 18, color: p.textFaint),
+                      icon: Icon(
+                        Icons.fact_check_outlined,
+                        size: 18,
+                        color: p.textFaint,
+                      ),
                       onPressed: () => showSGSheet(
                         context,
                         child: VolumeValidationSheet(meso: meso),
@@ -101,41 +162,48 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                     ),
                     IconButton(
                       tooltip: 'About Strength Guru',
-                      icon: Icon(Icons.info_outline, size: 18, color: p.textFaint),
-                      onPressed: () => showSGSheet(
-                        context,
-                        child: const AboutSheet(),
+                      icon: Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: p.textFaint,
                       ),
+                      onPressed: () =>
+                          showSGSheet(context, child: const AboutSheet()),
                       visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                GestureDetector(
+                InkWell(
+                  borderRadius: BorderRadius.circular(SGRadius.btn),
                   onTap: () => _showSwitcher(context),
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(meso.name,
-                            style: SGText.display(26, color: p.text)),
+                        child: Text(
+                          meso.name,
+                          style: SGText.display(31, color: p.text),
+                        ),
                       ),
                       Container(
                         width: 26,
                         height: 26,
                         decoration: BoxDecoration(
                           color: p.chipBg,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(SGRadius.card),
                         ),
-                        child:
-                            Icon(Icons.expand_more, size: 18, color: p.textDim),
+                        child: Icon(
+                          Icons.expand_more,
+                          size: 18,
+                          color: p.textDim,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${meso.numWeeks} weeks · started '
-                  '${DateFormat('yyyy-MM-dd').format(meso.startDate)}',
+                  'Started ${DateFormat('d MMM yyyy').format(meso.startDate)}',
                   style: SGText.body(13, color: p.textDim),
                 ),
               ],
@@ -143,43 +211,77 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
           ),
           const SizedBox(height: 16),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _VizToggle(
-              selected: _viz,
-              palette: p,
-              onChanged: (v) => setState(() => _viz = v),
-            ),
+            padding: _screenInsets,
+            child: fixedView != null
+                ? Text(
+                    view == _MesoViz.calendar ? 'Calendar' : 'Timeline',
+                    style: SGText.display(22, color: p.text),
+                  )
+                : SGToggle(
+                    first: (_MesoViz.calendar, 'Calendar'),
+                    second: (_MesoViz.timeline, 'Timeline'),
+                    selected: _viz,
+                    onChanged: (v) => setState(() => _viz = v),
+                  ),
           ),
           const SizedBox(height: 16),
-          if (_viz == _MesoViz.calendar)
-            _CalendarView(meso: meso, onOpenLog: widget.onOpenLog)
-          else
+          if (view == _MesoViz.calendar) ...[
+            _CalendarView(meso: meso, onOpenLog: widget.onOpenLog),
+            if (currentWeek != null)
+              _WeeklyVolume(meso: meso, weekIdx: currentWeek),
+          ] else
             _TimelineView(meso: meso),
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                SGButton.ghost(
-                  label: '+ Add week',
-                  color: p.textDim,
-                  fullWidth: true,
-                  onTap: () => _addWeek(meso),
-                ),
-                const SizedBox(height: 10),
-                SGButton.solid(
-                  label: "Today's Session →",
-                  color: p.text,
-                  fullWidth: true,
-                  onTap: () => widget.onOpenLog(null),
-                ),
-              ],
+          if (fixedView != _MesoViz.timeline) ...[
+            const SizedBox(height: 20),
+            Padding(
+              padding: _screenInsets,
+              child: Column(
+                children: [
+                  SGButton.soft(
+                    label: "Today's Session →",
+                    color: p.text,
+                    fullWidth: true,
+                    onTap: () => widget.onOpenLog(null),
+                  ),
+                  const SizedBox(height: 8),
+                  SGButton.ghost(
+                    label: '+ Add week',
+                    color: p.textDim,
+                    fullWidth: true,
+                    onTap: () => _addWeek(meso),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          Center(child: _SettingsRow(meso: meso)),
+            const SizedBox(height: 20),
+            Center(child: _SettingsRow(meso: meso)),
+          ],
         ],
       ),
+    );
+    if (fixedView == _MesoViz.timeline) return scrollView;
+    return Column(
+      children: [
+        Expanded(child: scrollView),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad),
+          child: SGButton.solid(
+            label: 'View block report',
+            fullWidth: true,
+            onTap: () {
+              if (fixedView == _MesoViz.calendar) {
+                ref.read(tabIndexProvider.notifier).state = 2;
+                return;
+              }
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => BlockReportScreen(meso: meso),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -199,84 +301,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
   }
 }
 
-class _VizToggle extends StatelessWidget {
-  final _MesoViz selected;
-  final SGPalette palette;
-  final ValueChanged<_MesoViz> onChanged;
-
-  const _VizToggle({
-    required this.selected,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.chipBg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          _VizItem(
-            label: 'Calendar',
-            selected: selected == _MesoViz.calendar,
-            palette: palette,
-            onTap: () => onChanged(_MesoViz.calendar),
-          ),
-          _VizItem(
-            label: 'Timeline',
-            selected: selected == _MesoViz.timeline,
-            palette: palette,
-            onTap: () => onChanged(_MesoViz.timeline),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VizItem extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final SGPalette palette;
-  final VoidCallback onTap;
-
-  const _VizItem({
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? palette.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: SGText.body(13,
-                  weight: FontWeight.w600,
-                  color: selected ? palette.text : palette.textDim),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _CalendarView extends ConsumerStatefulWidget {
   final Mesocycle meso;
 
@@ -289,6 +313,7 @@ class _CalendarView extends ConsumerStatefulWidget {
 }
 
 class _CalendarViewState extends ConsumerState<_CalendarView> {
+  static const _weekLabelWidth = 32.0;
   static const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   static const _dayNames = [
     'Monday',
@@ -303,16 +328,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
 
   final Set<int> _locallyDeletedWeeks = {};
   int _mesoNumWeeks = 0;
-
-  static Color _calendarMarkerColor(Color background, Color preferred) {
-    final fill = background.computeLuminance();
-    final ink = preferred.computeLuminance();
-    final contrast = fill >= ink
-        ? (fill + 0.05) / (ink + 0.05)
-        : (ink + 0.05) / (fill + 0.05);
-    if (contrast >= 4.5) return preferred;
-    return fill >= 0.179 ? Colors.black : Colors.white;
-  }
 
   @override
   void initState() {
@@ -342,37 +357,38 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
     final loggedDays = {
       for (final session in sessionLogs) (session.weekIdx, session.dayIdx),
     };
-    final calendarGroups = calendarGroupsAsync.value ?? const <(int, int), MuscleGroup>{};
+    final calendarGroups =
+        calendarGroupsAsync.value ?? const <(int, int), MuscleGroup>{};
 
-    final now = DateTime.now();
-    final todayDayIdx = (now.weekday - 1) % 7;
+    final todayDayIdx = todayKey?.dayIdx;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: _MesoScreenState._screenInsets,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              ..._dayLabels.map((l) => Expanded(
-                    child: Center(
-                      child:
-                          Text(l, style: SGText.mono(9, color: p.textFaint)),
-                    ),
-                  )),
-              const SizedBox(width: 36),
+              const SizedBox(width: _weekLabelWidth),
+              ..._dayLabels.map(
+                (l) => Expanded(
+                  child: Center(
+                    child: Text(l, style: SGText.mono(12, color: p.textDim)),
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           ...List.generate(_mesoNumWeeks, (weekIdx) {
             if (_locallyDeletedWeeks.contains(weekIdx)) {
               return const SizedBox.shrink();
             }
 
-            final isDeload =
-                ref.watch(isDeloadWeekProvider(WeekKey(widget.meso.id, weekIdx)));
+            final isDeload = ref.watch(
+              isDeloadWeekProvider(WeekKey(widget.meso.id, weekIdx)),
+            );
             final isCurrentWeek = todayKey?.weekIdx == weekIdx;
-            final isPastWeek = todayKey != null && weekIdx < todayKey.weekIdx;
             final highlight = isCurrentWeek
                 ? p.accent.withValues(alpha: 0.1)
                 : Colors.transparent;
@@ -393,7 +409,8 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 final confirmed = await showSGConfirmation(
                   context,
                   title: 'Delete week ${weekIdx + 1}?',
-                  message: 'This removes the week from this mesocycle, including its planned targets and logged session data.',
+                  message:
+                      'This removes the week from this mesocycle, including its planned targets and logged session data.',
                   confirmLabel: 'Delete week',
                 );
                 return confirmed == true &&
@@ -423,78 +440,14 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 child: Icon(Icons.delete_outline, color: p.text),
               ),
               child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-                padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                 decoration: isCurrentWeek
                     ? BoxDecoration(
                         color: highlight,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(SGRadius.card),
                       )
                     : null,
                 child: Row(
                   children: [
-                    ..._dayIndices.map((dayIdx) {
-                      final group = calendarGroups[(weekIdx, dayIdx)] ??
-                          MuscleGroup.rest;
-                      final isRest = group == MuscleGroup.rest;
-                      final isToday = isCurrentWeek && dayIdx == todayDayIdx;
-                      final isPast =
-                          isPastWeek || (isCurrentWeek && dayIdx < todayDayIdx);
-
-                      final sessionExists = loggedDays.contains((weekIdx, dayIdx));
-                      final fill = isRest
-                          ? p.railBg
-                          : group.color.withValues(
-                              alpha: isDeload ? 0.25 : (isPast ? 0.35 : 0.6),
-                            );
-                      final markerColor = _calendarMarkerColor(
-                        Color.alphaBlend(fill, weekBackground),
-                        p.text,
-                      );
-
-                      return Expanded(
-                        child: Semantics(
-                          button: true,
-                          label: 'Week ${weekIdx + 1}, ${_dayNames[dayIdx]}, '
-                              '${sessionExists ? 'sets logged' : group.label}',
-                          child: GestureDetector(
-                            onTap: () => widget.onOpenLog(
-                              DayKey(widget.meso.id, weekIdx, dayIdx),
-                            ),
-                            child: AspectRatio(
-                              aspectRatio: 1 / 1.1,
-                              child: Container(
-                                margin: const EdgeInsets.all(1.5),
-                                decoration: BoxDecoration(
-                                  color: fill,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: isToday
-                                      ? Border.all(color: p.text, width: 2)
-                                      : null,
-                                ),
-                                child: Stack(
-                                  children: [
-                                    if (isDeload && !isRest && !sessionExists)
-                                      Center(
-                                        child: Text('D',
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w800,
-                                                color: markerColor)),
-                                      ),
-                                    if (sessionExists)
-                                      Center(
-                                        child: Icon(SGIcons.check,
-                                            size: 16, color: markerColor),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
                     Semantics(
                       button: true,
                       toggled: isDeload,
@@ -503,88 +456,258 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                       excludeSemantics: true,
                       child: InkWell(
                         onTap: toggleDeload,
-                        child: Container(
-                          width: 34,
-                          height: 40,
-                          margin: const EdgeInsets.only(left: 2),
-                          decoration: BoxDecoration(
-                            color: isDeload
-                                ? p.warn.withValues(alpha: 0.15)
-                                : p.chipBg,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
+                        child: SizedBox(
+                          width: _weekLabelWidth,
+                          height: 44,
                           child: Center(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'D',
-                                  style: SGText.mono(
-                                    11,
-                                    weight: FontWeight.w900,
-                                    color: isDeload ? p.text : p.textFaint,
-                                  ),
-                                ),
-                                if (isDeload)
-                                  Icon(SGIcons.check, size: 13, color: p.text),
-                              ],
+                            child: Text(
+                              'W${weekIdx + 1}${isDeload ? ' D' : ''}',
+                              style: SGText.mono(
+                                10,
+                                weight: isCurrentWeek
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: isDeload
+                                    ? p.warn
+                                    : (isCurrentWeek ? p.text : p.textDim),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
+                    ..._dayIndices.map((dayIdx) {
+                      final group =
+                          calendarGroups[(weekIdx, dayIdx)] ?? MuscleGroup.rest;
+                      final isRest = group == MuscleGroup.rest;
+                      final isToday = isCurrentWeek && dayIdx == todayDayIdx;
+
+                      final sessionExists = loggedDays.contains((
+                        weekIdx,
+                        dayIdx,
+                      ));
+                      final fill = isRest
+                          ? p.surface
+                          : Color.alphaBlend(
+                              group.color.withValues(
+                                alpha: sessionExists ? 1 : 0.36,
+                              ),
+                              weekBackground,
+                            );
+                      final markerColor = contrastForeground(fill);
+
+                      return Expanded(
+                        child: Semantics(
+                          button: true,
+                          label:
+                              'Week ${weekIdx + 1}, ${_dayNames[dayIdx]}, '
+                              '${sessionExists ? 'sets logged' : group.label}'
+                              '${isDeload ? ', deload' : ''}',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => widget.onOpenLog(
+                              DayKey(widget.meso.id, weekIdx, dayIdx),
+                            ),
+                            child: SizedBox(
+                              height: 44,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                  vertical: 2.5,
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: fill,
+                                    borderRadius: BorderRadius.circular(
+                                      SGRadius.btn,
+                                    ),
+                                    border: isToday
+                                        ? Border.all(color: p.text, width: 2)
+                                        : null,
+                                  ),
+                                  child: Stack(
+                                    children: [
+                                      if (isDeload && !isRest && !sessionExists)
+                                        Center(
+                                          child: Text(
+                                            'D',
+                                            style: SGText.mono(
+                                              12,
+                                              weight: FontWeight.w800,
+                                              color: markerColor,
+                                            ),
+                                          ),
+                                        ),
+                                      if (sessionExists)
+                                        Center(
+                                          child: Icon(
+                                            SGIcons.check,
+                                            size: 16,
+                                            color: markerColor,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
                   ],
                 ),
               ),
             );
           }),
-          const SizedBox(height: 12),
-          Consumer(builder: (context, ref, _) {
-            final usedSplits = <String, Color>{};
-
-            for (var d = 0; d < 7; d++) {
-              final group = calendarGroups[(0, d)];
-
-              if (group != null && group != MuscleGroup.rest) {
-                final daySettingsAsync = ref.watch(
-                    programDayProvider(ProgramDayKey(widget.meso.id, d)));
-                final labelText =
-                    daySettingsAsync.value?.label ?? group.label;
-
-                if (!usedSplits.containsKey(labelText)) {
-                  usedSplits[labelText] = group.color;
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text('✓  Sets logged', style: SGText.body(12, color: p.textDim)),
+              Text('D  Deload', style: SGText.body(12, color: p.textDim)),
+              Text(
+                'Tap week to toggle deload',
+                style: SGText.body(11, color: p.textDim),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Consumer(
+            builder: (context, ref, _) {
+              final usedSplits = <(String, Color)>{};
+              for (final entry in calendarGroups.entries) {
+                final (week, day) = entry.key;
+                final group = entry.value;
+                if (_locallyDeletedWeeks.contains(week) ||
+                    group == MuscleGroup.rest) {
+                  continue;
                 }
+                final settings = ref.watch(
+                  programDayProvider(ProgramDayKey(widget.meso.id, day)),
+                );
+                usedSplits.add((
+                  settings.value?.label ?? group.label,
+                  group.color,
+                ));
               }
-            }
+              if (usedSplits.isEmpty) return const SizedBox.shrink();
+              final sortedSplits = usedSplits.toList()
+                ..sort((a, b) => a.$1.compareTo(b.$1));
 
-            if (usedSplits.isEmpty) return const SizedBox.shrink();
-
-            final sortedSplits = usedSplits.entries.toList()
-              ..sort((a, b) => a.key.compareTo(b.key));
-
-            return Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                for (final entry in sortedSplits)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: entry.value,
+              return Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  for (final (label, color) in sortedSplits)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: color,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(entry.key, style: SGText.mono(10, color: p.textDim)),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(label, style: SGText.mono(10, color: p.textDim)),
+                      ],
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final _weeklyVolumeProvider = FutureProvider.autoDispose
+    .family<WeeklyReview, (Mesocycle, int)>((ref, key) {
+      final (meso, weekIdx) = key;
+      final db = ref.watch(dbProvider);
+      final logs = ref.watch(mesoSessionLogsProvider(meso.id)).value ?? [];
+      for (final log in logs.where((log) => log.weekIdx == weekIdx)) {
+        ref.watch(setsForLogProvider(log.id));
+      }
+      ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
+      ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
+      return loadWeeklyReview(db, meso, weekIdx);
+    });
+
+class _WeeklyVolume extends ConsumerWidget {
+  const _WeeklyVolume({required this.meso, required this.weekIdx});
+
+  final Mesocycle meso;
+  final int weekIdx;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = pal(context);
+    final volume = ref.watch(_weeklyVolumeProvider((meso, weekIdx)));
+    final empty = volume.value?.byGroup.isEmpty ?? true;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Weekly volume',
+                      style: SGText.display(18, color: p.text),
+                    ),
+                    Text(
+                      'Week ${weekIdx + 1}',
+                      style: SGText.body(12, color: p.textDim),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          WeeklyReviewScreen(meso: meso, initialWeek: weekIdx),
+                    ),
                   ),
-              ],
-            );
-          }),
+                  child: Text(
+                    'View weekly review',
+                    textAlign: TextAlign.end,
+                    style: SGText.body(
+                      13,
+                      weight: FontWeight.w700,
+                      color: p.accentText,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (volume.hasError && empty)
+            Text(
+              'Could not load weekly volume.',
+              style: SGText.body(13, color: p.warn),
+            )
+          else if (volume.isLoading && empty)
+            const LinearProgressIndicator()
+          else if (empty)
+            Text(
+              'No sets planned for this week.',
+              style: SGText.body(13, color: p.textDim),
+            ),
+          if (volume.value case final review?) WeeklyVolumeBars(review: review),
         ],
       ),
     );
@@ -601,7 +724,7 @@ class _TimelineView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
-    final brightness = Theme.of(context).brightness;
+    final currentWeek = ref.watch(todayKeyProvider)?.weekIdx;
 
     final allTargets = <int, Map<String, WeekTarget>>{};
     for (var w = 0; w < meso.numWeeks; w++) {
@@ -609,150 +732,163 @@ class _TimelineView extends ConsumerWidget {
       allTargets[w] = t.value ?? {};
     }
 
-    return Stack(
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: _MesoScreenState._screenInsets,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const SizedBox(width: kTimelineNameColW),
-                  ...List.generate(meso.numWeeks, (w) {
-                    final isDeload =
-                        ref.watch(isDeloadWeekProvider(WeekKey(meso.id, w)));
-                    return GestureDetector(
-                      onTap: () =>
-                          ref.read(dbProvider).toggleDeloadWeek(meso.id, w),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        width: kTimelineCellW,
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
-                        alignment: Alignment.center,
-                        child: Text(
-                          isDeload ? 'DELOAD' : 'W${w + 1}',
-                          style: SGText.mono(9,
-                              color: isDeload ? p.warn : p.textDim),
-                        ),
+              ...List.generate(meso.numWeeks, (w) {
+                final isDeload = ref.watch(
+                  isDeloadWeekProvider(WeekKey(meso.id, w)),
+                );
+                return GestureDetector(
+                  onTap: () =>
+                      ref.read(dbProvider).toggleDeloadWeek(meso.id, w),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    width: timelineCellWidth(context),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: kTimelineCellMargin,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      isDeload ? 'W${w + 1} D' : 'W${w + 1}',
+                      style: SGText.mono(
+                        11,
+                        color: isDeload
+                            ? p.warn
+                            : w == currentWeek
+                            ? p.text
+                            : p.textDim,
                       ),
-                    );
-                  }),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ..._trainingDays.map((dayIdx) {
-                final groupAsync =
-                    ref.watch(dayGroupProvider(DayKey(meso.id, 0, dayIdx)));
-                final group = groupAsync.value ?? MuscleGroup.rest;
-                final itemsAsync = ref.watch(
-                    programDayExercisesProvider(ProgramDayKey(meso.id, dayIdx)));
-                final daySettingsAsync = ref
-                    .watch(programDayProvider(ProgramDayKey(meso.id, dayIdx)));
-                final customLabel = daySettingsAsync.value?.label;
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 4,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              color: group.color,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            (customLabel ?? _dayName(dayIdx)).toUpperCase(),
-                            style: SGText.display(13, color: p.text),
-                          ),
-                          const SizedBox(width: 8),
-                          if (group != MuscleGroup.rest) SGGroupDot(group, size: 6),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            tooltip: 'Swap day plan',
-                            icon: Icon(Icons.swap_horiz,
-                                size: 16, color: p.textFaint),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () =>
-                                _showSwapPicker(context, ref, meso.id, dayIdx),
-                          ),
-                          IconButton(
-                            tooltip: 'Edit day plan',
-                            icon: Icon(Icons.edit, size: 14, color: p.textFaint),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => showSGSheet(
-                              context,
-                              isScrollControlled: true,
-                              maxHeightFraction: 0.9,
-                              child: DayProgramEditor(
-                                  meso: meso, dayIdx: dayIdx),
-                            ),
-                          ),
-                          _DayActionMenu(meso: meso, dayIdx: dayIdx),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      itemsAsync.when(
-                        data: (items) => Column(
-                          children: items.map((item) {
-                            return _TimelineRow(
-                              item: item,
-                              mesoId: meso.id,
-                              group: group,
-                              numWeeks: meso.numWeeks,
-                              allTargets: allTargets,
-                              palette: p,
-                              brightness: brightness,
-                              onNameTap: () =>
-                                  _showExerciseActions(context, ref, group, item, dayIdx, allTargets[0]),
-                              onCellTap: (weekIdx, target) => _editCell(
-                                context,
-                                ref,
-                                weekIdx: weekIdx,
-                                item: item,
-                                group: group,
-                                target: target,
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                        loading: () => Text('Loading...',
-                            style: SGText.body(12, color: p.textFaint)),
-                        error: (err, _) => Text('Error: $err',
-                            style: SGText.body(12, color: p.warn)),
-                      ),
-                    ],
+                    ),
                   ),
                 );
               }),
             ],
           ),
-        ),
-        Positioned(
-          right: -1,
-          top: 0,
-          bottom: 0,
-          width: 40,
-          child: IgnorePointer(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerRight,
-                  end: Alignment.centerLeft,
-                  colors: [p.bg, p.bg.withValues(alpha: 0)],
-                ),
+          const SizedBox(height: 8),
+          ..._trainingDays.map((dayIdx) {
+            final groupAsync = ref.watch(
+              dayGroupProvider(DayKey(meso.id, 0, dayIdx)),
+            );
+            final group = groupAsync.value ?? MuscleGroup.rest;
+            final itemsAsync = ref.watch(
+              programDayExercisesProvider(ProgramDayKey(meso.id, dayIdx)),
+            );
+            final daySettingsAsync = ref.watch(
+              programDayProvider(ProgramDayKey(meso.id, dayIdx)),
+            );
+            final customLabel = daySettingsAsync.value?.label;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: group.color,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 156),
+                        child: Text(
+                          _dayName(dayIdx, full: true) +
+                              (customLabel == null ? '' : ' · $customLabel'),
+                          style: SGText.display(14, color: p.text),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (group != MuscleGroup.rest) SGGroupDot(group, size: 6),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Swap day plan',
+                        icon: Icon(
+                          Icons.swap_horiz,
+                          size: 16,
+                          color: p.textFaint,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () =>
+                            _showSwapPicker(context, ref, meso.id, dayIdx),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit day plan',
+                        icon: Icon(Icons.edit, size: 14, color: p.textFaint),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => showSGSheet(
+                          context,
+                          isScrollControlled: true,
+                          maxHeightFraction: 0.9,
+                          child: DayProgramEditor(meso: meso, dayIdx: dayIdx),
+                        ),
+                      ),
+                      _DayActionMenu(meso: meso, dayIdx: dayIdx),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  itemsAsync.when(
+                    data: (items) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: items.map((item) {
+                        final exerciseGroup = MuscleGroupX.fromString(
+                          item.group,
+                        );
+                        return _TimelineRow(
+                          item: item,
+                          mesoId: meso.id,
+                          group: exerciseGroup,
+                          numWeeks: meso.numWeeks,
+                          allTargets: allTargets,
+                          palette: p,
+                          currentWeek: currentWeek,
+                          onNameTap: () => _showExerciseActions(
+                            context,
+                            ref,
+                            exerciseGroup,
+                            item,
+                            dayIdx,
+                            allTargets[0],
+                          ),
+                          onCellTap: (weekIdx, target) => _editCell(
+                            context,
+                            ref,
+                            weekIdx: weekIdx,
+                            item: item,
+                            group: exerciseGroup,
+                            target: target,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    loading: () => Text(
+                      'Loading...',
+                      style: SGText.body(12, color: p.textFaint),
+                    ),
+                    error: (err, _) => Text(
+                      'Error: $err',
+                      style: SGText.body(12, color: p.warn),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ),
-        ),
-      ],
+            );
+          }),
+        ],
+      ),
     );
   }
 
@@ -765,13 +901,17 @@ class _TimelineView extends ConsumerWidget {
       'Thursday',
       'Friday',
       'Saturday',
-      'Sunday'
+      'Sunday',
     ];
     return full ? fullDays[dayIdx] : shortDays[dayIdx];
   }
 
   Future<void> _handleSwap(
-      WidgetRef ref, String mesoId, int dayA, int dayB) async {
+    WidgetRef ref,
+    String mesoId,
+    int dayA,
+    int dayB,
+  ) async {
     final db = ref.read(dbProvider);
     await db.swapDays(mesoId, dayA, dayB);
     ref.invalidate(programDayExercisesProvider);
@@ -782,7 +922,11 @@ class _TimelineView extends ConsumerWidget {
   }
 
   Future<void> _showSwapPicker(
-      BuildContext context, WidgetRef ref, String mesoId, int sourceIdx) async {
+    BuildContext context,
+    WidgetRef ref,
+    String mesoId,
+    int sourceIdx,
+  ) async {
     final p = pal(context);
     final targetIdx = await showSGSheet<int>(
       context,
@@ -793,31 +937,34 @@ class _TimelineView extends ConsumerWidget {
           const SizedBox(height: 16),
           ...List.generate(7, (i) {
             if (i == sourceIdx) return const SizedBox.shrink();
-            return Consumer(builder: (context, ref, _) {
-              final daySettingsAsync =
-                  ref.watch(programDayProvider(ProgramDayKey(mesoId, i)));
-              final label = daySettingsAsync.value?.label;
-              final hasLabel = label != null && label.isNotEmpty;
+            return Consumer(
+              builder: (context, ref, _) {
+                final daySettingsAsync = ref.watch(
+                  programDayProvider(ProgramDayKey(mesoId, i)),
+                );
+                final label = daySettingsAsync.value?.label;
+                final hasLabel = label != null && label.isNotEmpty;
 
-              return ListTile(
-                title: RichText(
-                  text: TextSpan(
-                    style: SGText.body(16, color: p.text),
-                    children: [
-                      TextSpan(text: _dayName(i, full: true)),
-                      if (hasLabel) ...[
-                        const TextSpan(text: ' → '),
-                        TextSpan(
-                          text: label,
-                          style: SGText.mono(14, color: p.textDim),
-                        ),
+                return ListTile(
+                  title: RichText(
+                    text: TextSpan(
+                      style: SGText.body(16, color: p.text),
+                      children: [
+                        TextSpan(text: _dayName(i, full: true)),
+                        if (hasLabel) ...[
+                          const TextSpan(text: ' → '),
+                          TextSpan(
+                            text: label,
+                            style: SGText.mono(14, color: p.textDim),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                onTap: () => Navigator.pop(context, i),
-              );
-            });
+                  onTap: () => Navigator.pop(context, i),
+                );
+              },
+            );
           }),
           const SizedBox(height: 12),
           SGButton.ghost(
@@ -849,22 +996,30 @@ class _TimelineView extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(children: [
-            SGGroupDot(group, size: 8),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(item.name,
-                  style: SGText.display(18, color: p.text)),
-            ),
-          ]),
+          Row(
+            children: [
+              SGGroupDot(group, size: 8),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  item.name,
+                  style: SGText.display(18, color: p.text),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.trending_up, color: p.text, size: 20),
-            title: Text('Set progression arc',
-                style: SGText.body(15, color: p.text)),
-            subtitle: Text('Define per-set reps & weekly change',
-                style: SGText.body(12, color: p.textDim)),
+            title: Text(
+              'Set progression arc',
+              style: SGText.body(15, color: p.text),
+            ),
+            subtitle: Text(
+              'Define per-set reps & weekly change',
+              style: SGText.body(12, color: p.textDim),
+            ),
             onTap: () {
               Navigator.pop(context);
               showExerciseProgressionWizard(
@@ -887,10 +1042,11 @@ class _TimelineView extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.swap_horiz, color: p.text, size: 20),
-            title: Text('Swap exercise',
-                style: SGText.body(15, color: p.text)),
-            subtitle: Text('Replace with a different exercise',
-                style: SGText.body(12, color: p.textDim)),
+            title: Text('Swap exercise', style: SGText.body(15, color: p.text)),
+            subtitle: Text(
+              'Replace with a different exercise',
+              style: SGText.body(12, color: p.textDim),
+            ),
             onTap: () {
               Navigator.pop(context);
               _programSwap(context, ref, group, item, dayIdx);
@@ -901,8 +1057,13 @@ class _TimelineView extends ConsumerWidget {
     );
   }
 
-  void _programSwap(BuildContext context, WidgetRef ref, MuscleGroup group,
-      ExerciseSlotWithExercise item, int dayIdx) {
+  void _programSwap(
+    BuildContext context,
+    WidgetRef ref,
+    MuscleGroup group,
+    ExerciseSlotWithExercise item,
+    int dayIdx,
+  ) {
     showSGSheet(
       context,
       maxHeightFraction: 0.8,
@@ -927,8 +1088,9 @@ class _TimelineView extends ConsumerWidget {
             );
           }
 
-          final current =
-              await ref.read(programDayExercisesProvider(key).future);
+          final current = await ref.read(
+            programDayExercisesProvider(key).future,
+          );
           final slotIds = current
               .map((e) => e.slot.id == item.slot.id ? newSlot.id : e.slot.id)
               .toList();
@@ -986,7 +1148,7 @@ class _TimelineRow extends StatelessWidget {
   final int numWeeks;
   final Map<int, Map<String, WeekTarget>> allTargets;
   final SGPalette palette;
-  final Brightness brightness;
+  final int? currentWeek;
   final VoidCallback onNameTap;
   final void Function(int weekIdx, WeekTarget? target) onCellTap;
 
@@ -997,7 +1159,7 @@ class _TimelineRow extends StatelessWidget {
     required this.numWeeks,
     required this.allTargets,
     required this.palette,
-    required this.brightness,
+    required this.currentWeek,
     required this.onNameTap,
     required this.onCellTap,
   });
@@ -1005,44 +1167,56 @@ class _TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
+          InkWell(
             onTap: onNameTap,
-            child: SizedBox(
-              width: kTimelineNameColW,
-              child: Text(
-                item.name,
-                style: SGText.body(12,
-                    weight: FontWeight.w500, color: palette.text),
-                overflow: TextOverflow.ellipsis,
+            borderRadius: BorderRadius.circular(SGRadius.card),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Text(
+                  item.name,
+                  style: SGText.body(
+                    15,
+                    weight: FontWeight.w600,
+                    color: palette.text,
+                  ),
+                ),
               ),
             ),
           ),
-          ...List.generate(numWeeks, (w) {
-            final target = allTargets[w]?[item.slot.id];
-            return Consumer(builder: (context, ref, _) {
-              final isDeload =
-                  ref.watch(isDeloadWeekProvider(WeekKey(mesoId, w)));
-              return TimelineCell(
-                reps: target?.reps,
-                rir: target?.rir,
-                bgColor: isDeload
-                    ? palette.warn.withValues(alpha: 0.08)
-                    : group.tint(brightness).withValues(alpha: 0.5),
-                borderColor: palette.border,
-                borderWidth: 0.5,
-                palette: palette,
-                onTap: () => onCellTap(w, target),
+          Row(
+            children: List.generate(numWeeks, (w) {
+              final target = allTargets[w]?[item.slot.id];
+              return Consumer(
+                builder: (context, ref, _) {
+                  final isDeload = ref.watch(
+                    isDeloadWeekProvider(WeekKey(mesoId, w)),
+                  );
+                  final isCurrent = w == currentWeek;
+                  return TimelineCell(
+                    label:
+                        '${item.name}, week ${w + 1}${isDeload ? ', deload' : ''}',
+                    reps: target?.reps,
+                    rir: target?.rir,
+                    bgColor: isCurrent ? group.color : palette.surface,
+                    borderColor: isDeload ? palette.warn : palette.border,
+                    borderWidth: isDeload ? 1 : 0.5,
+                    palette: palette,
+                    onTap: () => onCellTap(w, target),
+                  );
+                },
               );
-            });
-          }),
+            }),
+          ),
         ],
       ),
     );
   }
-
 }
 
 class _DayActionMenu extends ConsumerWidget {
@@ -1055,7 +1229,8 @@ class _DayActionMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
     return PopupMenuButton<String>(
-      icon: Icon(Icons.more_vert, size: 18, color: p.textFaint),
+      tooltip: 'Day options',
+      icon: Icon(Icons.more_vert, size: 18, color: p.textDim),
       onSelected: (val) => _handleAction(context, ref, val),
       color: p.surface,
       elevation: 8,
@@ -1072,24 +1247,27 @@ class _DayActionMenu extends ConsumerWidget {
         ),
         PopupMenuItem(
           value: 'dup',
-          child: Text('Duplicate To...', style: SGText.body(14, color: p.text)),
+          child: Text('Duplicate to…', style: SGText.body(14, color: p.text)),
         ),
         PopupMenuItem(
           value: 'clear',
-          child: Text('Clear Day', style: SGText.body(14, color: p.accent)),
+          child: Text('Clear day', style: SGText.body(14, color: p.accent)),
         ),
       ],
     );
   }
 
   Future<void> _handleAction(
-      BuildContext context, WidgetRef ref, String action) async {
+    BuildContext context,
+    WidgetRef ref,
+    String action,
+  ) async {
     final db = ref.read(dbProvider);
 
     if (action == 'weekly-review') {
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => WeeklyReviewScreen(meso: meso),
-      ));
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => WeeklyReviewScreen(meso: meso)),
+      );
       return;
     }
     if (action == 'up' || action == 'down') {
@@ -1104,7 +1282,8 @@ class _DayActionMenu extends ConsumerWidget {
       final confirm = await showSGConfirmation(
         context,
         title: 'Clear Day?',
-        message: 'Exercises and targets for this day will be removed across all weeks.',
+        message:
+            'Exercises and targets for this day will be removed across all weeks.',
         confirmLabel: 'Clear',
       );
       if (confirm == true) {
@@ -1125,14 +1304,18 @@ class _DayActionMenu extends ConsumerWidget {
     final restDays = <int>[];
     for (int i = 0; i < 7; i++) {
       if (i == dayIdx) continue;
-      final items = await ref.read(programDayExercisesProvider(ProgramDayKey(meso.id, i)).future);
+      final items = await ref.read(
+        programDayExercisesProvider(ProgramDayKey(meso.id, i)).future,
+      );
       if (items.isEmpty) restDays.add(i);
     }
 
     if (restDays.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No rest days available to duplicate into.')),
+          const SnackBar(
+            content: Text('No rest days available to duplicate into.'),
+          ),
         );
       }
       return null;
@@ -1147,9 +1330,12 @@ class _DayActionMenu extends ConsumerWidget {
         children: [
           Text('Select Rest Day', style: SGText.display(18, color: p.text)),
           const SizedBox(height: 16),
-          ...restDays.map((idx) => Consumer(builder: (context, ref, _) {
+          ...restDays.map(
+            (idx) => Consumer(
+              builder: (context, ref, _) {
                 final daySettingsAsync = ref.watch(
-                    programDayProvider(ProgramDayKey(meso.id, idx)));
+                  programDayProvider(ProgramDayKey(meso.id, idx)),
+                );
                 final label = daySettingsAsync.value?.label;
                 final hasLabel = label != null && label.isNotEmpty;
 
@@ -1171,7 +1357,9 @@ class _DayActionMenu extends ConsumerWidget {
                   ),
                   onTap: () => Navigator.pop(context, idx),
                 );
-              })),
+              },
+            ),
+          ),
           const SizedBox(height: 12),
           SGButton.ghost(
             label: 'Cancel',
@@ -1185,7 +1373,15 @@ class _DayActionMenu extends ConsumerWidget {
   }
 
   String _dayName(int dayIdx) {
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
     return days[dayIdx];
   }
 }
@@ -1266,8 +1462,10 @@ class _SettingsRow extends ConsumerWidget {
           const SizedBox(height: 16),
           ...List.generate(meso.numWeeks, (i) {
             return ListTile(
-              title:
-                  Text('Week ${i + 1}', style: SGText.body(16, color: p.text)),
+              title: Text(
+                'Week ${i + 1}',
+                style: SGText.body(16, color: p.text),
+              ),
               onTap: () => Navigator.pop(context, i),
             );
           }),

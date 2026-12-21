@@ -1,7 +1,11 @@
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/db/queries.dart';
+import 'package:strength_guru/providers.dart';
+import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
@@ -78,6 +82,122 @@ void main() {
     expect(legacy?.rir, [2]);
     expect(legacy?.canEdit, isFalse);
   });
+
+  Future<AppDatabase> reportDatabase() async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db
+        .into(db.mesocycles)
+        .insert(
+          MesocyclesCompanion.insert(
+            id: 'meso',
+            name: 'Training',
+            startDate: DateTime(2025),
+          ),
+        );
+    await db
+        .into(db.exercises)
+        .insert(
+          ExercisesCompanion.insert(
+            id: 'exercise',
+            name: 'Bench press',
+            group: 'chest',
+          ),
+        );
+    await db
+        .into(db.exerciseSlots)
+        .insert(
+          ExerciseSlotsCompanion.insert(
+            id: 'slot',
+            mesocycleId: 'meso',
+            exerciseId: 'exercise',
+          ),
+        );
+    for (final day in [0, 1]) {
+      await db
+          .into(db.dayOverrides)
+          .insert(
+            DayOverridesCompanion.insert(
+              mesocycleId: 'meso',
+              weekIdx: -1,
+              dayIdx: day,
+              exerciseIdsCsv: 'slot',
+            ),
+          );
+    }
+    await db.upsertWeekTarget(
+      mesoId: 'meso',
+      weekIdx: 2,
+      slotId: 'slot',
+      reps: [8, 6],
+      rir: [2, 1],
+    );
+    await db.customStatement(
+      "INSERT INTO session_logs (id, mesocycle_id, week_idx, day_idx) VALUES ('session', 'meso', 2, 0), ('extra','meso',2,3)",
+    );
+    await db.customStatement(
+      'INSERT INTO set_entries (id, session_id, exercise_id, set_index, reps, weight, done) '
+      "VALUES ('first', 'session', 'exercise', 0, 6, 75, 1), ('second','session','exercise',1,10,50,1), ('draft','session','exercise',2,10,90,0), ('rest','extra','exercise',0,12,NULL,1)",
+    );
+
+    return db;
+  }
+
+  testWidgets(
+    'report pairs exercise trends on desktop and opens them on mobile',
+    (tester) async {
+      final db = await reportDatabase();
+      final meso = await db.select(db.mesocycles).getSingle();
+      await tester.binding.setSurfaceSize(const Size(875, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [dbProvider.overrideWithValue(db)],
+          child: MaterialApp(home: BlockReportScreen(meso: meso)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('8.0 / 7.0'), findsOneWidget);
+      expect(find.text('— / —'), findsOneWidget);
+      expect(find.text('90 kg'), findsOneWidget);
+      await tester.tap(find.text('Reps'));
+      await tester.pumpAndSettle();
+      expect(find.text('Most reps'), findsOneWidget);
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Exercise trends'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+        maxScrolls: 5,
+      );
+      await tester.tap(find.text('Exercise trends'));
+      await tester.pumpAndSettle();
+      expect(find.text('90 kg'), findsOneWidget);
+    },
+  );
+
+  test(
+    'report counts unique scheduled days and matches targets to completed sets',
+    () async {
+      final db = await reportDatabase();
+      final meso = await db.select(db.mesocycles).getSingle();
+      final summary = await loadWeeklyReview(db, meso, 2);
+      expect(summary.scheduledDays, 2);
+      expect(summary.completedDays, 1);
+      expect(summary.loggedSets, hasLength(3));
+      final second = summary.loggedSets.firstWhere(
+        (s) => s.entry.id == 'second',
+      );
+      expect(second.targetReps, 6);
+      expect(second.targetRir, 1);
+      expect(second.entry.rir, isNull);
+      final best = TrendMetric.estimate.best(summary, 'exercise')!;
+      expect(TrendMetric.estimate.value(best), 90);
+      expect(TrendMetric.reps.best(summary, 'exercise')!.reps, 12);
+      expect(TrendMetric.load.best(summary, 'exercise')!.weight, 75);
+    },
+  );
 
   test(
     'accept applies next-week targets and persists a decision atomically',

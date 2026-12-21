@@ -11,7 +11,9 @@ import '../providers.dart';
 import '../screens/generate_program_screen.dart';
 import '../screens/meso_import_screen.dart';
 import '../theme/tokens.dart';
+import '../theme/sg_list.dart';
 import '../theme/sg_atoms.dart';
+import 'brand_mark.dart';
 
 class MesoSwitcher extends ConsumerStatefulWidget {
   const MesoSwitcher({super.key});
@@ -50,13 +52,10 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Mesocycles', style: SGText.display(20, color: p.text)),
-        const SizedBox(height: 4),
-        Text('Tap to switch active block.',
-            style: SGText.body(13, color: p.textDim)),
+        Text('Your blocks', style: SGText.display(23, color: p.text)),
         const SizedBox(height: 16),
         mesosAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: LoadingMark()),
           error: (e, _) =>
               Text('Error: $e', style: SGText.body(13, color: p.accent)),
           data: (mesos) => Column(
@@ -75,69 +74,24 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
           ),
         ),
         const SizedBox(height: 12),
-        GestureDetector(
+        SGButton.solid(
+          label: 'Create blank block',
+          fullWidth: true,
           onTap: () => setState(() => _creating = true),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: p.chipBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: p.border, width: 0.5),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.add, size: 18, color: p.textDim),
-                const SizedBox(width: 8),
-                Text('New Mesocycle',
-                    style: SGText.body(14, color: p.textDim)),
-              ],
-            ),
-          ),
         ),
         const SizedBox(height: 8),
-        GestureDetector(
+        SGListItem(
+          title: 'Programme CSV',
+          subtitle: 'Import a spreadsheet',
+          trailing: Icon(Icons.upload_file_outlined, color: p.textDim),
           onTap: _handleImportCsv,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: p.chipBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: p.border, width: 0.5),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.upload_file_outlined, size: 18, color: p.textDim),
-                const SizedBox(width: 8),
-                Text('Import from CSV',
-                    style: SGText.body(14, color: p.textDim)),
-              ],
-            ),
-          ),
         ),
         const SizedBox(height: 8),
-        GestureDetector(
+        SGListItem(
+          title: 'Describe a plan',
+          subtitle: 'Review an AI draft before saving',
+          trailing: Icon(Icons.auto_awesome_outlined, color: p.textDim),
           onTap: _handleGenerate,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: p.chipBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: p.border, width: 0.5),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.auto_awesome_outlined, size: 18, color: p.textDim),
-                const SizedBox(width: 8),
-                Text('Generate from description',
-                    style: SGText.body(14, color: p.textDim)),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Starts as a 5-week template. Edit any cell after.',
-          style: SGText.body(12, color: p.textFaint),
         ),
       ],
     );
@@ -191,9 +145,7 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
   void _handleGenerate() {
     final nav = Navigator.of(context);
     nav.pop();
-    nav.push(MaterialPageRoute(
-      builder: (_) => const GenerateProgramScreen(),
-    ));
+    nav.push(MaterialPageRoute(builder: (_) => const GenerateProgramScreen()));
   }
 
   Future<void> _handleImportCsv() async {
@@ -210,7 +162,7 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
     try {
       final bytes = file.bytes;
       if (bytes == null) return;
-      
+
       try {
         csvContent = utf8.decode(bytes);
       } catch (_) {
@@ -224,14 +176,19 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
     if (!mounted) return;
     final nav = Navigator.of(context);
     nav.pop();
-    nav.push(MaterialPageRoute(
-      builder: (_) => MesoImportScreen(csvContent: csvContent),
-    ));
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) => MesoImportScreen(csvContent: csvContent),
+      ),
+    );
   }
 }
 
 Future<String?> _showNameDialog(
-    BuildContext context, String title, String initialValue) async {
+  BuildContext context,
+  String title,
+  String initialValue,
+) async {
   final controller = TextEditingController(text: initialValue);
   final p = pal(context);
   return showSGSheet<String>(
@@ -259,25 +216,27 @@ Future<String?> _showNameDialog(
           onSubmitted: (v) => Navigator.pop(context, v.trim()),
         ),
         const SizedBox(height: 16),
-        Row(children: [
-          Expanded(
-            child: SGButton.ghost(
-              label: 'Cancel',
-              color: p.textDim,
-              fullWidth: true,
-              onTap: () => Navigator.pop(context),
+        Row(
+          children: [
+            Expanded(
+              child: SGButton.ghost(
+                label: 'Cancel',
+                color: p.textDim,
+                fullWidth: true,
+                onTap: () => Navigator.pop(context),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SGButton.solid(
-              label: 'Confirm',
-              color: p.accent,
-              fullWidth: true,
-              onTap: () => Navigator.pop(context, controller.text.trim()),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SGButton.solid(
+                label: 'Confirm',
+                color: p.accent,
+                fullWidth: true,
+                onTap: () => Navigator.pop(context, controller.text.trim()),
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ],
     ),
   );
@@ -324,7 +283,11 @@ class _MesoRow extends StatelessWidget {
               fullWidth: true,
               onTap: () async {
                 Navigator.pop(context);
-                final newName = await _showNameDialog(context, 'Rename', meso.name);
+                final newName = await _showNameDialog(
+                  context,
+                  'Rename',
+                  meso.name,
+                );
                 if (newName != null && newName.isNotEmpty) {
                   onRename?.call(newName);
                 }
@@ -337,7 +300,11 @@ class _MesoRow extends StatelessWidget {
               fullWidth: true,
               onTap: () async {
                 Navigator.pop(context);
-                final newName = await _showNameDialog(context, 'Duplicate', '${meso.name} (Copy)');
+                final newName = await _showNameDialog(
+                  context,
+                  'Duplicate',
+                  '${meso.name} (Copy)',
+                );
                 if (newName != null && newName.isNotEmpty) {
                   onDuplicate?.call(newName);
                 }
@@ -380,10 +347,14 @@ class _MesoRow extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: isActive ? palette.accent.withValues(alpha: 0.08) : palette.chipBg,
-          borderRadius: BorderRadius.circular(16),
+          color: isActive
+              ? palette.accent.withValues(alpha: 0.08)
+              : palette.chipBg,
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(
-            color: isActive ? palette.accent.withValues(alpha: 0.3) : palette.border,
+            color: isActive
+                ? palette.accent.withValues(alpha: 0.3)
+                : palette.border,
             width: isActive ? 1.5 : 0.5,
           ),
         ),
@@ -402,19 +373,23 @@ class _MesoRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(meso.name,
-                      style: SGText.display(16,
-                          color: palette.text, weight: FontWeight.w700)),
                   Text(
-                    '${meso.numWeeks} WEEKS · '
-                    '${DateFormat('yyyy-MM-dd').format(meso.startDate)}',
+                    meso.name,
+                    style: SGText.display(
+                      16,
+                      color: palette.text,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    '${DateFormat('d MMM yyyy').format(meso.startDate)} · '
+                    '${meso.numWeeks} weeks',
                     style: SGText.mono(10, color: palette.textFaint),
                   ),
                 ],
               ),
             ),
-            if (isActive)
-              const SGChip('ACTIVE', tone: ChipTone.accent),
+            if (isActive) const SGChip('Active', tone: ChipTone.accent),
             IconButton(
               tooltip: 'Actions for ${meso.name}',
               icon: Icon(Icons.more_vert, color: palette.textDim),
@@ -449,10 +424,10 @@ class _CreationForm extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('New Mesocycle', style: SGText.display(20, color: palette.text)),
+        Text('Create a block', style: SGText.display(23, color: palette.text)),
         const SizedBox(height: 4),
         Text(
-          'Starts as a 5-week template. Edit cells after creating.',
+          'Start with a five-week template. Edit any day or add weeks after creating.',
           style: SGText.body(13, color: palette.textDim),
         ),
         const SizedBox(height: 16),
@@ -461,35 +436,37 @@ class _CreationForm extends StatelessWidget {
           autofocus: true,
           style: SGText.body(15, color: palette.text),
           decoration: InputDecoration(
+            labelText: 'Block name',
             hintText: placeholder,
             hintStyle: SGText.body(15, color: palette.textFaint),
           ),
-          onSubmitted: (v) =>
-              onCreate(v.isEmpty ? placeholder : v),
+          onSubmitted: (v) => onCreate(v.isEmpty ? placeholder : v),
         ),
         const SizedBox(height: 16),
-        Row(children: [
-          Expanded(
-            child: SGButton.ghost(
-              label: 'Cancel',
-              color: palette.textDim,
-              fullWidth: true,
-              onTap: onCancel,
+        Row(
+          children: [
+            Expanded(
+              child: SGButton.ghost(
+                label: 'Cancel',
+                color: palette.textDim,
+                fullWidth: true,
+                onTap: onCancel,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SGButton.solid(
-              label: 'Create',
-              color: palette.accent,
-              fullWidth: true,
-              onTap: () {
-                final v = controller.text.trim();
-                onCreate(v.isEmpty ? placeholder : v);
-              },
+            const SizedBox(width: 8),
+            Expanded(
+              child: SGButton.solid(
+                label: 'Create block',
+                color: palette.accent,
+                fullWidth: true,
+                onTap: () {
+                  final v = controller.text.trim();
+                  onCreate(v.isEmpty ? placeholder : v);
+                },
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ],
     );
   }

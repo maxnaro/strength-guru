@@ -29,7 +29,7 @@ test('mobile calendar and first saved set timings', async ({ page }) => {
   await log.click();
   await page.getByRole('button', { name: 'Log set 2', exact: true }).waitFor();
   const save = Math.round(performance.now() - saving);
-  await page.getByRole('button', { name: 'MESO', exact: true }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('button', { name: /^Week 1, Monday, sets logged/ }).waitFor({ state: 'attached' });
   console.log('Mobile timings (ms)', JSON.stringify({ cold, warm, edit, save }));
 });
@@ -40,10 +40,11 @@ test('mobile frame gaps during week changes', async ({ page }) => {
   test.skip(process.env.TEST_MOBILE_PERF !== '1', 'Opt-in timing run');
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
-  await page.getByRole('button', { name: /^Edit REPS/ }).first().waitFor();
+  await page.getByRole('textbox', { name: 'Reps', exact: true }).waitFor();
   await page.waitForTimeout(1200);
 
   for (const week of [2, 1, 2, 1, 2, 1]) {
+    await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
     const button = page.getByRole('button', { name: 'WEEK ' + week, exact: true });
     await button.waitFor();
     const sample = await page.evaluateHandle(() => ({
@@ -67,7 +68,7 @@ test('mobile frame gaps during week changes', async ({ page }) => {
       }),
     }));
     await button.tap();
-    await page.getByText('WEEK ' + week + ' · Monday').first().waitFor();
+    await page.getByRole('button', { name: 'WEEK ' + week + ' · Monday' }).first().waitFor();
     const gaps = await sample.evaluate(s => s.result);
     await sample.dispose();
     console.log('Week change', JSON.stringify({ week, gaps }));

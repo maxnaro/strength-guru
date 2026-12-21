@@ -205,7 +205,7 @@ class _ExerciseProgressionSheetState
         Text(widget.exerciseName, style: SGText.display(20, color: p.text)),
         const SizedBox(height: 20),
 
-        Text('SETS', style: SGText.mono(10, color: p.textFaint)),
+        Text('Working sets', style: SGText.display(15, color: p.text)),
         const SizedBox(height: 10),
         Flexible(
           child: SingleChildScrollView(
@@ -240,8 +240,7 @@ class _ExerciseProgressionSheetState
 
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('PREVIEW',
-                      style: SGText.mono(10, color: p.textFaint)),
+                  child: Text('Preview', style: SGText.display(15, color: p.text)),
                 ),
                 const SizedBox(height: 8),
                 _ProgressionPreview(
@@ -254,7 +253,7 @@ class _ExerciseProgressionSheetState
                 ),
                 const SizedBox(height: 20),
                 SGButton.solid(
-                  label: _applying ? 'Applying…' : 'Apply Arc',
+                  label: _applying ? 'Applying…' : 'Apply arc',
                   color: groupColor,
                   fullWidth: true,
                   onTap: _applying ? null : _apply,
@@ -297,7 +296,7 @@ class _SetRow extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: palette.chipBg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(SGRadius.card),
         border: Border.all(color: palette.border, width: 0.5),
       ),
       child: Column(
@@ -412,7 +411,7 @@ class _ProgressionPreview extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: palette.chipBg,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(SGRadius.card),
               border: Border.all(
                 color: isDeload
                     ? palette.warn.withValues(alpha: 0.4)

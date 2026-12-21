@@ -7,7 +7,8 @@ class WorkoutRoute {
 
   int get tab => switch (uri.pathSegments.firstOrNull) {
     'plan' || 'plans' => 1,
-    'settings' when uri.pathSegments.skip(1).firstOrNull == 'invitations' => 2,
+    'progress' => 2,
+    'profile' || 'settings' => 3,
     _ => 0,
   };
 

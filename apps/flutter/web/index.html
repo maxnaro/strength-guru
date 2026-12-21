@@ -16,11 +16,40 @@
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: var(--sg-bg, #0e0f12); overscroll-behavior: none; }
     #loading { color: var(--sg-text, #f2efe8); font: 16px system-ui; position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
+    #loading img { height: min(32vh, 47vw, 216px); filter: url(#sg-ink); }
+    @media (prefers-reduced-motion: no-preference) {
+      #loading img { animation: land 640ms both, rumble 1840ms 1550ms linear infinite; }
+    }
+    @keyframes land {
+      0% { opacity: 0; transform: translateY(-25%) scale(2.6); }
+      12% { opacity: 1; transform: translateY(-20%) scale(2.2); animation-timing-function: ease-in; }
+      50% { transform: scale(.97); }
+      55% { transform: translateY(3.4%); }
+      64% { transform: translateY(-1.6%) scale(1.01); }
+      72% { transform: translateY(.9%); }
+      86%, 100% { transform: none; }
+    }
+    @keyframes rumble {
+      0%, 22%, 100% { translate: 0 0; rotate: 0deg; }
+      3%, 9% { translate: -1px 1px; rotate: -.28deg; }
+      6%, 12% { translate: 1px -1px; rotate: .3deg; }
+      16% { translate: -.5px .5px; rotate: -.1deg; }
+    }
     button { padding: 12px; font: inherit; }
   </style>
 </head>
 <body>
-  <div id="loading" role="status">Opening Strength Guru…</div>
+  <div id="loading" role="status" aria-label="Opening Strength Guru">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <filter id="sg-ink" color-interpolation-filters="sRGB">
+        <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 0 0 0 1" result="ink"/>
+        <feComposite in="ink" in2="SourceAlpha" operator="in" result="shape"/>
+        <feFlood flood-color="var(--sg-text)" result="tone"/>
+        <feComposite in="tone" in2="shape" operator="in"/>
+      </filter>
+    </svg>
+    <img src="assets/assets/images/logo.png" alt="">
+  </div>
   <script>
     (() => {
       const meta = document.getElementById('sg-theme-color');
@@ -30,11 +59,18 @@
       try { mode = localStorage.getItem('sg-theme') || 'auto'; } catch (_) {}
       const apply = () => {
         const dark = mode === 'dark' || (mode !== 'light' && media.matches);
-        const color = dark ? '#0e0f12' : '#f4f1ea';
+        const savedColor = (key, fallback) => {
+          try {
+            const value = localStorage.getItem('sg-' + (dark ? 'dark' : 'light') + '-' + key);
+            if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+          } catch (_) {}
+          return fallback;
+        };
+        const color = savedColor('bg', dark ? '#0e0f12' : '#f4f1ea');
         meta?.setAttribute('content', color);
         root.style.colorScheme = dark ? 'dark' : 'light';
         root.style.setProperty('--sg-bg', color);
-        root.style.setProperty('--sg-text', dark ? '#f2efe8' : '#1a1916');
+        root.style.setProperty('--sg-text', savedColor('text', dark ? '#f2efe8' : '#1a1916'));
       };
       window.sgSetTheme = selected => {
         mode = selected;

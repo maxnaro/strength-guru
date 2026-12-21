@@ -109,28 +109,67 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
                   child: Text('You · $request', style: detailStyle),
                 ),
               if (_proposal != null) ...[
-                Text(
-                  'Proposed changes',
-                  style: SGText.display(16, color: p.text),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.accent.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(SGRadius.card),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_note_rounded, color: p.accent, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Proposed changes',
+                          style: SGText.display(15, color: p.text),
+                        ),
+                      ),
+                      Text(
+                        '${_changes.length}',
+                        style: SGText.mono(11, color: p.accent),
+                      ),
+                    ],
+                  ),
                 ),
                 if (_changes.isEmpty)
                   Text('No changes to the plan.', style: detailStyle),
                 for (final change in _changes) ...[
-                  Divider(color: p.border),
-                  Text(
-                    change.label,
-                    style: SGText.body(
-                      14,
-                      weight: FontWeight.w700,
-                      color: p.text,
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: p.inputBg,
+                      borderRadius: BorderRadius.circular(SGRadius.card),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          change.label,
+                          style: SGText.body(
+                            13,
+                            weight: FontWeight.w700,
+                            color: p.text,
+                          ),
+                        ),
+                        if (change.before case final before?) ...[
+                          const SizedBox(height: 6),
+                          Text('Before  $before', style: detailStyle),
+                        ],
+                        Text(
+                          'After   ${change.after ?? 'Removed'}',
+                          style: SGText.body(
+                            14,
+                            color: change.after == null ? p.textDim : p.accent,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (change.before case final before?)
-                    Text('Before · $before', style: detailStyle),
-                  if (change.after case final after?)
-                    Text('After · $after', style: detailStyle)
-                  else
-                    Text('Removed', style: detailStyle),
                 ],
                 const SizedBox(height: 16),
               ],

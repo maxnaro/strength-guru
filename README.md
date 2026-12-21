@@ -12,15 +12,16 @@ Strength Guru is a private, self-hosted strength tracker for desktop and mobile.
 - Long-press **Log set** or **Save changes** to enter a single set like `80 kg for 8 at 2 RIR`. Review the fields before saving.
 - Plan multiweek blocks with per-set targets and deload weeks.
 - Start a new plan by describing it (optional AI inference on your own server), importing a CSV, or building it by hand.
-- Revisit logged sessions from the calendar and edit the program in Meso.
+- Revisit logged sessions from the calendar and edit your program in **Plan**.
+- In **Profile → Appearance**, preview six palettes, switch between light, dark and system mode, or set a custom accent. The saved theme stays on this device.
 
 ## Coaching tools
 
 - Open **Athlete profile** in Generate Program to save equipment, preferred and excluded exercises, movement limitations, and a session time limit. The profile stays on this device for your account. Generation and repair requests from this screen include those details.
 - Use **Revise with AI** while reviewing a generated or imported plan. Ask for changes, refine the proposal, and check the cumulative differences before accepting. The number of weeks and day slots stays fixed.
 - Open **Swap exercise** for up to three alternatives. The app infers movements and equipment from exercise names. Check each suggestion against your equipment and limitations.
-- Run **Volume Check** to see the share of weekly muscle group checks within the selected range. Deloads and specialized blocks can lower this percentage.
-- Choose **Weekly review** from a day’s menu in Meso. Compare planned and logged sets, then accept, edit, or dismiss suggestions for the next week. The browser needs a connection to save decisions. The optional AI explanation sends the summary, including flagged exercise names, to your configured inference service.
+- Open **Validate training volume** from **Plan** to see the share of weekly muscle group checks within the selected range. Deloads and specialized blocks can lower this percentage.
+- Open **Progress** or choose **Weekly review** from a day’s menu in **Plan**. Compare planned and logged sets, then accept, edit, or dismiss suggestions for the next week. The browser needs a connection to save decisions. The optional AI explanation sends the summary, including flagged exercise names, to your configured inference service.
 
 ## Workflow demo
 

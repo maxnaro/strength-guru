@@ -6,6 +6,7 @@ import '../providers.dart';
 import '../services/api.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
+import 'brand_mark.dart';
 
 class AiJobsSheet extends ConsumerStatefulWidget {
   const AiJobsSheet({super.key});
@@ -118,7 +119,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                   final jobs = snapshot.data;
                   if (jobs == null)
                     return Center(
-                      child: CircularProgressIndicator(color: p.accent),
+                      child: const LoadingMark(),
                     );
                   if (jobs.isEmpty)
                     return const SGListMessage(

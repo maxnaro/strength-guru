@@ -320,6 +320,8 @@ const _exactReturnPaths = {
   '/',
   '/today',
   '/overview',
+  '/progress',
+  '/profile',
   '/log',
   '/meso',
   '/import',

@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'platform/lifecycle.dart';
-import 'platform/account_browser.dart';
 import 'platform/download.dart';
 import 'platform/workout_location.dart';
 import 'models/workout_route.dart';
@@ -25,29 +24,10 @@ import 'screens/log_screen.dart';
 import 'screens/invitations_screen.dart';
 import 'screens/meso_screen.dart';
 
-Color _appBackground(BuildContext context, ThemeMode mode) {
-  final brightness = switch (mode) {
-    ThemeMode.light => Brightness.light,
-    ThemeMode.dark => Brightness.dark,
-    ThemeMode.system =>
-      MediaQuery.maybePlatformBrightnessOf(context) ??
-          WidgetsBinding.instance.platformDispatcher.platformBrightness,
-  };
-  return brightness == Brightness.dark ? SGPalette.dark.bg : SGPalette.light.bg;
-}
-
-Widget _themePicker(ThemeMode mode, ValueChanged<ThemeMode>? onChanged) =>
-    PopupMenuButton<ThemeMode>(
-      tooltip: 'Theme',
-      initialValue: mode,
-      onSelected: onChanged,
-      icon: const Icon(Icons.contrast, size: 18),
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: ThemeMode.system, child: Text('Auto')),
-        PopupMenuItem(value: ThemeMode.light, child: Text('Light')),
-        PopupMenuItem(value: ThemeMode.dark, child: Text('Dark')),
-      ],
-    );
+import 'screens/account_profile_screen.dart';
+import 'screens/weekly_review_screen.dart';
+import 'theme/app_shell.dart';
+import 'widgets/brand_mark.dart';
 
 void main() {
   configureWorkoutLocation();
@@ -65,45 +45,20 @@ class _AccountGate extends StatefulWidget {
   State<_AccountGate> createState() => _AccountGateState();
 }
 
-class _AccountGateState extends State<_AccountGate>
-    with WidgetsBindingObserver {
+class _AccountGateState extends State<_AccountGate> {
   late final AccountSession session;
-  late final AccountBrowser preferences = AccountBrowser(
-    ({String? signedOut}) {},
-  );
-  late ThemeMode themeMode = switch (preferences.read('sg-theme')) {
-    'dark' => ThemeMode.dark,
-    'light' => ThemeMode.light,
-    _ => ThemeMode.system,
-  };
-
-  void setTheme(ThemeMode mode) {
-    setState(() => themeMode = mode);
-    final value = mode == ThemeMode.system ? 'auto' : mode.name;
-    preferences.write('sg-theme', value);
-    preferences.applyTheme(value);
-  }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     session = AccountSession()..addListener(_changed);
-    preferences.applyTheme(preferences.read('sg-theme') ?? 'auto');
   }
 
   void _changed() => setState(() {});
 
   @override
-  void didChangePlatformBrightness() {
-    if (themeMode == ThemeMode.system && mounted) setState(() {});
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     session.dispose();
-    preferences.dispose();
     super.dispose();
   }
 
@@ -121,22 +76,13 @@ class _AccountGateState extends State<_AccountGate>
             connection.invalidate,
           ),
         ],
-        child: StrengthGuruApp(
-          signOut: session.signOut,
-          themeMode: themeMode,
-          onThemeChanged: setTheme,
-        ),
+        child: StrengthGuruApp(signOut: session.signOut),
       );
     }
-    return MaterialApp(
-      title: 'Strength Guru',
-      color: _appBackground(context, themeMode),
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: themeMode,
+    return AppShell(
       home: Builder(
         builder: (context) => session.checking
-            ? const _SplashScreen()
+            ? const TrainingSplash()
             : Scaffold(
                 body: Stack(
                   children: [
@@ -146,22 +92,7 @@ class _AccountGateState extends State<_AccountGate>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Image.asset(
-                                  'assets/images/logo.png',
-                                  width: 72,
-                                  height: 96,
-                                  fit: BoxFit.contain,
-                                  excludeFromSemantics: true,
-                                ),
-                              ),
-                            ),
+                            const BrandMark(height: 132),
                             const SizedBox(height: 12),
                             Text(
                               'Strength Guru',
@@ -224,7 +155,7 @@ class _AccountGateState extends State<_AccountGate>
                     ),
                     Align(
                       alignment: Alignment.topRight,
-                      child: SafeArea(child: _themePicker(themeMode, setTheme)),
+                      child: SafeArea(child: const ThemePicker()),
                     ),
                   ],
                 ),
@@ -235,50 +166,27 @@ class _AccountGateState extends State<_AccountGate>
 }
 
 class StrengthGuruApp extends ConsumerStatefulWidget {
-  const StrengthGuruApp({
-    super.key,
-    this.signOut,
-    this.themeMode = ThemeMode.system,
-    this.onThemeChanged,
-  });
+  const StrengthGuruApp({super.key, this.signOut});
   final Future<void> Function()? signOut;
-  final ThemeMode themeMode;
-  final ValueChanged<ThemeMode>? onThemeChanged;
   @override
   ConsumerState<StrengthGuruApp> createState() => _StrengthGuruAppState();
 }
 
-class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp>
-    with WidgetsBindingObserver {
+class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
   late Future<void> _seedFuture;
   final messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<ProjectionUpdate>? _projectionUpdates;
-  ThemeMode? _localThemeMode;
-
-  ThemeMode get _themeMode => _localThemeMode ?? widget.themeMode;
-
-  void _setTheme(ThemeMode mode) {
-    final onThemeChanged = widget.onThemeChanged;
-    if (onThemeChanged != null) {
-      onThemeChanged(mode);
-      return;
-    }
-    setState(() => _localThemeMode = mode);
-  }
-
   String _legacyStatus = 'none';
 
   @override
   void dispose() {
     _projectionUpdates?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     final db = ref.read(dbProvider);
     final sync = ref.read(syncClientProvider);
     _seedFuture = sync == null ? Seeder.seedIfEmpty(db) : _openBrowser(sync);
@@ -291,11 +199,6 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp>
       );
     }
     requestPersistentStorage();
-  }
-
-  @override
-  void didChangePlatformBrightness() {
-    if (_themeMode == ThemeMode.system && mounted) setState(() {});
   }
 
   void _refreshProjectionProviders(ProjectionUpdate update) {
@@ -397,18 +300,13 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp>
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'StrengthGuru',
-      color: _appBackground(context, _themeMode),
-      scaffoldMessengerKey: messenger,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: _themeMode,
+    return AppShell(
+      messengerKey: messenger,
       home: FutureBuilder(
         future: _seedFuture,
         builder: (ctx, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const _SplashScreen();
+            return const TrainingSplash();
           }
           if (snap.hasError) {
             return Scaffold(
@@ -454,31 +352,15 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp>
           if (_legacyStatus != 'none') {
             return _legacyRecovery(ref.read(syncClientProvider)!);
           }
-          return RootScaffold(
-            signOut: widget.signOut,
-            themeControl: _themePicker(_themeMode, _setTheme),
-          );
+          return RootScaffold(signOut: widget.signOut);
         },
       ),
     );
   }
 }
 
-class _SplashScreen extends StatelessWidget {
-  const _SplashScreen();
-  @override
-  Widget build(BuildContext context) {
-    final p = pal(context);
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: Center(child: CircularProgressIndicator(color: p.accent)),
-    );
-  }
-}
-
 class RootScaffold extends ConsumerStatefulWidget {
-  const RootScaffold({super.key, this.signOut, required this.themeControl});
-  final Widget themeControl;
+  const RootScaffold({super.key, this.signOut});
   final Future<void> Function()? signOut;
 
   @override
@@ -487,6 +369,7 @@ class RootScaffold extends ConsumerStatefulWidget {
 
 class _RootScaffoldState extends ConsumerState<RootScaffold> {
   late WorkoutRoute _route;
+  WorkoutRoute _workout = WorkoutRoute(Uri(path: '/'));
   late final AppLifecycleListener _lifecycle;
   DateTime _lastVisible = DateTime.now();
   late final void Function() _stopWatching;
@@ -523,6 +406,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     _lastVisible = now;
     if (!changed) return;
     ref.invalidate(todayKeyProvider);
+    if (_route.tab != 0) _workout = WorkoutRoute(Uri(path: '/'));
     final destination = _route.reopenDestination;
     if (destination != null) _navigate(destination, replace: true);
   }
@@ -536,13 +420,16 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     return WorkoutRoute(redirect);
   }
 
-  Uri _tabLocation(int index) => Uri(
-    path: switch (index) {
-      1 => '/plan',
-      2 => '/settings/invitations',
-      _ => '/',
-    },
-  );
+  Uri _tabLocation(int index) => index == 0
+      ? _workout.uri
+      : Uri(
+          path: switch (index) {
+            1 => '/plan',
+            2 => '/progress',
+            3 => '/profile',
+            _ => '/',
+          },
+        );
 
   void _navigate(Uri uri, {bool replace = false}) {
     writeWorkoutLocation(uri, replace: replace);
@@ -558,58 +445,145 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     ref.listen(tabIndexProvider, (_, next) {
       if (_route.tab != next) _navigate(_tabLocation(next));
     });
-    final p = pal(context);
+    final desktop = MediaQuery.sizeOf(context).width >= 900;
+    final invitations = _route.uri.path == '/settings/invitations';
     _visited.add(index);
+    if (index == 0) _workout = _route;
+
+    void selectTab(int next) {
+      if (next != index || invitations) _navigate(_tabLocation(next));
+    }
+
     final screens = [
-      LogScreen(route: _route, onNavigate: _navigate),
+      LogScreen(route: _workout, onNavigate: _navigate),
       _mesoScreen,
-      const InvitationsScreen(),
+      if (index == 2) const _ProgressTab() else const SizedBox.shrink(),
+      if (invitations)
+        const InvitationsScreen()
+      else
+        AccountProfileScreen(
+          signOut: widget.signOut,
+          onAppearance: () => AppShell.editAppearance(context),
+          onInvitations: () => _navigate(Uri(path: '/settings/invitations')),
+        ),
     ];
 
-    return Scaffold(
-      extendBody: true,
-      backgroundColor: p.bg,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(child: SyncStatus(signOut: widget.signOut)),
-                if (ref.watch(accountOwnerProvider))
-                  IconButton(
-                    tooltip: 'Invitations',
-                    icon: const Icon(Icons.person_add_outlined),
-                    onPressed: () => _navigate(_tabLocation(2)),
-                  ),
-                widget.themeControl,
+    final content = Column(
+      children: [
+        if ((!desktop && index == 3) || invitations)
+          Row(
+            children: [
+              if (invitations) BackButton(onPressed: () => selectTab(3)),
+              if (!desktop) ...[
+                const Expanded(child: SyncStatus()),
+                const ThemePicker(),
               ],
-            ),
+            ],
+          ),
+        Expanded(
+          child: IndexedStack(
+            index: index,
+            children: [
+              for (var i = 0; i < screens.length; i++)
+                if (_visited.contains(i))
+                  TickerMode(enabled: i == index, child: screens[i])
+                else
+                  const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: Row(
+          children: [
+            if (desktop)
+              SGNavigationRail(
+                currentIndex: index,
+                onTabChanged: selectTab,
+                footer: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [const ThemePicker(), const SyncStatus()],
+                ),
+              ),
             Expanded(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: IndexedStack(
-                    index: index,
-                    children: [
-                      for (var i = 0; i < screens.length; i++)
-                        (i == 2 ? index == i : _visited.contains(i))
-                            ? screens[i]
-                            : const SizedBox.shrink(),
-                    ],
-                  ),
+                  constraints: BoxConstraints(maxWidth: desktop ? 875 : 680),
+                  child: content,
                 ),
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: SGTabBar(
-        currentIndex: index,
-        onTabChanged: (i) {
-          if (i != _route.tab) _navigate(_tabLocation(i));
-        },
-      ),
+      bottomNavigationBar: desktop
+          ? null
+          : SGTabBar(currentIndex: index, onTabChanged: selectTab),
     );
+  }
+}
+
+class _ProgressTab extends ConsumerWidget {
+  const _ProgressTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(activeMesoProvider)
+        .when(
+          loading: () => const Center(child: LoadingMark()),
+          error: (error, _) =>
+              Center(child: Text('Could not load your plan: $error')),
+          data: (meso) => meso == null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('No active plan', style: SGText.display(24)),
+                      const SizedBox(height: 16),
+                      SGButton.solid(
+                        label: 'Choose a plan',
+                        onTap: () =>
+                            ref.read(tabIndexProvider.notifier).state = 1,
+                      ),
+                    ],
+                  ),
+                )
+              : MediaQuery.sizeOf(context).width >= 1045
+              ? Column(
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WeeklyReviewScreen(
+                              meso: meso,
+                              initialWeek: ref.read(todayKeyProvider)?.weekIdx,
+                            ),
+                          ),
+                        ),
+                        child: const Text('Weekly volume'),
+                      ),
+                    ),
+                    Expanded(
+                      child: BlockReportScreen(
+                        key: ValueKey(meso.id),
+                        meso: meso,
+                        embedded: true,
+                      ),
+                    ),
+                  ],
+                )
+              : WeeklyReviewScreen(
+                  key: ValueKey(meso.id),
+                  meso: meso,
+                  initialWeek: ref.watch(todayKeyProvider)?.weekIdx,
+                ),
+        );
   }
 }

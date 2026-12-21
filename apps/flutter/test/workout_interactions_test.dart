@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
@@ -13,6 +14,11 @@ Future<void> showSet(
   double width = 352,
   double scale = 1,
   bool reduced = false,
+  bool perHand = false,
+  int targetReps = 6,
+  SetEntry? savedEntry,
+  SetEntry? previous,
+  VoidCallback? cancel,
   Future<void> Function(double?, int, int)? save,
 }) async {
   await tester.pumpWidget(
@@ -20,7 +26,7 @@ Future<void> showSet(
       overrides: [
         suggestedSetProvider(
           const PrevSetKey('dips', 0),
-        ).overrideWith((ref) => Stream.value(null)),
+        ).overrideWith((ref) => Stream.value(previous)),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -29,20 +35,25 @@ Future<void> showSet(
               disableAnimations: reduced,
               textScaler: TextScaler.linear(scale),
             ),
-            child: Center(
-              child: SizedBox(
-                width: width,
-                child: SetRowActive(
-                  setIndex: 0,
-                  setCount: 4,
-                  exerciseId: 'dips',
-                  sessionId: null,
-                  targetReps: 6,
-                  targetRir: 2,
-                  suggestedWeight: null,
-                  group: MuscleGroup.chest,
-                  onDraft: (_) {},
-                  onLogSet: save ?? (_, _, _) async {},
+            child: SingleChildScrollView(
+              child: Center(
+                child: SizedBox(
+                  width: width,
+                  child: SetRowActive(
+                    setIndex: 0,
+                    setCount: 4,
+                    exerciseId: 'dips',
+                    sessionId: null,
+                    targetReps: targetReps,
+                    targetRir: 2,
+                    suggestedWeight: null,
+                    initialEntry: savedEntry,
+                    perHand: perHand,
+                    onCancel: cancel,
+                    group: MuscleGroup.chest,
+                    onDraft: (_) {},
+                    onLogSet: save ?? (_, _, _) async {},
+                  ),
                 ),
               ),
             ),
@@ -58,8 +69,97 @@ Finder action(String label) => find.byWidgetPredicate(
   (widget) => widget is WorkoutAction && widget.label == label,
 );
 
+Finder field(String label) => find.byKey(ValueKey(label));
+
 void main() {
-  testWidgets('RIR stays in place and the chosen value is saved once', (
+  testWidgets('compares the planned and previous set with per-hand weight', (
+    tester,
+  ) async {
+    final previous = SetEntry(
+      id: 'previous',
+      sessionId: 'previous-session',
+      exerciseId: 'dips',
+      setIndex: 0,
+      weight: 27.5,
+      reps: 5,
+      rir: 3,
+      done: true,
+    );
+    await showSet(tester, previous: previous, perHand: true);
+
+    expect(find.text('TARGET'), findsOneWidget);
+    expect(find.text('27.5 kg × 6 · 2 RIR'), findsOneWidget);
+    expect(find.text('LAST SESSION'), findsOneWidget);
+    expect(find.text('27.5 kg × 5 · 3 RIR'), findsOneWidget);
+    expect(find.text('kg per hand'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('TARGET')).dx,
+      lessThan(tester.getTopLeft(find.text('LAST SESSION')).dx),
+    );
+  });
+
+  testWidgets('actual values never replace the prescribed load, reps or RIR', (
+    tester,
+  ) async {
+    final saved = <(double?, int, int)>[];
+    await showSet(
+      tester,
+      targetReps: 11,
+      perHand: true,
+      previous: SetEntry(
+        id: 'previous',
+        sessionId: 'previous-session',
+        exerciseId: 'dips',
+        setIndex: 0,
+        weight: 32,
+        reps: 10,
+        rir: 3,
+        done: true,
+      ),
+      save: (weight, reps, rir) async => saved.add((weight, reps, rir)),
+    );
+    expect(tester.widget<TextField>(field('Reps')).controller!.text, '11');
+    expect(tester.widget<TextField>(field('RIR')).controller!.text, '2');
+    await tester.enterText(field('kg per hand'), '27.5');
+    await tester.enterText(field('Reps'), '9');
+    await tester.enterText(field('RIR'), '1');
+    await tester.pumpAndSettle();
+    expect(find.text('32 kg × 11 · 2 RIR'), findsOneWidget);
+    expect(find.text('32 kg × 10 · 3 RIR'), findsOneWidget);
+    await tester.tap(action('Log set 1'));
+    await tester.pumpAndSettle();
+    expect(saved, [(27.5, 9, 1)]);
+  });
+
+  testWidgets('a saved-set edit can be cancelled without writing', (
+    tester,
+  ) async {
+    var cancelled = false;
+    final saved = SetEntry(
+      id: 'saved',
+      sessionId: 'current-session',
+      exerciseId: 'dips',
+      setIndex: 0,
+      weight: 27.5,
+      reps: 6,
+      rir: 2,
+      done: true,
+    );
+    await showSet(
+      tester,
+      savedEntry: saved,
+      cancel: () => cancelled = true,
+      save: (_, _, _) async => fail('Cancelling must not save the edit.'),
+    );
+    await tester.enterText(field('Reps'), '7');
+    await tester.pumpAndSettle();
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('27.5 kg × 6 · 2 RIR'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    expect(cancelled, isTrue);
+  });
+
+  testWidgets('RIR editing keeps the layout and saves the chosen value once', (
     tester,
   ) async {
     final pending = Completer<void>();
@@ -72,12 +172,9 @@ void main() {
       },
     );
     final before = tester.getSize(find.byType(SetRowActive));
-    await tester.tap(action('Adjust RIR'));
+    await tester.enterText(field('RIR'), '4');
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(SetRowActive)), before);
-    await tester.tap(action('RIR 4'));
-    await tester.pumpAndSettle();
-    expect(find.text('RIR 4'), findsOneWidget);
     final log = tester.getCenter(action('Log set 1'));
     await tester.tapAt(log);
     await tester.pump();
@@ -97,7 +194,7 @@ void main() {
         if (saved.length == 1) throw Exception('Write failed');
       },
     );
-    await tester.tap(action('Increase REPS'));
+    await tester.enterText(field('Reps'), '7');
     await tester.pumpAndSettle();
     await tester.tap(action('Log set 1'));
     await tester.pumpAndSettle();
@@ -108,28 +205,41 @@ void main() {
     expect(find.textContaining('Write failed'), findsNothing);
   });
 
-  testWidgets('small screens keep RIR targets usable with reduced motion', (
+  testWidgets('small screens keep numeric fields usable with larger text', (
     tester,
   ) async {
-    await showSet(tester, width: 280, reduced: true, scale: 1.5);
-    final press = await tester.startGesture(
-      tester.getCenter(action('Adjust RIR')),
+    final saved = <SetDraft>[];
+    await showSet(
+      tester,
+      width: 280,
+      reduced: true,
+      scale: 1.5,
+      save: (weight, reps, rir) async {
+        saved.add((weight: weight, reps: reps, rir: rir));
+      },
     );
-    await tester.pump(const Duration(milliseconds: 160));
     expect(
-      tester
-          .widgetList<AnimatedScale>(find.byType(AnimatedScale))
-          .every((s) => s.scale == 1),
-      isTrue,
+      tester.getTopLeft(field('Reps')).dy,
+      greaterThan(tester.getBottomLeft(field('Weight (kg)')).dy),
     );
-    await press.up();
-    await tester.pumpAndSettle();
-    for (var i = 0; i < 6; i++) {
-      final size = tester.getSize(action('RIR $i'));
-      expect(size.shortestSide, greaterThanOrEqualTo(44));
+    for (final label in ['Weight (kg)', 'Reps', 'RIR']) {
+      expect(
+        tester.getSize(field(label)).shortestSide,
+        greaterThanOrEqualTo(44),
+      );
     }
-    await tester.tap(action('RIR 0'));
+    await tester.enterText(field('Weight (kg)'), '27.5');
+    await tester.enterText(field('Reps'), '9');
+    await tester.enterText(field('RIR'), '6');
+    await tester.ensureVisible(action('Log set 1'));
+    await tester.tap(action('Log set 1'));
     await tester.pumpAndSettle();
-    expect(find.text('RIR 0'), findsOneWidget);
+    expect(find.text('Choose an RIR between 0 and 5.'), findsOneWidget);
+    expect(saved, isEmpty);
+    await tester.enterText(field('RIR'), '1');
+    await tester.ensureVisible(action('Log set 1'));
+    await tester.tap(action('Log set 1'));
+    await tester.pumpAndSettle();
+    expect(saved, [(weight: 27.5, reps: 9, rir: 1)]);
   });
 }

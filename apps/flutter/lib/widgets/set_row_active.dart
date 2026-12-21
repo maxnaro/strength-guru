@@ -11,6 +11,8 @@ import 'workout_action.dart';
 
 export '../util/set_description.dart' show SetDraft;
 
+typedef SetInput = ({String weight, String reps, String rir});
+
 class SetRowActive extends ConsumerStatefulWidget {
   final int setIndex;
   final int setCount;
@@ -21,9 +23,11 @@ class SetRowActive extends ConsumerStatefulWidget {
   final double? suggestedWeight;
   final SetEntry? initialEntry;
   final SetEntry? recentSessionEntry;
-  final SetDraft? draft;
-  final ValueChanged<SetDraft> onDraft;
+  final SetInput? draft;
+  final ValueChanged<SetInput> onDraft;
   final MuscleGroup group;
+  final bool perHand;
+  final VoidCallback? onCancel;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
 
   const SetRowActive({
@@ -40,6 +44,8 @@ class SetRowActive extends ConsumerStatefulWidget {
     this.draft,
     required this.onDraft,
     required this.group,
+    this.perHand = false,
+    this.onCancel,
     required this.onLogSet,
   });
 
@@ -48,8 +54,13 @@ class SetRowActive extends ConsumerStatefulWidget {
 }
 
 class _SetRowActiveState extends ConsumerState<SetRowActive> {
-  SetDraft? _draft;
-  bool _showRirPicker = false;
+  SetInput? _draft;
+  late final bool _restoredDraft;
+  final _weight = TextEditingController();
+  final _reps = TextEditingController();
+  final _rir = TextEditingController();
+  SetInput? _displayed;
+  bool _showReason = false;
   bool _logging = false;
   String? _error;
 
@@ -62,261 +73,360 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   void initState() {
     super.initState();
     _draft = widget.draft;
+    _restoredDraft = _draft != null;
   }
 
-  SetDraft _prefill(SetEntry? suggestion) {
+  SetInput _input(SetDraft values) => (
+    weight: values.weight == null ? '' : _fmt(values.weight!),
+    reps: '${values.reps}',
+    rir: '${values.rir}',
+  );
+
+  SetInput _prefill(SetEntry? suggestion) {
     final saved = widget.initialEntry;
-    final previous = suggestion ?? widget.recentSessionEntry;
-    final source = saved ?? previous;
-    return (
+    final source = saved ?? suggestion ?? widget.recentSessionEntry;
+    return _input((
       weight: source == null && widget.setIndex == 0
           ? widget.suggestedWeight
           : source?.weight,
-      reps: saved?.reps ?? previous?.reps ?? widget.targetReps,
-      rir: saved?.rir ?? previous?.rir ?? widget.targetRir,
-    );
+      reps: saved?.reps ?? widget.targetReps,
+      rir: saved?.rir ?? widget.targetRir,
+    ));
   }
 
-  void _change(SetDraft draft, {bool closePicker = false}) {
+  @override
+  void dispose() {
+    _weight.dispose();
+    _reps.dispose();
+    _rir.dispose();
+    super.dispose();
+  }
+
+  void _display(SetInput values) {
+    if (_displayed == values) return;
+    _displayed = values;
+    _weight.text = values.weight;
+    _reps.text = values.reps;
+    _rir.text = values.rir;
+  }
+
+  void _change() {
+    final values = (weight: _weight.text, reps: _reps.text, rir: _rir.text);
+    _displayed = values;
     setState(() {
-      _draft = draft;
+      _draft = values;
       _error = null;
-      if (closePicker) _showRirPicker = false;
     });
-    widget.onDraft(draft);
+    widget.onDraft(values);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final groupColor = widget.group.color;
-
     final suggested = ref.watch(suggestedSetProvider(_suggestionKey)).value;
     final values = _draft ?? _prefill(suggested);
-    final hintWeight = suggested?.weight;
-    final hintReps = suggested?.reps;
-    final hintRir = suggested?.rir;
-    final VoidCallback? save = _logging ? null : () => _handleLogSet(values);
-    final weightStepper = SGStepper(
-      value: values.weight,
-      min: 0,
-      max: 500,
-      step: 2.5,
-      label: 'WEIGHT (KG)',
-      accentColor: groupColor,
-      enabled: !_logging,
-      validateInput: validateSetWeight,
-      onClear: () =>
-          _change((weight: null, reps: values.reps, rir: values.rir)),
-      onChanged: (v) =>
-          _change((weight: v.toDouble(), reps: values.reps, rir: values.rir)),
-    );
-    final repsStepper = SGStepper(
-      value: values.reps,
-      min: 1,
-      max: 50,
-      step: 1,
-      label: 'REPS',
-      accentColor: groupColor,
-      enabled: !_logging,
-      validateInput: validateSetReps,
-      onChanged: (v) =>
-          _change((weight: values.weight, reps: v.toInt(), rir: values.rir)),
-    );
+    _display(values);
+    final previous = widget.initialEntry ?? suggested;
+    final previousWeight = previous?.weight;
+    final explainRepIncrease =
+        !_editingSaved &&
+        suggested?.reps == widget.targetReps - 1 &&
+        suggested?.rir == widget.targetRir + 1;
+    final previousValue = previous == null
+        ? 'No entry'
+        : _readout(previousWeight, previous.reps, previous.rir);
+    final targetWeight = suggested?.weight;
+    final save = _logging ? null : _handleLogSet;
 
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Set ${widget.setIndex + 1} of ${widget.setCount}',
-                style: SGText.body(15, weight: FontWeight.w700, color: p.text),
-              ),
-              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'Target ${widget.targetReps} reps · RIR ${widget.targetRir}',
-                  style: SGText.mono(11, color: p.textDim),
-                  textAlign: TextAlign.right,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
+                child: _SetComparison(
+                  label: 'Target',
+                  readout: _readout(
+                    targetWeight,
+                    widget.targetReps,
+                    widget.targetRir,
+                  ),
+                  tint: widget.group.color,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _SetComparison(
+                  label: _editingSaved ? 'Saved' : 'Last session',
+                  readout: previousValue,
+                  semanticLabel: !_editingSaved && suggested != null
+                      ? 'Last: ${previousWeight == null ? "—" : "${_fmt(previousWeight)}kg"} x '
+                            '${suggested.reps ?? "—"} · RIR ${suggested.rir ?? "—"}'
+                      : null,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          if (suggested != null) ...[
-            Text(
-              'Last: ${hintWeight != null ? "${_fmt(hintWeight)}kg" : "—"} x '
-              '${hintReps ?? "—"} · '
-              'RIR ${hintRir ?? "—"}',
-              style: SGText.body(
-                12,
-                color: p.textFaint,
-                style: FontStyle.italic,
+        ),
+        if (explainRepIncrease) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: p.accentText,
+              ),
+              onPressed: () => setState(() => _showReason = !_showReason),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Why one more rep?',
+                      style: SGText.body(14, weight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Icon(
+                    _showReason ? Icons.expand_less : Icons.expand_more,
+                    size: 13,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-          ],
-          LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth < 300
-                ? Column(
-                    children: [
-                      weightStepper,
-                      const SizedBox(height: 8),
-                      repsStepper,
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: weightStepper),
-                      const SizedBox(width: 8),
-                      Expanded(child: repsStepper),
-                    ],
-                  ),
           ),
-          const SizedBox(height: 10),
-          _actions(values, save),
-          if (_error case final error?)
-            Semantics(
-              liveRegion: true,
-              child: Text(error, style: SGText.body(13, color: p.warn)),
+          if (_showReason)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: Text(
+                'Last session you finished with ${suggested!.rir} reps in reserve. '
+                'Try one more rep at the same weight and aim to finish with ${widget.targetRir} reps in reserve.',
+                style: SGText.body(14, color: p.textDim),
+              ),
             ),
-        ],
-      ),
-    );
-  }
-
-  static const ink = Color(0xFF211D19);
-
-  Widget _actions(SetDraft values, VoidCallback? save) {
-    final p = pal(context);
-    final groupColor = widget.group.color;
-    final height = MediaQuery.textScalerOf(context).scale(16) * 1.4 + 24;
-    final rowHeight = height.clamp(48.0, double.infinity);
-    if (_showRirPicker) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = constraints.maxWidth < 276 ? 3 : 6;
-          return Column(
-            children: [
-              for (var start = 0; start < 6; start += columns) ...[
-                if (start > 0) const SizedBox(height: 6),
-                SizedBox(
-                  height: rowHeight,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = start; i < start + columns; i++)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 1),
-                            child: WorkoutAction(
-                              label: 'RIR $i',
-                              selected: values.rir == i,
-                              color: values.rir == i ? groupColor : p.chipBg,
-                              onTap: () => _change((
-                                weight: values.weight,
-                                reps: values.reps,
-                                rir: i,
-                              ), closePicker: true),
+        ] else
+          const SizedBox(height: 8),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: p.surface,
+            border: Border.all(color: p.border),
+            borderRadius: BorderRadius.circular(SGRadius.card),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _editingSaved
+                            ? 'Edit set ${widget.setIndex + 1}'
+                            : 'Set ${widget.setIndex + 1} of ${widget.setCount}',
+                        style: SGText.display(17, ls: -.51, color: p.text),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _restoredDraft ? 'DRAFT RESTORED' : 'ACTUAL',
+                        style: SGText.mono(
+                          12,
+                          weight: FontWeight.w800,
+                          ls: 1.44,
+                          color: p.accentText,
+                        ),
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, bounds) {
+                    final stacked =
+                        bounds.maxWidth < 280 ||
+                        MediaQuery.textScalerOf(context).scale(16) >= 20;
+                    final fields = [
+                      _field(
+                        label: widget.perHand ? 'kg per hand' : 'Weight (kg)',
+                        controller: _weight,
+                        decimal: true,
+                        stacked: stacked,
+                      ),
+                      _field(
+                        label: 'Reps',
+                        controller: _reps,
+                        stacked: stacked,
+                      ),
+                      _field(label: 'RIR', controller: _rir, stacked: stacked),
+                    ];
+                    if (stacked) return Column(spacing: 10, children: fields);
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: 7,
+                      children: [
+                        for (final field in fields) Expanded(child: field),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  spacing: 7,
+                  children: [
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 49),
+                        child: _setTextEntry(
+                          WorkoutAction(
+                            label: _logging
+                                ? 'Saving set ${widget.setIndex + 1}'
+                                : _editingSaved
+                                ? 'Save changes'
+                                : 'Log set ${widget.setIndex + 1}',
+                            color: p.accent,
+                            onTap: save,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
                               child: Text(
-                                '$i',
-                                style: SGText.display(
+                                _logging
+                                    ? 'Saving…'
+                                    : _editingSaved
+                                    ? 'Save changes'
+                                    : 'Log set ${widget.setIndex + 1}',
+                                textAlign: TextAlign.center,
+                                style: SGText.body(
                                   16,
-                                  color: values.rir == i ? ink : p.text,
+                                  weight: FontWeight.w900,
+                                  color: p.onAccent,
                                 ),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      );
-    }
-    return SizedBox(
-      height: rowHeight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            flex: 2,
-            child: WorkoutAction(
-              label: 'Adjust RIR',
-              value: '${values.rir}',
-              color: p.chipBg,
-              onTap: _logging
-                  ? null
-                  : () => setState(() => _showRirPicker = true),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'RIR ${values.rir}',
-                      style: SGText.body(
-                        15,
-                        weight: FontWeight.w600,
-                        color: p.text,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Icon(Icons.expand_more, size: 18, color: p.textDim),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 3,
-            child: _setTextEntry(
-              WorkoutAction(
-                label: _logging
-                    ? 'Saving set ${widget.setIndex + 1}'
-                    : '${_editingSaved ? 'Save' : 'Log'} set ${widget.setIndex + 1}',
-                color: groupColor,
-                onTap: save,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (!_logging) ...[
-                        Icon(SGIcons.check, size: 20, color: ink),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        _logging
-                            ? 'Saving…'
-                            : _editingSaved
-                            ? 'Save changes'
-                            : 'Log set',
-                        style: SGText.body(
-                          16,
-                          weight: FontWeight.w700,
-                          color: ink,
+                    if (_editingSaved && widget.onCancel != null)
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          backgroundColor: p.inputBg,
+                          foregroundColor: p.text,
+                          side: BorderSide(color: p.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(SGRadius.btn),
+                          ),
+                        ),
+                        onPressed: _logging ? null : widget.onCancel,
+                        child: Text(
+                          'Cancel',
+                          style: SGText.body(14, weight: FontWeight.w800),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
-              ),
+                if (_error case final error?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(error, style: SGText.body(13, color: p.warn)),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  Widget _field({
+    required String label,
+    required TextEditingController controller,
+    required bool stacked,
+    bool decimal = false,
+  }) {
+    final p = pal(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(SGRadius.card),
+      borderSide: BorderSide(color: p.border),
+    );
+    final caption = ExcludeSemantics(
+      child: Text(
+        label,
+        style: SGText.body(
+          stacked ? 16 : 12,
+          weight: FontWeight.w700,
+          color: p.textDim,
+        ),
+      ),
+    );
+    final input = Semantics(
+      label: label,
+      child: TextField(
+        key: ValueKey(label),
+        controller: controller,
+        enabled: !_logging,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+        textInputAction: identical(controller, _rir)
+            ? TextInputAction.done
+            : TextInputAction.next,
+        onChanged: (_) => _change(),
+        textAlign: stacked ? TextAlign.end : TextAlign.start,
+        style: SGText.body(22, weight: FontWeight.w800, color: p.text),
+        decoration: InputDecoration(
+          constraints: BoxConstraints(minHeight: stacked ? 62 : 49),
+          isDense: true,
+          filled: true,
+          fillColor: p.inputBg,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 10,
+          ),
+          border: stacked ? InputBorder.none : border,
+          enabledBorder: stacked ? InputBorder.none : border,
+          disabledBorder: stacked ? InputBorder.none : border,
+          focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: p.accent, width: 2),
+          ),
+        ),
+      ),
+    );
+    if (stacked) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.inputBg,
+          border: Border.all(color: p.border),
+          borderRadius: BorderRadius.circular(SGRadius.card),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 12),
+          child: Row(
+            children: [
+              Expanded(child: caption),
+              Expanded(child: input),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [caption, const SizedBox(height: 3), input],
+    );
+  }
+
+  String _readout(double? weight, int? reps, int? rir) =>
+      '${weight == null ? '${reps ?? '—'} reps' : '${_fmt(weight)} kg × ${reps ?? '—'}'} · ${rir ?? '—'} RIR';
 
   Widget _setTextEntry(Widget saveAction) {
     if (_logging) return saveAction;
@@ -384,26 +494,32 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
       },
     );
     if (mounted && draft != null && !_logging) {
-      _change(draft, closePicker: true);
+      _display(_input(draft));
+      _change();
     }
   }
 
-  Future<void> _handleLogSet(SetDraft values) async {
+  Future<void> _handleLogSet() async {
     if (_logging) return;
     final problem =
-        validateSetWeight(values.weight?.toString() ?? '') ??
-        validateSetReps(values.reps.toString()) ??
-        validateSetRir(values.rir.toString());
+        validateSetWeight(_weight.text) ??
+        validateSetReps(_reps.text) ??
+        validateSetRir(_rir.text);
     if (problem != null) {
       setState(() => _error = problem);
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() {
       _logging = true;
       _error = null;
     });
     try {
-      await widget.onLogSet(values.weight, values.reps, values.rir);
+      await widget.onLogSet(
+        double.tryParse(_weight.text),
+        int.parse(_reps.text),
+        int.parse(_rir.text),
+      );
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -414,6 +530,55 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   static String _fmt(double v) {
     if (v == v.truncateToDouble()) return v.toInt().toString();
     return v.toString();
+  }
+}
+
+class _SetComparison extends StatelessWidget {
+  const _SetComparison({
+    required this.label,
+    required this.readout,
+    this.tint,
+    this.semanticLabel,
+  });
+
+  final String label;
+  final String readout;
+  final Color? tint;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    return Semantics(
+      label: semanticLabel,
+      excludeSemantics: semanticLabel != null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(SGRadius.card),
+          border: Border.all(
+            color: tint == null ? p.border : Color.lerp(p.border, tint, .45)!,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: SGText.mono(
+                12,
+                weight: FontWeight.w800,
+                ls: 1.44,
+                color: tint == null ? p.textDim : p.readableGroupColor(tint!),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(readout, style: SGText.display(14, ls: -.28, color: p.text)),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -459,7 +624,7 @@ class _SetRowTransitionState extends State<SetRowTransition> {
       Widget decorate(Color? color, Widget? editor) => DecoratedBox(
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(SGRadius.card),
         ),
         child: editor,
       );

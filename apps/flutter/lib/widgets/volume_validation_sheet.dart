@@ -13,6 +13,7 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 import 'training_preferences.dart';
+import 'brand_mark.dart';
 
 class VolumeValidationSheet extends ConsumerStatefulWidget {
   final Mesocycle meso;
@@ -82,10 +83,10 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Volume Check', style: SGText.display(22, color: p.text)),
+              Text('Review weekly volume', style: SGText.display(20, color: p.text)),
               const SizedBox(height: 4),
               Text(
-                'Verify your weekly sets against recommended MEV/MRV ranges.',
+                'Check set counts by muscle group before changing your block.',
                 style: SGText.body(14, color: p.textDim),
               ),
               const SizedBox(height: 24),
@@ -116,7 +117,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SGButton.solid(
-            label: 'Run Validation',
+            label: 'Check this block',
             color: p.text,
             fullWidth: true,
             onTap: _loading ? null : _runValidation,
@@ -129,7 +130,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
           Center(
             child: Padding(
               padding: const EdgeInsets.all(40),
-              child: CircularProgressIndicator(color: p.accent),
+              child: const LoadingMark(),
             ),
           )
         else if (_assessment case final result?) ...[
@@ -217,7 +218,7 @@ class _ResultsView extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: p.success.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(color: p.success.withValues(alpha: 0.3), width: 0.5),
         ),
         child: Row(
@@ -241,7 +242,7 @@ class _ResultsView extends StatelessWidget {
         width: double.infinity,
         decoration: BoxDecoration(
           color: p.warn.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(color: p.warn.withValues(alpha: 0.3), width: 0.5),
         ),
         child: Theme(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
+
 class WorkoutAction extends StatefulWidget {
   const WorkoutAction({
     super.key,
@@ -40,7 +42,7 @@ class _WorkoutActionState extends State<WorkoutAction> {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(SGRadius.btn),
           onTap: widget.onTap,
           onHighlightChanged: (down) => setState(() => _pressed = down),
           child: AnimatedScale(
@@ -59,7 +61,7 @@ class _WorkoutActionState extends State<WorkoutAction> {
                         widget.color,
                       )
                     : widget.color,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(SGRadius.btn),
               ),
               child: widget.child,
             ),

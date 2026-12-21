@@ -33,7 +33,7 @@ class SetRowInactive extends StatelessWidget {
                 height: 26,
                 decoration: BoxDecoration(
                   color: p.chipBg,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(SGRadius.card),
                 ),
                 child: Center(
                   child: Text(

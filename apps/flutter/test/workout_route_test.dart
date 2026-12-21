@@ -14,7 +14,14 @@ void main() {
   });
 
   test('reopening other screens preserves their routes', () {
-    for (final path in ['/plan', '/settings/invitations', '/guide', '/swap']) {
+    for (final path in [
+      '/plan',
+      '/profile',
+      '/progress',
+      '/settings/invitations',
+      '/guide',
+      '/swap',
+    ]) {
       expect(WorkoutRoute(Uri.parse(path)).reopenDestination, isNull);
     }
   });
@@ -33,7 +40,9 @@ void main() {
       }
       expect(WorkoutRoute(Uri.parse('/log')).retiredDestination, isNull);
       expect(WorkoutRoute(Uri.parse('/plan')).tab, 1);
-      expect(WorkoutRoute(Uri.parse('/settings/invitations')).tab, 2);
+      expect(WorkoutRoute(Uri.parse('/progress')).tab, 2);
+      expect(WorkoutRoute(Uri.parse('/profile')).tab, 3);
+      expect(WorkoutRoute(Uri.parse('/settings/invitations')).tab, 3);
     },
   );
 

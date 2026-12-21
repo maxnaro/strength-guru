@@ -15,6 +15,7 @@ import '../widgets/exercise_picker.dart';
 import '../widgets/import_week_edit_sheet.dart';
 import '../widgets/plan_revision_dialog.dart';
 import '../widgets/timeline_cell.dart';
+import '../widgets/brand_mark.dart';
 
 enum _Phase { loading, error, review, importing }
 
@@ -79,14 +80,20 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       _phase = _Phase.loading;
       _errorMessage = null;
       _rawLlmResponse = null;
-      _loadingLabel = widget.resumeWorkflow ? 'Resuming program…' : 'Generating program…';
+      _loadingLabel = widget.resumeWorkflow
+          ? 'Resuming program…'
+          : 'Generating program…';
       _reasoning = '';
     });
     try {
       final data = await widget.dataProducer!(
         (done, total) {
           if (mounted) {
-            setState(() => _loadingLabel = widget.resumeWorkflow ? 'Resuming day $done/$total…' : 'Generating day $done/$total…');
+            setState(
+              () => _loadingLabel = widget.resumeWorkflow
+                  ? 'Resuming day $done/$total…'
+                  : 'Generating day $done/$total…',
+            );
           }
         },
         (delta) {
@@ -167,15 +174,17 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           .map((line) => line.replaceAll('~', '').replaceAll('approx', ''))
           .join('\n');
 
-      final data = await ref.read(llmServiceProvider).interpretPlan(
-        cleanedCsv,
-        apiUrl: LlmService.defaultUrl,
-        onProgress: (done, total) {
-          if (mounted) {
-            setState(() => _loadingLabel = 'Importing day $done/$total…');
-          }
-        },
-      );
+      final data = await ref
+          .read(llmServiceProvider)
+          .interpretPlan(
+            cleanedCsv,
+            apiUrl: LlmService.defaultUrl,
+            onProgress: (done, total) {
+              if (mounted) {
+                setState(() => _loadingLabel = 'Importing day $done/$total…');
+              }
+            },
+          );
       await _handleData(
         data,
         emptyMessage:
@@ -219,15 +228,17 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
               final lib = exercises
                   .map((e) => (name: e.name, group: e.group))
                   .toList();
-              return ref.read(llmServiceProvider).fixPlanAdvisories(
-                data,
-                data.advisories,
-                apiUrl: LlmService.defaultUrl,
-                exerciseLibrary: lib,
-                onReasoning: (r) {
-                  if (mounted) setState(() => _reasoning += r);
-                },
-              );
+              return ref
+                  .read(llmServiceProvider)
+                  .fixPlanAdvisories(
+                    data,
+                    data.advisories,
+                    apiUrl: LlmService.defaultUrl,
+                    exerciseLibrary: lib,
+                    onReasoning: (r) {
+                      if (mounted) setState(() => _reasoning += r);
+                    },
+                  );
             }();
 
       await _matchExercises(newData);
@@ -328,8 +339,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       if (mounted) {
         try {
           await ref.read(llmServiceProvider).completeImport(data);
-        } catch (_) {
-        }
+        } catch (_) {}
       }
       ref.invalidate(activeMesoProvider);
       ref.invalidate(allMesosProvider);
@@ -364,13 +374,26 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           reasoning: _reasoning,
         ),
         _Phase.error => _ErrorView(
-          title: _saveFailed ? 'Save failed' : widget.resumeWorkflow ? 'Resumed program failed' : widget.csvContent != null ? 'CSV import failed' : 'Program generation failed',
+          title: _saveFailed
+              ? 'Save failed'
+              : widget.resumeWorkflow
+              ? 'Resumed program failed'
+              : widget.csvContent != null
+              ? 'CSV import failed'
+              : 'Program generation failed',
           message: _errorMessage ?? 'Unknown error',
           rawResponse: _rawLlmResponse,
           palette: p,
-          onRetry: _saveFailed ? _import : widget.dataProducer != null ? _runProducer : _runLlm,
+          onRetry: _saveFailed
+              ? _import
+              : widget.dataProducer != null
+              ? _runProducer
+              : _runLlm,
         ),
-        _Phase.importing => _LoadingView(palette: p, label: 'Saving reviewed plan…'),
+        _Phase.importing => _LoadingView(
+          palette: p,
+          label: 'Saving reviewed plan…',
+        ),
         _Phase.review => _ReviewView(
           data: _data!,
           nameController: _nameController,
@@ -406,7 +429,7 @@ class _LoadingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: palette.accent),
+            const LoadingMark(height: 64),
             const SizedBox(height: 24),
             Text(label, style: SGText.display(20, color: palette.text)),
             const SizedBox(height: 8),
@@ -475,7 +498,7 @@ class _ReasoningBoxState extends State<_ReasoningBox> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: p.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(SGRadius.card),
               border: Border.all(color: p.border, width: 0.5),
             ),
             child: Markdown(
@@ -525,17 +548,14 @@ class _ErrorView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: SGText.display(20, color: palette.text),
-                  ),
+                  Text(title, style: SGText.display(20, color: palette.text)),
                   const SizedBox(height: 12),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: palette.warn.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(SGRadius.card),
                       border: Border.all(
                         color: palette.warn.withValues(alpha: 0.3),
                         width: 0.5,
@@ -559,7 +579,7 @@ class _ErrorView extends StatelessWidget {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(SGRadius.card),
                         border: Border.all(color: palette.border, width: 0.5),
                       ),
                       child: SingleChildScrollView(
@@ -631,6 +651,16 @@ class _ReviewViewState extends State<_ReviewView> {
         .expand((d) => d.exercises)
         .where((e) => !e.isExistingInDb)
         .length;
+    final totalExercises = data.days.fold<int>(
+      0,
+      (count, day) => count + day.exercises.length,
+    );
+    final totalSets = data.days
+        .expand((day) => day.exercises)
+        .fold<int>(
+          0,
+          (count, exercise) => count + exercise.targetForWeek(0).reps.length,
+        );
 
     return Column(
       children: [
@@ -646,7 +676,7 @@ class _ReviewViewState extends State<_ReviewView> {
                 ),
                 decoration: BoxDecoration(
                   color: p.inputBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(SGRadius.card),
                 ),
                 child: TextField(
                   controller: widget.nameController,
@@ -661,7 +691,7 @@ class _ReviewViewState extends State<_ReviewView> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -676,6 +706,11 @@ class _ReviewViewState extends State<_ReviewView> {
                       tone: ChipTone.warn,
                     ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$totalExercises exercises · $totalSets sets in week 1',
+                style: SGText.body(13, color: p.textDim),
               ),
               const SizedBox(height: 12),
             ],
@@ -786,6 +821,8 @@ class _ReviewViewState extends State<_ReviewView> {
   }
 }
 
+const double _importNameWidth = 130;
+
 class _ImportTimelineView extends StatelessWidget {
   final MesoImportData data;
   final SGPalette palette;
@@ -806,18 +843,24 @@ class _ImportTimelineView extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: SizedBox(
-        width: kTimelineNameColW + data.numWeeks * (kTimelineCellW + 2) + 60,
+        width:
+            _importNameWidth +
+            data.numWeeks *
+                (timelineCellWidth(context) + 2 * kTimelineCellMargin) +
+            60,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const SizedBox(width: kTimelineNameColW),
+                const SizedBox(width: _importNameWidth),
                 ...List.generate(
                   data.numWeeks,
                   (w) => Container(
-                    width: kTimelineCellW,
-                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                    width: timelineCellWidth(context),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: kTimelineCellMargin,
+                    ),
                     alignment: Alignment.center,
                     child: Text(
                       'W${w + 1}',
@@ -944,7 +987,7 @@ class _ImportDaySectionState extends State<_ImportDaySection> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: p.inputBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(SGRadius.card),
                 ),
                 child: SizedBox(
                   width: 110,
@@ -1051,7 +1094,7 @@ class _ImportTimelineRow extends StatelessWidget {
               ),
             ),
             child: SizedBox(
-              width: kTimelineNameColW,
+              width: _importNameWidth,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1163,7 +1206,7 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
       width: double.infinity,
       decoration: BoxDecoration(
         color: headerColor.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(SGRadius.card),
         border: Border.all(
           color: headerColor.withValues(alpha: 0.3),
           width: 0.5,

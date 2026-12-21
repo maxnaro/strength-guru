@@ -86,11 +86,11 @@ class SGChoiceRow<T> extends StatelessWidget {
             button: true,
             selected: selected,
             child: Material(
-              color: selected ? p.accent.withValues(alpha: 0.12) : p.chipBg,
+              color: p.chipBg,
               shape: RoundedRectangleBorder(
                 borderRadius: radius,
                 side: BorderSide(
-                  color: selected ? p.accent.withValues(alpha: 0.4) : p.border,
+                  color: selected ? p.accent : p.border,
                   width: selected ? 1.5 : 0.5,
                 ),
               ),

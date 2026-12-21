@@ -27,7 +27,7 @@ class SGToggle<T> extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: p.chipBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(SGRadius.btn),
       ),
       padding: const EdgeInsets.all(4),
       child: Stack(
@@ -45,7 +45,7 @@ class SGToggle<T> extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: p.surface,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(SGRadius.btn),
                   ),
                 ),
               ),
@@ -61,7 +61,8 @@ class SGToggle<T> extends StatelessWidget {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onChanged(value),
-                      child: Padding(
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Center(
                           child: Text(

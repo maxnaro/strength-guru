@@ -1,10 +1,10 @@
-import 'dart:ui';
-
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
 import '../widgets/workout_action.dart';
 import 'tokens.dart';
 import 'groups.dart';
+
+export 'sg_navigation.dart';
 
 enum ChipTone { neutral, accent, success, warn, ghost }
 
@@ -19,7 +19,7 @@ class SGChip extends StatelessWidget {
     final p = pal(context);
     final (bg, fg) = switch (tone) {
       ChipTone.neutral => (p.chipBg, p.textDim),
-      ChipTone.accent => (p.accent.withValues(alpha: 0.15), p.accent),
+      ChipTone.accent => (p.chipBg, p.accentText),
       ChipTone.success => (p.success.withValues(alpha: 0.15), p.success),
       ChipTone.warn => (p.warn.withValues(alpha: 0.15), p.warn),
       ChipTone.ghost => (Colors.transparent, p.textFaint),
@@ -30,10 +30,7 @@ class SGChip extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(SGRadius.chip),
       ),
-      child: Text(
-        label.toUpperCase(),
-        style: SGText.mono(11, color: fg),
-      ),
+      child: Text(label.toUpperCase(), style: SGText.mono(11, color: fg)),
     );
   }
 }
@@ -104,32 +101,31 @@ class SGButton extends StatelessWidget {
     final solidBg = disabled
         ? Color.alphaBlend(p.bg.withValues(alpha: 0.55), baseColor)
         : baseColor;
-    final buttonFg = color == null ? p.bg : _contrastForeground(solidBg);
-    final variantFg = color == p.accent ? p.accentText : baseColor;
+    final buttonFg = color == null ? p.bg : contrastForeground(solidBg);
+    final usesAccent = color == p.accent;
+    final variantFg = usesAccent ? p.accentText : baseColor;
     final (bg, fg) = switch (variant) {
       ButtonVariant.solid => (
         solidBg,
         disabled ? buttonFg.withValues(alpha: 0.62) : buttonFg,
       ),
       ButtonVariant.soft => (
-        baseColor.withValues(alpha: disabled ? 0.07 : 0.12),
+        usesAccent && !disabled
+            ? p.chipBg
+            : baseColor.withValues(alpha: disabled ? 0.07 : 0.12),
         disabled ? p.textFaint : variantFg,
       ),
-      ButtonVariant.ghost =>
-        (
-          Colors.transparent,
-          disabled ? p.textFaint : variantFg,
-        ),
+      ButtonVariant.ghost => (
+        Colors.transparent,
+        disabled ? p.textFaint : variantFg,
+      ),
     };
 
     final content = Row(
       mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (leadingIcon != null) ...[
-          leadingIcon!,
-          const SizedBox(width: 6),
-        ],
+        if (leadingIcon != null) ...[leadingIcon!, const SizedBox(width: 6)],
         Flexible(
           child: Text(
             label,
@@ -137,10 +133,7 @@ class SGButton extends StatelessWidget {
             style: SGText.body(15, weight: FontWeight.w700, color: fg),
           ),
         ),
-        if (trailingIcon != null) ...[
-          const SizedBox(width: 6),
-          trailingIcon!,
-        ],
+        if (trailingIcon != null) ...[const SizedBox(width: 6), trailingIcon!],
       ],
     );
 
@@ -156,33 +149,14 @@ class SGButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: radius,
           child: Padding(
-            padding: padding ??
+            padding:
+                padding ??
                 const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
             child: content,
           ),
         ),
       ),
     );
-  }
-
-  Color _contrastForeground(Color background) {
-    final dark = const Color(0xFF211D19);
-    return _contrastRatio(background, dark) >=
-            _contrastRatio(background, Colors.white)
-        ? dark
-        : Colors.white;
-  }
-
-  double _contrastRatio(Color first, Color second) {
-    final firstLuminance = first.computeLuminance();
-    final secondLuminance = second.computeLuminance();
-    final lighter = firstLuminance > secondLuminance
-        ? firstLuminance
-        : secondLuminance;
-    final darker = firstLuminance > secondLuminance
-        ? secondLuminance
-        : firstLuminance;
-    return (lighter + 0.05) / (darker + 0.05);
   }
 }
 
@@ -268,114 +242,6 @@ class SGTopBar extends StatelessWidget {
   }
 }
 
-class SGTabBar extends StatelessWidget {
-  final int currentIndex;
-  final ValueChanged<int> onTabChanged;
-
-  const SGTabBar({
-    super.key,
-    required this.currentIndex,
-    required this.onTabChanged,
-  });
-
-  static const double kBaseHeight = 60.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = pal(context);
-    final bottomPad = MediaQuery.of(context).padding.bottom;
-
-    return ClipRect(
-      child: BackdropFilter(
-        enabled: !kIsWeb,
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          decoration: BoxDecoration(
-            color: kIsWeb ? p.bg : null,
-            gradient: kIsWeb ? null : LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                p.bg.withValues(alpha: 0.7),
-                p.bg.withValues(alpha: 0.96),
-              ],
-            ),
-            border: Border(top: BorderSide(color: p.border, width: 0.5)),
-          ),
-          padding: EdgeInsets.only(top: 8, bottom: bottomPad + 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _TabItem(
-                icon: Icons.fitness_center_outlined,
-                activeIcon: Icons.fitness_center,
-                label: 'LOG',
-                index: 0,
-                currentIndex: currentIndex,
-                palette: p,
-                onTap: () => onTabChanged(0),
-              ),
-              _TabItem(
-                icon: Icons.loop_outlined,
-                activeIcon: Icons.loop,
-                label: 'MESO',
-                index: 1,
-                currentIndex: currentIndex,
-                palette: p,
-                onTap: () => onTabChanged(1),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TabItem extends StatelessWidget {
-  final IconData icon;
-  final IconData activeIcon;
-  final String label;
-  final int index;
-  final int currentIndex;
-  final SGPalette palette;
-  final VoidCallback onTap;
-
-  const _TabItem({
-    required this.icon,
-    required this.activeIcon,
-    required this.label,
-    required this.index,
-    required this.currentIndex,
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final active = index == currentIndex;
-    final color = active ? palette.text : palette.textFaint;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(active ? activeIcon : icon, color: color, size: 22),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: SGText.mono(10, color: color, ls: 0.5),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class SGPlateDisc extends StatelessWidget {
   final double size;
   final String label;
@@ -424,7 +290,10 @@ class SGPlateDisc extends StatelessWidget {
             spreadRadius: size * 0.1,
           ),
         ],
-        border: Border.all(color: color.withValues(alpha: 0.6), width: size * 0.04),
+        border: Border.all(
+          color: color.withValues(alpha: 0.6),
+          width: size * 0.04,
+        ),
       ),
       child: Center(
         child: Text(
@@ -575,9 +444,11 @@ class _SGStepperState extends State<SGStepper> {
               decoration: InputDecoration(
                 errorText: error,
                 enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(SGRadius.card),
                   borderSide: BorderSide(color: p.border),
                 ),
                 focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(SGRadius.card),
                   borderSide: BorderSide(color: p.accent),
                 ),
               ),
@@ -661,11 +532,7 @@ class _SGStepperState extends State<SGStepper> {
                         alignment: Alignment.center,
                         child: Text(
                           widget.value == null ? '—' : _format(value),
-                          style: SGText.display(
-                            22,
-                            color: p.text,
-                            ls: -0.2,
-                          ),
+                          style: SGText.display(22, color: p.text, ls: -0.2),
                           maxLines: 1,
                         ),
                       ),
@@ -903,12 +770,12 @@ class SGProgressRail extends StatelessWidget {
         child: Stack(
           children: [
             Container(color: p.railBg),
-            FractionallySizedBox(
+            AnimatedFractionallySizedBox(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
               widthFactor: progress.clamp(0.0, 1.0),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                color: color,
-              ),
+              child: Container(color: color),
             ),
           ],
         ),
@@ -928,10 +795,7 @@ class SGGroupDot extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: group.color,
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: group.color),
     );
   }
 }

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 import 'exercise_picker.dart';
+import 'brand_mark.dart';
 
 class _SlotItem {
   final Exercise exercise;
@@ -18,11 +22,7 @@ class DayProgramEditor extends ConsumerStatefulWidget {
   final Mesocycle meso;
   final int dayIdx;
 
-  const DayProgramEditor({
-    super.key,
-    required this.meso,
-    required this.dayIdx,
-  });
+  const DayProgramEditor({super.key, required this.meso, required this.dayIdx});
 
   @override
   ConsumerState<DayProgramEditor> createState() => _DayProgramEditorState();
@@ -63,7 +63,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     if (_items == null) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: LoadingMark()),
       );
     }
 
@@ -71,63 +71,61 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          DateFormat.EEEE().dateSymbols.WEEKDAYS[(widget.dayIdx + 1) % 7],
+          style: SGText.mono(11, color: p.textDim),
+        ),
+        const SizedBox(height: 4),
+        Text('Edit training day', style: SGText.display(23, color: p.text)),
+        const SizedBox(height: 16),
+        SGTextInput(
+          controller: _labelController,
+          label: 'Split label',
+          hint: 'Chest & shoulders',
+        ),
+        const SizedBox(height: 12),
         Row(
           children: [
-            Text(
-              'EDITING DAY ${widget.dayIdx + 1}',
-              style: SGText.mono(12, color: p.textFaint),
+            Expanded(
+              child: Text(
+                'Exercise order',
+                style: SGText.display(15, color: p.text),
+              ),
             ),
-            const Spacer(),
             TextButton(
               onPressed: _resetToDefault,
-              child: Text('Reset to default',
-                  style: SGText.mono(11, color: p.warn)),
+              child: Text(
+                'Reset to default',
+                style: SGText.body(12, color: p.warn),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _labelController,
-          style: SGText.display(24, color: p.text),
-          decoration: InputDecoration(
-            hintText: 'Split Name (e.g. Chest & Shoulders)',
-            hintStyle: SGText.display(24, color: p.textFaint),
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
-          ),
-        ),
-        const SizedBox(height: 16),
         ReorderableListView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            onReorder: (oldIdx, newIdx) {
-              setState(() {
-                if (newIdx > oldIdx) newIdx -= 1;
-                final item = _items!.removeAt(oldIdx);
-                _items!.insert(newIdx, item);
-              });
-            },
-            children: [
-              for (int i = 0; i < _items!.length; i++)
-                _DraggableRow(
-                  key: ValueKey('${_items![i].slotId ?? 'new'}_$i'),
-                  index: i,
-                  exercise: _items![i].exercise,
-                  onDelete: () => setState(() => _items!.removeAt(i)),
-                ),
-            ],
-          ),
+          shrinkWrap: true,
+          buildDefaultDragHandles: false,
+          physics: const NeverScrollableScrollPhysics(),
+          onReorder: (oldIdx, newIdx) {
+            setState(() {
+              if (newIdx > oldIdx) newIdx -= 1;
+              final item = _items!.removeAt(oldIdx);
+              _items!.insert(newIdx, item);
+            });
+          },
+          children: [
+            for (int i = 0; i < _items!.length; i++)
+              _DraggableRow(
+                key: ValueKey('${_items![i].slotId ?? 'new'}_$i'),
+                index: i,
+                exercise: _items![i].exercise,
+                onDelete: () => setState(() => _items!.removeAt(i)),
+              ),
+          ],
+        ),
         const SizedBox(height: 12),
-        SGButton.ghost(
-          label: '+ Add exercise',
-          onTap: _showPicker,
-        ),
+        SGButton.ghost(label: '+ Add exercise', onTap: _showPicker),
         const SizedBox(height: 24),
-        SGButton.solid(
-          label: 'Save Changes',
-          onTap: _save,
-          fullWidth: true,
-        ),
+        SGButton.solid(label: 'Save changes', onTap: _save, fullWidth: true),
       ],
     );
   }
@@ -167,7 +165,8 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       final proceed = await showSGConfirmation(
         context,
         title: 'Overwrite Overrides?',
-        message: 'This day has custom swaps in weeks ${clobberedWeeks.join(', ')}. Saving this program will overwrite them. Continue?',
+        message:
+            'This day has custom swaps in weeks ${clobberedWeeks.join(', ')}. Saving this program will overwrite them. Continue?',
         confirmLabel: 'Overwrite',
       );
       if (proceed != true) return;
@@ -176,7 +175,10 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     final slotIds = <String>[];
     for (final item in _items!) {
       if (item.slotId == null) {
-        final slot = await db.createExerciseSlot(widget.meso.id, item.exercise.id);
+        final slot = await db.createExerciseSlot(
+          widget.meso.id,
+          item.exercise.id,
+        );
         item.slotId = slot.id;
       }
       slotIds.add(item.slotId!);
@@ -194,7 +196,9 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     await db.upsertProgramDay(
       widget.meso.id,
       widget.dayIdx,
-      _labelController.text.trim().isEmpty ? null : _labelController.text.trim(),
+      _labelController.text.trim().isEmpty
+          ? null
+          : _labelController.text.trim(),
     );
 
     _invalidate();
@@ -208,7 +212,9 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     for (int w = 0; w < widget.meso.numWeeks; w++) {
       ref.invalidate(dayPlanProvider(DayKey(widget.meso.id, w, widget.dayIdx)));
       ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, w)));
-      ref.invalidate(sessionLogProvider(DayKey(widget.meso.id, w, widget.dayIdx)));
+      ref.invalidate(
+        sessionLogProvider(DayKey(widget.meso.id, w, widget.dayIdx)),
+      );
     }
   }
 }
@@ -236,21 +242,29 @@ class _DraggableRow extends StatelessWidget {
         children: [
           ReorderableDragStartListener(
             index: index,
-            child: Icon(Icons.drag_indicator, color: p.textFaint, size: 20),
+            child: Tooltip(
+              message: 'Move ${exercise.name}',
+              child: Icon(Icons.drag_indicator, color: p.textDim, size: 20),
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
+          SGGroupDot(group, size: 6),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(exercise.name, style: SGText.body(16, color: p.text)),
-                Text(group.label.toUpperCase(),
-                    style: SGText.mono(10, color: p.textFaint)),
+                Text(
+                  group.label.toUpperCase(),
+                  style: SGText.mono(10, color: p.textFaint),
+                ),
               ],
             ),
           ),
           IconButton(
-            icon: Icon(Icons.close, color: p.textFaint, size: 20),
+            tooltip: 'Remove ${exercise.name}',
+            icon: Icon(Icons.close, color: p.textDim, size: 18),
             onPressed: onDelete,
           ),
         ],
