@@ -197,15 +197,17 @@ void main() {
     expect(find.text('Chest sets'), findsOneWidget);
     expect(find.text('Completed (3)'), findsOneWidget);
     expect(find.text('Planned (4)'), findsOneWidget);
-    expect(
-      find.text('Day 1 · Bench press · Set 1 · 75 kg · 6 reps'),
-      findsOneWidget,
-    );
-    expect(find.text('Day 4 · Bench press · Set 1 · 12 reps'), findsOneWidget);
-    expect(
-      find.text('Day 2 · Bench press · Set 2 · 6 reps · 1 RIR'),
-      findsOneWidget,
-    );
+    expect(find.text('Bench press'), findsNWidgets(2));
+    expect(find.text('Day 4'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 1, 75 kg, 6 reps'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 1, 12 reps'), findsOneWidget);
+    expect(find.text('90'), findsNothing);
+    await tester.tap(find.text('Planned (4)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Day 4'), findsNothing);
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 2, 6 reps, 1 RIR'), findsNWidgets(2));
+    expect(find.text('kg'), findsNothing);
     expect(find.textContaining('90 kg'), findsNothing);
   });
 

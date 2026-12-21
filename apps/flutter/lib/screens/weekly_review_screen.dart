@@ -304,6 +304,11 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
             subtitle: 'Unassigned exercises appear under Other.',
           ),
           const SGListItem(
+            title: 'Warmups',
+            subtitle:
+                'Leave warmups unlogged to exclude them from working sets.',
+          ),
+          const SGListItem(
             title: 'Deload weeks',
             subtitle:
                 'Completed sets are compared with the prescription for the selected week.',
