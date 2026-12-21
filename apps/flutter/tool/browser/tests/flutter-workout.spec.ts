@@ -144,12 +144,13 @@ test('owners create, copy, and revoke invitations and an invited guest opens a s
 
 test('syncs an offline set once after the workout closes and reopens', async ({ page, context, request, browserName, baseURL }) => {
   const workout = '/?w=0&d=0';
-  const entries = async () => {
+  const entries = async (): Promise<{ id: string }[]> => {
     const response = await request.get('/api/v1/sync');
     expect(response.ok()).toBe(true);
     return (await response.json()).snapshot.set_entries;
   };
-  const initialCount = (await entries()).length;
+  const initialIds = new Set((await entries()).map(entry => entry.id));
+  const savedSet = /^Set 1 saved.*27\.5 kg × 9 · 1 RIR/;
 
   await page.goto(workout);
   await enableFlutterSemantics(page);
@@ -159,35 +160,49 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   )).toBe(new URL('/sw.js', baseURL).href);
 
   await context.setOffline(true);
+  await (await workoutField(page, 'Weight (kg)')).fill('27.5');
+  await (await workoutField(page, 'Reps')).fill('9');
+  await (await workoutField(page, 'RIR')).fill('1');
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect(page.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
-  await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeAttached();
+  await page.getByRole('button', { name: savedSet }).click();
+  await (await workoutField(page, 'Reps')).fill('12');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('button', { name: savedSet })).toBeAttached();
   await page.close();
 
   const reopened = await context.newPage();
   await reopened.goto(workout, { waitUntil: 'domcontentloaded' });
   await enableFlutterSemantics(reopened);
   await expect(reopened.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
-  await expect(reopened.getByRole('button', { name: /^Set 1 saved.*Queued/ })).toBeAttached();
-  expect(await entries()).toHaveLength(initialCount);
+  await expect(reopened.getByRole('button', { name: savedSet })).toHaveAccessibleName(/Queued/);
+  expect(await entries()).toHaveLength(initialIds.size);
 
-  let acknowledgementLost = false;
+  const setAttempts: string[] = [];
   if (browserName === 'chromium') {
     await context.route('**/api/v1/commands', async route => {
-      if (acknowledgementLost) {
-        await route.continue();
-        return;
-      }
+      const command = route.request().postDataJSON();
+      if (command.type !== 'upsertSetEntry') return route.continue();
+      setAttempts.push(command.operationId);
+      if (setAttempts.length > 1) return route.continue();
       const response = await route.fetch();
       expect(response.ok()).toBe(true);
-      acknowledgementLost = true;
       await route.abort('failed');
     });
   }
   await context.setOffline(false);
   await expect(reopened.getByRole('button', { name: 'Synced', exact: true })).toBeAttached();
-  if (browserName === 'chromium') expect(acknowledgementLost).toBe(true);
-  await expect.poll(async () => (await entries()).length).toBe(initialCount + 1);
+  if (browserName === 'chromium') {
+    expect(setAttempts.length).toBeGreaterThanOrEqual(2);
+    expect(setAttempts[0]).toBeTruthy();
+    expect(new Set(setAttempts).size).toBe(1);
+  }
+  await expect(reopened.getByRole('button', { name: savedSet })).toHaveCount(1);
+  const synced = await entries();
+  expect(synced).toHaveLength(initialIds.size + 1);
+  expect(synced.filter(entry => !initialIds.has(entry.id))).toEqual([
+    expect.objectContaining({ set_index: 0, weight: 27.5, reps: 9, rir: 1 }),
+  ]);
 });
 
 test('compares the matching set from the previous session while prefilling the prescription', async ({ page }) => {
