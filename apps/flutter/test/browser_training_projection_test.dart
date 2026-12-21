@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/services/browser_training_projection.dart';
+import 'package:strength_guru/services/weekly_review.dart';
+import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 
 Map<String, dynamic> snapshot({double? weight, int day = 0}) => {
@@ -29,6 +31,27 @@ Map<String, dynamic> snapshot({double? weight, int day = 0}) => {
 };
 
 void main() {
+  test(
+    'weekly volume counts a replayed offline set once and reflects edits',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final projection = BrowserTrainingProjection(db);
+      for (final weight in [80.0, 85.0, 85.0]) {
+        final data = snapshot(weight: weight);
+        data['set_entries'].single['done'] = 1;
+        await projection.apply(data, 'original');
+        final meso = await db.select(db.mesocycles).getSingle();
+        final review = await loadWeeklyReview(db, meso, 0);
+        expect(review.byGroup[MuscleGroup.chest], (planned: 0, completed: 1));
+        expect(
+          review.completedByGroup[MuscleGroup.chest]!.single.weight,
+          weight,
+        );
+      }
+    },
+  );
+
   test(
     'first set refreshes its session; edits refresh set entries only',
     () async {
