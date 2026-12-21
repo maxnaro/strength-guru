@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:strength_guru/widgets/system_text_field.dart';
+import '../widgets/system_text_field.dart';
 import '../widgets/workout_action.dart';
 import 'tokens.dart';
 import 'groups.dart';
