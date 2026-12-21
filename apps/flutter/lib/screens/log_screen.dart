@@ -724,6 +724,9 @@ class _DayView extends ConsumerWidget {
         _ExerciseCard(
           key: ValueKey(selected.slot.id),
           item: selected,
+          deload: ref.watch(
+            isDeloadWeekProvider(WeekKey(meso.id, dayKey.weekIdx)),
+          ),
           group: MuscleGroupX.fromString(selected.group),
           target: targets[selected.slot.id],
           entries: entriesBySlot[selected.slot.id] ?? const [],
@@ -1347,6 +1350,7 @@ class _ExerciseChoice extends StatelessWidget {
 }
 
 class _ExerciseCard extends ConsumerWidget {
+  final bool deload;
   final ExerciseSlotWithExercise item;
   final MuscleGroup group;
   final WeekTarget? target;
@@ -1368,6 +1372,7 @@ class _ExerciseCard extends ConsumerWidget {
   const _ExerciseCard({
     super.key,
     required this.item,
+    required this.deload,
     required this.group,
     required this.target,
     required this.entries,
@@ -1418,6 +1423,12 @@ class _ExerciseCard extends ConsumerWidget {
             key: ValueKey(index),
             setIndex: index,
             setCount: numSets,
+            deload: deload,
+            guidanceEnabled:
+                target != null &&
+                index < target!.reps.length &&
+                index < target!.rir.length &&
+                ref.watch(targetGuidanceProvider).value == true,
             exerciseId: exercise.id,
             sessionId: sessionId,
             targetReps: _targetAt(target?.reps, index, 10),
