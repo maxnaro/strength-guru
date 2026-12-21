@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../providers.dart';
+import '../services/set_guidance.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
@@ -27,6 +28,8 @@ class SetRowActive extends ConsumerStatefulWidget {
   final ValueChanged<SetInput> onDraft;
   final MuscleGroup group;
   final bool perHand;
+  final bool deload;
+  final bool guidanceEnabled;
   final VoidCallback? onCancel;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
 
@@ -45,6 +48,8 @@ class SetRowActive extends ConsumerStatefulWidget {
     required this.onDraft,
     required this.group,
     this.perHand = false,
+    this.deload = false,
+    this.guidanceEnabled = true,
     this.onCancel,
     required this.onLogSet,
   });
@@ -128,10 +133,15 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     _display(values);
     final previous = widget.initialEntry ?? suggested;
     final previousWeight = previous?.weight;
-    final explainRepIncrease =
-        !_editingSaved &&
-        suggested?.reps == widget.targetReps - 1 &&
-        suggested?.rir == widget.targetRir + 1;
+    final guidance = _editingSaved || !widget.guidanceEnabled
+        ? null
+        : setGuidance(
+            previous: suggested,
+            targetReps: widget.targetReps,
+            targetRir: widget.targetRir,
+            deload: widget.deload,
+            now: DateTime.now(),
+          );
     final previousValue = previous == null
         ? 'No entry'
         : _readout(previousWeight, previous.reps, previous.rir);
@@ -171,43 +181,42 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             ],
           ),
         ),
-        if (explainRepIncrease) ...[
+        if (guidance != null) ...[
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: p.accentText,
-              ),
-              onPressed: () => setState(() => _showReason = !_showReason),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Why one more rep?',
-                      style: SGText.body(14, weight: FontWeight.w800),
+            child: Semantics(
+              expanded: _showReason,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: p.accentText,
+                ),
+                onPressed: () => setState(() => _showReason = !_showReason),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Why this target?',
+                        style: SGText.body(14, weight: FontWeight.w800),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 5),
-                  Icon(
-                    _showReason ? Icons.expand_less : Icons.expand_more,
-                    size: 13,
-                  ),
-                ],
+                    const SizedBox(width: 5),
+                    Icon(
+                      _showReason ? Icons.expand_less : Icons.expand_more,
+                      size: 13,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           if (_showReason)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-              child: Text(
-                'Last session you finished with ${suggested!.rir} reps in reserve. '
-                'Try one more rep at the same weight and aim to finish with ${widget.targetRir} reps in reserve.',
-                style: SGText.body(14, color: p.textDim),
-              ),
+              child: Text(guidance, style: SGText.body(14, color: p.textDim)),
             ),
         ] else
           const SizedBox(height: 8),

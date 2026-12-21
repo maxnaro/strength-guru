@@ -8,7 +8,6 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../seed/seeder.dart';
-import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_toggle.dart';
@@ -626,19 +625,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   }
 }
 
-final _weeklyVolumeProvider = FutureProvider.autoDispose
-    .family<WeeklyReview, (Mesocycle, int)>((ref, key) {
-      final (meso, weekIdx) = key;
-      final db = ref.watch(dbProvider);
-      final logs = ref.watch(mesoSessionLogsProvider(meso.id)).value ?? [];
-      for (final log in logs.where((log) => log.weekIdx == weekIdx)) {
-        ref.watch(setsForLogProvider(log.id));
-      }
-      ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
-      ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
-      return loadWeeklyReview(db, meso, weekIdx);
-    });
-
 class _WeeklyVolume extends ConsumerWidget {
   const _WeeklyVolume({required this.meso, required this.weekIdx});
 
@@ -648,7 +634,7 @@ class _WeeklyVolume extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
-    final volume = ref.watch(_weeklyVolumeProvider((meso, weekIdx)));
+    final volume = ref.watch(weeklyReviewProvider((meso, weekIdx)));
     final empty = volume.value?.byGroup.isEmpty ?? true;
 
     return Padding(
