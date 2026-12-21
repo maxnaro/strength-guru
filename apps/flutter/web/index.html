@@ -15,8 +15,8 @@
   <title>Strength Guru</title>
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: var(--sg-bg, #0e0f12); overscroll-behavior: none; }
-    #loading { color: var(--sg-text, #f2efe8); font: 16px system-ui; position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
-    #loading img { height: min(32vh, 47vw, 216px); filter: url(#sg-ink); }
+    #loading { color: var(--sg-text, #f2efe8); font: 1rem system-ui; position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 1.5rem; }
+    #loading img { height: min(32vh, 47vw, 13.5rem); filter: url(#sg-ink); }
     @media (prefers-reduced-motion: no-preference) {
       #loading img { animation: land 640ms both, rumble 1840ms 1550ms linear infinite; }
     }
@@ -31,11 +31,11 @@
     }
     @keyframes rumble {
       0%, 22%, 100% { translate: 0 0; rotate: 0deg; }
-      3%, 9% { translate: -1px 1px; rotate: -.28deg; }
-      6%, 12% { translate: 1px -1px; rotate: .3deg; }
-      16% { translate: -.5px .5px; rotate: -.1deg; }
+      3%, 9% { translate: -0.0625rem 0.0625rem; rotate: -.28deg; }
+      6%, 12% { translate: 0.0625rem -0.0625rem; rotate: .3deg; }
+      16% { translate: -0.03125rem 0.03125rem; rotate: -.1deg; }
     }
-    button { padding: 12px; font: inherit; }
+    button { padding: 0.75rem; font: inherit; }
   </style>
 </head>
 <body>
