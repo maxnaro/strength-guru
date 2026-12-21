@@ -308,6 +308,16 @@ final weekTargetsProvider =
 
 // ── Previous completion by exercise and set index ───────────────────────────
 
+const targetGuidanceKey = 'target_guidance';
+
+final targetGuidanceProvider = StreamProvider<bool>((ref) {
+  final db = ref.watch(dbProvider);
+  return (db.select(db.settings)
+        ..where((row) => row.key.equals(targetGuidanceKey)))
+      .watchSingleOrNull()
+      .map((row) => row?.value != 'off');
+});
+
 final suggestedSetProvider = StreamProvider.family<SetEntry?, PrevSetKey>((
   ref,
   key,
