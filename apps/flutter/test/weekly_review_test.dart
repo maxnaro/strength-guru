@@ -9,6 +9,7 @@ import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/services/block_records.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/widgets/weekly_volume_bars.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 
 const current = WeekTarget(
@@ -175,6 +176,67 @@ void main() {
         [12, 15],
       );
       expect(await blockRecords(db, 'other', TrendMetric.load), isEmpty);
+    },
+  );
+
+  testWidgets('weekly volume opens completed and planned source sets', (
+    tester,
+  ) async {
+    final db = await reportDatabase();
+    final meso = await db.select(db.mesocycles).getSingle();
+    final review = await loadWeeklyReview(db, meso, 2);
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: WeeklyVolumeBars(review: review)),
+      ),
+    );
+    await tester.tap(find.text('3 / 4'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chest sets'), findsOneWidget);
+    expect(find.text('Completed (3)'), findsOneWidget);
+    expect(find.text('Planned (4)'), findsOneWidget);
+    expect(find.text('Bench press'), findsNWidgets(2));
+    expect(find.text('Day 4'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 1, 75 kg, 6 reps'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 1, 12 reps'), findsOneWidget);
+    expect(find.text('90'), findsNothing);
+    await tester.tap(find.text('Planned (4)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Day 4'), findsNothing);
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 2, 6 reps, 1 RIR'), findsNWidgets(2));
+    expect(find.text('kg'), findsNothing);
+    expect(find.textContaining('90 kg'), findsNothing);
+  });
+
+  test(
+    'deload overrides and edits keep source lists and totals in sync',
+    () async {
+      final db = await reportDatabase();
+      await db.customStatement("UPDATE mesocycles SET deload_weeks = '2'");
+      final meso = await db.select(db.mesocycles).getSingle();
+      await db.customStatement(
+        "INSERT INTO day_overrides (mesocycle_id, week_idx, day_idx, exercise_ids_csv) VALUES ('meso', 2, 1, '')",
+      );
+      await db.customStatement(
+        "UPDATE set_entries SET done = 0 WHERE id = 'first'",
+      );
+      await db.customStatement(
+        "UPDATE set_entries SET reps = 11 WHERE id = 'second'",
+      );
+      final review = await loadWeeklyReview(db, meso, 2);
+      expect(review.byGroup[MuscleGroup.chest], (planned: 2, completed: 2));
+      expect(review.plannedByGroup[MuscleGroup.chest]!.map((s) => s.day), [
+        0,
+        0,
+      ]);
+      expect(
+        review.completedByGroup[MuscleGroup.chest]!.map((s) => s.reps),
+        unorderedEquals([11, 12]),
+      );
+      expect(review.recommendations, isEmpty);
     },
   );
 

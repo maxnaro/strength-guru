@@ -28,7 +28,6 @@ class WeeklyReviewScreen extends ConsumerStatefulWidget {
 
 class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   late int _week;
-  late Future<WeeklyReview> _review;
   bool _saving = false;
   bool _interpreting = false;
   String? _interpretation;
@@ -47,11 +46,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     _week = (widget.initialWeek ?? (days ~/ 7 - 1))
         .clamp(0, meso.numWeeks - 1)
         .toInt();
-    _review = _load();
   }
-
-  Future<WeeklyReview> _load() =>
-      loadWeeklyReview(ref.read(dbProvider), widget.meso, _week);
 
   Future<void> _save(
     ReviewRecommendation recommendation,
@@ -80,7 +75,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       }
       if (!mounted) return;
       ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
-      setState(() => _review = _load());
+      ref.invalidate(weeklyReviewProvider((widget.meso, _week)));
     } catch (error) {
       if (decision == 'Edited') rethrow;
       if (!mounted) return;
@@ -154,7 +149,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         ),
       ),
       body: FutureBuilder<WeeklyReview>(
-        future: _review,
+        future: ref.watch(weeklyReviewProvider((meso, _week)).future),
         builder: (context, snapshot) {
           final review = snapshot.data;
           return ListView(
@@ -182,7 +177,9 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
               else if (snapshot.hasError)
                 SGButton.soft(
                   label: 'Could not load the review. Retry',
-                  onTap: () => setState(() => _review = _load()),
+                  onTap: () => ref.invalidate(
+                    weeklyReviewProvider((widget.meso, _week)),
+                  ),
                 )
               else if (review != null) ...[
                 _volumeSummary(review),
@@ -242,7 +239,6 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     setState(() {
       _week = week;
       _interpretation = null;
-      _review = _load();
     });
   }
 
@@ -306,6 +302,11 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
           const SGListItem(
             title: 'Custom exercises',
             subtitle: 'Unassigned exercises appear under Other.',
+          ),
+          const SGListItem(
+            title: 'Warmups',
+            subtitle:
+                'Leave warmups unlogged to exclude them from working sets.',
           ),
           const SGListItem(
             title: 'Deload weeks',
