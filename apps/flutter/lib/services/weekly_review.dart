@@ -71,6 +71,15 @@ enum TrendMetric {
   }
 }
 
+typedef VolumeSet = ({
+  int day,
+  String exercise,
+  int index,
+  int? reps,
+  int? rir,
+  double? weight,
+});
+
 class WeeklyReview {
   const WeeklyReview({
     required this.sets,
@@ -79,7 +88,8 @@ class WeeklyReview {
     required this.scheduledDays,
     required this.completedDays,
     required this.loggedSets,
-    required this.byGroup,
+    required this.plannedByGroup,
+    required this.completedByGroup,
     required this.recommendations,
     required this.feedback,
   });
@@ -90,7 +100,19 @@ class WeeklyReview {
   final int scheduledDays;
   final int completedDays;
   final List<ReportSet> loggedSets;
-  final Map<MuscleGroup, ({int planned, int completed})> byGroup;
+  final Map<MuscleGroup, List<VolumeSet>> plannedByGroup;
+  final Map<MuscleGroup, List<VolumeSet>> completedByGroup;
+
+  Map<MuscleGroup, ({int planned, int completed})> get byGroup => {
+    for (final group in MuscleGroup.values)
+      if (plannedByGroup.containsKey(group) ||
+          completedByGroup.containsKey(group))
+        group: (
+          planned: plannedByGroup[group]?.length ?? 0,
+          completed: completedByGroup[group]?.length ?? 0,
+        ),
+  };
+
   final List<ReviewRecommendation> recommendations;
   final Map<String, String> feedback;
 }
@@ -264,8 +286,8 @@ Future<WeeklyReview> loadWeeklyReview(
   MuscleGroup group(String exerciseId) =>
       MuscleGroupX.fromString(exercises[exerciseId]?.group ?? '');
   final currentTargets = await db.getWeekTargets(meso.id, week);
-  final plannedByGroup = <MuscleGroup, int>{};
-  final completedByGroup = <MuscleGroup, int>{};
+  final plannedByGroup = <MuscleGroup, List<VolumeSet>>{};
+  final completedByGroup = <MuscleGroup, List<VolumeSet>>{};
   final scheduledDays = <int>{};
   final completedDays = <int>{};
   final loggedSets = <ReportSet>[];
@@ -274,14 +296,22 @@ Future<WeeklyReview> loadWeeklyReview(
     for (final slotId in slotIds(week, day)) {
       final slot = slotById[slotId];
       if (slot == null) continue;
-      final sets = currentTargets[slotId]?.reps.length ?? 3;
-      if (sets > 0) scheduledDays.add(day);
+      final target = currentTargets[slotId];
+      final sets = target?.reps.length ?? 3;
+      if (sets == 0) continue;
+      scheduledDays.add(day);
       plannedSets += sets;
-      plannedByGroup.update(
-        group(slot.exerciseId),
-        (total) => total + sets,
-        ifAbsent: () => sets,
-      );
+      final planned = plannedByGroup[group(slot.exerciseId)] ??= [];
+      for (var index = 0; index < sets; index++) {
+        planned.add((
+          day: day,
+          exercise: exercises[slot.exerciseId]?.name ?? 'Exercise',
+          index: index,
+          reps: target?.reps[index],
+          rir: target?.rir.elementAtOrNull(index),
+          weight: null,
+        ));
+      }
     }
   }
   final nextTargets = await db.getWeekTargets(meso.id, week + 1);
@@ -298,11 +328,15 @@ Future<WeeklyReview> loadWeeklyReview(
     if (session.weekIdx == week) {
       count++;
       sessions.add(session.id);
-      completedByGroup.update(
-        group(entry.exerciseId),
-        (total) => total + 1,
-        ifAbsent: () => 1,
-      );
+      final completed = completedByGroup[group(entry.exerciseId)] ??= [];
+      completed.add((
+        day: session.dayIdx,
+        exercise: exercises[entry.exerciseId]!.name,
+        index: entry.setIndex,
+        reps: entry.reps,
+        rir: entry.rir,
+        weight: entry.weight,
+      ));
     }
     var slotId = entry.slotId;
     if (slotId == null) {
@@ -381,15 +415,8 @@ Future<WeeklyReview> loadWeeklyReview(
     scheduledDays: scheduledDays.length,
     completedDays: completedDays.length,
     loggedSets: loggedSets,
-    byGroup: {
-      for (final group in MuscleGroup.values)
-        if (plannedByGroup.containsKey(group) ||
-            completedByGroup.containsKey(group))
-          group: (
-            planned: plannedByGroup[group] ?? 0,
-            completed: completedByGroup[group] ?? 0,
-          ),
-    },
+    plannedByGroup: plannedByGroup,
+    completedByGroup: completedByGroup,
     recommendations: recommendations,
     feedback: feedback,
   );

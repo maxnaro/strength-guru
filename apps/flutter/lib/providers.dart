@@ -5,6 +5,7 @@ import 'db/browser_projection_native.dart'
     if (dart.library.js_interop) 'db/browser_projection.dart';
 import 'db/open.dart';
 import 'services/api.dart';
+import 'services/weekly_review.dart';
 import 'services/browser_sync.dart';
 import 'services/llm_service.dart';
 import 'platform/lifecycle.dart';
@@ -368,3 +369,16 @@ final syncClientProvider = Provider<BrowserSync?>((ref) {
 final activateUpdateProvider = Provider<void Function()>(
   (ref) => activateUpdate,
 );
+
+final weeklyReviewProvider = FutureProvider.autoDispose
+    .family<WeeklyReview, (Mesocycle, int)>((ref, key) {
+      final (meso, weekIdx) = key;
+      final db = ref.watch(dbProvider);
+      final logs = ref.watch(mesoSessionLogsProvider(meso.id)).value ?? [];
+      for (final log in logs.where((log) => log.weekIdx == weekIdx)) {
+        ref.watch(setsForLogProvider(log.id));
+      }
+      ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
+      ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
+      return loadWeeklyReview(db, meso, weekIdx);
+    });
