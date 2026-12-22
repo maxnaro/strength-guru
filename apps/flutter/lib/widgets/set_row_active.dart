@@ -202,7 +202,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   label: _editingSaved ? 'Saved' : 'Last session',
                   readout: previousValue,
                   semanticLabel: !_editingSaved && suggested != null
-                      ? 'Last: ${previousWeight == null ? "—" : "${_fmt(previousWeight)}kg"} x '
+                      ? 'Last: ${previousWeight == null ? "—" : "${_fmt(previousWeight)} $_weightUnit"} x '
                             '${suggested.reps ?? "—"} · RIR ${suggested.rir ?? "—"}'
                       : null,
                 ),
@@ -501,8 +501,10 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     );
   }
 
+  String get _weightUnit => widget.perHand ? 'kg per hand' : 'kg';
+
   String _readout(double? weight, int? reps, int? rir) =>
-      '${weight == null ? '${reps ?? '—'} reps' : '${_fmt(weight)} kg × ${reps ?? '—'}'} · ${rir ?? '—'} RIR';
+      '${weight == null ? '${reps ?? '—'} reps' : '${_fmt(weight)} $_weightUnit × ${reps ?? '—'}'} · ${rir ?? '—'} RIR';
 
   Widget _setTextEntry(Widget saveAction) {
     if (_logging) return saveAction;

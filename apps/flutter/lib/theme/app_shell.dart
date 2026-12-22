@@ -96,36 +96,12 @@ class _AppShellState extends State<AppShell> {
 enum _ThemeMenuAction { system, light, dark, appearance }
 
 class ThemePicker extends StatelessWidget {
-  const ThemePicker({super.key, this.compact = false});
-
-  final bool compact;
+  const ThemePicker({super.key});
 
   @override
   Widget build(BuildContext context) {
     final state = AppShell._of(context);
     final p = pal(context);
-    if (compact) {
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      return IconButton(
-        tooltip: dark ? 'Switch to light theme' : 'Switch to dark theme',
-        onPressed: () => state.save(
-          state.appearance.withMode(dark ? ThemeMode.light : ThemeMode.dark),
-        ),
-        style: IconButton.styleFrom(
-          minimumSize: const Size.square(44),
-          backgroundColor: p.surface,
-          foregroundColor: p.text,
-          side: BorderSide(color: p.border),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(SGRadius.card),
-          ),
-        ),
-        icon: Icon(
-          dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-          size: 17,
-        ),
-      );
-    }
     return PopupMenuButton<_ThemeMenuAction>(
       tooltip: 'Theme',
       onSelected: (action) {

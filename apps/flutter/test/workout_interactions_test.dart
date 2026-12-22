@@ -222,14 +222,43 @@ void main() {
     await showSet(tester, previous: previous, perHand: true);
 
     expect(find.text('TARGET'), findsOneWidget);
-    expect(find.text('27.5 kg × 6 · 2 RIR'), findsOneWidget);
+    expect(find.text('27.5 kg per hand × 6 · 2 RIR'), findsOneWidget);
     expect(find.text('LAST SESSION'), findsOneWidget);
-    expect(find.text('27.5 kg × 5 · 3 RIR'), findsOneWidget);
+    expect(find.text('27.5 kg per hand × 5 · 3 RIR'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Last: 27.5 kg per hand x 5 · RIR 3')),
+      findsOneWidget,
+    );
     expect(find.text('kg per hand'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('TARGET')).dx,
       lessThan(tester.getTopLeft(find.text('LAST SESSION')).dx),
     );
+  });
+
+  testWidgets('per-hand comparisons fit 320 px with doubled text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await showSet(
+      tester,
+      width: 280,
+      scale: 2,
+      perHand: true,
+      previous: SetEntry(
+        id: 'previous',
+        sessionId: 'previous-session',
+        exerciseId: 'dips',
+        setIndex: 0,
+        weight: 127.5,
+        reps: 12,
+        rir: 3,
+        done: true,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('kg per hand ×'), findsNWidgets(2));
   });
 
   testWidgets('actual values never replace the prescribed load, reps or RIR', (
@@ -258,8 +287,8 @@ void main() {
     await tester.enterText(field('Reps'), '9');
     await tester.enterText(field('RIR'), '1');
     await tester.pumpAndSettle();
-    expect(find.text('32 kg × 11 · 2 RIR'), findsOneWidget);
-    expect(find.text('32 kg × 10 · 3 RIR'), findsOneWidget);
+    expect(find.text('32 kg per hand × 11 · 2 RIR'), findsOneWidget);
+    expect(find.text('32 kg per hand × 10 · 3 RIR'), findsOneWidget);
     await tester.tap(action('Log set 1'));
     await tester.pumpAndSettle();
     expect(saved, [(27.5, 9, 1)]);

@@ -1,25 +1,31 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-import { enableFlutterSemantics } from './helpers';
+import { enableFlutterSemantics, reseed } from './helpers';
 
-test('browser chrome follows the saved theme and changes in system mode', async ({ page }) => {
+test('browser chrome follows the saved theme and changes in system mode', async ({ page, request, baseURL }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.addInitScript(() => localStorage.setItem('sg-theme', 'light'));
-  await page.goto('/');
+  await reseed(request, baseURL!);
+  await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
 
   const themeColor = page.locator('#sg-theme-color');
   await expect(themeColor).toHaveAttribute('content', '#f4f1ea');
 
+  const chooseMode = async (mode: 'Light' | 'Dark' | 'Auto') => {
+    await page.getByRole('button', { name: /^Theme\b/ }).click();
+    await page.getByRole('menuitem', { name: mode, exact: true }).click();
+  };
   if (page.viewportSize()!.width < 900) {
-    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
-    await expect(themeColor).toHaveAttribute('content', '#0e0f12');
-    await page.getByRole('button', { name: 'Switch to light theme' }).click();
-    await expect(themeColor).toHaveAttribute('content', '#f4f1ea');
+    await expect(page.getByRole('button', { name: 'Log set 1', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Switch to (light|dark) theme/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Profile', exact: true }).click();
   }
-  await page.getByRole('button', { name: 'Theme', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Auto', exact: true }).click();
+  await chooseMode('Dark');
+  await expect(themeColor).toHaveAttribute('content', '#0e0f12');
+  await chooseMode('Light');
+  await expect(themeColor).toHaveAttribute('content', '#f4f1ea');
+  await chooseMode('Auto');
   await expect(themeColor).toHaveAttribute('content', '#0e0f12');
 
   await page.emulateMedia({ colorScheme: 'light' });

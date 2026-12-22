@@ -9,7 +9,7 @@ A fresh reviewer compared [PR 73 at 7074bfd](https://github.com/maxnaro/strength
 3. **Resize the workout.** [The old desktop view](https://github.com/maxnaro/strength-guru/blob/7074bfd/docs/screenshots/desktop.png) stretched the form across the page. [Desktop workout](screenshots/desktop.png) now pairs it with the session outline from T01. The week picker scrolls independently so resizing preserves the selected day. [Narrow workout](screenshots/narrow-workout.png) follows S05 and S06 with stacked fields for a 320 px viewport or enlarged text.
 4. **Open Plan.** The [mobile calendar](screenshots/session-calendar.png) has taller controls, a legend covering every week, and a persistent report action. [Desktop Plan](screenshots/desktop-plan.png) pairs the calendar and timeline as in T02. Check marks and D labels distinguish logged days and deloads.
 5. **Review training.** [Weekly volume](screenshots/progress.png) links to the block report. [Desktop Progress](screenshots/desktop-report.png) pairs adherence and actual versus planned averages with exercise trends as in T03. A scheduled day counts once when it has a completed set. Rest days are excluded. Each average uses only sets with both values available.
-6. **Change appearance.** The workout sun or moon button switches directly between [dark](screenshots/kimbie.png) and [light](screenshots/kimbie-light.png). Profile retains system mode and palette settings.
+6. **Change appearance.** The Theme menu on Profile switches between [dark](screenshots/kimbie.png), [light](screenshots/kimbie-light.png) and system mode. Profile also holds the palette settings.
 
 ## Evidence limits
 
