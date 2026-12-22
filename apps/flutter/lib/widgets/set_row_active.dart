@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../providers.dart';
+import '../services/body_weight_load.dart';
 import '../services/guidance_dismissal.dart';
 import '../services/set_guidance.dart';
 import '../theme/groups.dart';
@@ -30,6 +31,7 @@ class SetRowActive extends ConsumerStatefulWidget {
   final ValueChanged<SetInput> onDraft;
   final MuscleGroup group;
   final bool perHand;
+  final bool fullBodyWeight;
   final bool deload;
   final bool guidanceEnabled;
   final String? guidanceKey;
@@ -51,6 +53,7 @@ class SetRowActive extends ConsumerStatefulWidget {
     required this.onDraft,
     required this.group,
     this.perHand = false,
+    this.fullBodyWeight = false,
     this.deload = false,
     this.guidanceEnabled = true,
     this.guidanceKey,
@@ -145,6 +148,15 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     final afterDeload = evidence.afterDeload && !widget.deload;
     final basis = afterDeload ? evidence.basis : suggested;
     final now = DateTime.now();
+    final bodyWeight = widget.fullBodyWeight && guided && basis != null
+        ? watchBodyWeightEstimate(
+            ref,
+            previous: basis,
+            targetReps: widget.targetReps,
+            targetRir: widget.targetRir,
+            now: now,
+          )
+        : null;
     final targetWeight = guided && basis != null
         ? suggestedSetLoad(
             previous: basis,
@@ -153,6 +165,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             deload: widget.deload,
             now: now,
             lastTrained: suggested?.loggedAt,
+            bodyWeight: bodyWeight,
           )
         : suggested?.weight;
     final values = _draft ?? _prefill(suggested, targetWeight);
@@ -170,6 +183,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             lastTrained: suggested?.loggedAt,
             afterDeload: afterDeload,
             plateau: evidence.plateau,
+            bodyWeight: bodyWeight,
           );
     final previousValue = previous == null
         ? 'No entry'
