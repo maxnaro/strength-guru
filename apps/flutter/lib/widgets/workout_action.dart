@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 
 class WorkoutAction extends StatefulWidget {
@@ -47,10 +48,11 @@ class _WorkoutActionState extends State<WorkoutAction> {
           onHighlightChanged: (down) => setState(() => _pressed = down),
           child: AnimatedScale(
             scale: enabled && _pressed && !reduced ? 0.96 : 1,
-            duration: reduced
-                ? Duration.zero
-                : Duration(milliseconds: _pressed ? 55 : 130),
-            curve: Curves.easeOutCubic,
+            duration: SGMotion.of(
+              context,
+              _pressed ? SGMotion.press : SGMotion.release,
+            ),
+            curve: SGMotion.curve,
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),
               alignment: Alignment.center,

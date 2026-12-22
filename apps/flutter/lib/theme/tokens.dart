@@ -1,7 +1,9 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'appearance_settings.dart';
+import 'sg_motion.dart';
 
 export 'appearance_settings.dart';
 
@@ -88,6 +90,22 @@ ThemeData buildTheme(
     fontFamily: 'Manrope',
     scaffoldBackgroundColor: p.bg,
     extensions: [p],
+    expansionTileTheme: ExpansionTileThemeData(
+      expansionAnimationStyle: AnimationStyle(
+        duration: SGMotion.disclosure,
+        curve: SGMotion.curve,
+      ),
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: SGPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: SGPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: SGPageTransitionsBuilder(),
+        TargetPlatform.windows: SGPageTransitionsBuilder(),
+        TargetPlatform.linux: SGPageTransitionsBuilder(),
+      },
+    ),
     cardTheme: CardThemeData(color: p.surface, shape: shape),
     dialogTheme: DialogThemeData(backgroundColor: p.surface, shape: shape),
     filledButtonTheme: const FilledButtonThemeData(style: buttonStyle),

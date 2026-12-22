@@ -15,6 +15,7 @@ import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/sg_list.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/week_target_editor.dart';
 import '../widgets/weekly_volume_bars.dart';
@@ -35,6 +36,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   bool _saving = false;
   bool _interpreting = false;
   String? _interpretation;
+  final BarFractions _shownVolume = {};
 
   @override
   void initState() {
@@ -221,7 +223,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                 if (review.byGroup.isEmpty)
                   const SGListMessage('No working sets planned or logged.')
                 else
-                  WeeklyVolumeBars(review: review),
+                  WeeklyVolumeBars(review: review, shown: _shownVolume),
                 _sectionHeading('Training signals'),
                 Text(
                   review.sessions == 1
@@ -737,6 +739,8 @@ class BlockReportScreen extends ConsumerStatefulWidget {
 }
 
 class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
+  final BarFractions _shownSets = {};
+
   @override
   Widget build(BuildContext context) {
     final meso = widget.meso;
@@ -818,6 +822,7 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
                       _WeekChart(
                         title: 'Working sets · ${sets.length} total',
                         values: [for (final w in weeks) w.sets.toDouble()],
+                        shown: _shownSets,
                         deloadWeeks: deloadWeeks,
                       ),
                       const SizedBox(height: 20),
@@ -1009,6 +1014,7 @@ class _ExerciseTrends extends StatefulWidget {
 class _ExerciseTrendsState extends State<_ExerciseTrends> {
   String? selected;
   TrendMetric? metric;
+  final BarFractions _shownTrend = {};
 
   @override
   Widget build(BuildContext context) {
@@ -1086,6 +1092,7 @@ class _ExerciseTrendsState extends State<_ExerciseTrends> {
             TrendMetric.reps => 'Most reps',
           },
           values: values,
+          shown: _shownTrend,
           deloadWeeks: widget.deloadWeeks,
         ),
         if (active == TrendMetric.estimate)
@@ -1132,10 +1139,12 @@ class _WeekChart extends StatelessWidget {
   const _WeekChart({
     required this.title,
     required this.values,
+    required this.shown,
     required this.deloadWeeks,
   });
 
   final List<double?> values;
+  final BarFractions shown;
   final String title;
   final Set<int> deloadWeeks;
 
@@ -1157,50 +1166,68 @@ class _WeekChart extends StatelessWidget {
                 minWidth,
                 double.infinity,
               );
+              final barHeight = peak == 0 ? 0.0 : 78.0;
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (final (index, value) in values.indexed)
-                      Semantics(
-                        label:
-                            'Week ${index + 1}${deloadWeeks.contains(index) ? ', deload' : ''}: ${value == null ? 'No data' : format.format(value)}',
-                        excludeSemantics: true,
-                        child: SizedBox(
-                          width: columnWidth,
-                          child: Column(
-                            children: [
-                              Text(
-                                value == null ? '—' : format.format(value),
-                                style: SGText.body(13, color: p.text),
-                              ),
-                              const SizedBox(height: 4),
-                              Container(
-                                height: peak == 0 || value == null
-                                    ? 0
-                                    : 78 * value / peak,
-                                width: columnWidth * .6,
-                                decoration: BoxDecoration(
-                                  color: deloadWeeks.contains(index)
-                                      ? p.accent
-                                      : p.textDim,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(3),
+                child: RepaintBoundary(
+                  child: SGBarMotion(
+                    shown: shown,
+                    fractions: {
+                      for (final (index, value) in values.indexed)
+                        index: peak == 0 ? 0 : (value ?? 0) / peak,
+                    },
+                    builder: (context, fraction) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final (index, value) in values.indexed)
+                          Semantics(
+                            label:
+                                'Week ${index + 1}${deloadWeeks.contains(index) ? ', deload' : ''}: ${value == null ? 'No data' : format.format(value)}',
+                            excludeSemantics: true,
+                            child: SizedBox(
+                              width: columnWidth,
+                              child: Column(
+                                children: [
+                                  AnimatedBuilder(
+                                    animation: fraction(index),
+                                    builder: (context, label) =>
+                                        Transform.translate(
+                                          offset: Offset(
+                                            0,
+                                            barHeight *
+                                                (1 - fraction(index).value),
+                                          ),
+                                          child: label,
+                                        ),
+                                    child: Text(
+                                      value == null
+                                          ? '—'
+                                          : format.format(value),
+                                      style: SGText.body(13, color: p.text),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(height: 4),
+                                  SGBar.vertical(
+                                    height: barHeight,
+                                    width: columnWidth * .6,
+                                    fraction: fraction(index),
+                                    color: deloadWeeks.contains(index)
+                                        ? p.accent
+                                        : p.textDim,
+                                  ),
+                                  Divider(height: 1, color: p.border),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '${index + 1}${deloadWeeks.contains(index) ? ' D' : ''}',
+                                    style: SGText.body(13, color: p.textDim),
+                                  ),
+                                ],
                               ),
-                              Divider(height: 1, color: p.border),
-                              const SizedBox(height: 8),
-                              Text(
-                                '${index + 1}${deloadWeeks.contains(index) ? ' D' : ''}',
-                                style: SGText.body(13, color: p.textDim),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               );
             },

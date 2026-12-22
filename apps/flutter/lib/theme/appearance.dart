@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'sg_atoms.dart';
 import 'sg_forms.dart';
+import 'sg_motion.dart';
 import 'tokens.dart';
 
 export 'appearance_settings.dart';
@@ -11,15 +12,12 @@ Future<SGAppearance?> showAppearance(
   SGAppearance appearance, {
   ValueChanged<SGAppearance>? onPreview,
 }) async {
-  final reduced = MediaQuery.disableAnimationsOf(context);
   final result = await showGeneralDialog<SGAppearance>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: const Color(0x66080A0D),
-    transitionDuration: reduced
-        ? Duration.zero
-        : const Duration(milliseconds: 230),
+    transitionDuration: SGMotion.of(context, SGMotion.panel),
     pageBuilder: (context, _, _) => Align(
       alignment: AlignmentDirectional.centerEnd,
       child: SizedBox(
@@ -30,7 +28,7 @@ Future<SGAppearance?> showAppearance(
     ),
     transitionBuilder: (context, animation, _, child) => SlideTransition(
       position: animation
-          .drive(CurveTween(curve: Curves.easeOutCubic))
+          .drive(CurveTween(curve: SGMotion.curve))
           .drive(Tween(begin: const Offset(1, 0), end: Offset.zero)),
       textDirection: Directionality.of(context),
       child: child,
@@ -105,7 +103,6 @@ class _AppearancePanelState extends State<_AppearancePanel> {
     final brightness = _brightness();
     final theme = buildTheme(brightness, appearance: _draft);
     final palette = _draft.paletteFor(brightness);
-    final reduced = MediaQuery.disableAnimationsOf(context);
     final adjusted = palette.accentSource != palette.accent;
     final ratio = contrastRatio(
       palette.accent,
@@ -114,8 +111,8 @@ class _AppearancePanelState extends State<_AppearancePanel> {
 
     return AnimatedTheme(
       data: theme,
-      duration: reduced ? Duration.zero : const Duration(milliseconds: 150),
-      curve: Curves.easeOutCubic,
+      duration: SGMotion.of(context, SGMotion.quick),
+      curve: SGMotion.curve,
       child: Builder(
         builder: (context) => Material(
           color: pal(context).bg,
