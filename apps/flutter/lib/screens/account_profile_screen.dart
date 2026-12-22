@@ -47,6 +47,7 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
     final owner = ref.watch(accountOwnerProvider);
     final guidance = ref.watch(targetGuidanceProvider).value;
     final sync = ref.watch(syncClientProvider);
+    final accountGap = MediaQuery.textScalerOf(context).scale(16) / 2;
     return StreamBuilder<void>(
       stream: sync?.events.stream,
       builder: (context, _) => Scaffold(
@@ -123,8 +124,8 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               ),
               const SizedBox(height: 24),
             ],
-            if (sync != null) _heading('ACCOUNT', p.textFaint),
-            if (sync != null)
+            if (sync != null) ...[
+              _heading('ACCOUNT', p.textFaint),
               SGListItem(
                 title: 'Invitations',
                 subtitle: owner
@@ -133,7 +134,7 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
                 trailing: Icon(Icons.chevron_right, color: p.textDim),
                 onTap: widget.onInvitations,
               ),
-            if (sync != null) ...[
+              SizedBox(height: accountGap),
               SGListItem(
                 title: 'Sync and pending changes',
                 subtitle: sync.conflicts > 0
@@ -146,6 +147,7 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
                 trailing: Icon(Icons.chevron_right, color: p.textDim),
                 onTap: () => showSyncReview(context, ref),
               ),
+              SizedBox(height: accountGap),
               SGListItem(
                 title: 'Saved jobs',
                 subtitle: 'Review drafts and generation results',
