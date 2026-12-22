@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:drift/drift.dart' show BooleanExpressionOperators, innerJoin;
 import 'package:flutter/foundation.dart';
 
 import 'db/browser_projection_native.dart'
@@ -369,6 +370,32 @@ final mesoSessionLogsProvider = FutureProvider.family<List<SessionLog>, String>(
     )..where((t) => t.mesocycleId.equals(mesoId))).get();
   },
 );
+
+final completedExercisesProvider = StreamProvider.autoDispose
+    .family<Map<(int, int), Set<String>>, String>((ref, mesoId) {
+      final db = ref.watch(dbProvider);
+      final query =
+          db.select(db.setEntries).join([
+            innerJoin(
+              db.sessionLogs,
+              db.sessionLogs.id.equalsExp(db.setEntries.sessionId),
+            ),
+          ])..where(
+            db.sessionLogs.mesocycleId.equals(mesoId) &
+                db.setEntries.done.equals(true),
+          );
+      return query.watch().map((rows) {
+        final days = <(int, int), Set<String>>{};
+        for (final row in rows) {
+          final session = row.readTable(db.sessionLogs);
+          final set = row.readTable(db.setEntries);
+          (days[(session.weekIdx, session.dayIdx)] ??= {}).add(
+            set.slotId ?? set.exerciseId,
+          );
+        }
+        return days;
+      });
+    });
 
 final invalidateBrowserAccountProvider = Provider<void Function()>(
   (ref) => () {},

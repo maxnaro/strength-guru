@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -355,6 +355,10 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                     },
                     chooseDay: () => showSGSheet<void>(
                       context,
+                      horizontalPadding: _dayStripInset(
+                        MediaQuery.sizeOf(context).width,
+                        20,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -581,6 +585,7 @@ class _DayView extends ConsumerWidget {
       return Center(child: Text('${failed.error}'));
     }
     final isRestDay = items.isEmpty;
+    final deload = _isDeloadWeek(meso, dayKey.weekIdx);
     final implicitActive = _computeActiveSet(
       items,
       entriesBySlot,
@@ -614,7 +619,7 @@ class _DayView extends ConsumerWidget {
       return ListView(
         padding: padding,
         children: [
-          _SessionHeader(day: dayKey, chooseDay: chooseDay),
+          _SessionHeader(day: dayKey, deload: deload, chooseDay: chooseDay),
           Text('Rest day', style: SGText.display(31, color: p.text)),
           SGButton.ghost(
             label: 'Next training day',
@@ -671,6 +676,7 @@ class _DayView extends ConsumerWidget {
       children: [
         _SessionHeader(
           day: dayKey,
+          deload: deload,
           chooseDay: chooseDay,
           count: '$logged / ${progress.length} sets',
         ),
@@ -725,9 +731,7 @@ class _DayView extends ConsumerWidget {
         _ExerciseCard(
           key: ValueKey(selected.slot.id),
           item: selected,
-          deload: ref.watch(
-            isDeloadWeekProvider(WeekKey(meso.id, dayKey.weekIdx)),
-          ),
+          deload: deload,
           group: MuscleGroupX.fromString(selected.group),
           target: targets[selected.slot.id],
           entries: entriesBySlot[selected.slot.id] ?? const [],
@@ -910,6 +914,11 @@ class _DayView extends ConsumerWidget {
   }
 }
 
+const _minDayChipExtent = 44.0;
+
+double _dayStripInset(double width, double preferred) =>
+    min(preferred, max(0, (width - 7 * _minDayChipExtent) / 2));
+
 class _DayPickerStrip extends ConsumerStatefulWidget {
   final Mesocycle meso;
   final DayKey effective;
@@ -997,9 +1006,10 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
                 child: Row(
                   children: List.generate(widget.meso.numWeeks, (i) {
                     final active = widget.effective.weekIdx == i;
+                    final deload = _isDeloadWeek(widget.meso, i);
                     return Semantics(
                       key: _weekKeys[i],
-                      label: 'WEEK ${i + 1}',
+                      label: 'WEEK ${i + 1}${deload ? ', Deload' : ''}',
                       button: true,
                       selected: active,
                       child: GestureDetector(
@@ -1019,7 +1029,7 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
                           ),
                           child: Center(
                             child: Text(
-                              'WEEK ${i + 1}',
+                              'WEEK ${i + 1}${deload ? ' D' : ''}',
                               semanticsLabel: '',
                               style: SGText.mono(
                                 11,
@@ -1056,27 +1066,33 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
             ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Row(
-            children: [
-              for (int i = 0; i < 7; i++)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: _dayChip(
-                        context,
-                        i,
-                        groups?[(widget.effective.weekIdx, i)] ??
-                            MuscleGroup.rest,
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final inset = _dayStripInset(bounds.maxWidth, 16);
+            final height = max(
+              _minDayChipExtent,
+              (bounds.maxWidth - 2 * inset) / 7,
+            );
+            return Padding(
+              padding: EdgeInsets.fromLTRB(inset, 4, inset, 12),
+              child: Row(
+                children: [
+                  for (int i = 0; i < 7; i++)
+                    Expanded(
+                      child: SizedBox(
+                        height: height,
+                        child: _dayChip(
+                          context,
+                          i,
+                          groups?[(widget.effective.weekIdx, i)] ??
+                              MuscleGroup.rest,
+                        ),
                       ),
                     ),
-                  ),
-                ),
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );
@@ -1098,14 +1114,14 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
       selected: active,
       label: '${days[dayIdx]}, ${saved ? 'sets logged' : group.label}',
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => widget.onDaySelected(widget.effective.weekIdx, dayIdx),
         child: AnimatedContainer(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 150),
           curve: Curves.easeOut,
-          width: 44,
-          height: 44,
           decoration: BoxDecoration(
             color: active
                 ? group.color
@@ -1148,9 +1164,11 @@ class _SessionHeader extends StatelessWidget {
   const _SessionHeader({
     required this.day,
     required this.chooseDay,
+    required this.deload,
     this.count,
   });
   final DayKey day;
+  final bool deload;
   final VoidCallback chooseDay;
   final String? count;
   @override
@@ -1179,7 +1197,8 @@ class _SessionHeader extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        'WEEK ${day.weekIdx + 1} · ${days[day.dayIdx]}',
+                        'WEEK ${day.weekIdx + 1} · ${days[day.dayIdx]}'
+                        '${deload ? ' · Deload' : ''}',
                         style: SGText.body(
                           11,
                           weight: FontWeight.w800,
@@ -1218,6 +1237,9 @@ void _showEditor(BuildContext context) {
     );
   }
 }
+
+bool _isDeloadWeek(Mesocycle meso, int weekIdx) =>
+    meso.deloadWeeks.split(',').contains('$weekIdx');
 
 int _setCount(WeekTarget? target, int extras, List<SetEntry> entries) =>
     entries.fold(
@@ -1290,10 +1312,12 @@ class _ExerciseChoice extends StatelessWidget {
       count,
       (i) => i,
     ).where((i) => !done.contains(i));
-    final draftIndex = available.firstWhereOrNull(
-      (i) => drafts.containsKey((item.slot.id, i)),
-    );
-    final index = draftIndex ?? available.firstOrNull ?? 0;
+    final draftIndex = drafts.keys
+        .where((key) => key.$1 == item.slot.id && key.$2 < count)
+        .lastOrNull
+        ?.$2;
+    final next = available.firstOrNull;
+    final index = draftIndex ?? next ?? 0;
     final draft = drafts[(item.slot.id, index)];
     final summary = draft == null
         ? null
@@ -1303,15 +1327,15 @@ class _ExerciseChoice extends StatelessWidget {
             if (draft.reps.isNotEmpty) '${draft.reps} reps',
             if (draft.rir.isNotEmpty) '${draft.rir} RIR',
           ].join(' · ');
-    final next = available.firstOrNull;
     final prescription = next == null
         ? 'Complete'
-        : '${_targetAt(target?.reps, index, 10)} reps at ${_targetAt(target?.rir, index, 2)} RIR';
+        : '${_targetAt(target?.reps, next, 10)} reps at ${_targetAt(target?.rir, next, 2)} RIR';
+    final draftLabel = done.contains(index) ? 'Unsaved edit' : 'Draft';
     final subtitle = summary == null
         ? (outline ? prescription : null)
         : summary.isEmpty
-        ? 'Draft'
-        : 'Draft · $summary';
+        ? draftLabel
+        : '$draftLabel · $summary';
     return ListTile(
       dense: true,
       minTileHeight: 44,
@@ -1444,11 +1468,9 @@ class _ExerciseCard extends ConsumerWidget {
                 .value,
             initialEntry: completed[index],
             draft: drafts[(item.slot.id, index)],
-            onDraft: (draft) {
-              if (!completed.containsKey(index)) {
-                drafts[(item.slot.id, index)] = draft;
-              }
-            },
+            onDraft: (draft) => drafts
+              ..remove((item.slot.id, index))
+              ..[(item.slot.id, index)] = draft,
             onCancel: () {
               drafts.remove((item.slot.id, index));
               onActivate(firstIncomplete);
@@ -1577,7 +1599,9 @@ class _ExerciseCard extends ConsumerWidget {
       title: 'Delete saved set ${entry.setIndex + 1}?',
       confirmLabel: 'Delete set',
     );
-    if (confirmed == true && context.mounted) onDeleteSet(entry.id);
+    if (confirmed != true || !context.mounted) return;
+    drafts.remove((item.slot.id, entry.setIndex));
+    onDeleteSet(entry.id);
   }
 }
 

@@ -3,10 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
+import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/meso_screen.dart';
 import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/timeline_cell.dart';
+
+import 'workout_logger_test.dart' show seedWorkout;
 
 void main() {
   Future<AppDatabase> showPlan(WidgetTester tester, double width) async {
@@ -77,4 +82,131 @@ void main() {
     await tester.pumpAndSettle();
     await db.close();
   });
+
+  Future<AppDatabase> showSeededPlan(WidgetTester tester, Size size) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await seedWorkout(db);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: MaterialApp(home: MesoScreen(onOpenLog: (_) {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return db;
+  }
+
+  Future<void> disposePlan(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('calendar marks only days that still have a completed set', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 850));
+    final logged = find.bySemanticsLabel('Week 1, Monday, sets logged');
+    expect(logged, findsOneWidget);
+    expect(find.byIcon(SGIcons.check), findsOneWidget);
+
+    final set = await db.select(db.setEntries).getSingle();
+    await db.deleteSetEntry(set.id);
+    await tester.pumpAndSettle();
+    expect(logged, findsNothing);
+    expect(find.byIcon(SGIcons.check), findsNothing);
+
+    await db.upsertSetEntry(
+      sessionId: set.sessionId,
+      exerciseId: set.exerciseId,
+      slotId: set.slotId!,
+      setIndex: 0,
+      weight: 30,
+      reps: 8,
+      rir: 2,
+      done: false,
+    );
+    await tester.pumpAndSettle();
+    expect(logged, findsNothing);
+
+    await db.upsertSetEntry(
+      sessionId: set.sessionId,
+      exerciseId: set.exerciseId,
+      slotId: set.slotId!,
+      setIndex: 0,
+      weight: 30,
+      reps: 8,
+      rir: 2,
+      done: true,
+    );
+    await tester.pumpAndSettle();
+    expect(logged, findsOneWidget);
+    await disposePlan(tester);
+  });
+
+  testWidgets('timeline marks logged exercises and names deload weeks', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 850));
+    final meso = await db.select(db.mesocycles).getSingle();
+    await db.toggleDeloadWeek(meso.id, 1);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+
+    final logged = find.bySemanticsLabel(
+      RegExp('^DB press, week 1, sets logged'),
+    );
+    expect(logged, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TimelineCell),
+        matching: find.byIcon(SGIcons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel(RegExp(r'^DB row, week 1\n')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^DB press, week 2, deload')),
+      findsOneWidget,
+    );
+    expect(find.text('W2 D'), findsOneWidget);
+    expect(find.bySemanticsLabel('Week 2, deload'), findsOneWidget);
+
+    final set = await db.select(db.setEntries).getSingle();
+    await db.deleteSetEntry(set.id);
+    await tester.pumpAndSettle();
+    expect(logged, findsNothing);
+    await disposePlan(tester);
+  });
+
+  for (final width in [320.0, 340.0, 360.0, 393.0]) {
+    testWidgets('calendar cells are at least 44 px at $width px', (
+      tester,
+    ) async {
+      await showSeededPlan(tester, Size(width, 850));
+      for (final name in [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ]) {
+        final rect = tester.getRect(
+          find.bySemanticsLabel(RegExp('^Week 1, $name, ')),
+        );
+        expect(rect.width, greaterThanOrEqualTo(44), reason: name);
+        expect(rect.height, greaterThanOrEqualTo(44), reason: name);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(width));
+      }
+      final toggle = tester.getSize(find.bySemanticsLabel('Deload week 1'));
+      expect(toggle.height, greaterThanOrEqualTo(44));
+      expect(tester.takeException(), isNull);
+      await disposePlan(tester);
+    });
+  }
 }

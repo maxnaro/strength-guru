@@ -595,6 +595,7 @@ Future<T?> showSGSheet<T>(
   required Widget child,
   bool isScrollControlled = true,
   double? maxHeightFraction,
+  double horizontalPadding = 20,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -641,7 +642,12 @@ Future<T?> showSGSheet<T>(
               Flexible(
                 child: SingleChildScrollView(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 38),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      0,
+                      horizontalPadding,
+                      38,
+                    ),
                     child: child,
                   ),
                 ),

@@ -47,6 +47,7 @@ class TimelineCell extends StatelessWidget {
   final double borderWidth;
   final SGPalette palette;
   final VoidCallback onTap;
+  final bool logged;
 
   const TimelineCell({
     super.key,
@@ -58,6 +59,7 @@ class TimelineCell extends StatelessWidget {
     required this.borderWidth,
     required this.palette,
     required this.onTap,
+    this.logged = false,
   });
 
   @override
@@ -84,26 +86,29 @@ class TimelineCell extends StatelessWidget {
             borderRadius: BorderRadius.circular(SGRadius.card),
             border: Border.all(color: borderColor, width: borderWidth),
           ),
-          child: reps == null
-              ? Center(child: Icon(Icons.add, size: 14, color: secondary))
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      formatTimelineReps(reps!),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SGText.display(12, color: foreground),
-                    ),
-                    Text(
-                      formatTimelineRir(rir ?? const []),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SGText.mono(10, color: secondary),
-                    ),
-                  ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (logged) Icon(SGIcons.check, size: 14, color: foreground),
+              if (reps == null)
+                Icon(Icons.add, size: 14, color: secondary)
+              else ...[
+                Text(
+                  formatTimelineReps(reps!),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SGText.display(12, color: foreground),
                 ),
+                Text(
+                  formatTimelineRir(rir ?? const []),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SGText.mono(10, color: secondary),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
