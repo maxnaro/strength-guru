@@ -123,8 +123,8 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               ),
               const SizedBox(height: 24),
             ],
-            if (sync != null) _heading('ACCOUNT', p.textFaint),
-            if (sync != null)
+            if (sync != null) ...[
+              _heading('ACCOUNT', p.textFaint),
               SGListItem(
                 title: 'Invitations',
                 subtitle: owner
@@ -133,7 +133,7 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
                 trailing: Icon(Icons.chevron_right, color: p.textDim),
                 onTap: widget.onInvitations,
               ),
-            if (sync != null) ...[
+              const SizedBox(height: 8),
               SGListItem(
                 title: 'Sync and pending changes',
                 subtitle: sync.conflicts > 0
@@ -146,6 +146,7 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
                 trailing: Icon(Icons.chevron_right, color: p.textDim),
                 onTap: () => showSyncReview(context, ref),
               ),
+              const SizedBox(height: 8),
               SGListItem(
                 title: 'Saved jobs',
                 subtitle: 'Review drafts and generation results',
