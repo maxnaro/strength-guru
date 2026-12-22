@@ -18,6 +18,7 @@ import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/widgets/ai_plan_option.dart';
 import 'package:strength_guru/widgets/meso_switcher.dart';
 import 'package:strength_guru/widgets/welcome_view.dart';
+import 'package:strength_guru_core/models/history_import_data.dart';
 import 'package:strength_guru_core/models/starter_plan.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 import 'package:strength_guru_core/sync/client.dart';
@@ -73,6 +74,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WelcomeView), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await close(tester, db);
+  });
+
+  testWidgets('an account with only imported history is still welcomed', (
+    tester,
+  ) async {
+    final db = await openApp(
+      tester,
+      prepare: (db) => db
+          .into(db.mesocycles)
+          .insert(
+            MesocyclesCompanion.insert(
+              id: historyBlockId(HistorySource.hevy, 2025),
+              name: 'Hevy 2025',
+              startDate: DateTime(2025),
+              numWeeks: const Value(53),
+            ),
+          ),
+    );
+    expect(find.byType(WelcomeView), findsOneWidget);
+    await choose(tester, 'View imported history');
+    expect(find.text('Hevy 2025'), findsOneWidget);
     await close(tester, db);
   });
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:strength_guru_core/models/starter_plan.dart';
 
+import '../models/history_import_data.dart';
 import '../providers.dart';
 import '../screens/generate_program_screen.dart';
 import '../screens/history_import_screen.dart';
@@ -27,12 +28,17 @@ class NewAccountGate extends ConsumerWidget {
     if (mesos.isLoading && !mesos.hasValue) {
       return const Center(child: LoadingMark());
     }
-    return mesos.value?.isEmpty ?? false ? const WelcomeView() : otherwise;
+    final blocks = mesos.value;
+    return blocks != null && blocks.every((block) => isHistoryBlock(block.id))
+        ? WelcomeView(hasHistory: blocks.isNotEmpty)
+        : otherwise;
   }
 }
 
 class WelcomeView extends StatefulWidget {
-  const WelcomeView({super.key});
+  const WelcomeView({super.key, this.hasHistory = false});
+
+  final bool hasHistory;
 
   @override
   State<WelcomeView> createState() => _WelcomeViewState();
@@ -45,6 +51,13 @@ class _WelcomeViewState extends State<WelcomeView> {
   void _open(Widget screen) => Navigator.of(
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+  void _showBlocks(MesoSwitcher switcher) => showSGSheet<void>(
+    context,
+    isScrollControlled: true,
+    maxHeightFraction: 0.75,
+    child: switcher,
+  );
 
   Future<void> _importCsv() async {
     final navigator = Navigator.of(context);
@@ -79,6 +92,15 @@ class _WelcomeViewState extends State<WelcomeView> {
                 'Set up your first block',
                 style: SGText.display(26, color: p.text),
               ),
+              if (widget.hasHistory) ...[
+                const SizedBox(height: 16),
+                SGListItem(
+                  title: 'View imported history',
+                  subtitle: 'Your past sets are saved',
+                  trailing: Icon(Icons.chevron_right, color: p.textDim),
+                  onTap: () => _showBlocks(const MesoSwitcher()),
+                ),
+              ],
               label('Goal'),
               SGChoiceRow<StarterGoal>(
                 value: _goal,
@@ -135,12 +157,7 @@ class _WelcomeViewState extends State<WelcomeView> {
                 title: 'Create blank block',
                 subtitle: 'Build each day yourself',
                 trailing: Icon(Icons.add, color: p.textDim),
-                onTap: () => showSGSheet(
-                  context,
-                  isScrollControlled: true,
-                  maxHeightFraction: 0.75,
-                  child: const MesoSwitcher(creating: true),
-                ),
+                onTap: () => _showBlocks(const MesoSwitcher(creating: true)),
               ),
             ],
           ),

@@ -140,7 +140,7 @@ void main() {
     expect(await db.select(db.mesocycles).get(), isEmpty);
   });
 
-  testWidgets('only history blocks leave the plan screens without a plan', (
+  testWidgets('an account with only history blocks is offered a first plan', (
     tester,
   ) async {
     final db = AppDatabase(NativeDatabase.memory());
@@ -177,7 +177,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No active plan.'), findsOneWidget);
+      expect(find.text('View imported history'), findsOneWidget);
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
