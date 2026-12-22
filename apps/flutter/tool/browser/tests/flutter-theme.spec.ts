@@ -13,7 +13,7 @@ test('browser chrome follows the saved theme and changes in system mode', async 
   await expect(themeColor).toHaveAttribute('content', '#f4f1ea');
 
   const chooseMode = async (mode: 'Light' | 'Dark' | 'Auto') => {
-    await page.getByRole('button', { name: 'Theme', exact: true }).click();
+    await page.getByRole('button', { name: /^Theme\b/ }).click();
     await page.getByRole('menuitem', { name: mode, exact: true }).click();
   };
   if (page.viewportSize()!.width < 900) {
