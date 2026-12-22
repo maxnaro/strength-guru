@@ -98,7 +98,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
           ('Leg Press', 4, _build),
           ('Incline Dumbbell Bench Press', 3, _build),
           ('Seated Cable Rows', 4, _build),
-          ('Romanian Deadlift', 3, _build),
+          ('Stiff-leg Deadlift', 3, _build),
           ('Triceps Pushdowns (Rope)', 3, _pump),
           ('Standing Calf Raises (Machine)', 3, _pump),
         ],
@@ -129,7 +129,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
         3,
         'Full body B',
         [
-          ('Romanian Deadlift', 3, _build),
+          ('Stiff-leg Deadlift', 3, _build),
           ('Dumbbell Shoulder Press', 3, _build),
           ('Lat Pulldowns', 3, _build),
           ('Bulgarian Split Squat', 3, _build),
@@ -218,7 +218,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
         2,
         'Full body B',
         [
-          ('Romanian Deadlift', 3, _build),
+          ('Stiff-leg Deadlift', 3, _build),
           ('Dumbbell Shoulder Press', 3, _build),
           ('Seated Cable Rows', 3, _build),
           ('Leg Press', 3, _build),
@@ -328,7 +328,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
         'Lower A',
         [
           ('Back Squat', 4, _heavy),
-          ('Romanian Deadlift', 3, _steady),
+          ('Stiff-leg Deadlift', 3, _steady),
           ('Leg Press', 3, _steady),
           ('Lying Leg Curls', 3, _steady),
           ('Hanging Knee Raises', 3, _steady),
@@ -391,7 +391,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
         'Lower A',
         [
           ('Back Squat', 4, _build),
-          ('Romanian Deadlift', 3, _build),
+          ('Stiff-leg Deadlift', 3, _build),
           ('Leg Extensions', 3, _pump),
           ('Lying Leg Curls', 3, _pump),
           ('Standing Calf Raises (Machine)', 4, _pump),
@@ -601,7 +601,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
         'Legs',
         [
           ('Back Squat', 4, _build),
-          ('Romanian Deadlift', 3, _build),
+          ('Stiff-leg Deadlift', 3, _build),
           ('Leg Extensions', 3, _pump),
           ('Lying Leg Curls', 3, _pump),
           ('Standing Calf Raises (Machine)', 4, _pump),
@@ -756,7 +756,7 @@ final List<StarterPlan> starterPlans = List.unmodifiable([
     name: 'Body Weight and Pull-up Bar',
     summary: 'No weights. A sturdy chair or bench is used for bench dips.',
     goal: StarterGoal.mix,
-    equipment: const ['Body weight', 'Pull-up bar'],
+    equipment: const ['Body weight', 'Pull-up bar', 'Chair or bench'],
     progression: _bodyweightProgression,
     numWeeks: 6,
     days: const [

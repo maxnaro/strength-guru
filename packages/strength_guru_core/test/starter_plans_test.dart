@@ -33,7 +33,8 @@ void main() {
     );
     expect(
       starterPlans.where(
-        (p) => p.equipment.join(',') == 'Body weight,Pull-up bar',
+        (p) =>
+            p.equipment.join(',') == 'Body weight,Pull-up bar,Chair or bench',
       ),
       isNotEmpty,
     );
