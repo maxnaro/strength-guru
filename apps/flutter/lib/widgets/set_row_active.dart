@@ -87,12 +87,14 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     rir: '${values.rir}',
   );
 
-  SetInput _prefill(SetEntry? suggestion) {
+  SetInput _prefill(SetEntry? suggestion, double? targetWeight) {
     final saved = widget.initialEntry;
     final source = saved ?? suggestion ?? widget.recentSessionEntry;
     return _input((
       weight: source == null && widget.setIndex == 0
           ? widget.suggestedWeight
+          : saved == null && suggestion != null
+          ? targetWeight
           : source?.weight,
       reps: saved?.reps ?? widget.targetReps,
       rir: saved?.rir ?? widget.targetRir,
@@ -129,7 +131,17 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   Widget build(BuildContext context) {
     final p = pal(context);
     final suggested = ref.watch(suggestedSetProvider(_suggestionKey)).value;
-    final values = _draft ?? _prefill(suggested);
+    final now = DateTime.now();
+    final targetWeight = widget.guidanceEnabled
+        ? suggestedSetLoad(
+            previous: suggested,
+            targetReps: widget.targetReps,
+            targetRir: widget.targetRir,
+            deload: widget.deload,
+            now: now,
+          )
+        : suggested?.weight;
+    final values = _draft ?? _prefill(suggested, targetWeight);
     _display(values);
     final previous = widget.initialEntry ?? suggested;
     final previousWeight = previous?.weight;
@@ -140,12 +152,12 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             targetReps: widget.targetReps,
             targetRir: widget.targetRir,
             deload: widget.deload,
-            now: DateTime.now(),
+            now: now,
           );
     final previousValue = previous == null
         ? 'No entry'
         : _readout(previousWeight, previous.reps, previous.rir);
-    final targetWeight = suggested?.weight;
+
     final save = _logging ? null : _handleLogSet;
 
     return Column(
