@@ -538,7 +538,9 @@ class LlmService {
       final advisoryText = advisories
           .map((a) => '- [${a.scope}] ${a.message}')
           .join('\n');
-      final deloadWeeks = _deloadWeekIndices(data.numWeeks);
+      final deloadWeeks = data.deloadWeeks.isEmpty
+          ? _deloadWeekIndices(data.numWeeks)
+          : (data.deloadWeeks.toList()..sort());
       final deloadNote = deloadWeeks.isEmpty
           ? ''
           : '\nDELOAD WEEKS (weekIdx: ${deloadWeeks.join(', ')}): keep sets at 2, do NOT raise volume to fix below-MEV on these weeks.';
@@ -582,7 +584,7 @@ class LlmService {
         revisionRequest == null ? '# Fixing Plan\n' : '# Revising Plan\n',
       );
       Future<MesoImportData> fixBatch(MesoImportData batch) async {
-        final planJson = jsonEncode(batch.toJson());
+        final planJson = jsonEncode(batch.toJson()..remove('deloadWeeks'));
         final dayIdxList = batch.days.map((d) => d.dayIdx).join(', ');
         final prompt = revisionRequest != null
             ? '''You are an evidence-based strength coach editing a mesocycle plan.
@@ -657,6 +659,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               MesoImportData(
                 name: batch.name,
                 numWeeks: batch.numWeeks,
+                deloadWeeks: batch.deloadWeeks,
                 days: batch.days.sublist(start, end),
               ),
             );
@@ -665,6 +668,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
             return MesoImportData(
               name: batch.name,
               numWeeks: batch.numWeeks,
+              deloadWeeks: batch.deloadWeeks,
               days: [...left.days, ...right.days],
             );
           } catch (_) {
@@ -681,6 +685,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
           : MesoImportData(
               name: returned.name,
               numWeeks: data.numWeeks,
+              deloadWeeks: data.deloadWeeks,
               days: returned.days,
               skippedDayLabels: data.skippedDayLabels,
             );
@@ -2337,6 +2342,7 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
     return MesoImportData(
       name: fixedResult.name,
       numWeeks: original.numWeeks,
+      deloadWeeks: original.deloadWeeks,
       days: mergedDays,
       skippedDayLabels: original.skippedDayLabels,
     );

@@ -6,6 +6,7 @@ class MesoImportData {
   final List<ImportDay> days;
   final List<String> skippedDayLabels;
   final List<PlanAdvisory> advisories;
+  final Set<int> deloadWeeks;
 
   MesoImportData({
     required this.name,
@@ -13,14 +14,24 @@ class MesoImportData {
     required this.days,
     this.skippedDayLabels = const [],
     List<PlanAdvisory>? advisories,
-  }) : advisories = advisories ?? [];
+    Set<int>? deloadWeeks,
+  }) : advisories = advisories ?? [],
+       deloadWeeks = {...?deloadWeeks};
+
+  static Set<int> weeksWithin(Iterable<Object?> weeks, int numWeeks) =>
+      weeks.whereType<int>().where((w) => w >= 0 && w < numWeeks).toSet();
 
   factory MesoImportData.fromJson(Map<String, dynamic> json) {
+    final numWeeks = (json['numWeeks'] as int?) ?? 4;
     return MesoImportData(
       name: (json['name'] as String?)?.trim().isEmpty == true
           ? 'Imported Block'
           : ((json['name'] as String?) ?? 'Imported Block'),
-      numWeeks: (json['numWeeks'] as int?) ?? 4,
+      numWeeks: numWeeks,
+      deloadWeeks: weeksWithin(
+        json['deloadWeeks'] as List<dynamic>? ?? const [],
+        numWeeks,
+      ),
       skippedDayLabels: (json['skippedDayLabels'] as List<dynamic>? ?? [])
           .cast<String>(),
       days: (json['days'] as List<dynamic>? ?? [])
@@ -32,6 +43,7 @@ class MesoImportData {
   Map<String, dynamic> toJson() => {
     'name': name,
     'numWeeks': numWeeks,
+    if (deloadWeeks.isNotEmpty) 'deloadWeeks': deloadWeeks.toList()..sort(),
     'days': days.map((d) => d.toJson()).toList(),
   };
 }

@@ -986,6 +986,10 @@ extension MesoExportQueries on AppDatabase {
     return MesoImportData(
       name: meso.name,
       numWeeks: meso.numWeeks,
+      deloadWeeks: MesoImportData.weeksWithin(
+        meso.deloadWeeks.split(',').map(int.tryParse),
+        meso.numWeeks,
+      ),
       days: importDays,
     );
   }
@@ -1013,6 +1017,12 @@ extension MesoImportQueries on AppDatabase {
           startDate: DateTime.now(),
           isActive: const Value(true),
           numWeeks: Value(data.numWeeks),
+          deloadWeeks: Value(
+            (MesoImportData.weeksWithin(
+              data.deloadWeeks,
+              data.numWeeks,
+            ).toList()..sort()).join(','),
+          ),
         ),
       );
 
