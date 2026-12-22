@@ -1,6 +1,37 @@
 import '../models/meso_import_data.dart';
+import '../util/rep_calc.dart';
 
 class TargetMath {
+  /// Adjust only the load for the planned set, using the workout stepper's increment.
+  static double? suggestedLoad({
+    required double? weight,
+    required int? previousReps,
+    required int? previousRir,
+    required int targetReps,
+    required int targetRir,
+  }) {
+    if (weight == null ||
+        weight <= 0 ||
+        !weight.isFinite ||
+        previousReps == null ||
+        previousReps < 1 ||
+        previousReps > 50 ||
+        previousRir == null ||
+        previousRir < 0 ||
+        targetReps < 1 ||
+        targetReps > 50 ||
+        previousReps + previousRir == targetReps + targetRir) {
+      return weight;
+    }
+    const formula = RepFormula.epley;
+    final max = estimate1Rm(weight, previousReps, previousRir, formula);
+    final load = roundToStep(
+      weightForReps(max, targetReps, targetRir, formula),
+      2.5,
+    );
+    return load > 0 && load <= 500 ? load : weight;
+  }
+
   static int parseReps(String s) {
     final clean = s.trim().toUpperCase();
     if (clean == 'AMRAP') return 10;
