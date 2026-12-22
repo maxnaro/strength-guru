@@ -61,3 +61,21 @@ Weekly review looks at completed, scheduled exercises with at least two sets wit
 - **Possible fatigue**: performance fell more than 3% from the previous week, and at least two sets missed the rep target with 0 or 1 RIR.
 - **Possible plateau**: performance stayed within 2% across three consecutive weeks.
 - **Ready to progress**: every prescribed set met its rep target with more RIR than planned.
+
+## Deload proposal
+
+This is guidance about training load, not medical advice. It works without AI.
+
+The review of a week proposes a deload for the following week when at least two exercises, or one exercise in a week you rated harder than planned, show all of the following. Performance and eligibility are measured as under Training signals.
+
+- It fell from two weeks ago to last week, and again from last week to this week.
+- The total fall is more than 3%.
+- All three weeks are consecutive training weeks. A deload or a missing week among them means no result.
+
+The effort rating (easier, as planned or harder) is optional. Choose it again to clear it.
+
+Accepting marks the following week as a deload. Each scheduled exercise with set targets keeps about 60% of its sets, at least one, with the same reps. RIR rises by 2, up to 4, and a value already above 4 stays. Exercises without set targets are not changed. Later planned deloads stay where they are: moving one would rewrite two weeks, while adding one changes only the week you previewed.
+
+Nothing is proposed when the following week does not exist, has already started or is already a deload. Nothing changes until you accept.
+
+**Undo deload** restores the earlier targets and deload weeks. It is refused once the week has a completed set, or when its targets, exercises or the block's deload weeks have changed, including by deleting a week.

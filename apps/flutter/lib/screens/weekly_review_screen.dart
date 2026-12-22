@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 
 import '../db/database.dart';
+import '../db/queries.dart';
 import '../providers.dart';
 import '../services/api.dart';
 import '../services/block_records.dart';
+import '../services/fatigue_guidance.dart';
 import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 import '../widgets/week_target_editor.dart';
@@ -56,7 +60,6 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   ) async {
     setState(() => _saving = true);
     try {
-      final db = ref.read(dbProvider);
       final target = recommendation.target;
       final payload = <String, dynamic>{
         'mesoId': widget.meso.id,
@@ -68,14 +71,10 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         'reps': reps,
         'rir': rir,
       };
-      if (db.hasDispatcher) {
-        await db.dispatch<void>('saveWeeklyReview', payload);
-      } else {
-        await executeCommand(db, 'saveWeeklyReview', payload);
-      }
+      await _command('saveWeeklyReview', payload);
       if (!mounted) return;
       ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
-      ref.invalidate(weeklyReviewProvider((widget.meso, _week)));
+      ref.invalidate(weeklyReviewProvider);
     } catch (error) {
       if (decision == 'Edited') rethrow;
       if (!mounted) return;
@@ -87,6 +86,36 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
       ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _command(String type, Map<String, dynamic> payload) async {
+    final db = ref.read(dbProvider);
+    if (db.hasDispatcher) {
+      await db.dispatch<void>(type, payload);
+    } else {
+      await executeCommand(db, type, payload);
+    }
+  }
+
+  Future<void> _changeBlock(Future<void> Function() change) async {
+    setState(() => _saving = true);
+    try {
+      await change();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is ProtocolException
+          ? error.message
+          : 'Could not save the change. Try again when connected.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) {
+        ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
+        ref.invalidate(weeklyReviewProvider);
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -126,7 +155,13 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final meso = widget.meso;
+    final meso =
+        ref
+            .watch(allMesosProvider)
+            .value
+            ?.where((meso) => meso.id == widget.meso.id)
+            .firstOrNull ??
+        widget.meso;
     final palette = pal(context);
     final canPop = Navigator.canPop(context);
     final deloadWeeks = meso.deloadWeeks.split(',').map(int.tryParse).nonNulls;
@@ -177,9 +212,8 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
               else if (snapshot.hasError)
                 SGButton.soft(
                   label: 'Could not load the review. Retry',
-                  onTap: () => ref.invalidate(
-                    weeklyReviewProvider((widget.meso, _week)),
-                  ),
+                  onTap: () =>
+                      ref.invalidate(weeklyReviewProvider((meso, _week))),
                 )
               else if (review != null) ...[
                 _volumeSummary(review),
@@ -196,12 +230,17 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                   style: SGText.body(13, color: palette.textDim),
                 ),
                 const SizedBox(height: 10),
+                if (review.sets > 0) ..._effortChoice(review.guidance.effort),
+                if (review.guidance.accepted || review.guidance.reason != null)
+                  _deloadCard(review),
                 if (review.sets == 0)
                   const SGListMessage(
                     'Log completed sets to start a weekly review.',
                   )
                 else if (review.recommendations.isEmpty &&
-                    review.feedback.isEmpty)
+                    review.feedback.isEmpty &&
+                    review.guidance.reason == null &&
+                    !review.guidance.accepted)
                   const SGListMessage(
                     'There are no recommendations for the sets logged this week.',
                   ),
@@ -268,6 +307,103 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     padding: const EdgeInsets.only(top: 18, bottom: 10),
     child: Text(title, style: SGText.display(18, color: pal(context).text)),
   );
+
+  List<Widget> _effortChoice(WeekEffort? effort) => [
+    Text(
+      'How did week ${_week + 1} feel? Optional.',
+      style: SGText.body(14, color: pal(context).text),
+    ),
+    const SizedBox(height: 8),
+    SGChoiceRow<WeekEffort?>(
+      options: const [
+        (WeekEffort.easier, 'Easier', 'than planned'),
+        (WeekEffort.asPlanned, 'As planned', 'effort'),
+        (WeekEffort.harder, 'Harder', 'than planned'),
+      ],
+      value: effort,
+      onChanged: (value) {
+        if (_saving) return;
+        _changeBlock(
+          () => ref
+              .read(dbProvider)
+              .setSetting(
+                weekEffortKey(widget.meso.id, _week),
+                value == effort ? '' : value!.stored,
+              ),
+        );
+      },
+    ),
+    const SizedBox(height: 10),
+  ];
+
+  Widget _deloadCard(WeeklyReview review) {
+    final guidance = review.guidance;
+    final palette = pal(context);
+    final dim = SGText.body(14, color: palette.textDim);
+    final next = _week + 1;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SGPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Text(
+              guidance.accepted
+                  ? 'Week ${next + 1} is now a deload'
+                  : 'Training load is building up',
+              style: SGText.display(16, color: palette.text),
+            ),
+            if (guidance.reason case final reason?) Text(reason, style: dim),
+            if (guidance.note case final note?)
+              Text('$note No change is proposed.', style: dim),
+            if (guidance.changes.isNotEmpty && !guidance.accepted)
+              Text(
+                'Proposed: make week ${next + 1} a deload. Other planned '
+                'deloads stay where they are.',
+                style: dim,
+              ),
+            for (final change in guidance.changes) ...[
+              Text(
+                review.slotNames[change.slotId] ?? 'Exercise',
+                style: SGText.body(14, color: palette.text),
+              ),
+              Text(
+                '${change.expectedReps.length} → ${change.reps.length} sets'
+                ' · RIR ${change.expectedRir.join('/')} → ${change.rir.join('/')}',
+                style: dim,
+              ),
+            ],
+            if (guidance.accepted)
+              SGButton.soft(
+                label: 'Undo deload',
+                onTap: _saving
+                    ? null
+                    : () => _changeBlock(
+                        () => _command('undoDeload', {
+                          'mesoId': widget.meso.id,
+                          'weekIdx': next,
+                        }),
+                      ),
+              )
+            else if (guidance.changes.isNotEmpty)
+              SGButton.solid(
+                label: 'Accept deload',
+                color: palette.accent,
+                onTap: _saving
+                    ? null
+                    : () => _changeBlock(
+                        () => _command(
+                          'acceptDeload',
+                          deloadPayload(widget.meso.id, next, guidance.changes),
+                        ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _recommendationCard(ReviewRecommendation item) {
     final target = item.target;
@@ -376,6 +512,13 @@ const _weeklyRules = [
         'or by reps without load. Fatigue: down more than 3% with two missed '
         'targets at 0–1 RIR. Plateau: within 2% for three weeks. Progression: '
         'every target met with more RIR than planned. Deload weeks are skipped.',
+  ),
+  (
+    'Deload proposal',
+    'Two exercises, or one in a week you rated harder than planned, falling in '
+        'each of the last two weeks and by more than 3% overall. Accepting keeps '
+        'about 60% of next week\'s sets (at least one) and adds up to 2 RIR, to '
+        'a maximum of 4. This is training load guidance, not medical advice.',
   ),
 ];
 

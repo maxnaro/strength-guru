@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../theme/groups.dart';
+import 'fatigue_guidance.dart';
 
 enum ReviewSignal { fatigue, plateau, progression }
 
@@ -93,6 +94,8 @@ class WeeklyReview {
     required this.completedByGroup,
     required this.recommendations,
     required this.feedback,
+    required this.guidance,
+    required this.slotNames,
   });
 
   final int sets;
@@ -117,6 +120,45 @@ class WeeklyReview {
 
   final List<ReviewRecommendation> recommendations;
   final Map<String, String> feedback;
+  final FatigueGuidance guidance;
+  final Map<String, String> slotNames;
+}
+
+bool _isWeighted(List<ReviewSet> sets) =>
+    sets.every((set) => (set.weight ?? 0) > 0);
+
+double? _bestPerformance(
+  List<ReviewSet> sets,
+  int week,
+  bool weighted,
+  Set<int> deloads,
+) {
+  if (deloads.contains(week)) return null;
+  final entries = sets.where((set) => set.week == week).toList();
+  if (entries.length < 2 ||
+      entries.any((set) => ((set.weight ?? 0) > 0) != weighted) ||
+      entries.any((set) => weighted && set.reps > 12)) {
+    return null;
+  }
+  return entries
+      .map(
+        (set) =>
+            weighted ? set.weight! * (1 + set.reps / 30) : set.reps.toDouble(),
+      )
+      .reduce(math.max);
+}
+
+bool declinedTwice(List<ReviewSet> sets, int week, Set<int> deloads) {
+  final weighted = _isWeighted(sets.where((set) => set.week == week).toList());
+  final earlier = _bestPerformance(sets, week - 2, weighted, deloads);
+  final previous = _bestPerformance(sets, week - 1, weighted, deloads);
+  final now = _bestPerformance(sets, week, weighted, deloads);
+  return earlier != null &&
+      previous != null &&
+      now != null &&
+      previous < earlier &&
+      now < previous &&
+      now < earlier * 0.97;
 }
 
 ReviewRecommendation? reviewExercise({
@@ -132,25 +174,8 @@ ReviewRecommendation? reviewExercise({
   if (deloads.contains(week)) return null;
   final latest = sets.where((set) => set.week == week).toList();
   if (latest.length < 2) return null;
-  final weeks = [week - 2, week - 1, week];
-  final recent = sets.where((set) => weeks.contains(set.week));
-  final weighted = latest.every((set) => (set.weight ?? 0) > 0);
-  double? best(int week) {
-    if (deloads.contains(week)) return null;
-    final entries = recent.where((set) => set.week == week).toList();
-    if (entries.length < 2 ||
-        entries.any((set) => ((set.weight ?? 0) > 0) != weighted) ||
-        entries.any((set) => weighted && set.reps > 12)) {
-      return null;
-    }
-    return entries
-        .map(
-          (set) => weighted
-              ? set.weight! * (1 + set.reps / 30)
-              : set.reps.toDouble(),
-        )
-        .reduce(math.max);
-  }
+  final weighted = _isWeighted(latest);
+  double? best(int week) => _bestPerformance(sets, week, weighted, deloads);
 
   int? at(List<int> values, int index) =>
       values.isEmpty ? null : values[math.min(index, values.length - 1)];
@@ -435,6 +460,23 @@ Future<WeeklyReview> loadWeeklyReview(
     if (recommendation != null) recommendations.add(recommendation);
   }
   recommendations.sort((a, b) => a.name.compareTo(b.name));
+  final declining = {
+    for (final slot in slots)
+      if (declinedTwice(reviewSets[slot.id] ?? [], week, deloads))
+        exercises[slot.exerciseId]?.name ?? 'Exercise',
+  }.toList()..sort();
+  final guidance = await fatigueGuidance(
+    db,
+    meso: meso,
+    week: week,
+    deloads: deloads,
+    declining: declining,
+    nextTargets: nextTargets,
+    nextSlotIds: scheduledNext.where(slotById.containsKey).toSet(),
+    nextStarted: rows.any(
+      (row) => row.readTable(db.sessionLogs).weekIdx == week + 1,
+    ),
+  );
   return WeeklyReview(
     sets: count,
     plannedSets: plannedSets,
@@ -447,5 +489,10 @@ Future<WeeklyReview> loadWeeklyReview(
     completedByGroup: completedByGroup,
     recommendations: recommendations,
     feedback: feedback,
+    guidance: guidance,
+    slotNames: {
+      for (final slot in slots)
+        slot.id: exercises[slot.exerciseId]?.name ?? 'Exercise',
+    },
   );
 }
