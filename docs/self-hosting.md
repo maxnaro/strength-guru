@@ -186,7 +186,7 @@ dart analyze
 dart test
 ```
 
-Use Dart 3.14.0 for server checks. The Docker build pins the Flutter toolchain.
+Use Dart 3.14.0 for server checks. The Docker build downloads Flutter 3.50.4 and verifies its checksum; use the same version for local builds.
 
 ### Automated browser checks
 
