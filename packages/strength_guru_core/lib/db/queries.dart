@@ -1379,7 +1379,9 @@ class _HistoryMatch {
 
   /// Pairs leftover sets as edits only when the warmups and the working sets
   /// each have as many changed rows as unmatched ones. Otherwise any of the
-  /// changed rows could be new, so they are all held back.
+  /// changed rows could be new, so they are all held back. Warmups that are
+  /// left out anyway do not count, but then the pairing is not remembered,
+  /// because one of them could be the unmatched set.
   void resolve({required bool unsure}) {
     if (_unmatched.isEmpty) {
       fresh.addAll(_rest);
@@ -1387,17 +1389,21 @@ class _HistoryMatch {
     }
     Iterable<int> earlier(bool warmup) =>
         _unmatched.where((i) => known[i].seen.warmup == warmup);
-    Iterable<HistorySet> changed(bool warmup) =>
-        _rest.where((set) => set.warmup == warmup);
+    final changed = _rest
+        .where((set) => set.writable || earlier(set.warmup).isNotEmpty)
+        .toList();
+    List<HistorySet> tagged(bool warmup) =>
+        changed.where((set) => set.warmup == warmup).toList();
     if (unsure ||
-        [true, false].any((w) => earlier(w).length != changed(w).length)) {
+        [true, false].any((w) => earlier(w).length != tagged(w).length)) {
       held.addAll(_rest);
       return;
     }
+    final certain = changed.length == _rest.length;
     for (final warmup in [true, false]) {
-      final sets = changed(warmup).toList();
-      for (final (position, index) in earlier(warmup).indexed) {
-        _see(index, sets[position]);
+      final sets = tagged(warmup);
+      for (final (position, index) in earlier(warmup).toList().indexed) {
+        certain ? _see(index, sets[position]) : differing.add(sets[position]);
       }
     }
   }

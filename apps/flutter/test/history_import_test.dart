@@ -210,13 +210,12 @@ void main() {
     await tapText(tester, 'pounds');
     await tapText(tester, 'Import 3 sets');
     await tapText(tester, 'Done');
-    await openImport(
-      tester,
-      export.replaceFirst(
-        'Bench Press (Barbell),2,135,5,8',
-        'Bench Press (Barbell),2,140,4,8',
-      ),
-    );
+    final edited = export
+        .replaceFirst(',2,135,5,8', ',2,140,4,8')
+        .split('\n')
+        .where((row) => !row.startsWith('yesterday'))
+        .join('\n');
+    await openImport(tester, edited);
     await tapText(tester, 'pounds');
     await tapText(tester, 'Import 3 sets');
     expect(find.textContaining('already here'), findsNothing);
