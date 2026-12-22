@@ -7,6 +7,10 @@ analyzer:
     - "build/**"
     - "server/**"
     - "packages/**"
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
   errors:
     invalid_annotation_target: ignore
 
