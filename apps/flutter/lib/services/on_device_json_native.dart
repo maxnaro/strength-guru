@@ -10,19 +10,13 @@ typedef OnDeviceJson = ({
   Future<void> Function(Object) write,
 });
 
-OnDeviceJson onDeviceJson(
-  String? accountId,
-  String suffix, {
-  String? folder,
-}) {
+OnDeviceJson onDeviceJson(String? accountId, String suffix, {String? folder}) {
   final name = accountId == null
       ? 'strength_guru'
       : accountDatabaseName(accountId);
   Future<File> file() async {
     final directory = await getApplicationDocumentsDirectory();
-    return File(
-      [directory.path, ?folder, '$name-$suffix.json'].join('/'),
-    );
+    return File([directory.path, ?folder, '$name-$suffix.json'].join('/'));
   }
 
   return (

@@ -482,11 +482,8 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
         AccountProfileScreen(
           signOut: widget.signOut == null
               ? null
-              : () => signOutForgettingBodyWeight(
-                  context,
-                  ref,
-                  widget.signOut!,
-                ),
+              : () =>
+                    signOutForgettingBodyWeight(context, ref, widget.signOut!),
           onAppearance: () => AppShell.editAppearance(context),
           onInvitations: () => _navigate(Uri(path: '/settings/invitations')),
         ),
