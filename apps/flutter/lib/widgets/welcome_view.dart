@@ -4,6 +4,7 @@ import 'package:strength_guru_core/models/starter_plan.dart';
 
 import '../providers.dart';
 import '../screens/generate_program_screen.dart';
+import '../screens/history_import_screen.dart';
 import '../screens/meso_import_screen.dart';
 import '../screens/starter_plans_screen.dart';
 import '../theme/sg_atoms.dart';
@@ -121,6 +122,13 @@ class _WelcomeViewState extends State<WelcomeView> {
                     trainingDays: _days,
                   ),
                 ),
+              ),
+              gap,
+              SGListItem(
+                title: 'Import training history',
+                subtitle: 'Hevy or Strong export',
+                trailing: Icon(Icons.history, color: p.textDim),
+                onTap: () => _open(const HistoryImportScreen()),
               ),
               gap,
               SGListItem(

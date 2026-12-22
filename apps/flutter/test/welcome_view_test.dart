@@ -10,6 +10,7 @@ import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/main.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/generate_program_screen.dart';
+import 'package:strength_guru/screens/history_import_screen.dart';
 import 'package:strength_guru/screens/starter_plans_screen.dart';
 import 'package:strength_guru/services/ai_status.dart';
 import 'package:strength_guru/services/api.dart';
@@ -116,6 +117,14 @@ void main() {
 
     expect((await db.getActiveMesocycle())!.name, 'Block 1');
     expect(find.byType(WelcomeView), findsNothing);
+    await close(tester, db);
+  });
+
+  testWidgets('a new account can import its training history', (tester) async {
+    final db = await openApp(tester);
+    await choose(tester, 'Import training history');
+
+    expect(find.byType(HistoryImportScreen), findsOneWidget);
     await close(tester, db);
   });
 
