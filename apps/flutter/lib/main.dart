@@ -20,6 +20,7 @@ import 'providers.dart';
 import 'seed/seeder.dart';
 import 'theme/tokens.dart';
 import 'theme/sg_atoms.dart';
+import 'screens/body_weight_screen.dart';
 import 'screens/log_screen.dart';
 import 'screens/invitations_screen.dart';
 import 'screens/meso_screen.dart';
@@ -352,7 +353,11 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
                       SGButton.ghost(
                         label: 'Sign out',
                         color: pal(ctx).textDim,
-                        onTap: widget.signOut,
+                        onTap: () => signOutForgettingBodyWeight(
+                          ctx,
+                          ref,
+                          widget.signOut!,
+                        ),
                       ),
                   ],
                 ),
@@ -475,7 +480,13 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
         const InvitationsScreen()
       else
         AccountProfileScreen(
-          signOut: widget.signOut,
+          signOut: widget.signOut == null
+              ? null
+              : () => signOutForgettingBodyWeight(
+                  context,
+                  ref,
+                  widget.signOut!,
+                ),
           onAppearance: () => AppShell.editAppearance(context),
           onInvitations: () => _navigate(Uri(path: '/settings/invitations')),
         ),
