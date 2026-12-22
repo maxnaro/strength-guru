@@ -19,7 +19,10 @@ import 'athlete_profile_screen.dart';
 import '../widgets/training_preferences.dart';
 
 class GenerateProgramScreen extends ConsumerStatefulWidget {
-  const GenerateProgramScreen({super.key});
+  const GenerateProgramScreen({super.key, this.goal, this.trainingDays});
+
+  final TrainingGoal? goal;
+  final int? trainingDays;
 
   @override
   ConsumerState<GenerateProgramScreen> createState() =>
@@ -32,9 +35,9 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
   final _descriptionController = TextEditingController();
   final _sportController = TextEditingController();
   int _numWeeks = 5;
-  int _trainingDays = 4;
+  late int _trainingDays = widget.trainingDays ?? 4;
   ExperienceLevel _experience = ExperienceLevel.intermediate;
-  TrainingGoal _goal = TrainingGoal.mix;
+  late TrainingGoal _goal = widget.goal ?? TrainingGoal.mix;
   List<Mesocycle> _mesocycles = [];
   String? _basisMesoId;
   String _basisMode = 'inspiration';
@@ -86,15 +89,18 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
         _numWeeks = (saved['numWeeks'] as num? ?? _numWeeks)
             .clamp(1, 16)
             .toInt();
-        _trainingDays = (saved['trainingDays'] as num? ?? _trainingDays)
-            .clamp(1, 7)
-            .toInt();
+        _trainingDays =
+            widget.trainingDays ??
+            (saved['trainingDays'] as num? ?? _trainingDays)
+                .clamp(1, 7)
+                .toInt();
         _experience =
             ExperienceLevel.values
                 .where((value) => value.name == saved['experience'])
                 .firstOrNull ??
             _experience;
         _goal =
+            widget.goal ??
             TrainingGoal.values
                 .where((value) => value.name == saved['goal'])
                 .firstOrNull ??

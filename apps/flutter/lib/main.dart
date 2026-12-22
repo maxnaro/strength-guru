@@ -114,6 +114,16 @@ class _AccountGateState extends State<_AccountGate> {
                                   14,
                                   color: pal(context).textDim,
                                 ),
+                              )
+                            else if (!session.logoutPending)
+                              Text(
+                                'Signing in opens your own training. '
+                                'Your first sign-in creates a private account.',
+                                textAlign: TextAlign.center,
+                                style: SGText.body(
+                                  14,
+                                  color: pal(context).textDim,
+                                ),
                               ),
                             if (session.error case final error?) ...[
                               const SizedBox(height: 12),

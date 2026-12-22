@@ -130,7 +130,7 @@ test('owners create, copy, and revoke invitations and an invited guest opens a s
     await invite.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(invite).toHaveURL(new URL('/', baseURL).toString(), { timeout: 30_000 });
     await enableFlutterSemantics(invite);
-    await expect(invite.getByText('No active plan.')).toBeVisible({ timeout: 30_000 });
+    await expect(invite.getByText('Set up your first block')).toBeVisible({ timeout: 30_000 });
     const guestSession = await (await guest.request.get('/api/v1/auth/session')).json();
     expect(guestSession.owner).toBe(false);
     await invite.goto('/settings/invitations');

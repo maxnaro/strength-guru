@@ -22,6 +22,7 @@ import '../widgets/timeline_cell.dart';
 import '../widgets/progression_wizard_sheet.dart';
 import '../widgets/volume_validation_sheet.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/welcome_view.dart';
 
 enum _MesoViz { calendar, timeline }
 
@@ -61,18 +62,20 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
   }
 
   Widget _noMesoView(BuildContext context, SGPalette p) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('No active plan.', style: SGText.display(22, color: p.text)),
-          const SizedBox(height: 12),
-          SGButton.solid(
-            label: 'New plan',
-            color: p.accent,
-            onTap: () => _showSwitcher(context),
-          ),
-        ],
+    return NewAccountGate(
+      otherwise: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('No active plan.', style: SGText.display(22, color: p.text)),
+            const SizedBox(height: 12),
+            SGButton.solid(
+              label: 'New plan',
+              color: p.accent,
+              onTap: () => _showSwitcher(context),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -8,6 +8,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   let generationAttempt = 0;
   const requests: Record<string, unknown>[] = [];
 
+  await page.route('**/api/v1/ai/status', route => route.fulfill({ json: { aiAvailable: true } }));
   await page.route('**/api/v1/jobs', async route => {
     if (route.request().method() !== 'POST') return route.continue();
     generationAttempt++;

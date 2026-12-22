@@ -175,6 +175,12 @@ DayKey? todayKeyFor(Mesocycle meso) {
   return DayKey(meso.id, weekIdx, dayIdx);
 }
 
+int daysIntoBlock(Mesocycle meso, DayKey day) =>
+    day.weekIdx * 7 + (day.dayIdx - (meso.startDate.weekday - 1)) % 7;
+
+DayKey dayAt(Mesocycle meso, int elapsed) =>
+    DayKey(meso.id, elapsed ~/ 7, (meso.startDate.weekday - 1 + elapsed) % 7);
+
 // ── Day plan provider ─────────────────────────────────────────────────────────
 
 final dayPlanProvider =

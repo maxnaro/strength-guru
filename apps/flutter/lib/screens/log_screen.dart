@@ -24,6 +24,7 @@ import '../widgets/set_row_done.dart';
 import '../widgets/set_row_inactive.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/welcome_view.dart';
 
 final _setDraftsProvider = Provider(
   (_) => <DayKey, Map<(String, int), SetInput>>{},
@@ -213,7 +214,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     final last = meso.numWeeks * 7 - 1;
     final start = from ?? (before ? 0 : last);
     for (var i = start; i >= 0 && i <= last; i += before ? 1 : -1) {
-      final day = DayKey(meso.id, i ~/ 7, i % 7);
+      final day = dayAt(meso, i);
       final entries = await ref.read(dayPlanProvider(day).future);
       if (!mounted) return;
       if (entries.isNotEmpty) {
@@ -223,9 +224,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     }
     if (!mounted) return;
     if (fallback) {
-      widget.onNavigate(
-        WorkoutRoute.session(DayKey(meso.id, start ~/ 7, start % 7)),
-      );
+      widget.onNavigate(WorkoutRoute.session(dayAt(meso, start)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No later training day in this plan.')),
@@ -263,39 +262,41 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       final before = meso != null && DateTime.now().isBefore(meso.startDate);
       return Scaffold(
         backgroundColor: p.bg,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                meso == null
-                    ? 'No active plan.'
-                    : before
-                    ? 'Plan starts soon.'
-                    : 'Plan complete.',
-                style: SGText.display(22, color: p.text),
-              ),
-              if (meso == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SGButton.solid(
-                    label: 'New plan',
-                    color: p.accent,
-                    onTap: () => showSGSheet(
-                      context,
-                      isScrollControlled: true,
-                      maxHeightFraction: 0.75,
-                      child: const MesoSwitcher(),
-                    ),
-                  ),
-                )
-              else
-                SGButton.ghost(
-                  label: before ? 'First training day' : 'Last training day',
-                  color: p.accent,
-                  onTap: () => _nearestSession(meso, before: before),
+        body: NewAccountGate(
+          otherwise: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  meso == null
+                      ? 'No active plan.'
+                      : before
+                      ? 'Plan starts soon.'
+                      : 'Plan complete.',
+                  style: SGText.display(22, color: p.text),
                 ),
-            ],
+                if (meso == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SGButton.solid(
+                      label: 'New plan',
+                      color: p.accent,
+                      onTap: () => showSGSheet(
+                        context,
+                        isScrollControlled: true,
+                        maxHeightFraction: 0.75,
+                        child: const MesoSwitcher(),
+                      ),
+                    ),
+                  )
+                else
+                  SGButton.ghost(
+                    label: before ? 'First training day' : 'Last training day',
+                    color: p.accent,
+                    onTap: () => _nearestSession(meso, before: before),
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -395,7 +396,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                     nextTrainingDay: () => _nearestSession(
                       meso,
                       before: true,
-                      from: index + 1,
+                      from: daysIntoBlock(meso, pageKey) + 1,
                       fallback: false,
                     ),
                     restDeadline: ref.read(_restDeadlinesProvider)[pageKey],
@@ -788,7 +789,7 @@ class _DayView extends ConsumerWidget {
     final date = DateTime(
       meso.startDate.year,
       meso.startDate.month,
-      meso.startDate.day + dayKey.weekIdx * 7 + dayKey.dayIdx,
+      meso.startDate.day + daysIntoBlock(meso, dayKey),
     );
     return Row(
       children: [
