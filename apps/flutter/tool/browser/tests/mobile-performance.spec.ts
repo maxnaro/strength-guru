@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import type { Locator, Page } from '@playwright/test';
 import { test } from './fixtures';
 import { enableFlutterSemantics } from './helpers';
 
@@ -73,4 +74,89 @@ test('mobile frame gaps during week changes', async ({ page }) => {
     await sample.dispose();
     console.log('Week change', JSON.stringify({ week, gaps }));
   }
+});
+
+const percentile = (sorted: number[], share: number) =>
+  sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
+
+async function throttleCpu(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+}
+
+async function frameGaps(page: Page, target: Locator) {
+  const sample = await page.evaluateHandle(() => ({
+    result: new Promise<number[]>(resolve => {
+      window.addEventListener('pointerdown', () => {
+        const start = performance.now();
+        let last = start;
+        const gaps: number[] = [];
+        const tick = () => {
+          const now = performance.now();
+          gaps.push(now - last);
+          last = now;
+          if (now - start >= 800) resolve(gaps);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }, { once: true, capture: true });
+    }),
+  }));
+  await target.tap();
+  const gaps = await sample.evaluate(s => s.result);
+  await sample.dispose();
+  return gaps;
+}
+
+function report(moment: string, samples: number[][]) {
+  const gaps = samples.flat().sort((a, b) => a - b);
+  console.log('Frame gaps (ms)', JSON.stringify({
+    moment,
+    taps: samples.length,
+    frames: gaps.length,
+    median: +percentile(gaps, .5).toFixed(1),
+    p95: +percentile(gaps, .95).toFixed(1),
+    max: +gaps[gaps.length - 1].toFixed(1),
+    over50: gaps.filter(gap => gap > 50).length,
+    worstPerTap: samples.map(sample => Math.round(Math.max(...sample))),
+  }));
+}
+
+// Chromium only: CPU throttling uses the DevTools protocol.
+test('mobile frame gaps while logging and reviewing', async ({ page, browserName }) => {
+  test.skip(process.env.TEST_MOBILE_PERF !== '1' || browserName !== 'chromium', 'Opt-in Chromium timing run');
+  test.setTimeout(300_000);
+  await page.goto('/log?week=0&day=0');
+  await enableFlutterSemantics(page);
+  const log = page.getByRole('button', { name: /^Log set \d+$/ });
+  await log.waitFor();
+  await page.waitForTimeout(1200);
+  await throttleCpu(page);
+
+  const exercises: number[][] = [];
+  for (let i = 0; i < 8; i++) {
+    const other = page.getByRole('button', { name: /\d+ \/ \d+$/ }).first();
+    await other.scrollIntoViewIfNeeded();
+    exercises.push(await frameGaps(page, other));
+    await page.waitForTimeout(400);
+  }
+  report('change exercise', exercises);
+
+  const saves: number[][] = [];
+  for (let i = 0; i < 8; i++) {
+    await log.scrollIntoViewIfNeeded();
+    saves.push(await frameGaps(page, log));
+    await page.waitForTimeout(700);
+  }
+  report('save set', saves);
+
+  await page.getByRole('button', { name: 'Progress', exact: true }).click();
+  await page.getByRole('button', { name: /^Week 1\b/ }).waitFor();
+  await page.waitForTimeout(1500);
+  const weeks: number[][] = [];
+  for (const week of [2, 1, 2, 1, 2, 1, 2, 1]) {
+    weeks.push(await frameGaps(page, page.getByRole('button', { name: new RegExp('^Week ' + week + '(, deload)?$') })));
+    await page.waitForTimeout(400);
+  }
+  report('change week', weeks);
 });
