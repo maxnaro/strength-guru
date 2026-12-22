@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -8,14 +9,16 @@ abstract final class SGMotion {
   static const press = Duration(milliseconds: 55);
   static const release = Duration(milliseconds: 130);
   static const quick = Duration(milliseconds: 150);
+  static const settle = Duration(milliseconds: 200);
   static const scroll = Duration(milliseconds: 180);
   static const dayChange = Duration(milliseconds: 220);
   static const panel = Duration(milliseconds: 230);
   static const disclosure = Duration(milliseconds: 250);
   static const page = Duration(milliseconds: 280);
-  static const exerciseChange = Duration(milliseconds: 320);
-  static const progress = Duration(milliseconds: 400);
-  static const highlight = Duration(milliseconds: 640);
+  static const exerciseChange = Duration(milliseconds: 240);
+  static const progress = Duration(milliseconds: 240);
+  static const highlightHold = Duration(milliseconds: 450);
+  static const highlightFade = Duration(milliseconds: 150);
 
   static const curve = Curves.easeOutCubic;
 
@@ -256,11 +259,19 @@ class SGCueMotion extends StatefulWidget {
 }
 
 class _SGCueMotionState extends State<SGCueMotion>
-    with SingleTickerProviderStateMixin {
-  static const _drop = 8.0;
+    with TickerProviderStateMixin {
+  static const _drop = 6.0;
 
-  late final _controller = AnimationController(vsync: this, value: 1);
-  SGCue? _playing;
+  late final _settle = AnimationController(
+    vsync: this,
+    duration: SGMotion.settle,
+    value: 1,
+  );
+  late final _tint = AnimationController(
+    vsync: this,
+    duration: SGMotion.highlightFade,
+  );
+  Timer? _hold;
 
   @override
   void didChangeDependencies() {
@@ -278,42 +289,41 @@ class _SGCueMotionState extends State<SGCueMotion>
     final cue = widget.cue;
     if (MediaQuery.disableAnimationsOf(context)) {
       cue?._played = true;
-      _controller.value = 1;
+      _hold?.cancel();
+      _settle.value = 1;
+      _tint.value = 0;
       return;
     }
     if (cue == null || cue._played) return;
     cue._played = true;
-    _playing = cue;
-    _controller
-      ..duration = cue.highlights ? SGMotion.highlight : SGMotion.disclosure
-      ..forward(from: 0);
-  }
-
-  double get _offset {
-    if (_playing?.settles != true || _controller.isCompleted) return 0;
-    final settled =
-        _controller.value *
-        _controller.duration!.inMilliseconds /
-        SGMotion.disclosure.inMilliseconds;
-    return -_drop * (1 - SGMotion.curve.transform(settled.clamp(0.0, 1.0)));
+    if (cue.settles) _settle.forward(from: 0);
+    if (cue.highlights) {
+      _hold?.cancel();
+      _tint.value = 1;
+      _hold = Timer(SGMotion.highlightHold, _tint.reverse);
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _hold?.cancel();
+    _settle.dispose();
+    _tint.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    builder: (context, child) =>
-        Transform.translate(offset: Offset(0, _offset), child: child),
+    animation: _settle,
+    builder: (context, child) => Transform.translate(
+      offset: Offset(0, -_drop * (1 - SGMotion.curve.transform(_settle.value))),
+      child: child,
+    ),
     child: RepaintBoundary(
       child: CustomPaint(
         foregroundPainter: _HighlightPainter(
-          progress: _controller,
-          color: _playing?.highlights == true ? pal(context).accent : null,
+          strength: _tint,
+          color: pal(context).accent,
         ),
         child: widget.child,
       ),
@@ -322,31 +332,29 @@ class _SGCueMotionState extends State<SGCueMotion>
 }
 
 class _HighlightPainter extends CustomPainter {
-  _HighlightPainter({required this.progress, required this.color})
-    : super(repaint: color == null ? null : progress);
+  _HighlightPainter({required this.strength, required this.color})
+    : super(repaint: strength);
 
-  static const _strength = .2;
+  static const _opacity = .2;
 
-  final Animation<double> progress;
-  final Color? color;
+  final Animation<double> strength;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final alpha =
-        _strength * (1 - Curves.easeInCubic.transform(progress.value));
-    if (color == null || alpha == 0) return;
+    if (strength.value == 0) return;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Offset.zero & size,
         const Radius.circular(SGRadius.card),
       ),
-      Paint()..color = color!.withValues(alpha: alpha),
+      Paint()..color = color.withValues(alpha: _opacity * strength.value),
     );
   }
 
   @override
   bool shouldRepaint(_HighlightPainter old) =>
-      old.color != color || old.progress != progress;
+      old.color != color || old.strength != strength;
 }
 
 class SGShift extends StatefulWidget {
