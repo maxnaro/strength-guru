@@ -185,6 +185,7 @@ Future<bool?> showSGConfirmation(
       final p = pal(context);
       return AlertDialog(
         backgroundColor: p.surface,
+        scrollable: true,
         title: Text(title, style: SGText.display(20, color: p.text)),
         content: message == null
             ? null
