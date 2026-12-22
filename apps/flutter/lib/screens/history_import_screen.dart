@@ -251,14 +251,17 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
       heading(
         'WEIGHT UNIT IN THIS ${parsed.source.label.toUpperCase()} EXPORT',
       ),
-      SGChoiceRow<WeightUnit?>(
-        options: const [
-          (WeightUnit.kg, 'kg', 'kilograms'),
-          (WeightUnit.lb, 'lb', 'pounds'),
-        ],
-        value: _unit,
-        onChanged: (unit) => setState(() => _unit = unit),
-      ),
+      if (parsed.unit != null || parsed.needsUnit)
+        SGChoiceRow<WeightUnit?>(
+          options: const [
+            (WeightUnit.kg, 'kg', 'kilograms'),
+            (WeightUnit.lb, 'lb', 'pounds'),
+          ],
+          value: _unit,
+          onChanged: (unit) => setState(() => _unit = unit),
+        )
+      else
+        line('Each weighted row states its own unit.'),
       if (!ready) ...[
         SizedBox(height: gap),
         line(
@@ -297,9 +300,9 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
               line('${plan.days} training days'),
               line('${plan.sets} sets · ${plan.reps} reps'),
               line('${NumberFormat('#,##0.##').format(plan.volume)} kg volume'),
-              if (parsed.skipped.isNotEmpty)
+              if (plan.skipped > 0)
                 line(
-                  '${parsed.skipped.length} rows without reps skipped '
+                  '${plan.skipped} rows without reps skipped '
                   '(cardio or timed sets)',
                 ),
             ],
@@ -373,7 +376,10 @@ class _MatchSheet extends StatefulWidget {
 
 class _MatchSheetState extends State<_MatchSheet> {
   final _search = TextEditingController();
-  late String _group = widget.group;
+  late String _group = switch (MuscleGroupX.fromString(widget.group)) {
+    MuscleGroup.rest => MuscleGroup.other.name,
+    final group => group.name,
+  };
 
   @override
   void dispose() {

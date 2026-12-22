@@ -6,8 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/db/queries.dart';
+import 'package:strength_guru/models/history_import_data.dart';
+import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/history_import_screen.dart';
+import 'package:strength_guru/screens/log_screen.dart';
+import 'package:strength_guru/screens/meso_screen.dart';
 import 'package:strength_guru/services/block_records.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/app_shell.dart';
@@ -34,12 +38,15 @@ Future<void> tapText(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
-Future<AppDatabase> open(WidgetTester tester) async {
+Future<AppDatabase> open(
+  WidgetTester tester, {
+  String library = 'chest',
+}) async {
   await tester.binding.setSurfaceSize(const Size(393, 2000));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
-  await db.findOrCreateExerciseByName('Barbell Bench Press', 'chest');
+  await db.findOrCreateExerciseByName('Barbell Bench Press', library);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [dbProvider.overrideWithValue(db)],
@@ -114,5 +121,83 @@ void main() {
       setIndex: 1,
     );
     expect(previous!.reps, 5);
+  });
+
+  testWidgets('offers to change a match from an old muscle group', (
+    tester,
+  ) async {
+    final db = await open(tester, library: 'Legs');
+    await tapText(tester, 'Bench Press (Barbell)');
+    expect(find.text('Create new exercise'), findsOneWidget);
+    expect(await db.select(db.mesocycles).get(), isEmpty);
+  });
+
+  testWidgets('only history blocks leave the plan screens without a plan', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final current = await db.createMeso('Current');
+    await db.importHistory(
+      HistoryImportData(
+        source: HistorySource.hevy,
+        year: 2025,
+        startDate: DateTime(2024, 12, 30, 12),
+        exercises: const [HistoryExercise(title: 'Squat', name: 'Squat')],
+        workouts: [
+          HistoryWorkout(
+            start: '2025-04-01T10:00:00',
+            at: DateTime.utc(2025, 4, 1, 10),
+            sets: const [HistorySet(exercise: 0, ordinal: 0, reps: 5)],
+          ),
+        ],
+      ),
+    );
+    await db.deleteMeso(current.id);
+    for (final screen in [
+      MesoScreen(onOpenLog: (_) {}),
+      LogScreen(
+        route: WorkoutRoute(Uri(path: '/today')),
+        onNavigate: (_, {replace = false}) {},
+      ),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [dbProvider.overrideWithValue(db)],
+          child: AppShell(home: screen),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No active plan.'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a history block explains why its weeks cannot change', (
+    tester,
+  ) async {
+    final db = await open(tester);
+    await tapText(tester, 'pounds');
+    await tapText(tester, 'Import 3 sets');
+    final block = (await db.select(db.mesocycles).get()).single;
+    await db.activateMeso(block.id);
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: AppShell(home: MesoScreen(onOpenLog: (_) {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('+ Add week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ Add week'));
+    await tester.pumpAndSettle();
+    expect(find.text(historyDatesMessage), findsOneWidget);
+    expect((await db.getActiveMesocycle())!.numWeeks, block.numWeeks);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
   });
 }

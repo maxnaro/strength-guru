@@ -8,6 +8,7 @@ import 'weekly_review_screen.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
+import '../models/history_import_data.dart';
 import '../providers.dart';
 import '../seed/seeder.dart';
 import '../theme/groups.dart';
@@ -247,13 +248,15 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                     fullWidth: true,
                     onTap: () => widget.onOpenLog(null),
                   ),
-                  const SizedBox(height: 8),
-                  SGButton.ghost(
-                    label: '+ Add week',
-                    color: p.textDim,
-                    fullWidth: true,
-                    onTap: () => _addWeek(meso),
-                  ),
+                  if (!isHistoryBlock(meso.id)) ...[
+                    const SizedBox(height: 8),
+                    SGButton.ghost(
+                      label: '+ Add week',
+                      color: p.textDim,
+                      fullWidth: true,
+                      onTap: () => _addWeek(meso),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -414,7 +417,9 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
 
               return Dismissible(
                 key: ValueKey('week-$mesoId-$weekIdx-$numWeeks'),
-                direction: DismissDirection.endToStart,
+                direction: isHistoryBlock(mesoId)
+                    ? DismissDirection.none
+                    : DismissDirection.endToStart,
                 confirmDismiss: (_) async {
                   if (numWeeks <= 1 || _locallyDeletedWeeks.isNotEmpty) {
                     return false;
@@ -861,17 +866,18 @@ class _TimelineView extends ConsumerWidget {
                       const SizedBox(width: 8),
                       if (group != MuscleGroup.rest) SGGroupDot(group, size: 6),
                       const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Swap day plan',
-                        icon: Icon(
-                          Icons.swap_horiz,
-                          size: 16,
-                          color: p.textFaint,
+                      if (!isHistoryBlock(meso.id))
+                        IconButton(
+                          tooltip: 'Swap day plan',
+                          icon: Icon(
+                            Icons.swap_horiz,
+                            size: 16,
+                            color: p.textFaint,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              _showSwapPicker(context, ref, meso.id, dayIdx),
                         ),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () =>
-                            _showSwapPicker(context, ref, meso.id, dayIdx),
-                      ),
                       IconButton(
                         tooltip: 'Edit day plan',
                         icon: Icon(Icons.edit, size: 14, color: p.textFaint),
@@ -1305,14 +1311,16 @@ class _DayActionMenu extends ConsumerWidget {
           value: 'weekly-review',
           child: Text('Weekly review', style: SGText.body(14, color: p.text)),
         ),
-        PopupMenuItem(
-          value: 'dup',
-          child: Text('Duplicate to…', style: SGText.body(14, color: p.text)),
-        ),
-        PopupMenuItem(
-          value: 'clear',
-          child: Text('Clear day', style: SGText.body(14, color: p.accent)),
-        ),
+        if (!isHistoryBlock(meso.id)) ...[
+          PopupMenuItem(
+            value: 'dup',
+            child: Text('Duplicate to…', style: SGText.body(14, color: p.text)),
+          ),
+          PopupMenuItem(
+            value: 'clear',
+            child: Text('Clear day', style: SGText.body(14, color: p.accent)),
+          ),
+        ],
       ],
     );
   }
@@ -1464,11 +1472,12 @@ class _SettingsRow extends ConsumerWidget {
           icon: Icon(Icons.refresh, size: 16, color: p.textFaint),
           label: Text('Re-seed', style: SGText.body(13, color: p.textFaint)),
         ),
-        TextButton.icon(
-          onPressed: () => _setWeek(context, ref),
-          icon: Icon(Icons.calendar_today, size: 16, color: p.textFaint),
-          label: Text('Set week', style: SGText.body(13, color: p.textFaint)),
-        ),
+        if (!isHistoryBlock(meso.id))
+          TextButton.icon(
+            onPressed: () => _setWeek(context, ref),
+            icon: Icon(Icons.calendar_today, size: 16, color: p.textFaint),
+            label: Text('Set week', style: SGText.body(13, color: p.textFaint)),
+          ),
         TextButton.icon(
           onPressed: () => _wipe(context, ref),
           icon: Icon(Icons.delete_outline, size: 16, color: p.accent),
