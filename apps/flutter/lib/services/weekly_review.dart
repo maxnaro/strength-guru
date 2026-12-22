@@ -161,6 +161,9 @@ bool declinedTwice(List<ReviewSet> sets, int week, Set<int> deloads) {
       now < earlier * 0.97;
 }
 
+bool isPlateau(List<double> bests) =>
+    bests.reduce(math.max) <= bests.reduce(math.min) * 1.02;
+
 ReviewRecommendation? reviewExercise({
   required String slotId,
   required String name,
@@ -195,8 +198,7 @@ ReviewRecommendation? reviewExercise({
       earlier != null &&
       previous != null &&
       now != null &&
-      [earlier, previous, now].reduce(math.max) <=
-          [earlier, previous, now].reduce(math.min) * 1.02;
+      isPlateau([earlier, previous, now]);
   final progression =
       current != null &&
       current.reps.isNotEmpty &&

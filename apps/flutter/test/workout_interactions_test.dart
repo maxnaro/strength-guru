@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/providers.dart';
+import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
@@ -22,6 +23,8 @@ Future<void> showSet(
   SetEntry? savedEntry,
   SetEntry? previous,
   VoidCallback? cancel,
+  String? guidanceKey,
+  GuidanceDismissalStore? store,
   Future<void> Function(double?, int, int)? save,
 }) async {
   await tester.pumpWidget(
@@ -30,6 +33,16 @@ Future<void> showSet(
         suggestedSetProvider(
           const PrevSetKey('dips', 0),
         ).overrideWith((ref) => Stream.value(previous)),
+        exerciseHistoryProvider(
+          const PrevSetKey('dips', 0),
+        ).overrideWith((ref) => Stream.value(const [])),
+        guidanceDismissalStoreProvider.overrideWithValue(
+          store ??
+              GuidanceDismissalStore(
+                readValue: () async => null,
+                writeValue: (_) async {},
+              ),
+        ),
       ],
       child: MaterialApp(
         theme: brightness == null ? null : buildTheme(brightness),
@@ -52,6 +65,7 @@ Future<void> showSet(
                     targetRir: targetRir,
                     suggestedWeight: null,
                     initialEntry: savedEntry,
+                    guidanceKey: guidanceKey,
                     perHand: perHand,
                     onCancel: cancel,
                     group: MuscleGroup.chest,

@@ -734,6 +734,7 @@ class _DayView extends ConsumerWidget {
           numSets: setCounts[selected.slot.id]!,
           extraSets: extraSetsBySlotId[selected.slot.id] ?? 0,
           sessionId: sessionLog?.id,
+          day: dayKey,
           rest: restDeadline == null
               ? null
               : _RestTimer(
@@ -1359,6 +1360,7 @@ class _ExerciseCard extends ConsumerWidget {
   final int numSets;
   final int extraSets;
   final String? sessionId;
+  final DayKey day;
   final Widget? rest;
   final Future<void> Function(int, bool, int?, double?, int, int) onLogSet;
   final ValueChanged<int?> onActivate;
@@ -1380,6 +1382,7 @@ class _ExerciseCard extends ConsumerWidget {
     required this.numSets,
     required this.extraSets,
     required this.sessionId,
+    required this.day,
     required this.rest,
     required this.onLogSet,
     required this.onActivate,
@@ -1431,6 +1434,8 @@ class _ExerciseCard extends ConsumerWidget {
                 ref.watch(targetGuidanceProvider).value == true,
             exerciseId: exercise.id,
             sessionId: sessionId,
+            guidanceKey:
+                '${day.mesoId}:${day.weekIdx}:${day.dayIdx}:${item.slot.id}',
             targetReps: _targetAt(target?.reps, index, 10),
             targetRir: _targetAt(target?.rir, index, 2),
             suggestedWeight: ref

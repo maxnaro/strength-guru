@@ -8,6 +8,7 @@ import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
+import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
 
@@ -58,6 +59,62 @@ Future<DayKey> seedWorkout(AppDatabase db) async {
 }
 
 void main() {
+  testWidgets('dismissing guidance and logging leave the week target alone', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    Future<String> targets() async =>
+        '${await db.getWeekTargets(day.mesoId, day.weekIdx)}';
+    final planned = await targets();
+    var dismissed = <String>[];
+    var route = WorkoutRoute(WorkoutRoute.session(day));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          guidanceDismissalStoreProvider.overrideWithValue(
+            GuidanceDismissalStore(
+              readValue: () async => dismissed,
+              writeValue: (value) async => dismissed = value,
+            ),
+          ),
+        ],
+        child: AppShell(
+          home: StatefulBuilder(
+            builder: (context, setState) => LogScreen(
+              route: route,
+              onNavigate: (uri, {replace = false}) {
+                setState(() => route = WorkoutRoute(uri));
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Dismiss');
+    expect(dismissed.single, startsWith('${day.mesoId}:1:0:'));
+    expect(await targets(), planned);
+    await tap('DB row');
+    await tap('DB press');
+    expect(find.text('Show suggestion'), findsOneWidget);
+    await tap('Log set 1');
+    expect(await targets(), planned);
+    await tap('Skip');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('switching exercises restores the draft and cancelling an edit '
       'preserves the logged set and target', (tester) async {
     await tester.binding.setSurfaceSize(const Size(393, 1100));
