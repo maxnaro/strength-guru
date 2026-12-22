@@ -8,6 +8,7 @@ import 'package:shelf/shelf.dart';
 import 'package:strength_guru_core/data/starter_plans.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
+import 'package:strength_guru_core/models/history_import_data.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 import 'package:strength_guru_core/sync/client.dart';
 import 'package:strength_guru_core/sync/deload.dart';
@@ -467,4 +468,59 @@ void main() {
       );
     },
   );
+
+  test('history import syncs once and the server validates it', () async {
+    final client = await device();
+    final active = (await server.getActiveMesocycle())!;
+    final data = HistoryImportData(
+      source: HistorySource.hevy,
+      year: 2025,
+      startDate: DateTime.utc(2024, 12, 30, 12),
+      exercises: const [HistoryExercise(title: 'Zercher', name: 'Zercher')],
+      workouts: [
+        HistoryWorkout(
+          start: '2025-03-28T17:29:00',
+          at: DateTime.utc(2025, 3, 28, 17, 29),
+          sets: const [
+            HistorySet(exercise: 0, ordinal: 0, weight: 60, reps: 5),
+          ],
+        ),
+      ],
+    );
+    loseAcknowledgement = true;
+    await expectLater(
+      client.db.importHistory(data),
+      throwsA(isA<SocketException>()),
+    );
+    await client.synchronize();
+    expect(await client.db.importHistory(data), 0);
+    expect(await server.select(server.setEntries).get(), hasLength(1));
+    expect(await client.db.select(client.db.setEntries).get(), hasLength(1));
+    expect((await server.getActiveMesocycle())!.id, active.id);
+
+    Future<void> send(Map<String, dynamic> payload) async => store.command({
+      'operationId': 'invalid-history',
+      'epoch': await readMeta(server, 'epoch'),
+      'type': 'importHistory',
+      'payload': {'data': payload},
+      'expectedRevision': await revisionFor(server, 'program'),
+    });
+    for (final invalid in [
+      {...data.toJson(), 'year': 2024},
+      {...data.toJson(), 'source': 'other'},
+      {...data.toJson(), 'workouts': 'none'},
+    ]) {
+      await expectLater(
+        send(invalid),
+        throwsA(
+          isA<ProtocolException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_history',
+          ),
+        ),
+      );
+    }
+    expect(await server.select(server.setEntries).get(), hasLength(1));
+  });
 }

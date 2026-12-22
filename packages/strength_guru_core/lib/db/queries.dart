@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:drift/drift.dart';
+import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
 import '../util/ids.dart';
 import 'package:uuid/uuid.dart';
@@ -1248,6 +1250,228 @@ extension MesoImportQueries on AppDatabase {
     });
 
     return (select(mesocycles)..where((t) => t.id.equals(mesoId))).getSingle();
+  }
+}
+
+// ── History import ────────────────────────────────────────────────────────────
+
+extension HistoryImportQueries on AppDatabase {
+  /// Adds the sets that have not been imported before and returns their count.
+  /// Imported sets are never rewritten, and deleted ones stay deleted for as
+  /// long as their history block exists.
+  Future<int> importHistory(HistoryImportData data) async {
+    data.validate();
+    if (hasDispatcher)
+      return dispatch<int>('importHistory', {
+        'data': data.toJson(),
+      }, (v) => (v as num).toInt());
+    return transaction(() => _HistoryWriter(this, data).write());
+  }
+}
+
+class _HistoryWriter {
+  _HistoryWriter(this.db, this.data)
+    : mesoId = _historyId(['block', data.source.name, data.year]);
+
+  final AppDatabase db;
+  final HistoryImportData data;
+  final String mesoId;
+  final _slots = <int, ExerciseSlot>{};
+
+  static String _historyId(List<Object> parts) => const Uuid().v5(
+    '6ba7b811-9dad-11d1-80b4-00c04fd430c8',
+    'strength-guru/history/${jsonEncode(parts)}',
+  );
+
+  String get _memoryPrefix => 'history-import:$mesoId:';
+
+  Future<int> write() async {
+    var block = await (db.select(
+      db.mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingleOrNull();
+    block ??= await _createBlock();
+    var numWeeks = block.numWeeks;
+    var added = 0;
+    for (final workout in data.workouts) {
+      final count = await _writeWorkout(workout);
+      added += count;
+      final weeks = historyWeek(workout.start) + 1;
+      if (count > 0 && weeks > numWeeks) numWeeks = weeks;
+    }
+    if (numWeeks != block.numWeeks) {
+      await (db.update(db.mesocycles)..where((t) => t.id.equals(mesoId))).write(
+        MesocyclesCompanion(numWeeks: Value(numWeeks)),
+      );
+    }
+    return added;
+  }
+
+  Future<Mesocycle> _createBlock() async {
+    await _removeLeftovers();
+    await db
+        .into(db.mesocycles)
+        .insert(
+          MesocyclesCompanion.insert(
+            id: mesoId,
+            name: '${data.source.label} history ${data.year}',
+            startDate: data.startDate,
+            isActive: const Value(false),
+            numWeeks: const Value(1),
+          ),
+        );
+    return (db.select(
+      db.mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+  }
+
+  /// Databases without foreign keys keep a deleted block's rows.
+  Future<void> _removeLeftovers() async {
+    final sessions = db.selectOnly(db.sessionLogs)
+      ..addColumns([db.sessionLogs.id])
+      ..where(db.sessionLogs.mesocycleId.equals(mesoId));
+    await (db.delete(
+      db.setEntries,
+    )..where((t) => t.sessionId.isInQuery(sessions))).go();
+    await (db.delete(
+      db.sessionLogs,
+    )..where((t) => t.mesocycleId.equals(mesoId))).go();
+    await (db.delete(
+      db.exerciseSlots,
+    )..where((t) => t.mesocycleId.equals(mesoId))).go();
+    await (db.delete(
+      db.settings,
+    )..where((t) => t.key.like('$_memoryPrefix%'))).go();
+  }
+
+  Future<int> _writeWorkout(HistoryWorkout workout) async {
+    var added = 0;
+    final memories = <String, Set<int>>{};
+    SessionLog? session;
+    for (final set in workout.sets) {
+      final title = data.exercises[set.exercise].title;
+      final origin = [data.source.name, workout.start, title];
+      final key = '$_memoryPrefix${_historyId(origin)}';
+      final imported = memories[key] ??=
+          (await db.getSetting(key))?.split(',').map(int.parse).toSet() ??
+          <int>{};
+      if (!imported.add(set.ordinal)) continue;
+      await db.setSetting(key, imported.join(','));
+      final id = _historyId([...origin, set.ordinal]);
+      final existing = await (db.select(
+        db.setEntries,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (existing != null) continue;
+      session ??= await _session(workout);
+      final slot = _slots[set.exercise] ??= await _slot(
+        data.exercises[set.exercise],
+      );
+      await db
+          .into(db.setEntries)
+          .insert(
+            SetEntriesCompanion.insert(
+              id: id,
+              sessionId: session.id,
+              exerciseId: slot.exerciseId,
+              slotId: Value(slot.id),
+              setIndex: await _nextSetIndex(session.id, slot.exerciseId),
+              weight: Value(set.weight),
+              reps: Value(set.reps),
+              rir: Value(set.rir),
+              done: const Value(true),
+              loggedAt: Value(workout.at),
+            ),
+          );
+      added++;
+    }
+    return added;
+  }
+
+  Future<SessionLog> _session(HistoryWorkout workout) async {
+    final day = historyDate(workout.start);
+    final week = historyWeek(workout.start);
+    final dayIdx = day.weekday - DateTime.monday;
+    final id = _historyId([
+      'session',
+      data.source.name,
+      workout.start.substring(0, 10),
+    ]);
+    final existing =
+        await (db.select(
+          db.sessionLogs,
+        )..where((t) => t.id.equals(id))).getSingleOrNull() ??
+        await db.getSessionLog(mesoId, week, dayIdx);
+    if (existing != null) return existing;
+    await db
+        .into(db.sessionLogs)
+        .insert(
+          SessionLogsCompanion.insert(
+            id: id,
+            mesocycleId: mesoId,
+            weekIdx: week,
+            dayIdx: dayIdx,
+            startedAt: Value(workout.at),
+          ),
+        );
+    return (db.select(
+      db.sessionLogs,
+    )..where((t) => t.id.equals(id))).getSingle();
+  }
+
+  Future<ExerciseSlot> _slot(HistoryExercise choice) async {
+    final exerciseId = await _exerciseId(choice);
+    final query = db.select(db.exerciseSlots)
+      ..where(
+        (t) => t.mesocycleId.equals(mesoId) & t.exerciseId.equals(exerciseId),
+      )
+      ..limit(1);
+    final existing = await query.getSingleOrNull();
+    if (existing != null) return existing;
+    await db
+        .into(db.exerciseSlots)
+        .insert(
+          ExerciseSlotsCompanion.insert(
+            id: _historyId(['slot', mesoId, exerciseId]),
+            mesocycleId: mesoId,
+            exerciseId: exerciseId,
+          ),
+        );
+    return query.getSingle();
+  }
+
+  Future<String> _exerciseId(HistoryExercise choice) async {
+    final id = choice.id;
+    final query = db.select(db.exercises)
+      ..where((t) => id == null ? t.name.equals(choice.name) : t.id.equals(id))
+      ..limit(1);
+    final existing = await query.getSingleOrNull();
+    if (existing != null) return existing.id;
+    if (id != null) {
+      throw FormatException('"${choice.name}" no longer exists.');
+    }
+    final created = newId();
+    await db
+        .into(db.exercises)
+        .insert(
+          ExercisesCompanion.insert(
+            id: created,
+            name: choice.name,
+            group: choice.group,
+          ),
+        );
+    return created;
+  }
+
+  Future<int> _nextSetIndex(String sessionId, String exerciseId) async {
+    final highest = db.setEntries.setIndex.max();
+    final row =
+        await (db.selectOnly(db.setEntries)
+              ..addColumns([highest])
+              ..where(
+                db.setEntries.sessionId.equals(sessionId) &
+                    db.setEntries.exerciseId.equals(exerciseId),
+              ))
+            .getSingle();
+    return (row.read(highest) ?? -1) + 1;
   }
 }
 

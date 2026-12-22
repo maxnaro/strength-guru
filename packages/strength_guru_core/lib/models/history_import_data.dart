@@ -1,0 +1,217 @@
+import '../theme/groups.dart';
+
+enum HistorySource {
+  hevy('Hevy'),
+  strong('Strong');
+
+  const HistorySource(this.label);
+  final String label;
+}
+
+const historyMaxWeight = 2000;
+const historyMaxReps = 999;
+const historyMaxRir = 10;
+const historyMaxWeek = 104;
+
+final _wallTime = RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$');
+
+DateTime historyDate(String start) =>
+    DateTime.parse('${start.substring(0, 10)}T00:00:00Z');
+
+DateTime historyMonday(int year) {
+  final newYear = DateTime.utc(year);
+  return DateTime.utc(year, 1, 1 - (newYear.weekday - DateTime.monday));
+}
+
+int historyWeek(String start) =>
+    historyDate(
+      start,
+    ).difference(historyMonday(historyDate(start).year)).inDays ~/
+    7;
+
+class HistoryExercise {
+  const HistoryExercise({
+    required this.title,
+    required this.name,
+    this.id,
+    this.group = 'other',
+  });
+
+  final String title;
+  final String name;
+  final String? id;
+  final String group;
+
+  factory HistoryExercise.fromJson(Map<String, dynamic> json) =>
+      HistoryExercise(
+        title: json['title'] as String,
+        name: json['name'] as String,
+        id: json['id'] as String?,
+        group: json['group'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'name': name,
+    if (id != null) 'id': id,
+    'group': group,
+  };
+}
+
+class HistorySet {
+  const HistorySet({
+    required this.exercise,
+    required this.ordinal,
+    required this.reps,
+    this.weight,
+    this.rir,
+  });
+
+  final int exercise;
+  final int ordinal;
+  final int reps;
+  final double? weight;
+  final int? rir;
+
+  factory HistorySet.fromJson(List<dynamic> json) => HistorySet(
+    exercise: json[0] as int,
+    ordinal: json[1] as int,
+    weight: (json[2] as num?)?.toDouble(),
+    reps: json[3] as int,
+    rir: json[4] as int?,
+  );
+
+  List<dynamic> toJson() => [exercise, ordinal, weight, reps, rir];
+}
+
+class HistoryWorkout {
+  const HistoryWorkout({
+    required this.start,
+    required this.at,
+    required this.sets,
+  });
+
+  /// Wall-clock time as written in the export, so identity is time zone free.
+  final String start;
+  final DateTime at;
+  final List<HistorySet> sets;
+
+  factory HistoryWorkout.fromJson(Map<String, dynamic> json) => HistoryWorkout(
+    start: json['start'] as String,
+    at: DateTime.parse(json['at'] as String),
+    sets: [
+      for (final set in json['sets'] as List)
+        HistorySet.fromJson(set as List<dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'start': start,
+    'at': at.toUtc().toIso8601String(),
+    'sets': [for (final set in sets) set.toJson()],
+  };
+}
+
+class HistoryImportData {
+  const HistoryImportData({
+    required this.source,
+    required this.year,
+    required this.startDate,
+    required this.exercises,
+    required this.workouts,
+  });
+
+  final HistorySource source;
+  final int year;
+
+  /// Local noon of the first Monday, so the date survives time zone changes.
+  final DateTime startDate;
+  final List<HistoryExercise> exercises;
+  final List<HistoryWorkout> workouts;
+
+  factory HistoryImportData.fromJson(Map<String, dynamic> json) {
+    try {
+      return HistoryImportData(
+        source: HistorySource.values.byName(json['source'] as String),
+        year: json['year'] as int,
+        startDate: DateTime.parse(json['startDate'] as String),
+        exercises: [
+          for (final exercise in json['exercises'] as List)
+            HistoryExercise.fromJson(
+              Map<String, dynamic>.from(exercise as Map),
+            ),
+        ],
+        workouts: [
+          for (final workout in json['workouts'] as List)
+            HistoryWorkout.fromJson(Map<String, dynamic>.from(workout as Map)),
+        ],
+      );
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('The history import is malformed.');
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+    'source': source.name,
+    'year': year,
+    'startDate': startDate.toUtc().toIso8601String(),
+    'exercises': [for (final exercise in exercises) exercise.toJson()],
+    'workouts': [for (final workout in workouts) workout.toJson()],
+  };
+
+  void validate() {
+    void check(bool valid, String message) {
+      if (!valid) throw FormatException(message);
+    }
+
+    check(year >= 1970 && year <= 2100, 'Invalid year.');
+    check(
+      startDate.difference(historyMonday(year)).abs() <=
+          const Duration(hours: 36),
+      'Invalid start date.',
+    );
+    final groups = {
+      for (final group in MuscleGroup.values)
+        if (group != MuscleGroup.rest) group.name,
+    };
+    for (final exercise in exercises) {
+      check(
+        exercise.title.trim().isNotEmpty &&
+            exercise.name.trim().isNotEmpty &&
+            exercise.name.length <= 200 &&
+            groups.contains(exercise.group),
+        'Invalid exercise.',
+      );
+    }
+    for (final workout in workouts) {
+      check(
+        _wallTime.hasMatch(workout.start) &&
+            historyDate(
+              workout.start,
+            ).toIso8601String().startsWith(workout.start.substring(0, 10)) &&
+            historyDate(workout.start).year == year &&
+            historyWeek(workout.start) <= historyMaxWeek,
+        'Invalid workout date.',
+      );
+      for (final set in workout.sets) {
+        final weight = set.weight;
+        final rir = set.rir;
+        check(
+          set.exercise >= 0 &&
+              set.exercise < exercises.length &&
+              set.ordinal >= 0 &&
+              (weight == null ||
+                  weight.isFinite &&
+                      weight >= 0 &&
+                      weight <= historyMaxWeight) &&
+              set.reps >= 0 &&
+              set.reps <= historyMaxReps &&
+              (rir == null || rir >= 0 && rir <= historyMaxRir),
+          'Invalid set values.',
+        );
+      }
+    }
+  }
+}
