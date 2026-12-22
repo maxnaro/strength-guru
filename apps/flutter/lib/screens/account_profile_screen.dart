@@ -12,6 +12,7 @@ import '../widgets/about_sheet.dart';
 import '../widgets/ai_jobs_sheet.dart';
 import '../widgets/sync_status.dart';
 import '../widgets/brand_mark.dart';
+import 'history_import_screen.dart';
 
 class AccountProfileScreen extends ConsumerStatefulWidget {
   const AccountProfileScreen({
@@ -124,6 +125,16 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               ),
               const SizedBox(height: 24),
             ],
+            _heading('DATA', p.textFaint),
+            SGListItem(
+              title: 'Import workout history',
+              subtitle: 'Hevy or Strong CSV export',
+              trailing: Icon(Icons.chevron_right, color: p.textDim),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const HistoryImportScreen()),
+              ),
+            ),
+            const SizedBox(height: 24),
             if (sync != null) ...[
               _heading('ACCOUNT', p.textFaint),
               SGListItem(
