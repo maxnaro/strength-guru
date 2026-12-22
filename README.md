@@ -22,6 +22,7 @@ Strength Guru is a private, self-hosted strength tracker for desktop and mobile.
 - Open **Swap exercise** for up to three alternatives. The app infers movements and equipment from exercise names. Check each suggestion against your equipment and limitations.
 - Open **Validate training volume** from **Plan** to see the share of weekly muscle group checks within the selected range. Deloads and specialized blocks can lower this percentage.
 - Open **Progress** or choose **Weekly review** from a day’s menu in **Plan**. Compare planned and logged sets, then accept, edit, or dismiss suggestions for the next week. The browser needs a connection to save decisions. The optional AI explanation sends the summary, including flagged exercise names, to your configured inference service.
+- See [Training metrics](docs/training-metrics.md) for how sets, adherence, estimated 1RM and records are calculated.
 
 ## Workflow demo
 
