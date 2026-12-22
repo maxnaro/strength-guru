@@ -65,16 +65,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New plan'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Starter plans'));
     await tester.pumpAndSettle();
 
-    final plan = starterPlans.first;
+    final plan = starterPlans.firstWhere(
+      (plan) => plan.goal == StarterGoal.mix && plan.daysPerWeek == 3,
+    );
     await tester.tap(find.text(plan.name));
     await tester.pumpAndSettle();
     expect(find.text('Weekly sets per muscle'), findsOneWidget);
-    expect(find.text('Deload: week 5'), findsOneWidget);
+    expect(
+      find.text(
+        'Deload: week ${plan.build().deloadWeeks.map((w) => w + 1).join(', ')}',
+      ),
+      findsOneWidget,
+    );
     expect(find.text(plan.progression), findsOneWidget);
     expect(await db.getActiveMesocycle(), isNull);
 
@@ -82,7 +87,7 @@ void main() {
     await tester.pumpAndSettle();
     final meso = (await db.getActiveMesocycle())!;
     expect(meso.name, plan.name);
-    expect(meso.deloadWeeks, '4');
+    expect(meso.deloadWeeks, plan.build().deloadWeeks.join(','));
     final data = plan.build();
     final first = firstSessionDay(
       meso.id,

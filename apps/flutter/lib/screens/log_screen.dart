@@ -24,6 +24,7 @@ import '../widgets/set_row_done.dart';
 import '../widgets/set_row_inactive.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/welcome_view.dart';
 
 final _setDraftsProvider = Provider(
   (_) => <DayKey, Map<(String, int), SetInput>>{},
@@ -261,39 +262,41 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       final before = meso != null && DateTime.now().isBefore(meso.startDate);
       return Scaffold(
         backgroundColor: p.bg,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                meso == null
-                    ? 'No active plan.'
-                    : before
-                    ? 'Plan starts soon.'
-                    : 'Plan complete.',
-                style: SGText.display(22, color: p.text),
-              ),
-              if (meso == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SGButton.solid(
-                    label: 'New plan',
-                    color: p.accent,
-                    onTap: () => showSGSheet(
-                      context,
-                      isScrollControlled: true,
-                      maxHeightFraction: 0.75,
-                      child: const MesoSwitcher(),
-                    ),
-                  ),
-                )
-              else
-                SGButton.ghost(
-                  label: before ? 'First training day' : 'Last training day',
-                  color: p.accent,
-                  onTap: () => _nearestSession(meso, before: before),
+        body: NewAccountGate(
+          otherwise: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  meso == null
+                      ? 'No active plan.'
+                      : before
+                      ? 'Plan starts soon.'
+                      : 'Plan complete.',
+                  style: SGText.display(22, color: p.text),
                 ),
-            ],
+                if (meso == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SGButton.solid(
+                      label: 'New plan',
+                      color: p.accent,
+                      onTap: () => showSGSheet(
+                        context,
+                        isScrollControlled: true,
+                        maxHeightFraction: 0.75,
+                        child: const MesoSwitcher(),
+                      ),
+                    ),
+                  )
+                else
+                  SGButton.ghost(
+                    label: before ? 'First training day' : 'Last training day',
+                    color: p.accent,
+                    onTap: () => _nearestSession(meso, before: before),
+                  ),
+              ],
+            ),
           ),
         ),
       );

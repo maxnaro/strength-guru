@@ -33,12 +33,14 @@ class SGListItem extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.enabled = true,
   });
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +55,13 @@ class SGListItem extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                Text(title, style: SGText.display(16, color: p.text)),
+                Text(
+                  title,
+                  style: SGText.display(
+                    16,
+                    color: enabled ? p.text : p.textDim,
+                  ),
+                ),
                 if (subtitle case final detail?)
                   Text(detail, style: SGText.body(14, color: p.textDim)),
               ],

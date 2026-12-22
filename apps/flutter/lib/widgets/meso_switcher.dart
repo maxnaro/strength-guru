@@ -17,17 +17,20 @@ import '../screens/starter_plans_screen.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_list.dart';
 import '../theme/sg_atoms.dart';
+import 'ai_plan_option.dart';
 import 'brand_mark.dart';
 
 class MesoSwitcher extends ConsumerStatefulWidget {
-  const MesoSwitcher({super.key});
+  const MesoSwitcher({super.key, this.creating = false});
+
+  final bool creating;
 
   @override
   ConsumerState<MesoSwitcher> createState() => _MesoSwitcherState();
 }
 
 class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
-  bool _creating = false;
+  late bool _creating = widget.creating;
   final _nameController = TextEditingController();
 
   @override
@@ -92,17 +95,17 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
           onTap: () => setState(() => _creating = true),
         ),
         const SizedBox(height: 8),
-        SGListItem(
+        AiPlanOption(
           title: 'Programme CSV',
           subtitle: 'Import a spreadsheet',
-          trailing: Icon(Icons.upload_file_outlined, color: p.textDim),
+          icon: Icons.upload_file_outlined,
           onTap: _handleImportCsv,
         ),
         const SizedBox(height: 8),
-        SGListItem(
+        AiPlanOption(
           title: 'Describe a plan',
           subtitle: 'Review an AI draft before saving',
-          trailing: Icon(Icons.auto_awesome_outlined, color: p.textDim),
+          icon: Icons.auto_awesome_outlined,
           onTap: _handleGenerate,
         ),
         const SizedBox(height: 8),
@@ -190,31 +193,8 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
   }
 
   Future<void> _handleImportCsv() async {
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['csv'],
-      withData: true,
-    );
-    if (result == null || !mounted) return;
-
-    final file = result.files.single;
-    String csvContent;
-
-    try {
-      final bytes = file.bytes;
-      if (bytes == null) return;
-
-      try {
-        csvContent = utf8.decode(bytes);
-      } catch (_) {
-        csvContent = latin1.decode(bytes);
-      }
-    } catch (e) {
-      debugPrint('Error reading CSV: $e');
-      return;
-    }
-
-    if (!mounted) return;
+    final csvContent = await pickProgramCsv();
+    if (csvContent == null || !mounted) return;
     final nav = Navigator.of(context);
     nav.pop();
     nav.push(
@@ -222,6 +202,29 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
         builder: (_) => MesoImportScreen(csvContent: csvContent),
       ),
     );
+  }
+}
+
+Future<String?> pickProgramCsv() async {
+  final result = await FilePicker.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['csv'],
+    withData: true,
+  );
+  if (result == null) return null;
+
+  try {
+    final bytes = result.files.single.bytes;
+    if (bytes == null) return null;
+
+    try {
+      return utf8.decode(bytes);
+    } catch (_) {
+      return latin1.decode(bytes);
+    }
+  } catch (e) {
+    debugPrint('Error reading CSV: $e');
+    return null;
   }
 }
 
