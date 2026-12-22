@@ -213,6 +213,9 @@ class SyncClient {
     await refreshStatus();
     await synchronize();
     final result = await readMeta(db, 'result:${body['operationId']}');
+    if (result == null && previewCommands.contains(type)) {
+      await _throwRefusal(body['operationId'] as String);
+    }
     if (result == null)
       throw const ProtocolException(
         'pending_changes',
@@ -222,6 +225,19 @@ class SyncClient {
       'result:${body['operationId']}',
     ]);
     return jsonDecode(result);
+  }
+
+  Future<void> _throwRefusal(String id) async {
+    final refused = await db
+        .customSelect(
+          "SELECT error FROM sg_outbox WHERE id = ? AND state = 'conflict'",
+          variables: [Variable(id)],
+        )
+        .getSingleOrNull();
+    if (refused == null) return;
+    await db.customStatement('DELETE FROM sg_outbox WHERE id = ?', [id]);
+    await refreshStatus();
+    throw ProtocolException('refused', refused.read<String>('error'), 409);
   }
 
   Future<void> synchronize({bool afterCurrent = false}) {

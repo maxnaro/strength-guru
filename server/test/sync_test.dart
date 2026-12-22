@@ -10,6 +10,7 @@ import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 import 'package:strength_guru_core/sync/client.dart';
+import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:strength_guru_server/application.dart';
@@ -225,6 +226,67 @@ void main() {
       (await client.db.exportMesoToImportData(meso.id)).deloadWeeks,
       plan.deloadWeeks,
     );
+  });
+
+  test('a deload is accepted and undone through sync commands', () async {
+    final client = await device();
+    final meso = await server.createMeso('Deload');
+    final exercise = await server.findOrCreateExerciseByName('Squat', 'quads');
+    final slot = await server.findOrCreateExerciseSlot(meso.id, exercise.id);
+    await server.setDayOverride(meso.id, -1, 0, [slot.id]);
+    await server.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: slot.id,
+      reps: [8, 8, 8],
+      rir: [2, 2, 2],
+    );
+    await client.synchronize();
+    final accept = deloadPayload(meso.id, 1, [
+      (
+        slotId: slot.id,
+        expectedReps: [8, 8, 8],
+        expectedRir: [2, 2, 2],
+        reps: [8, 8],
+        rir: [4, 4],
+      ),
+    ]);
+    Future<List<Object?>> state() async {
+      final block = await (client.db.select(
+        client.db.mesocycles,
+      )..where((table) => table.id.equals(meso.id))).getSingle();
+      final target = await client.db.getWeekTarget(meso.id, 1, slot.id);
+      return [block.deloadWeeks, target!.reps, target.rir];
+    }
+
+    await client.db.dispatch<void>('acceptDeload', accept);
+    await client.synchronize();
+    expect(await state(), [
+      '1',
+      [8, 8],
+      [4, 4],
+    ]);
+    await expectLater(
+      client.db.dispatch<void>('acceptDeload', accept),
+      throwsA(
+        isA<ProtocolException>().having(
+          (e) => e.message,
+          'message',
+          'Week 2 has changed. Reopen the review.',
+        ),
+      ),
+    );
+    expect(client.conflicts, 0);
+    await client.db.dispatch<void>('undoDeload', {
+      'mesoId': meso.id,
+      'weekIdx': 1,
+    });
+    await client.synchronize();
+    expect(await state(), [
+      '',
+      [8, 8, 8],
+      [2, 2, 2],
+    ]);
   });
 
   test('sync compresses a large response when requested', () async {
