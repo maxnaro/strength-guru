@@ -340,4 +340,22 @@ void main() {
     expect(route().day(day.mesoId, 2, null)?.dayIdx, 1);
     await disposeLogger(tester);
   });
+
+  for (final size in const [Size(393, 852), Size(1280, 800)]) {
+    testWidgets('the workout screen has no theme toggle at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final day = await seedWorkout(db);
+      await pumpLogger(tester, db, day);
+
+      expect(find.byType(ThemePicker), findsNothing);
+      expect(find.byTooltip('Switch to light theme'), findsNothing);
+      expect(find.byTooltip('Switch to dark theme'), findsNothing);
+      await disposeLogger(tester);
+    });
+  }
 }

@@ -12,7 +12,6 @@ import '../db/queries.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
-import '../theme/app_shell.dart';
 import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
@@ -1215,9 +1214,6 @@ class _SessionHeader extends StatelessWidget {
         ),
         if (count != null)
           Text(count!, style: SGText.body(12, color: p.textDim)),
-        const SizedBox(width: 8),
-        if (MediaQuery.sizeOf(context).width < 900)
-          const ThemePicker(compact: true),
       ],
     );
   }
