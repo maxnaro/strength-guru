@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/models/history_import_data.dart';
 import 'package:strength_guru_core/services/history_import.dart';
+import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:test/test.dart';
 
 import 'history_fixtures.dart';
@@ -106,7 +108,10 @@ void main() {
     expect(parsed.errors[0].reason, 'Unrecognised date "02/04/2025".');
     expect(parsed.errors[2].reason, 'Expected 12 columns, found 13.');
     expect(parsed.errors[3].reason, 'Invalid weight "62,5".');
-    expect(parsed.errors.last.reason, 'A quoted field is never closed.');
+    expect(
+      parsed.errors.last.reason,
+      'A quoted field is never closed, so lines 10 to 10 were not read.',
+    );
     final result = planHistory(
       parsed,
       unit: WeightUnit.kg,
@@ -261,7 +266,7 @@ void main() {
             'start': '2025-03-28T10:00:00',
             'at': '2025-03-28T10:00:00Z',
             'sets': [
-              [0, 0, 2001, 5, null],
+              [0, 0, 2001, 5, null, 2001, null, false],
             ],
           },
         ],
@@ -269,5 +274,240 @@ void main() {
       await expectLater(db.importHistory(bad), throwsFormatException);
       expect(await db.select(db.mesocycles).get(), isEmpty);
     });
+
+    String squat(
+      String order,
+      String weight,
+      String reps, {
+      String day = '01',
+    }) => '2025-04-$day 10:00:00,Day,1m,Squat,$order,$weight,$reps,0,0,,,';
+    String export(List<String> rows) => [strongHeader, ...rows].join('\n');
+    Future<int> squats(String csv, {WeightUnit unit = WeightUnit.kg}) async {
+      var added = 0;
+      for (final batch in plan(csv, unit: unit, warmups: true).batches) {
+        added += await db.importHistory(batch);
+      }
+      return added;
+    }
+
+    Future<List<(double?, int?)>> logged() async => [
+      for (final set in await (db.select(
+        db.setEntries,
+      )..orderBy([(t) => OrderingTerm.asc(t.setIndex)])).get())
+        (set.weight, set.reps),
+    ];
+
+    test('imports a corrected row that was rejected before', () async {
+      await squats(
+        export([
+          squat('1', '60', '10'),
+          squat('2', '70', 'eight'),
+          squat('3', '80', '6'),
+        ]),
+      );
+      expect(
+        await squats(
+          export([
+            squat('1', '60', '10'),
+            squat('2', '70', '8'),
+            squat('3', '80', '6'),
+          ]),
+        ),
+        1,
+      );
+      expect(await logged(), [(60.0, 10), (80.0, 6), (70.0, 8)]);
+    });
+
+    test('imports a set inserted in the middle of an exercise', () async {
+      await squats(export([squat('1', '60', '10'), squat('2', '80', '6')]));
+      expect(
+        await squats(
+          export([
+            squat('1', '60', '10'),
+            squat('2', '70', '8'),
+            squat('3', '80', '6'),
+          ]),
+        ),
+        1,
+      );
+      expect(await logged(), [(60.0, 10), (80.0, 6), (70.0, 8)]);
+    });
+
+    test('keeps the first version of a set edited in the source app', () async {
+      await squats(export([squat('1', '60', '10'), squat('2', '80', '6')]));
+      final edited = export([
+        squat('1', '60', '10'),
+        squat('2', '82.5', '6'),
+        squat('3', '90', '3'),
+      ]);
+      expect(await squats(edited, unit: WeightUnit.lb), 1);
+      expect(await squats(edited), 0);
+      expect(await logged(), [
+        (60.0, 10),
+        (80.0, 6),
+        (90 * WeightUnit.lb.kilograms, 3),
+      ]);
+    });
+
+    test('warmups left out later do not absorb new sets', () async {
+      await squats(export([squat('W', '40', '10'), squat('1', '60', '10')]));
+      final extended = export([
+        squat('W', '40', '10'),
+        squat('1', '60', '10'),
+        squat('2', '80', '6'),
+      ]);
+      final batch = plan(extended, unit: WeightUnit.kg).batches.single;
+      expect(await db.importHistory(batch), 1);
+      expect(await squats(extended), 0);
+    });
+
+    test('avoids the index of a set logged in the app', () async {
+      await squats(export([squat('1', '60', '10')]));
+      final first = (await sets()).single;
+      await db.upsertSetEntry(
+        sessionId: first.sessionId,
+        exerciseId: first.exerciseId,
+        slotId: first.slotId!,
+        setIndex: 1,
+        weight: 65,
+        reps: 5,
+        done: true,
+      );
+      await squats(export([squat('1', '60', '10'), squat('2', '80', '6')]));
+      expect((await sets()).map((set) => set.setIndex), [0, 1, 2]);
+    });
+
+    test('writes one memory setting per workout', () async {
+      await squats(
+        export([
+          squat('1', '60', '10'),
+          squat('2', '80', '6'),
+          '2025-04-01 10:00:00,Day,1m,Row,1,50,8,0,0,,,',
+          squat('1', '60', '10', day: '02'),
+        ]),
+      );
+      expect(await db.select(db.settings).get(), hasLength(2));
+    });
+
+    test('never promotes a history block', () async {
+      await import(hevyExport);
+      final plan = await db.createMeso('Current');
+      await db.deleteMeso(plan.id);
+      expect(await db.getActiveMesocycle(), isNull);
+      final older = await db.createMeso('Older');
+      final newer = await db.createMeso('Newer');
+      await db.deleteMeso(newer.id);
+      expect((await db.getActiveMesocycle())!.id, older.id);
+    });
+
+    test('refuses to move the dates of a history block', () async {
+      await import(hevyExport);
+      final block = (await db.select(db.mesocycles).get()).first;
+      for (final change in [
+        () => db.deleteWeek(block.id, 0),
+        () => db.setMesoNumWeeks(block.id, 60),
+        () => db.setMesoCurrentWeek(block.id, 0),
+        () => db.swapDays(block.id, 0, 4),
+      ]) {
+        await expectLater(change(), throwsA(isA<ProtocolException>()));
+      }
+    });
+
+    test('accepts an existing exercise from an old muscle group', () async {
+      final legs = await db.findOrCreateExerciseByName('Old squat', 'Legs');
+      final parsed = parseHistory(export([squat('1', '60', '10')]));
+      final result = planHistory(
+        parsed,
+        unit: WeightUnit.kg,
+        exercises: {
+          'Squat': HistoryExercise(
+            title: 'Squat',
+            name: legs.name,
+            id: legs.id,
+            group: legs.group,
+          ),
+        },
+      );
+      expect(await db.importHistory(result.batches.single), 1);
+    });
+
+    test('rejects impossible times and empty workouts', () async {
+      final batch = plan(hevyExport).batches.first.toJson();
+      const set = [0, 0, 50.0, 5, null, 50.0, null, false];
+      Map<String, Object> workout({
+        String start = '2025-03-28T23:30:00',
+        String at = '2025-03-28T23:30:00Z',
+        List<Object?> sets = const [set],
+      }) => {'start': start, 'at': at, 'sets': sets};
+      Future<int> send(Map<String, Object> value) async => db.importHistory(
+        HistoryImportData.fromJson({
+          ...batch,
+          'workouts': [value],
+        }),
+      );
+      for (final invalid in [
+        workout(start: '2025-03-28T25:00:00'),
+        workout(at: '2025-03-30T01:00:00Z'),
+        workout(at: '2025-03-27T09:00:00Z'),
+        workout(sets: []),
+        workout(
+          sets: [
+            [0, 0, 50.0, 0, null, 50.0, null, false],
+          ],
+        ),
+        workout(
+          sets: [
+            [0, 10001, 50.0, 5, null, 50.0, null, false],
+          ],
+        ),
+      ]) {
+        await expectLater(send(invalid), throwsFormatException);
+      }
+      expect(await send(workout(at: '2025-03-29T12:00:00Z')), 1);
+    });
+  });
+
+  test('a unit is needed only for weighted rows that state none', () {
+    final csv = [
+      'Date,Exercise Name,Set Order,Weight,Weight Unit,Reps',
+      '2025-04-01 10:00:00,Squat,1,100,kg,5',
+      '2025-04-01 10:00:00,Squat,2,100,lbs,5',
+      '2025-04-01 10:00:00,Pull Up,1,,,8',
+    ].join('\n');
+    expect(parseHistory(csv).needsUnit, isFalse);
+    expect(plan(csv).volume, closeTo(726.8, 0.01));
+    expect(plan(csv, unit: WeightUnit.lb).volume, closeTo(726.8, 0.01));
+    final partial = '$csv\n2025-04-01 10:00:00,Squat,3,10,,1';
+    expect(parseHistory(partial).needsUnit, isTrue);
+    expect(plan(partial, unit: WeightUnit.kg).volume, closeTo(736.8, 0.01));
+  });
+
+  test('reports the lines lost to an unclosed quote', () {
+    final parsed = parseHistory(
+      '$strongHeader\n2025-04-01 10:00:00,"Day,1m\nsecond\nthird\n',
+    );
+    expect(
+      parsed.errors.single.reason,
+      'A quoted field is never closed, so lines 2 to 4 were not read.',
+    );
+  });
+
+  test('counts a warmup without reps as skipped when included', () {
+    final csv = '$strongHeader\n2025-04-01 10:00:00,Day,1m,Row,W,0,0,0,60,,,';
+    expect((plan(csv).warmups, plan(csv).skipped), (1, 0));
+    expect(plan(csv, warmups: true).skipped, 1);
+  });
+
+  test('reports decimal points in a file that uses decimal commas', () {
+    final parsed = parseHistory(
+      [
+        'Date;Exercise Name;Set Order;Weight;Reps',
+        '2025-04-01 10:00:00;Squat;1;1,234;5',
+        '2025-04-01 10:00:00;Squat;2;1.234;5',
+      ].join('\n'),
+    );
+    expect(parsed.rows.single.weight, 1.234);
+    expect(parsed.errors.single.line, 3);
+    expect(parsed.errors.single.reason, contains('decimal commas'));
   });
 }

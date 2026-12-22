@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
+import '../sync/protocol.dart';
 import '../util/ids.dart';
 import 'package:uuid/uuid.dart';
 import 'database.dart';
@@ -174,11 +175,11 @@ extension MesoQueries on AppDatabase {
       await (delete(mesocycles)..where((t) => t.id.equals(id))).go();
 
       if (meso.isActive) {
-        final next =
-            await (select(mesocycles)
-                  ..orderBy([(t) => OrderingTerm.desc(t.startDate)])
-                  ..limit(1))
-                .getSingleOrNull();
+        final newestFirst = select(mesocycles)
+          ..orderBy([(t) => OrderingTerm.desc(t.startDate)]);
+        final next = (await newestFirst.get())
+            .where((block) => !isHistoryBlock(block.id))
+            .firstOrNull;
         if (next != null) {
           await (update(mesocycles)..where((t) => t.id.equals(next.id))).write(
             const MesocyclesCompanion(isActive: Value(true)),
@@ -286,6 +287,7 @@ extension MesoQueries on AppDatabase {
   }
 
   Future<void> setMesoCurrentWeek(String id, int targetWeekIdx) async {
+    _requireMovableDates(id);
     if (hasDispatcher)
       return dispatch<void>('setMesoCurrentWeek', {
         'id': id,
@@ -864,6 +866,7 @@ extension MesoMutationQueries on AppDatabase {
   }
 
   Future<void> deleteWeek(String mesoId, int weekIdx) async {
+    _requireMovableDates(mesoId);
     if (hasDispatcher)
       return dispatch<void>('deleteWeek', {
         'mesoId': mesoId,
@@ -1253,6 +1256,12 @@ extension MesoImportQueries on AppDatabase {
   }
 }
 
+void _requireMovableDates(String mesoId) {
+  if (isHistoryBlock(mesoId)) {
+    throw const ProtocolException('history_block', historyDatesMessage);
+  }
+}
+
 // ── History import ────────────────────────────────────────────────────────────
 
 extension HistoryImportQueries on AppDatabase {
@@ -1269,19 +1278,16 @@ extension HistoryImportQueries on AppDatabase {
   }
 }
 
+typedef _Remembered = (double?, int, double?, bool);
+
 class _HistoryWriter {
   _HistoryWriter(this.db, this.data)
-    : mesoId = _historyId(['block', data.source.name, data.year]);
+    : mesoId = historyBlockId(data.source, data.year);
 
   final AppDatabase db;
   final HistoryImportData data;
   final String mesoId;
   final _slots = <int, ExerciseSlot>{};
-
-  static String _historyId(List<Object> parts) => const Uuid().v5(
-    '6ba7b811-9dad-11d1-80b4-00c04fd430c8',
-    'strength-guru/history/${jsonEncode(parts)}',
-  );
 
   String get _memoryPrefix => 'history-import:$mesoId:';
 
@@ -1344,63 +1350,120 @@ class _HistoryWriter {
   }
 
   Future<int> _writeWorkout(HistoryWorkout workout) async {
-    var added = 0;
-    final memories = <String, Set<int>>{};
-    SessionLog? session;
+    final key =
+        '$_memoryPrefix${historyId([data.source.name, workout.start])}';
+    final saved = await db.getSetting(key);
+    final memory = _decodeMemory(saved);
+    final incoming = <String, List<HistorySet>>{};
     for (final set in workout.sets) {
-      final title = data.exercises[set.exercise].title;
-      final origin = [data.source.name, workout.start, title];
-      final key = '$_memoryPrefix${_historyId(origin)}';
-      final imported = memories[key] ??=
-          (await db.getSetting(key))?.split(',').map(int.parse).toSet() ??
-          <int>{};
-      if (!imported.add(set.ordinal)) continue;
-      await db.setSetting(key, imported.join(','));
-      final id = _historyId([...origin, set.ordinal]);
-      final existing = await (db.select(
-        db.setEntries,
-      )..where((t) => t.id.equals(id))).getSingleOrNull();
-      if (existing != null) continue;
-      session ??= await _session(workout);
-      final slot = _slots[set.exercise] ??= await _slot(
-        data.exercises[set.exercise],
-      );
-      await db
-          .into(db.setEntries)
-          .insert(
-            SetEntriesCompanion.insert(
-              id: id,
-              sessionId: session.id,
-              exerciseId: slot.exerciseId,
-              slotId: Value(slot.id),
-              setIndex: await _nextSetIndex(session.id, slot.exerciseId),
-              weight: Value(set.weight),
-              reps: Value(set.reps),
-              rir: Value(set.rir),
-              done: const Value(true),
-              loggedAt: Value(workout.at),
-            ),
-          );
-      added++;
+      (incoming[data.exercises[set.exercise].title] ??= []).add(set);
     }
+    var added = 0;
+    SessionLog? session;
+    for (final MapEntry(key: title, value: sets) in incoming.entries) {
+      sets.sort((a, b) => a.ordinal.compareTo(b.ordinal));
+      final known = memory[title] ??= [];
+      for (final set in _unseen(known, sets)) {
+        final id = historyId([
+          data.source.name,
+          workout.start,
+          title,
+          known.length,
+        ]);
+        known.add(_values(set));
+        final existing = await (db.select(
+          db.setEntries,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (existing != null) continue;
+        session ??= await _session(workout);
+        final slot = _slots[set.exercise] ??= await _slot(
+          data.exercises[set.exercise],
+        );
+        await db
+            .into(db.setEntries)
+            .insert(
+              SetEntriesCompanion.insert(
+                id: id,
+                sessionId: session.id,
+                exerciseId: slot.exerciseId,
+                slotId: Value(slot.id),
+                setIndex: await _nextSetIndex(session.id, slot),
+                weight: Value(set.weight),
+                reps: Value(set.reps),
+                rir: Value(set.rir),
+                done: const Value(true),
+                loggedAt: Value(workout.at),
+              ),
+            );
+        added++;
+      }
+    }
+    final remembered = _encodeMemory(memory);
+    if (remembered != saved) await db.setSetting(key, remembered);
     return added;
   }
 
+  static _Remembered _values(HistorySet set) =>
+      (set.sourceWeight, set.reps, set.rpe, set.warmup);
+
+  /// Returns the sets not imported before. Sets whose values changed in the
+  /// source app are paired in order with the unmatched remembered ones, so an
+  /// edit is not imported a second time.
+  List<HistorySet> _unseen(List<_Remembered> known, List<HistorySet> sets) {
+    final unmatched = {for (var i = 0; i < known.length; i++) i};
+    final changed = <HistorySet>[];
+    for (final set in sets) {
+      final same = unmatched.where((i) => known[i] == _values(set)).firstOrNull;
+      same == null ? changed.add(set) : unmatched.remove(same);
+    }
+    final unseen = <HistorySet>[];
+    for (final set in changed) {
+      final edited = unmatched
+          .where((i) => known[i].$4 == set.warmup)
+          .firstOrNull;
+      if (edited == null) {
+        unseen.add(set);
+      } else {
+        known[edited] = _values(set);
+        unmatched.remove(edited);
+      }
+    }
+    return unseen;
+  }
+
+  static Map<String, List<_Remembered>> _decodeMemory(String? saved) => {
+    if (saved != null)
+      for (final entry in (jsonDecode(saved) as Map<String, dynamic>).entries)
+        entry.key: [
+          for (final values in entry.value as List)
+            (
+              (values[0] as num?)?.toDouble(),
+              values[1] as int,
+              (values[2] as num?)?.toDouble(),
+              values[3] as bool,
+            ),
+        ],
+  };
+
+  static String _encodeMemory(Map<String, List<_Remembered>> memory) =>
+      jsonEncode({
+        for (final entry in memory.entries)
+          entry.key: [
+            for (final (weight, reps, rpe, warmup) in entry.value)
+              [weight, reps, rpe, warmup],
+          ],
+      });
+
   Future<SessionLog> _session(HistoryWorkout workout) async {
-    final day = historyDate(workout.start);
     final week = historyWeek(workout.start);
-    final dayIdx = day.weekday - DateTime.monday;
-    final id = _historyId([
+    final dayIdx = historyDate(workout.start).weekday - DateTime.monday;
+    final existing = await db.getSessionLog(mesoId, week, dayIdx);
+    if (existing != null) return existing;
+    final id = historyId([
       'session',
       data.source.name,
       workout.start.substring(0, 10),
     ]);
-    final existing =
-        await (db.select(
-          db.sessionLogs,
-        )..where((t) => t.id.equals(id))).getSingleOrNull() ??
-        await db.getSessionLog(mesoId, week, dayIdx);
-    if (existing != null) return existing;
     await db
         .into(db.sessionLogs)
         .insert(
@@ -1412,11 +1475,8 @@ class _HistoryWriter {
             startedAt: Value(workout.at),
           ),
         );
-    return (db.select(
-      db.sessionLogs,
-    )..where((t) => t.id.equals(id))).getSingle();
+    return (db.select(db.sessionLogs)..where((t) => t.id.equals(id))).getSingle();
   }
-
   Future<ExerciseSlot> _slot(HistoryExercise choice) async {
     final exerciseId = await _exerciseId(choice);
     final query = db.select(db.exerciseSlots)
@@ -1430,7 +1490,7 @@ class _HistoryWriter {
         .into(db.exerciseSlots)
         .insert(
           ExerciseSlotsCompanion.insert(
-            id: _historyId(['slot', mesoId, exerciseId]),
+            id: historyId(['slot', mesoId, exerciseId]),
             mesocycleId: mesoId,
             exerciseId: exerciseId,
           ),
@@ -1461,14 +1521,15 @@ class _HistoryWriter {
     return created;
   }
 
-  Future<int> _nextSetIndex(String sessionId, String exerciseId) async {
+  Future<int> _nextSetIndex(String sessionId, ExerciseSlot slot) async {
     final highest = db.setEntries.setIndex.max();
     final row =
         await (db.selectOnly(db.setEntries)
               ..addColumns([highest])
               ..where(
                 db.setEntries.sessionId.equals(sessionId) &
-                    db.setEntries.exerciseId.equals(exerciseId),
+                    (db.setEntries.exerciseId.equals(slot.exerciseId) |
+                        db.setEntries.slotId.equals(slot.id)),
               ))
             .getSingle();
     return (row.read(highest) ?? -1) + 1;
@@ -1570,6 +1631,7 @@ extension DayMutationQueries on AppDatabase {
   }
 
   Future<void> swapDays(String mesoId, int dayA, int dayB) async {
+    _requireMovableDates(mesoId);
     if (hasDispatcher)
       return dispatch<void>('swapDays', {
         'mesoId': mesoId,
@@ -1632,6 +1694,7 @@ extension DayMutationQueries on AppDatabase {
 
 extension MesoMetadataQueries on AppDatabase {
   Future<void> setMesoNumWeeks(String id, int numWeeks) async {
+    _requireMovableDates(id);
     if (hasDispatcher)
       return dispatch<void>('setMesoNumWeeks', {
         'id': id,

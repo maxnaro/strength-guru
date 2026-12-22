@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
+
 import '../theme/groups.dart';
 
 enum HistorySource {
@@ -12,8 +16,35 @@ const historyMaxWeight = 2000;
 const historyMaxReps = 999;
 const historyMaxRir = 10;
 const historyMaxWeek = 104;
+const historyMaxOrdinal = 10000;
+
+String historyId(List<Object> parts) => const Uuid().v5(
+  '6ba7b811-9dad-11d1-80b4-00c04fd430c8',
+  'strength-guru/history/${jsonEncode(parts)}',
+);
+
+String historyBlockId(HistorySource source, int year) =>
+    historyId(['block', source.name, year]);
+
+const _firstYear = 1970, _lastYear = 2100;
+
+final _historyBlockIds = {
+  for (final source in HistorySource.values)
+    for (var year = _firstYear; year <= _lastYear; year++)
+      historyBlockId(source, year),
+};
+
+bool isHistoryBlock(String mesoId) => _historyBlockIds.contains(mesoId);
+
+const historyDatesMessage =
+    'History blocks keep the dates of the imported workouts, so their weeks '
+    'and days cannot be moved, added or removed.';
 
 final _wallTime = RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$');
+
+bool _isWallTime(String start) =>
+    _wallTime.hasMatch(start) &&
+    DateTime.parse('${start}Z').toIso8601String().startsWith(start);
 
 DateTime historyDate(String start) =>
     DateTime.parse('${start.substring(0, 10)}T00:00:00Z');
@@ -65,6 +96,9 @@ class HistorySet {
     required this.reps,
     this.weight,
     this.rir,
+    this.sourceWeight,
+    this.rpe,
+    this.warmup = false,
   });
 
   final int exercise;
@@ -73,15 +107,32 @@ class HistorySet {
   final double? weight;
   final int? rir;
 
+  /// The weight and RPE as exported, which recognise a set on a later import.
+  final double? sourceWeight;
+  final double? rpe;
+  final bool warmup;
+
   factory HistorySet.fromJson(List<dynamic> json) => HistorySet(
     exercise: json[0] as int,
     ordinal: json[1] as int,
     weight: (json[2] as num?)?.toDouble(),
     reps: json[3] as int,
     rir: json[4] as int?,
+    sourceWeight: (json[5] as num?)?.toDouble(),
+    rpe: (json[6] as num?)?.toDouble(),
+    warmup: json[7] as bool,
   );
 
-  List<dynamic> toJson() => [exercise, ordinal, weight, reps, rir];
+  List<dynamic> toJson() => [
+    exercise,
+    ordinal,
+    weight,
+    reps,
+    rir,
+    sourceWeight,
+    rpe,
+    warmup,
+  ];
 }
 
 class HistoryWorkout {
@@ -166,7 +217,7 @@ class HistoryImportData {
       if (!valid) throw FormatException(message);
     }
 
-    check(year >= 1970 && year <= 2100, 'Invalid year.');
+    check(year >= _firstYear && year <= _lastYear, 'Invalid year.');
     check(
       startDate.difference(historyMonday(year)).abs() <=
           const Duration(hours: 36),
@@ -179,34 +230,41 @@ class HistoryImportData {
     for (final exercise in exercises) {
       check(
         exercise.title.trim().isNotEmpty &&
-            exercise.name.trim().isNotEmpty &&
-            exercise.name.length <= 200 &&
-            groups.contains(exercise.group),
+            (exercise.id != null ||
+                exercise.name.trim().isNotEmpty &&
+                    exercise.name.length <= 200 &&
+                    groups.contains(exercise.group)),
         'Invalid exercise.',
       );
     }
     for (final workout in workouts) {
+      check(_isWallTime(workout.start), 'Invalid workout time.');
       check(
-        _wallTime.hasMatch(workout.start) &&
-            historyDate(
-              workout.start,
-            ).toIso8601String().startsWith(workout.start.substring(0, 10)) &&
-            historyDate(workout.start).year == year &&
+        historyDate(workout.start).year == year &&
             historyWeek(workout.start) <= historyMaxWeek,
         'Invalid workout date.',
       );
+      final offset = workout.at.difference(DateTime.parse('${workout.start}Z'));
+      check(
+        offset >= const Duration(hours: -14) &&
+            offset <= const Duration(hours: 24),
+        'The set time is not on the workout day.',
+      );
+      check(workout.sets.isNotEmpty, 'A workout has no sets.');
       for (final set in workout.sets) {
-        final weight = set.weight;
         final rir = set.rir;
+        final rpe = set.rpe;
+        bool inRange(double? value, num max) =>
+            value == null || value.isFinite && value >= 0 && value <= max;
         check(
           set.exercise >= 0 &&
               set.exercise < exercises.length &&
               set.ordinal >= 0 &&
-              (weight == null ||
-                  weight.isFinite &&
-                      weight >= 0 &&
-                      weight <= historyMaxWeight) &&
-              set.reps >= 0 &&
+              set.ordinal <= historyMaxOrdinal &&
+              inRange(set.weight, historyMaxWeight) &&
+              inRange(set.sourceWeight, double.maxFinite) &&
+              inRange(rpe, 10) &&
+              set.reps >= 1 &&
               set.reps <= historyMaxReps &&
               (rir == null || rir >= 0 && rir <= historyMaxRir),
           'Invalid set values.',

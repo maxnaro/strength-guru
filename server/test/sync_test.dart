@@ -482,7 +482,13 @@ void main() {
           start: '2025-03-28T17:29:00',
           at: DateTime.utc(2025, 3, 28, 17, 29),
           sets: const [
-            HistorySet(exercise: 0, ordinal: 0, weight: 60, reps: 5),
+            HistorySet(
+              exercise: 0,
+              ordinal: 0,
+              weight: 60,
+              reps: 5,
+              sourceWeight: 60,
+            ),
           ],
         ),
       ],

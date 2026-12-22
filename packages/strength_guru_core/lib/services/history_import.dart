@@ -21,7 +21,7 @@ class HistoryRow {
     required this.reps,
     this.weight,
     this.unit,
-    this.rir,
+    this.rpe,
     this.warmup = false,
   });
 
@@ -32,8 +32,10 @@ class HistoryRow {
   final int reps;
   final double? weight;
   final WeightUnit? unit;
-  final int? rir;
+  final double? rpe;
   final bool warmup;
+
+  int? get rir => rpe == null ? null : (10 - rpe!).floor();
 }
 
 class ParsedHistory {
@@ -55,7 +57,8 @@ class ParsedHistory {
   /// Lines of sets without reps, such as cardio and timed holds.
   final List<int> skipped;
 
-  bool get needsUnit => rows.any((row) => row.unit == null);
+  bool get needsUnit =>
+      rows.any((row) => (row.weight ?? 0) > 0 && row.unit == null);
 
   List<String> get titles => {for (final row in rows) row.title}.toList();
 }
@@ -127,7 +130,10 @@ Iterable<_Record> _records(String text, String delimiter) sync* {
     }
   }
   if (quoted) {
-    yield take('A quoted field is never closed.');
+    final end = text.endsWith('\n') ? line - 1 : line;
+    yield take(
+      'A quoted field is never closed, so lines $start to $end were not read.',
+    );
   } else if (fields.isNotEmpty || field.isNotEmpty) {
     yield take();
   }
@@ -188,6 +194,8 @@ String? _wallTime(HistorySource source, String value) {
 }
 
 final _number = RegExp(r'^\d+(\.\d+)?$');
+final _decimalPoint = RegExp(r'^\d+\.\d+$');
+final _decimalComma = RegExp(r'^\d+,\d+$');
 
 double? _decimal(String value, {required bool commaDecimal}) {
   final text = commaDecimal ? value.replaceFirst(',', '.') : value;
@@ -213,9 +221,9 @@ class _Columns {
 /// is neither; malformed rows are reported in [ParsedHistory.errors].
 ParsedHistory parseHistory(String text) {
   final delimiter = _delimiter(text);
-  final records = _records(text, delimiter).iterator;
-  if (!records.moveNext()) throw const FormatException('The file is empty.');
-  final columns = _Columns(records.current.fields);
+  final records = _records(text, delimiter).toList();
+  if (records.isEmpty) throw const FormatException('The file is empty.');
+  final columns = _Columns(records.first.fields);
   final hevy = columns.indexOf(['exercise_title']) >= 0;
   final source = hevy ? HistorySource.hevy : HistorySource.strong;
   final dateColumn = columns.indexOf([hevy ? 'start_time' : 'date']);
@@ -249,12 +257,23 @@ ParsedHistory parseHistory(String text) {
       ? WeightUnit.lb
       : null;
 
+  final numberColumns = [repsColumn, weightColumn, rpeColumn];
+  final usesDecimalCommas =
+      delimiter == ';' &&
+      records.any(
+        (record) => numberColumns.any(
+          (column) =>
+              column >= 0 &&
+              column < record.fields.length &&
+              _decimalComma.hasMatch(record.fields[column].trim()),
+        ),
+      );
+
   final rows = <HistoryRow>[];
   final errors = <HistoryError>[];
   final skipped = <int>[];
   final ordinals = <(String, String), int>{};
-  while (records.moveNext()) {
-    final (:line, :fields, error: broken) = records.current;
+  for (final (:line, :fields, error: broken) in records.skip(1)) {
     void fail(String reason) => errors.add((line: line, reason: reason));
     if (broken != null) {
       fail(broken);
@@ -282,6 +301,22 @@ ParsedHistory parseHistory(String text) {
       (value) => value + 1,
       ifAbsent: () => 0,
     );
+    if (ordinal > historyMaxOrdinal) {
+      fail('Too many sets of one exercise in a workout.');
+      continue;
+    }
+    if (usesDecimalCommas) {
+      final ambiguous = numberColumns
+          .map(at)
+          .where(_decimalPoint.hasMatch)
+          .firstOrNull;
+      if (ambiguous != null) {
+        fail(
+          'Ambiguous number "$ambiguous" in a file that uses decimal commas.',
+        );
+        continue;
+      }
+    }
     if (!hevy && !const {'w', 'd', 'f'}.contains(order)) {
       if (int.tryParse(order) == null) {
         fail('Unrecognised set order "${at(orderColumn)}".');
@@ -327,15 +362,22 @@ ParsedHistory parseHistory(String text) {
         reps: reps.toInt(),
         weight: weight,
         unit: unit,
-        rir: rpe == null ? null : (10 - rpe).floor(),
+        rpe: rpe,
         warmup: warmup,
       ),
     );
   }
-  final units = {for (final row in rows) row.unit};
+  final units = {
+    for (final row in rows)
+      if ((row.weight ?? 0) > 0) row.unit,
+  };
   return ParsedHistory(
     source: source,
-    unit: units.length == 1 ? units.single : headerUnit,
+    unit: units.isEmpty
+        ? headerUnit
+        : units.length == 1
+        ? units.single
+        : null,
     rows: rows,
     errors: errors,
     skipped: skipped,
@@ -373,6 +415,7 @@ class HistoryPlan {
     required this.reps,
     required this.volume,
     required this.warmups,
+    required this.skipped,
     required this.errors,
     this.first,
     this.last,
@@ -384,6 +427,7 @@ class HistoryPlan {
   final int reps;
   final double volume;
   final int warmups;
+  final int skipped;
   final List<HistoryError> errors;
   final DateTime? first;
   final DateTime? last;
@@ -392,7 +436,8 @@ class HistoryPlan {
 const historyBatchBytes = 1536 * 1024;
 
 /// Turns parsed rows into one import per calendar year, split further when a
-/// year would not fit in one request. [unit] overrides the unit of every row.
+/// year would not fit in one request. [unit] fills in rows that state none, and
+/// replaces the stated unit only when the whole export states the same one.
 HistoryPlan planHistory(
   ParsedHistory parsed, {
   required Map<String, HistoryExercise> exercises,
@@ -406,18 +451,24 @@ HistoryPlan planHistory(
   final choices = [for (final title in titles) exercises[title]!];
   final workouts = <String, List<HistorySet>>{};
   var sets = 0, reps = 0, warmups = 0;
+  var skipped = parsed.skipped.length;
   var volume = 0.0;
   for (final row in parsed.rows) {
     if (row.warmup && !includeWarmups) {
       warmups++;
       continue;
     }
-    if (row.reps == 0) continue;
-    final rowUnit = unit ?? row.unit;
-    if (row.weight != null && rowUnit == null) {
+    if (row.reps == 0) {
+      skipped++;
+      continue;
+    }
+    final rowUnit = parsed.unit == null ? row.unit ?? unit : unit ?? row.unit;
+    if ((row.weight ?? 0) > 0 && rowUnit == null) {
       throw StateError('Choose kg or lb before planning the import.');
     }
-    final weight = row.weight == null ? null : row.weight! * rowUnit!.kilograms;
+    final weight = row.weight == null
+        ? null
+        : row.weight! * (rowUnit?.kilograms ?? 1);
     if (weight != null && weight > historyMaxWeight) {
       errors.add((
         line: row.line,
@@ -435,6 +486,9 @@ HistoryPlan planHistory(
         weight: weight,
         reps: row.reps,
         rir: row.rir,
+        sourceWeight: row.weight,
+        rpe: row.rpe,
+        warmup: row.warmup,
       ),
     );
   }
@@ -473,6 +527,9 @@ HistoryPlan planHistory(
                     weight: set.weight,
                     reps: set.reps,
                     rir: set.rir,
+                    sourceWeight: set.sourceWeight,
+                    rpe: set.rpe,
+                    warmup: set.warmup,
                   ),
               ],
             ),
@@ -507,6 +564,7 @@ HistoryPlan planHistory(
     reps: reps,
     volume: volume,
     warmups: warmups,
+    skipped: skipped,
     errors: errors,
     first: starts.isEmpty ? null : historyDate(starts.first),
     last: starts.isEmpty ? null : historyDate(starts.last),
