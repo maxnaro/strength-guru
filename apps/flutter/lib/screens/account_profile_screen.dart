@@ -12,6 +12,7 @@ import '../widgets/about_sheet.dart';
 import '../widgets/ai_jobs_sheet.dart';
 import '../widgets/sync_status.dart';
 import '../widgets/brand_mark.dart';
+import 'body_weight_screen.dart';
 import 'history_import_screen.dart';
 
 class AccountProfileScreen extends ConsumerStatefulWidget {
@@ -134,6 +135,17 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               trailing: Icon(Icons.chevron_right, color: p.textDim),
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const HistoryImportScreen()),
+              ),
+            ),
+            SizedBox(height: MediaQuery.textScalerOf(context).scale(16) / 2),
+            SGListItem(
+              title: 'Body weight',
+              subtitle: 'Optional, stays on this device',
+              trailing: Icon(Icons.chevron_right, color: p.textDim),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const BodyWeightScreen(),
+                ),
               ),
             ),
             const SizedBox(height: 24),

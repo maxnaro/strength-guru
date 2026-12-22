@@ -7,7 +7,20 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    excludePrivateFolderFromBackup()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func excludePrivateFolderFromBackup() {
+    let files = FileManager.default
+    guard let documents = files.urls(for: .documentDirectory, in: .userDomainMask).first else {
+      return
+    }
+    var folder = documents.appendingPathComponent("private", isDirectory: true)
+    try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? folder.setResourceValues(values)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {

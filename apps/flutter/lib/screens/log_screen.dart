@@ -12,6 +12,7 @@ import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
+import '../services/body_weight_load.dart';
 import '../theme/groups.dart';
 import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
@@ -1483,6 +1484,7 @@ class _ExerciseCard extends ConsumerWidget {
                 .lastOrNull,
             group: group,
             perHand: perHand,
+            fullBodyWeight: isFullBodyWeight(exercise.name),
             onLogSet: (w, r, ri) => onLogSet(
               index,
               completed.containsKey(index),

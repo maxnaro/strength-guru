@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
+import 'body_weight_load.dart';
 import 'target_math.dart';
 import 'weekly_review.dart';
 
@@ -64,6 +65,7 @@ double? suggestedSetLoad({
   required bool deload,
   required DateTime now,
   DateTime? lastTrained,
+  BodyWeightEstimate? bodyWeight,
 }) {
   if (previous == null ||
       !previous.done ||
@@ -71,6 +73,7 @@ double? suggestedSetLoad({
       !_recent(lastTrained ?? previous.loggedAt, now)) {
     return previous?.weight;
   }
+  if (bodyWeight != null) return bodyWeight.load;
   return TargetMath.suggestedLoad(
     weight: previous.weight,
     previousReps: previous.reps,
@@ -89,6 +92,7 @@ String? setGuidance({
   DateTime? lastTrained,
   bool afterDeload = false,
   bool plateau = false,
+  BodyWeightEstimate? bodyWeight,
 }) {
   final skippedDeload = afterDeload && !deload;
   final notes = [
@@ -103,6 +107,7 @@ String? setGuidance({
       deload: deload,
       now: now,
       lastTrained: lastTrained,
+      bodyWeight: bodyWeight,
     ),
     if (plateau)
       'Your best set has stayed within 2% across your last three training sessions.',
@@ -117,6 +122,7 @@ String? _advice({
   required bool deload,
   required DateTime now,
   required DateTime? lastTrained,
+  required BodyWeightEstimate? bodyWeight,
 }) {
   if (previous == null || !previous.done) return null;
   final reps = previous.reps;
@@ -139,20 +145,37 @@ String? _advice({
     deload: deload,
     now: now,
     lastTrained: lastTrained,
+    bodyWeight: bodyWeight,
   );
+  if (bodyWeight != null) {
+    return '$evidence ${_bodyWeightAdvice(bodyWeight, previous.weight ?? 0) ?? _effortAdvice(reps, rir, targetReps, targetRir)} '
+        '${bodyWeight.explanation}';
+  }
   if (load != null && previous.weight != null && load > previous.weight!) {
     return '$evidence Try the heavier load if your warm-up feels good.';
   }
+  return '$evidence ${_effortAdvice(reps, rir, targetReps, targetRir)}';
+}
+
+String? _bodyWeightAdvice(BodyWeightEstimate estimate, double added) {
+  if (estimate.load > added) {
+    return 'Try the heavier added load if your warm-up feels good.';
+  }
+  if (estimate.load < added) return 'Try the lighter added load in the target.';
+  return null;
+}
+
+String _effortAdvice(int reps, int rir, int targetReps, int targetRir) {
   final repChange = targetReps - reps;
   final spareReps = rir - targetRir;
   if (repChange > spareReps) {
-    return '$evidence Try a lighter load to reach the planned reps with enough in reserve.';
+    return 'Try a lighter load to reach the planned reps with enough in reserve.';
   }
   if (repChange == 1) {
-    return '$evidence Try one more rep at the same load if you can keep $targetRir in reserve.';
+    return 'Try one more rep at the same load if you can keep $targetRir in reserve.';
   }
   if (repChange > 1) {
-    return '$evidence Try adding one rep at a time up to the target while keeping $targetRir in reserve.';
+    return 'Try adding one rep at a time up to the target while keeping $targetRir in reserve.';
   }
-  return '$evidence Keep the same load if it still feels right for the planned effort.';
+  return 'Keep the same load if it still feels right for the planned effort.';
 }
