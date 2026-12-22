@@ -235,8 +235,7 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
       if (held.isNotEmpty)
         ..._notes(
           'Not imported, because these cannot be told apart from changed '
-          'versions of earlier sets (${held.length}). Add any new ones by '
-          'hand.',
+          'versions of earlier sets (${held.length}).',
           held,
           gap,
         ),
@@ -326,9 +325,9 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
         SGListItem(
           title: 'Include warmup sets',
           subtitle: _includeWarmups
-              ? '$warmups warmup sets will count as working sets.'
-              : '$warmups warmup sets are left out, because the logger cannot '
-                    'mark warmups.',
+              ? '${_count(warmups, 'warmup set')} will count as working sets.'
+              : 'Left out: ${_count(warmups, 'warmup set')}, because the logger '
+                    'cannot mark warmups.',
           trailing: Semantics(
             label: 'Include warmup sets',
             child: Switch(
@@ -349,7 +348,7 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
                   '${DateFormat('d MMM yyyy').format(first)} to '
                   '${DateFormat('d MMM yyyy').format(plan.last!)}',
                 ),
-              line('${plan.days} training days'),
+              line(_count(plan.days, 'training day')),
               line('${plan.sets} sets · ${plan.reps} reps'),
               line('${NumberFormat('#,##0.##').format(plan.volume)} kg volume'),
               if (plan.skipped > 0)
@@ -392,6 +391,9 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
       ),
     ];
   }
+
+  String _count(int count, String noun) =>
+      '$count $noun${count == 1 ? '' : 's'}';
 
   String _describe(HistoryExercise choice) {
     final exists =

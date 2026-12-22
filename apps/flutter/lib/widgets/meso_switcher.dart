@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
+import '../models/history_import_data.dart';
 import '../providers.dart';
 import '../services/plan_files.dart';
 import '../screens/generate_program_screen.dart';
@@ -76,7 +77,7 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
                 onRename: (newName) => _handleRename(m, newName),
                 onDuplicate: (newName) => _handleDuplicate(m, newName),
                 onDelete: () => _handleDelete(m),
-                onShare: () => _handleShare(m),
+                onShare: isHistoryBlock(m.id) ? null : () => _handleShare(m),
               );
             }).toList(),
           ),
@@ -294,7 +295,7 @@ class _MesoRow extends StatelessWidget {
   final Function(String newName)? onRename;
   final Function(String newName)? onDuplicate;
   final VoidCallback? onDelete;
-  final VoidCallback onShare;
+  final VoidCallback? onShare;
 
   const _MesoRow({
     required this.meso,
@@ -356,16 +357,18 @@ class _MesoRow extends StatelessWidget {
                 }
               },
             ),
-            const SizedBox(height: 10),
-            SGButton.ghost(
-              label: 'Share plan',
-              color: palette.textDim,
-              fullWidth: true,
-              onTap: () {
-                Navigator.pop(context);
-                onShare();
-              },
-            ),
+            if (onShare case final share?) ...[
+              const SizedBox(height: 10),
+              SGButton.ghost(
+                label: 'Share plan',
+                color: palette.textDim,
+                fullWidth: true,
+                onTap: () {
+                  Navigator.pop(context);
+                  share();
+                },
+              ),
+            ],
             const SizedBox(height: 10),
             SGButton.solid(
               label: 'Delete',

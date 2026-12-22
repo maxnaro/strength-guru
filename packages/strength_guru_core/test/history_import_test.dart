@@ -739,6 +739,33 @@ void main() {
               'done': true,
             },
           ),
+          (
+            'setDayOverride',
+            {
+              'mesoId': id,
+              'weekIdx': 1,
+              'dayIdx': 0,
+              'slotIds': [slot.id],
+            },
+          ),
+          ('upsertWeekTarget', {...target, 'weekIdx': 1}),
+          (
+            'acceptDeload',
+            {
+              'mesoId': id,
+              'weekIdx': 1,
+              'changes': [
+                {
+                  'slotId': slot.id,
+                  'expectedReps': [5],
+                  'expectedRir': [2],
+                  'reps': [5],
+                  'rir': [3],
+                },
+              ],
+            },
+          ),
+          ('undoDeload', {'mesoId': id, 'weekIdx': 1}),
         ];
         for (final (command, payload) in allowed) {
           await executeCommand(db, command, payload);

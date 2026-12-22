@@ -15,6 +15,7 @@ import 'package:strength_guru/screens/meso_screen.dart';
 import 'package:strength_guru/services/block_records.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/app_shell.dart';
+import 'package:strength_guru/widgets/meso_switcher.dart';
 
 const header = 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps,RPE';
 final export = [
@@ -201,6 +202,18 @@ void main() {
     expect(find.text('+ Add week'), findsNothing);
     expect(find.text('Set week'), findsNothing);
     expect(find.text('View block report'), findsOneWidget);
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: const AppShell(home: Scaffold(body: MesoSwitcher())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Actions for ${block.name}'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Share plan'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });

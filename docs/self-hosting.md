@@ -49,7 +49,7 @@ You can import a newer export of the same history later. A set is recognised wit
 
 Imported sets are never rewritten. After the import, the app lists the sets that differ from what was imported and were left alone, and the sets it did not import because it could not tell whether they were new or changed. Those sets are not added to the block.
 
-History blocks keep the dates of the workouts, so you cannot add, remove, move, clear or duplicate their weeks and days, or set their current week. You can rename, delete, activate or duplicate a history block. Deleting the active plan never activates a history block.
+History blocks keep the dates of the workouts, so you cannot add, remove, move, clear or duplicate their weeks and days, or set their current week. You can rename, delete, activate or duplicate a history block, but not share it as a plan file. Deleting the active plan never activates a history block.
 
 Known limits:
 
