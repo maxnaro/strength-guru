@@ -499,7 +499,7 @@ void main() {
       throwsA(isA<SocketException>()),
     );
     await client.synchronize();
-    expect(await client.db.importHistory(data), 0);
+    expect((await client.db.importHistory(data)).added, 0);
     expect(await server.select(server.setEntries).get(), hasLength(1));
     expect(await client.db.select(client.db.setEntries).get(), hasLength(1));
     expect((await server.getActiveMesocycle())!.id, active.id);

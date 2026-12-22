@@ -26,6 +26,16 @@ final export = [
   'yesterday,Upper,Sled Drag Special,1,225,3,',
 ].join('\n');
 
+var picked = export;
+
+Future<void> openImport(WidgetTester tester, String csv) async {
+  picked = csv;
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Choose CSV file'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> tapText(WidgetTester tester, String text) async {
   await tester.scrollUntilVisible(
     find.text(text),
@@ -56,7 +66,7 @@ Future<AppDatabase> open(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => HistoryImportScreen(
-                  pickFile: () async => utf8.encode(export),
+                  pickFile: () async => utf8.encode(picked),
                 ),
               ),
             ),
@@ -66,10 +76,7 @@ Future<AppDatabase> open(
       ),
     ),
   );
-  await tester.tap(find.text('Open'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Choose CSV file'));
-  await tester.pumpAndSettle();
+  await openImport(tester, export);
   return db;
 }
 
@@ -175,7 +182,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
-  testWidgets('a history block explains why its weeks cannot change', (
+  testWidgets('a history block offers no way to move its dates', (
     tester,
   ) async {
     final db = await open(tester);
@@ -191,13 +198,54 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('+ Add week'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('+ Add week'));
-    await tester.pumpAndSettle();
-    expect(find.text(historyDatesMessage), findsOneWidget);
-    expect((await db.getActiveMesocycle())!.numWeeks, block.numWeeks);
+    expect(find.text('+ Add week'), findsNothing);
+    expect(find.text('Set week'), findsNothing);
+    expect(find.text('View block report'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('says which changed sets were left alone', (tester) async {
+    final db = await open(tester);
+    await tapText(tester, 'pounds');
+    await tapText(tester, 'Import 3 sets');
+    await tapText(tester, 'Done');
+    await openImport(
+      tester,
+      export.replaceFirst(
+        'Bench Press (Barbell),2,135,5,8',
+        'Bench Press (Barbell),2,140,4,8',
+      ),
+    );
+    await tapText(tester, 'pounds');
+    await tapText(tester, 'Import 3 sets');
+    expect(find.textContaining('already here'), findsNothing);
+    expect(find.textContaining('1 set differs'), findsOneWidget);
+    expect(await db.select(db.setEntries).get(), hasLength(3));
+  });
+
+  testWidgets('warns before overriding a stated unit', (tester) async {
+    await open(tester);
+    await tapText(tester, 'Cancel');
+    await openImport(
+      tester,
+      'Date,Exercise Name,Set Order,Weight (kg),Reps\n'
+      '2025-04-01 10:00:00,Squat,1,100,5',
+    );
+    expect(find.textContaining('The file states kg'), findsNothing);
+    await tapText(tester, 'pounds');
+    expect(find.textContaining('The file states kg'), findsOneWidget);
+  });
+
+  testWidgets('says that only some rows lack a unit', (tester) async {
+    await open(tester);
+    await tapText(tester, 'Cancel');
+    await openImport(
+      tester,
+      'Date,Exercise Name,Set Order,Weight,Weight Unit,Reps\n'
+      '2025-04-01 10:00:00,Squat,1,100,kg,5\n'
+      '2025-04-01 10:00:00,Squat,2,100,,5',
+    );
+    expect(find.textContaining('Some rows'), findsOneWidget);
   });
 }

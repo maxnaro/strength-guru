@@ -268,11 +268,11 @@ Future<dynamic> executeCommand(
       )).toJson();
     case 'importHistory':
       try {
-        return await db.importHistory(
+        return (await db.importHistory(
           HistoryImportData.fromJson(
             Map<String, dynamic>.from(p['data'] as Map),
           ),
-        );
+        )).toJson();
       } on FormatException catch (error) {
         throw ProtocolException('invalid_history', error.message);
       }

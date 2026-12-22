@@ -45,6 +45,8 @@ class ParsedHistory {
     required this.rows,
     required this.errors,
     required this.skipped,
+    this.unreadable = const {},
+    this.unattributed = false,
   });
 
   final HistorySource source;
@@ -56,6 +58,12 @@ class ParsedHistory {
 
   /// Lines of sets without reps, such as cardio and timed holds.
   final List<int> skipped;
+
+  /// Workout and exercise of each rejected or skipped row.
+  final Set<(String, String)> unreadable;
+
+  /// Whether a rejected row could belong to any workout.
+  final bool unattributed;
 
   bool get needsUnit =>
       rows.any((row) => (row.weight ?? 0) > 0 && row.unit == null);
@@ -273,8 +281,15 @@ ParsedHistory parseHistory(String text) {
   final errors = <HistoryError>[];
   final skipped = <int>[];
   final ordinals = <(String, String), int>{};
+  final unreadable = <(String, String)>{};
+  var unattributed = false;
   for (final (:line, :fields, error: broken) in records.skip(1)) {
-    void fail(String reason) => errors.add((line: line, reason: reason));
+    (String, String)? row;
+    void fail(String reason) {
+      errors.add((line: line, reason: reason));
+      row == null ? unattributed = true : unreadable.add(row);
+    }
+
     if (broken != null) {
       fail(broken);
       continue;
@@ -296,6 +311,7 @@ ParsedHistory parseHistory(String text) {
       fail('Missing exercise name.');
       continue;
     }
+    row = (start, title);
     final ordinal = ordinals.update(
       (start, title),
       (value) => value + 1,
@@ -351,6 +367,7 @@ ParsedHistory parseHistory(String text) {
     final warmup = hevy ? order == 'warmup' : order == 'w';
     if (reps == 0 && !warmup) {
       skipped.add(line);
+      unreadable.add(row);
       continue;
     }
     rows.add(
@@ -381,6 +398,8 @@ ParsedHistory parseHistory(String text) {
     rows: rows,
     errors: errors,
     skipped: skipped,
+    unreadable: unreadable,
+    unattributed: unattributed,
   );
 }
 
@@ -453,13 +472,13 @@ HistoryPlan planHistory(
   var sets = 0, reps = 0, warmups = 0;
   var skipped = parsed.skipped.length;
   var volume = 0.0;
+  final unreadable = {...parsed.unreadable};
   for (final row in parsed.rows) {
-    if (row.warmup && !includeWarmups) {
-      warmups++;
-      continue;
-    }
+    final writable = !row.warmup || includeWarmups;
+    if (!writable) warmups++;
     if (row.reps == 0) {
-      skipped++;
+      if (writable) skipped++;
+      unreadable.add((row.start, row.title));
       continue;
     }
     final rowUnit = parsed.unit == null ? row.unit ?? unit : unit ?? row.unit;
@@ -470,15 +489,19 @@ HistoryPlan planHistory(
         ? null
         : row.weight! * (rowUnit?.kilograms ?? 1);
     if (weight != null && weight > historyMaxWeight) {
+      unreadable.add((row.start, row.title));
+      if (!writable) continue;
       errors.add((
         line: row.line,
         reason: 'Weight is above $historyMaxWeight kg.',
       ));
       continue;
     }
-    sets++;
-    reps += row.reps;
-    volume += (weight ?? 0) * row.reps;
+    if (writable) {
+      sets++;
+      reps += row.reps;
+      volume += (weight ?? 0) * row.reps;
+    }
     (workouts[row.start] ??= []).add(
       HistorySet(
         exercise: indexes[row.title]!,
@@ -489,9 +512,12 @@ HistoryPlan planHistory(
         sourceWeight: row.weight,
         rpe: row.rpe,
         warmup: row.warmup,
+        unit: row.unit?.name,
+        writable: writable,
       ),
     );
   }
+  workouts.removeWhere((_, sets) => !sets.any((set) => set.writable));
   final starts = workouts.keys.toList()..sort();
   final batches = <HistoryImportData>[];
   final overhead = utf8
@@ -530,8 +556,11 @@ HistoryPlan planHistory(
                     sourceWeight: set.sourceWeight,
                     rpe: set.rpe,
                     warmup: set.warmup,
+                    unit: set.unit,
+                    writable: set.writable,
                   ),
               ],
+              unsure: [for (final index in workout.unsure) local[index]!],
             ),
         ],
       ),
@@ -545,6 +574,12 @@ HistoryPlan planHistory(
       start: start,
       at: DateTime.parse(start).toUtc(),
       sets: workouts[start]!,
+      unsure: [
+        for (final index in {for (final set in workouts[start]!) set.exercise})
+          if (parsed.unattributed ||
+              unreadable.contains((start, titles[index])))
+            index,
+      ],
     );
     final bytes = utf8.encode(jsonEncode(workout.toJson())).length + 1;
     if (pending.isNotEmpty &&

@@ -45,14 +45,17 @@ Before importing you can change the weight unit, choose how each exercise name m
 
 Each app and calendar year becomes one inactive block, for example `Hevy history 2025`, starting on the Monday on or before 1 January. Workouts on the same day share one session. Imported sets count in block reports, records and previous-set suggestions. The blocks have no planned exercises, so the calendar marks trained days but the logger does not list their sets.
 
-You can import a newer export of the same history later. A set is recognised by its workout start time, exercise name, weight, reps, RPE and warmup marker as written in the export. Choosing another unit, exercise match or warmup option here does not duplicate sets. Sets you edited stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it.
+You can import a newer export of the same history later. A set is recognised within its workout and exercise by its weight, reps and RPE, either as written in the export or converted to kilograms, so switching the unit of the source app does not by itself duplicate sets. A changed warmup marker, unit, exercise match or warmup option does not either. Sets you edited here stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it.
 
-History blocks keep the dates of the workouts, so you cannot add, remove or move their weeks and days, or set their current week. Deleting the active plan never activates a history block.
+Imported sets are never rewritten. After the import, the app lists the sets that differ from what was imported and were left alone, and the sets it did not import because it could not tell whether they were new or changed. Add the new ones by hand.
+
+History blocks keep the dates of the workouts, so you cannot add, remove, move, clear or duplicate their weeks and days, or set their current week. You can rename, delete, activate or duplicate a history block, and log, edit and delete sets in it. Deleting the active plan never activates a history block.
 
 Known limits:
 
-- Changes made in Hevy or Strong to already imported sets are not copied here. Changed sets are paired in order with the earlier ones of the same exercise and workout. If you edit one set and add another before it, the older version of the edited set may be added instead of the new one.
-- A set deleted in the source app and replaced by another in the same exercise and workout counts as an edit, so the replacement is not added.
+- Changed sets count as edits only when the warmups and the working sets of an exercise each have as many changed rows as missing ones. Otherwise all the changed rows are left out, including any new ones among them. A warmup that was never imported can cause this.
+- A set deleted in the source app and replaced by another in the same exercise and workout looks like an edit, so the replacement is listed but not added.
+- While an export has a row that cannot be read, or a set without reps, changed rows in that exercise and workout are left out. A row whose date or exercise cannot be read has this effect on every workout in the file.
 - Renaming an exercise in Hevy or Strong, or changing a workout's start time, makes its sets count as new.
 - You can replace a unit the file states only when the whole file states the same one.
 - A file separated by semicolons reads commas as decimal marks. If it also has numbers with decimal points, those rows are reported instead of imported.

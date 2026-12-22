@@ -99,6 +99,8 @@ class HistorySet {
     this.sourceWeight,
     this.rpe,
     this.warmup = false,
+    this.unit,
+    this.writable = true,
   });
 
   final int exercise;
@@ -112,6 +114,12 @@ class HistorySet {
   final double? rpe;
   final bool warmup;
 
+  /// The unit the export states for this set, or null when it states none.
+  final String? unit;
+
+  /// False for sets that only help to recognise earlier imports.
+  final bool writable;
+
   factory HistorySet.fromJson(List<dynamic> json) => HistorySet(
     exercise: json[0] as int,
     ordinal: json[1] as int,
@@ -121,6 +129,8 @@ class HistorySet {
     sourceWeight: (json[5] as num?)?.toDouble(),
     rpe: (json[6] as num?)?.toDouble(),
     warmup: json[7] as bool,
+    unit: json[8] as String?,
+    writable: json[9] as bool,
   );
 
   List<dynamic> toJson() => [
@@ -132,6 +142,8 @@ class HistorySet {
     sourceWeight,
     rpe,
     warmup,
+    unit,
+    writable,
   ];
 }
 
@@ -140,12 +152,16 @@ class HistoryWorkout {
     required this.start,
     required this.at,
     required this.sets,
+    this.unsure = const [],
   });
 
   /// Wall-clock time as written in the export, so identity is time zone free.
   final String start;
   final DateTime at;
   final List<HistorySet> sets;
+
+  /// Exercises with rows that could not be read in this workout.
+  final List<int> unsure;
 
   factory HistoryWorkout.fromJson(Map<String, dynamic> json) => HistoryWorkout(
     start: json['start'] as String,
@@ -154,12 +170,84 @@ class HistoryWorkout {
       for (final set in json['sets'] as List)
         HistorySet.fromJson(set as List<dynamic>),
     ],
+    unsure: (json['unsure'] as List).cast<int>().toList(),
   );
 
   Map<String, dynamic> toJson() => {
     'start': start,
     'at': at.toUtc().toIso8601String(),
     'sets': [for (final set in sets) set.toJson()],
+    'unsure': unsure,
+  };
+}
+
+/// A row of the export that was not written, as the export states it.
+class HistoryNote {
+  const HistoryNote({
+    required this.start,
+    required this.title,
+    required this.reps,
+    this.weight,
+  });
+
+  final String start;
+  final String title;
+  final int reps;
+  final double? weight;
+
+  factory HistoryNote.fromJson(Map<String, dynamic> json) => HistoryNote(
+    start: json['start'] as String,
+    title: json['title'] as String,
+    reps: json['reps'] as int,
+    weight: (json['weight'] as num?)?.toDouble(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'start': start,
+    'title': title,
+    'reps': reps,
+    'weight': weight,
+  };
+}
+
+class HistoryImportResult {
+  const HistoryImportResult({
+    this.added = 0,
+    this.differing = const [],
+    this.held = const [],
+  });
+
+  final int added;
+
+  /// Sets that differ from what was imported and were left alone.
+  final List<HistoryNote> differing;
+
+  /// Sets not imported because they may be changed versions of imported ones.
+  final List<HistoryNote> held;
+
+  HistoryImportResult operator +(HistoryImportResult other) =>
+      HistoryImportResult(
+        added: added + other.added,
+        differing: [...differing, ...other.differing],
+        held: [...held, ...other.held],
+      );
+
+  factory HistoryImportResult.fromJson(Map<String, dynamic> json) {
+    List<HistoryNote> notes(String key) => [
+      for (final note in json[key] as List)
+        HistoryNote.fromJson(Map<String, dynamic>.from(note as Map)),
+    ];
+    return HistoryImportResult(
+      added: json['added'] as int,
+      differing: notes('differing'),
+      held: notes('held'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'added': added,
+    'differing': [for (final note in differing) note.toJson()],
+    'held': [for (final note in held) note.toJson()],
   };
 }
 
@@ -251,6 +339,12 @@ class HistoryImportData {
         'The set time is not on the workout day.',
       );
       check(workout.sets.isNotEmpty, 'A workout has no sets.');
+      check(
+        workout.unsure.every(
+          (index) => index >= 0 && index < exercises.length,
+        ),
+        'Invalid exercise reference.',
+      );
       for (final set in workout.sets) {
         final rir = set.rir;
         final rpe = set.rpe;
@@ -264,6 +358,7 @@ class HistoryImportData {
               inRange(set.weight, historyMaxWeight) &&
               inRange(set.sourceWeight, double.maxFinite) &&
               inRange(rpe, 10) &&
+              const [null, 'kg', 'lb'].contains(set.unit) &&
               set.reps >= 1 &&
               set.reps <= historyMaxReps &&
               (rir == null || rir >= 0 && rir <= historyMaxRir),

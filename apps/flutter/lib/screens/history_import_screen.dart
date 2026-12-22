@@ -18,7 +18,7 @@ import '../theme/tokens.dart';
 import '../widgets/brand_mark.dart';
 
 const _suggestionThreshold = 0.5;
-const _visibleErrors = 20;
+const _visibleRows = 20;
 const _visibleLibraryMatches = 30;
 
 Future<List<int>?> pickHistoryFile() async {
@@ -47,7 +47,7 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
   WeightUnit? _unit;
   bool _includeWarmups = false;
   bool _importing = false;
-  int? _added;
+  HistoryImportResult? _result;
   String? _error;
 
   Future<void> _chooseFile() async {
@@ -61,7 +61,7 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
         _parsed = parsed;
         _library = library;
         _unit = parsed.unit;
-        _added = null;
+        _result = null;
         _error = null;
         _choices = {};
         _suggestions = {};
@@ -138,17 +138,17 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
       _importing = true;
       _error = null;
     });
-    var added = 0;
+    var result = const HistoryImportResult();
     try {
       for (final batch in plan.batches) {
-        added += await db.importHistory(batch);
+        result += await db.importHistory(batch);
       }
-      if (mounted) setState(() => _added = added);
+      if (mounted) setState(() => _result = result);
     } catch (error) {
       if (mounted) {
         setState(
           () => _error =
-              'The import stopped after $added new sets. Importing the same '
+              'The import stopped after ${result.added} new sets. Importing the same '
               'file again is safe. $error',
         );
       }
@@ -176,8 +176,8 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-                  if (_added case final added?)
-                    ..._result(added, gap)
+                  if (_result case final result?)
+                    ..._summary(result, gap)
                   else ...[
                     Text(
                       'Bring in a CSV export from Hevy or Strong. Nothing is '
@@ -212,20 +212,61 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
     );
   }
 
-  List<Widget> _result(int added, double gap) => [
-    SGListMessage(
-      added == 0
-          ? 'Nothing new to import. Every set in this file is already here.'
-          : 'Imported $added new sets. Find them in the history blocks under '
-                'Your blocks and in the block reports.',
-    ),
-    SizedBox(height: gap),
-    SGButton.solid(
-      label: 'Done',
-      fullWidth: true,
-      onTap: () => Navigator.of(context).pop(),
-    ),
-  ];
+  List<Widget> _summary(HistoryImportResult result, double gap) {
+    final HistoryImportResult(:added, :differing, :held) = result;
+    return [
+      SGListMessage(
+        added > 0
+            ? 'Imported $added new sets. Find them in the history blocks under '
+                  'Your blocks and in the block reports.'
+            : differing.isEmpty && held.isEmpty
+            ? 'Nothing new to import. Every set in this file is already here.'
+            : 'No sets were imported.',
+      ),
+      if (differing.isNotEmpty)
+        ..._notes(
+          differing.length == 1
+              ? '1 set differs from what was imported and was left alone.'
+              : '${differing.length} sets differ from what was imported and '
+                    'were left alone.',
+          differing,
+          gap,
+        ),
+      if (held.isNotEmpty)
+        ..._notes(
+          'Not imported, because these cannot be told apart from changed '
+          'versions of earlier sets (${held.length}). Add any new ones by '
+          'hand.',
+          held,
+          gap,
+        ),
+      SizedBox(height: gap * 2),
+      SGButton.solid(
+        label: 'Done',
+        fullWidth: true,
+        onTap: () => Navigator.of(context).pop(),
+      ),
+    ];
+  }
+
+  List<Widget> _notes(String message, List<HistoryNote> notes, double gap) {
+    final style = SGText.body(14, color: pal(context).text);
+    return [
+      SizedBox(height: gap * 2),
+      Text(message, style: style),
+      SizedBox(height: gap),
+      for (final note in notes.take(_visibleRows))
+        Text(
+          '${note.title}, '
+          '${DateFormat('d MMM yyyy').format(historyDate(note.start))}: '
+          '${note.weight == null ? '' : '${NumberFormat('0.##').format(note.weight)} × '}'
+          '${note.reps}',
+          style: style,
+        ),
+      if (notes.length > _visibleRows)
+        Text('And ${notes.length - _visibleRows} more.', style: style),
+    ];
+  }
 
   List<Widget> _review(ParsedHistory parsed, double gap) {
     final p = pal(context);
@@ -265,8 +306,19 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
       if (!ready) ...[
         SizedBox(height: gap),
         line(
-          'The file does not say whether weights are in kg or lb. Choose one '
-          'to continue.',
+          parsed.rows.any((row) => (row.weight ?? 0) > 0 && row.unit != null)
+              ? 'Some rows do not say whether their weight is in kg or lb. '
+                    'Choose the unit for those rows to continue.'
+              : 'The file does not say whether weights are in kg or lb. Choose '
+                    'one to continue.',
+        ),
+      ],
+      if (parsed.unit case final stated? when _unit != stated) ...[
+        SizedBox(height: gap),
+        Text(
+          'The file states ${stated.name}. Importing it as ${_unit!.name} '
+          'changes every weight.',
+          style: SGText.body(14, color: p.warn),
         ),
       ],
       if (warmups > 0) ...[
@@ -311,10 +363,10 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
       ],
       if (errors.isNotEmpty) ...[
         heading('${errors.length} ROWS WILL NOT BE IMPORTED'),
-        for (final error in errors.take(_visibleErrors))
+        for (final error in errors.take(_visibleRows))
           line('Line ${error.line}: ${error.reason}'),
-        if (errors.length > _visibleErrors)
-          line('And ${errors.length - _visibleErrors} more.'),
+        if (errors.length > _visibleRows)
+          line('And ${errors.length - _visibleRows} more.'),
       ],
       heading('EXERCISES'),
       for (final title in parsed.titles) ...[

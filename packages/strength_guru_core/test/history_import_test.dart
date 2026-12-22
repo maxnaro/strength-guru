@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
@@ -28,6 +29,129 @@ HistoryPlan plan(
         title: HistoryExercise(title: title, name: title),
     },
   );
+}
+
+class _SourceSet {
+  _SourceSet(this.id, this.reps, {this.warmup = false});
+
+  final int id;
+  int reps;
+  bool warmup;
+  double extra = 0;
+
+  String row({required bool malformed}) =>
+      '2025-04-01 10:00:00,Day,1m,Squat,${warmup ? 'W' : '1'},'
+      '${id + extra},${malformed ? 'x' : reps},0,0,,,';
+}
+
+/// Every set keeps its own whole number of kilograms, which edits and
+/// duplicates cannot change, so each database row can be traced to its set.
+Future<void> _reimportRandomly(Random random, int run) async {
+  final db = AppDatabase(NativeDatabase.memory());
+  var nextId = 20;
+  _SourceSet create() => _SourceSet(
+    nextId++,
+    1 + random.nextInt(12),
+    warmup: random.nextInt(4) == 0,
+  );
+  final source = [for (var i = 0; i < 1 + random.nextInt(5); i++) create()];
+  final imported = <int>{}, deletedInApp = <int>{};
+  final changedInApp = <int>{};
+  var everEditedOrDeleted = false;
+  for (var round = 0; round < 6; round++) {
+    final why = 'run $run round $round';
+    for (var change = random.nextInt(3); round > 0 && change > 0; change--) {
+      final at = random.nextInt(source.length);
+      switch (random.nextInt(5)) {
+        case 0:
+          source[at].reps = 1 + random.nextInt(12);
+          everEditedOrDeleted = true;
+        case 1:
+          source[at].extra = 0.25 * (1 + random.nextInt(3));
+          everEditedOrDeleted = true;
+        case 2:
+          source.insert(random.nextInt(source.length + 1), create());
+        case 3:
+          if (source.length == 1) break;
+          source.removeAt(at);
+          everEditedOrDeleted = true;
+        case 4:
+          source[at].warmup = !source[at].warmup;
+      }
+    }
+    final broken = random.nextInt(3) == 0
+        ? source[random.nextInt(source.length)]
+        : null;
+    final warmups = random.nextBool();
+    final parsed = parseHistory(
+      [
+        strongHeader,
+        for (final set in source) set.row(malformed: set == broken),
+      ].join('\n'),
+    );
+    final batches = planHistory(
+      parsed,
+      unit: WeightUnit.kg,
+      includeWarmups: warmups,
+      exercises: const {
+        'Squat': HistoryExercise(title: 'Squat', name: 'Squat'),
+      },
+    ).batches;
+    var result = const HistoryImportResult();
+    for (final batch in batches) {
+      result += await db.importHistory(batch);
+    }
+    final rows = await db.select(db.setEntries).get();
+    final stored = [for (final row in rows) row.weight!.floor()];
+    expect(stored.toSet(), hasLength(stored.length), reason: 'duplicate, $why');
+    expect(
+      stored.toSet().intersection(deletedInApp),
+      isEmpty,
+      reason: 'restored a deleted set, $why',
+    );
+    for (final row in rows) {
+      if (changedInApp.contains(row.weight!.floor())) {
+        expect(row.rir, 9, reason: 'rewrote a set changed in the app, $why');
+      }
+    }
+    final reported = {
+      for (final note in [...result.differing, ...result.held])
+        note.weight!.floor(),
+    };
+    for (final set in source) {
+      if (set == broken || (set.warmup && !warmups)) continue;
+      if (stored.contains(set.id) || deletedInApp.contains(set.id)) continue;
+      expect(reported, contains(set.id), reason: 'silently dropped, $why');
+      expect(
+        everEditedOrDeleted || broken != null,
+        isTrue,
+        reason: 'held a set that is unambiguously new, $why',
+      );
+    }
+    imported.addAll(stored);
+    if (rows.isNotEmpty && random.nextInt(3) == 0) {
+      final row = rows[random.nextInt(rows.length)];
+      final id = row.weight!.floor();
+      if (random.nextBool()) {
+        await db.deleteSetEntry(row.id);
+        deletedInApp.add(id);
+        changedInApp.remove(id);
+      } else {
+        await db.upsertSetEntry(
+          sessionId: row.sessionId,
+          exerciseId: row.exerciseId,
+          slotId: row.slotId!,
+          setIndex: row.setIndex,
+          weight: row.weight,
+          reps: row.reps,
+          rir: 9,
+          done: true,
+        );
+        changedInApp.add(id);
+      }
+    }
+  }
+  await db.close();
 }
 
 void main() {
@@ -138,7 +262,10 @@ void main() {
     final batches = plan(hevyExport, maxBatchBytes: 1).batches;
     expect(batches.map((batch) => batch.year), [2025, 2025, 2026]);
     expect(
-      batches.expand((b) => b.workouts).expand((w) => w.sets),
+      batches
+          .expand((b) => b.workouts)
+          .expand((w) => w.sets)
+          .where((set) => set.writable),
       hasLength(6),
     );
     for (final batch in batches) {
@@ -162,7 +289,7 @@ void main() {
         warmups: warmups,
         maxBatchBytes: maxBatchBytes,
       ).batches) {
-        added += await db.importHistory(batch);
+        added += (await db.importHistory(batch)).added;
       }
       return added;
     }
@@ -266,8 +393,9 @@ void main() {
             'start': '2025-03-28T10:00:00',
             'at': '2025-03-28T10:00:00Z',
             'sets': [
-              [0, 0, 2001, 5, null, 2001, null, false],
+              [0, 0, 2001, 5, null, 2001, null, false, 'kg', true],
             ],
+            'unsure': <int>[],
           },
         ],
       });
@@ -285,7 +413,7 @@ void main() {
     Future<int> squats(String csv, {WeightUnit unit = WeightUnit.kg}) async {
       var added = 0;
       for (final batch in plan(csv, unit: unit, warmups: true).batches) {
-        added += await db.importHistory(batch);
+        added += (await db.importHistory(batch)).added;
       }
       return added;
     }
@@ -335,18 +463,29 @@ void main() {
 
     test('keeps the first version of a set edited in the source app', () async {
       await squats(export([squat('1', '60', '10'), squat('2', '80', '6')]));
-      final edited = export([
-        squat('1', '60', '10'),
-        squat('2', '82.5', '6'),
-        squat('3', '90', '3'),
-      ]);
-      expect(await squats(edited, unit: WeightUnit.lb), 1);
-      expect(await squats(edited), 0);
-      expect(await logged(), [
-        (60.0, 10),
-        (80.0, 6),
-        (90 * WeightUnit.lb.kilograms, 3),
-      ]);
+      final edited = export([squat('1', '60', '10'), squat('2', '82.5', '6')]);
+      expect(await squats(edited, unit: WeightUnit.lb), 0);
+      final result = await db.importHistory(
+        plan(edited, unit: WeightUnit.kg).batches.single,
+      );
+      expect((result.added, result.differing.single.weight), (0, 82.5));
+      expect(await logged(), [(60.0, 10), (80.0, 6)]);
+    });
+
+    test('holds sets that may be edits or new ones', () async {
+      await squats(export([squat('1', '60', '10'), squat('2', '80', '6')]));
+      final result = await db.importHistory(
+        plan(
+          export([
+            squat('1', '60', '10'),
+            squat('2', '82.5', '6'),
+            squat('3', '90', '3'),
+          ]),
+          unit: WeightUnit.kg,
+        ).batches.single,
+      );
+      expect(result.held.map((note) => note.weight), [82.5, 90]);
+      expect(await logged(), [(60.0, 10), (80.0, 6)]);
     });
 
     test('warmups left out later do not absorb new sets', () async {
@@ -357,7 +496,7 @@ void main() {
         squat('2', '80', '6'),
       ]);
       final batch = plan(extended, unit: WeightUnit.kg).batches.single;
-      expect(await db.importHistory(batch), 1);
+      expect((await db.importHistory(batch)).added, 1);
       expect(await squats(extended), 0);
     });
 
@@ -389,6 +528,70 @@ void main() {
       expect(await db.select(db.settings).get(), hasLength(2));
     });
 
+    Future<void> send(String csv, {bool warmups = false}) async {
+      final unit = parseHistory(csv).unit ?? WeightUnit.kg;
+      for (final batch in plan(csv, unit: unit, warmups: warmups).batches) {
+        await db.importHistory(batch);
+      }
+    }
+
+    test('refuses to clear or duplicate a day of a history block', () async {
+      await send(
+        export([squat('1', '60', '10'), squat('1', '80', '5', day: '04')]),
+      );
+      final block = (await db.select(db.mesocycles).get()).single;
+      for (final command in [
+        ('clearDay', {'mesoId': block.id, 'dayIdx': 1}),
+        ('duplicateDay', {'mesoId': block.id, 'fromIdx': 1, 'toIdx': 4}),
+      ]) {
+        await expectLater(
+          executeCommand(db, command.$1, command.$2),
+          throwsA(isA<ProtocolException>()),
+        );
+      }
+      expect(await sets(), hasLength(2));
+    });
+
+    test('does not duplicate a warmup retagged as a working set', () async {
+      await send(export([squat('W', '40', '10')]), warmups: true);
+      await send(export([squat('1', '40', '10')]), warmups: true);
+      expect(await logged(), [(40.0, 10)]);
+    });
+
+    test('imports a new set when a working set became a warmup', () async {
+      await send(export([squat('1', '60', '10')]));
+      await send(export([squat('W', '60', '10'), squat('1', '80', '6')]));
+      expect(await logged(), [(60.0, 10), (80.0, 6)]);
+    });
+
+    test('a rejected row neither loses nor duplicates a set', () async {
+      final full = [
+        squat('1', '60', '10'),
+        squat('2', '70', '8'),
+        squat('3', '80', '6'),
+      ];
+      final added = squat('4', '90', '3');
+      await send(export(full));
+      await send(export([full[0], squat('2', '70', 'eight'), full[2], added]));
+      await send(export([...full, added]));
+      expect(await logged(), [(60.0, 10), (70.0, 8), (80.0, 6), (90.0, 3)]);
+    });
+
+    test('recognises sets when the source app switches to pounds', () async {
+      String hevy(String unit, List<String> rows) => [
+        hevyHeader.replaceFirst('weight_kg', 'weight_$unit'),
+        for (final row in rows)
+          '"S","2 Jan 2026, 08:00","","","Squat",,"",0,"normal",$row,,,',
+      ].join('\n');
+      await send(hevy('kg', ['100,5', '60,8']));
+      await send(hevy('lbs', ['220.46,5', '100,5', '132.28,8']));
+      expect(await logged(), [
+        (100.0, 5),
+        (60.0, 8),
+        (100 * WeightUnit.lb.kilograms, 5),
+      ]);
+    });
+
     test('never promotes a history block', () async {
       await import(hevyExport);
       final plan = await db.createMeso('Current');
@@ -413,6 +616,119 @@ void main() {
       }
     });
 
+    test(
+      'allows or refuses every program command on a history block',
+      () async {
+        await import(hevyExport);
+        final block = (await db.select(db.mesocycles).get()).firstWhere(
+          (b) => b.name == 'Hevy history 2025',
+        );
+        final id = block.id;
+        final slot = (await db.select(db.exerciseSlots).get()).firstWhere(
+          (s) => s.mesocycleId == id,
+        );
+        final session = (await db.getSessionLog(id, 12, 4))!;
+        final before = await sets();
+        final target = {
+          'mesoId': id,
+          'slotId': slot.id,
+          'reps': [5],
+          'rir': [2],
+        };
+        final refused = <String, Map<String, dynamic>>{
+          'setMesoCurrentWeek': {'id': id, 'targetWeekIdx': 0},
+          'setMesoNumWeeks': {'id': id, 'numWeeks': 60},
+          'deleteWeek': {'mesoId': id, 'weekIdx': 0},
+          'swapDays': {'mesoId': id, 'dayA': 0, 'dayB': 4},
+          'clearDay': {'mesoId': id, 'dayIdx': 4},
+          'duplicateDay': {'mesoId': id, 'fromIdx': 0, 'toIdx': 4},
+        };
+        expect(refused.keys.toSet(), historyRefusedCommands);
+        for (final MapEntry(:key, :value) in refused.entries) {
+          await expectLater(
+            executeCommand(db, key, value),
+            throwsA(isA<ProtocolException>()),
+            reason: key,
+          );
+        }
+        final allowed = <(String, Map<String, dynamic>)>[
+          ('renameMeso', {'id': id, 'name': 'Old log'}),
+          ('activateMeso', {'id': id}),
+          ('duplicateMeso', {'id': id, 'newName': 'Copy'}),
+          ('toggleDeloadWeek', {'mesoId': id, 'weekIdx': 0}),
+          (
+            'findOrCreateExerciseSlot',
+            {'mesoId': id, 'exerciseId': slot.exerciseId},
+          ),
+          ('createExerciseSlot', {'mesoId': id, 'exerciseId': slot.exerciseId}),
+          ('upsertWeekTarget', {...target, 'weekIdx': 0}),
+          (
+            'applyWeekTargetForward',
+            {...target, 'fromWeekIdx': 0, 'numWeeks': 2},
+          ),
+          (
+            'applyExerciseProgression',
+            {
+              'mesoId': id,
+              'numWeeks': 2,
+              'slotId': slot.id,
+              'sets': [
+                {'startReps': 8, 'endReps': 10, 'startRir': 3, 'endRir': 1},
+              ],
+              'deloadWeeks': <int>[],
+            },
+          ),
+          (
+            'setDayOverride',
+            {
+              'mesoId': id,
+              'weekIdx': 0,
+              'dayIdx': 0,
+              'slotIds': [slot.id],
+            },
+          ),
+          (
+            'setWeekForwardOverride',
+            {
+              'mesoId': id,
+              'fromWeek': 0,
+              'numWeeks': 2,
+              'dayIdx': 0,
+              'slotIds': [slot.id],
+            },
+          ),
+          ('clearProgramDay', {'mesoId': id, 'dayIdx': 0}),
+          ('upsertProgramDay', {'mesoId': id, 'dayIdx': 0, 'label': 'Push'}),
+          (
+            'saveWeeklyReview',
+            {
+              'mesoId': id,
+              'weekIdx': 12,
+              'slotId': slot.id,
+              'decision': 'Dismissed',
+            },
+          ),
+          ('getOrCreateSessionLog', {'mesoId': id, 'weekIdx': 0, 'dayIdx': 0}),
+          (
+            'upsertSetEntry',
+            {
+              'sessionId': session.id,
+              'exerciseId': slot.exerciseId,
+              'slotId': slot.id,
+              'setIndex': 20,
+              'done': true,
+            },
+          ),
+        ];
+        for (final (command, payload) in allowed) {
+          await executeCommand(db, command, payload);
+        }
+        expect(await sets(), hasLength(before.length + 1));
+        await executeCommand(db, 'deleteSetEntry', {'id': before.first.id});
+        await executeCommand(db, 'deleteMeso', {'id': id});
+      },
+    );
+
     test('accepts an existing exercise from an old muscle group', () async {
       final legs = await db.findOrCreateExerciseByName('Old squat', 'Legs');
       final parsed = parseHistory(export([squat('1', '60', '10')]));
@@ -428,23 +744,25 @@ void main() {
           ),
         },
       );
-      expect(await db.importHistory(result.batches.single), 1);
+      expect((await db.importHistory(result.batches.single)).added, 1);
     });
 
     test('rejects impossible times and empty workouts', () async {
       final batch = plan(hevyExport).batches.first.toJson();
-      const set = [0, 0, 50.0, 5, null, 50.0, null, false];
+      const set = [0, 0, 50.0, 5, null, 50.0, null, false, 'kg', true];
       Map<String, Object> workout({
         String start = '2025-03-28T23:30:00',
         String at = '2025-03-28T23:30:00Z',
         List<Object?> sets = const [set],
-      }) => {'start': start, 'at': at, 'sets': sets};
-      Future<int> send(Map<String, Object> value) async => db.importHistory(
-        HistoryImportData.fromJson({
+      }) => {'start': start, 'at': at, 'sets': sets, 'unsure': <int>[]};
+      Future<int> send(Map<String, Object> value) async {
+        final data = HistoryImportData.fromJson({
           ...batch,
           'workouts': [value],
-        }),
-      );
+        });
+        return (await db.importHistory(data)).added;
+      }
+
       for (final invalid in [
         workout(start: '2025-03-28T25:00:00'),
         workout(at: '2025-03-30T01:00:00Z'),
@@ -452,12 +770,12 @@ void main() {
         workout(sets: []),
         workout(
           sets: [
-            [0, 0, 50.0, 0, null, 50.0, null, false],
+            [0, 0, 50.0, 0, null, 50.0, null, false, 'kg', true],
           ],
         ),
         workout(
           sets: [
-            [0, 10001, 50.0, 5, null, 50.0, null, false],
+            [0, 10001, 50.0, 5, null, 50.0, null, false, 'kg', true],
           ],
         ),
       ]) {
@@ -465,6 +783,13 @@ void main() {
       }
       expect(await send(workout(at: '2025-03-29T12:00:00Z')), 1);
     });
+  });
+
+  test('never duplicates or silently drops across random re-imports', () async {
+    final random = Random(7);
+    for (var run = 0; run < 150; run++) {
+      await _reimportRandomly(random, run);
+    }
   });
 
   test('a unit is needed only for weighted rows that state none', () {
