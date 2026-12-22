@@ -205,6 +205,40 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
+  testWidgets('an imported day lists its sets without a day plan', (
+    tester,
+  ) async {
+    final db = await open(tester);
+    await tapText(tester, 'pounds');
+    await tapText(tester, 'Import 3 sets');
+    final session = (await db.select(db.sessionLogs).get()).single;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: AppShell(
+          home: LogScreen(
+            route: WorkoutRoute(
+              WorkoutRoute.session(
+                DayKey(session.mesocycleId, session.weekIdx, session.dayIdx),
+              ),
+            ),
+            onNavigate: (_, {replace = false}) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Barbell Bench Press'), findsOneWidget);
+    expect(find.text('Sled Drag Special'), findsOneWidget);
+    expect(find.textContaining('61.23'), findsNWidgets(2));
+    expect(find.text('Rest day'), findsNothing);
+    expect(find.text('Next training day'), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
   testWidgets('says which changed sets were left alone', (tester) async {
     final db = await open(tester);
     await tapText(tester, 'pounds');

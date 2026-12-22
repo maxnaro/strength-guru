@@ -43,13 +43,13 @@ In the app, open **Profile → Import workout history** and choose a CSV export 
 
 Before importing you can change the weight unit, choose how each exercise name matches your exercise list, and check the totals. Strong exports often do not state a unit, so you must choose kg or lb. Pounds are converted to kilograms. RPE becomes reps in reserve as 10 − RPE, rounded down. Warmup sets are left out unless you include them, because the logger cannot mark them. Rows without reps, such as cardio and timed holds, are skipped, as are rest timer and note rows.
 
-Each app and calendar year becomes one inactive block, for example `Hevy history 2025`, starting on the Monday on or before 1 January. Workouts on the same day share one session. Imported sets count in block reports, records and previous-set suggestions. The blocks have no planned exercises, so the calendar marks trained days but the logger does not list their sets.
+Each app and calendar year becomes one inactive block, for example `Hevy history 2025`, starting on the Monday on or before 1 January. Workouts on the same day share one session. Imported sets count in block reports, records and previous-set suggestions. The blocks have no planned exercises. The calendar marks trained days, and opening one lists its sets without editing controls.
 
 You can import a newer export of the same history later. A set is recognised within its workout and exercise by its weight, reps and RPE, either as written in the export or converted to kilograms, so switching the unit of the source app does not by itself duplicate sets. A changed warmup marker, unit, exercise match or warmup option does not either. Sets you edited here stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it.
 
-Imported sets are never rewritten. After the import, the app lists the sets that differ from what was imported and were left alone, and the sets it did not import because it could not tell whether they were new or changed. Add the new ones by hand.
+Imported sets are never rewritten. After the import, the app lists the sets that differ from what was imported and were left alone, and the sets it did not import because it could not tell whether they were new or changed. Those sets are not added to the block.
 
-History blocks keep the dates of the workouts, so you cannot add, remove, move, clear or duplicate their weeks and days, or set their current week. You can rename, delete, activate or duplicate a history block, and log, edit and delete sets in it. Deleting the active plan never activates a history block.
+History blocks keep the dates of the workouts, so you cannot add, remove, move, clear or duplicate their weeks and days, or set their current week. You can rename, delete, activate or duplicate a history block. Deleting the active plan never activates a history block.
 
 Known limits:
 
