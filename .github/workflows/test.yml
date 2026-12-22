@@ -22,8 +22,8 @@ jobs:
           trap 'docker rm "$container"' EXIT
           mkdir -p apps/flutter/build/web
           docker cp "$container:/source/apps/flutter/build/web/." apps/flutter/build/web
-      - name: Test shared Flutter controls and navigation
-        run: docker run --rm --entrypoint flutter strength-guru-flutter:ci test --no-pub test/shared_ui_test.dart
+      - name: Run Flutter tests
+        run: docker run --rm --entrypoint flutter strength-guru-flutter:ci test --no-pub
       - uses: actions/upload-artifact@v7
         with:
           name: strength-guru-web
@@ -88,6 +88,8 @@ jobs:
         working-directory: server
       - run: dart analyze && dart test && dart build cli --target=bin/server.dart --output=build
         working-directory: server
+      - run: dart pub get && dart test
+        working-directory: packages/strength_guru_core
   publish:
     name: Publish to Docker Hub
     needs: [frontend, api]
