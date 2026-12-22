@@ -326,6 +326,30 @@ void main() {
       await tapText(tester, 'Export file');
       expect(shared.single, contains('80.5,kg'));
 
+      Future<void> tapAction(String tooltip, double step) async {
+        await tester.scrollUntilVisible(
+          find.byTooltip(tooltip),
+          step,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(find.byTooltip(tooltip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(tooltip));
+        await tester.pumpAndSettle();
+      }
+
+      final day = isoDay(DateTime.now());
+      await tapAction('Correct $day', -120);
+      await revealField(tester);
+      await tester.enterText(find.byType(TextField), '81');
+      await tapText(tester, 'Save correction');
+      expect((await store.read()).measurements.single.value, 81);
+
+      await tapAction('Delete $day', 120);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect((await store.read()).measurements, isEmpty);
+
       await tapText(tester, 'Turn off and delete');
       await tester.tap(find.text('Turn off and delete').last);
       await tester.pumpAndSettle();
