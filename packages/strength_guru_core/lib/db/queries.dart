@@ -767,7 +767,8 @@ extension SetEntryQueries on AppDatabase {
                     ? const Constant<bool>(true)
                     : setEntries.sessionId.equals(excludingSessionId).not()),
           )
-          ..orderBy([OrderingTerm.desc(setEntries.loggedAt)]);
+          ..orderBy([OrderingTerm.desc(setEntries.loggedAt)])
+          ..limit(200);
     return query.watch().map(
       (rows) => [
         for (final row in rows)
