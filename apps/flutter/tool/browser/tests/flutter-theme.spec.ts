@@ -1,11 +1,12 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-import { enableFlutterSemantics } from './helpers';
+import { enableFlutterSemantics, reseed } from './helpers';
 
-test('browser chrome follows the saved theme and changes in system mode', async ({ page }) => {
+test('browser chrome follows the saved theme and changes in system mode', async ({ page, request, baseURL }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.addInitScript(() => localStorage.setItem('sg-theme', 'light'));
-  await page.goto('/');
+  await reseed(request, baseURL!);
+  await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
 
   const themeColor = page.locator('#sg-theme-color');
