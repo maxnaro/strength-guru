@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:strength_guru/widgets/system_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
@@ -8,6 +7,7 @@ import '../providers.dart';
 import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_forms.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 import 'guide_sheet.dart';
@@ -112,34 +112,13 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('ADD CUSTOM', style: SGText.mono(10, color: p.textFaint)),
-              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: p.chipBg,
-                        borderRadius: BorderRadius.circular(SGRadius.chip),
-                      ),
-                      child: SystemTextField(
-                        controller: _nameCtrl,
-                        style: SGText.body(15, color: p.text),
-                        textAlignVertical: TextAlignVertical.center,
-                        decoration: InputDecoration(
-                          hintText: widget.showLastDone
-                              ? 'Search or add exercise'
-                              : 'Exercise name...',
-                          hintStyle: SGText.body(15, color: p.textFaint),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                          ),
-                          border: InputBorder.none,
-                          fillColor: Colors.transparent,
-                        ),
-                      ),
+                    child: SGTextInput(
+                      controller: _nameCtrl,
+                      label: 'Search or add',
+                      hint: 'Exercise name',
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -161,33 +140,31 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
               const SizedBox(height: 16),
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
-                children: MuscleGroup.values
-                    .where((g) => g != MuscleGroup.rest)
-                    .map((g) {
-                      final active = _pickedGroup == g;
-                      return GestureDetector(
-                        onTap: () => setState(() => _pickedGroup = g),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: active ? g.color : p.chipBg,
-                            borderRadius: BorderRadius.circular(SGRadius.chip),
-                          ),
-                          child: Text(
-                            g.label.toUpperCase(),
-                            style: SGText.mono(
-                              10,
-                              color: active ? Colors.black : p.textDim,
-                            ),
-                          ),
+                children: [
+                  for (final group in MuscleGroup.values)
+                    if (group != MuscleGroup.rest)
+                      ChoiceChip(
+                        label: Text(group.label),
+                        selected: _pickedGroup == group,
+                        onSelected: (_) => setState(() => _pickedGroup = group),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        visualDensity: VisualDensity.standard,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(SGRadius.btn),
                         ),
-                      );
-                    })
-                    .toList(),
+                        backgroundColor: p.chipBg,
+                        selectedColor: group.color,
+                        showCheckmark: true,
+                        checkmarkColor: contrastForeground(group.color),
+                        labelStyle: SGText.body(
+                          13,
+                          weight: FontWeight.w600,
+                          color: _pickedGroup == group
+                              ? contrastForeground(group.color)
+                              : p.textDim,
+                        ),
+                      ),
+                ],
               ),
             ],
           ),

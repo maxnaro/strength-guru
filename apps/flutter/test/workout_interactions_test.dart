@@ -6,12 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
 import 'package:strength_guru/widgets/workout_action.dart';
 
 Future<void> showSet(
   WidgetTester tester, {
   double width = 352,
+  Brightness? brightness,
   double scale = 1,
   bool reduced = false,
   bool perHand = false,
@@ -29,6 +31,7 @@ Future<void> showSet(
         ).overrideWith((ref) => Stream.value(previous)),
       ],
       child: MaterialApp(
+        theme: brightness == null ? null : buildTheme(brightness),
         home: Scaffold(
           body: MediaQuery(
             data: MediaQueryData(
@@ -72,6 +75,92 @@ Finder action(String label) => find.byWidgetPredicate(
 Finder field(String label) => find.byKey(ValueKey(label));
 
 void main() {
+  test('logger text and controls retain contrast across all palettes', () {
+    for (final preset in SGThemePreset.values) {
+      for (final brightness in Brightness.values) {
+        final p = SGAppearance(preset: preset).paletteFor(brightness);
+        for (final (ink, surface) in [
+          (p.text, p.inputBg),
+          (p.textDim, p.inputBg),
+          (p.textDim, p.surface),
+          (p.warn, p.surface),
+          (p.onAccent, p.accent),
+          (p.readableGroupColor(MuscleGroup.chest.color), p.surface),
+        ]) {
+          expect(
+            contrastRatio(ink, surface),
+            greaterThanOrEqualTo(4.5),
+            reason: '${preset.label} ${brightness.name}: $ink on $surface',
+          );
+        }
+      }
+    }
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final (viewport, width, scale) in [
+      (const Size(320, 568), 280.0, 2.0),
+      (const Size(1280, 800), 640.0, 1.0),
+    ]) {
+      testWidgets(
+        'saved set actions at $viewport, ${scale}x text, ${brightness.name}',
+        (tester) async {
+          await tester.binding.setSurfaceSize(viewport);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          var cancelled = false;
+          await showSet(
+            tester,
+            brightness: brightness,
+            width: width,
+            scale: scale,
+            perHand: true,
+            savedEntry: SetEntry(
+              id: 'saved',
+              sessionId: 'current',
+              exerciseId: 'dips',
+              setIndex: 0,
+              weight: 27.5,
+              reps: 9,
+              rir: 1,
+              done: true,
+            ),
+            cancel: () => cancelled = true,
+            save: (_, _, _) async => fail('Unexpected save'),
+          );
+          final save = action('Save changes');
+          final cancel = find.byType(OutlinedButton);
+          for (final control in [
+            field('kg per hand'),
+            field('Reps'),
+            field('RIR'),
+            save,
+            cancel,
+          ]) {
+            expect(
+              tester.getSize(control).shortestSide,
+              greaterThanOrEqualTo(48),
+            );
+          }
+          if (scale > 1) {
+            expect(
+              tester.getTopLeft(cancel).dy,
+              greaterThan(tester.getBottomLeft(save).dy),
+            );
+          } else {
+            expect(
+              tester.getTopLeft(cancel).dx,
+              greaterThan(tester.getTopRight(save).dx),
+            );
+          }
+          await tester.ensureVisible(cancel);
+          await tester.pumpAndSettle();
+          await tester.tap(cancel);
+          expect(cancelled, isTrue);
+        },
+      );
+    }
+  }
+
   testWidgets('compares the planned and previous set with per-hand weight', (
     tester,
   ) async {

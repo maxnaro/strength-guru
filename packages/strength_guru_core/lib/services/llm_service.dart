@@ -538,7 +538,6 @@ class LlmService {
       final advisoryText = advisories
           .map((a) => '- [${a.scope}] ${a.message}')
           .join('\n');
-      final planJson = jsonEncode(data.toJson());
       final deloadWeeks = _deloadWeekIndices(data.numWeeks);
       final deloadNote = deloadWeeks.isEmpty
           ? ''
@@ -563,7 +562,6 @@ class LlmService {
           : exerciseLibrary.isEmpty
           ? ''
           : '\nEXERCISE LIBRARY (prefer these exact names):\n${exerciseLibrary.map((e) => e.name).join('\n')}';
-      final dayIdxList = data.days.map((d) => d.dayIdx).join(', ');
       final dayDetailTable = data.days
           .map((d) {
             if (d.exercises.isEmpty)
@@ -580,8 +578,14 @@ class LlmService {
           })
           .join('\n');
 
-      final prompt = revisionRequest != null
-          ? '''You are an evidence-based strength coach editing a mesocycle plan.
+      onReasoning?.call(
+        revisionRequest == null ? '# Fixing Plan\n' : '# Revising Plan\n',
+      );
+      Future<MesoImportData> fixBatch(MesoImportData batch) async {
+        final planJson = jsonEncode(batch.toJson());
+        final dayIdxList = batch.days.map((d) => d.dayIdx).join(', ');
+        final prompt = revisionRequest != null
+            ? '''You are an evidence-based strength coach editing a mesocycle plan.
 REQUEST:
 ${jsonEncode(revisionRequest)}
 
@@ -595,7 +599,7 @@ targets. Keep numWeeks at ${data.numWeeks} and return all ${data.days.length}
 days in dayIdx order ($dayIdxList). You may add, remove, or replace exercises
 when requested. Return one target per relevant week with matching reps and RIR
 arrays. Respond only with JSON.'''
-          : '''You are an evidence-based S&C coach fixing a mesocycle plan.
+            : '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
 
@@ -606,54 +610,72 @@ $libNote
 CURRENT PLAN PER DAY (preserve exercise count; rebalance compounds/sets across days to fix issues):
 $dayDetailTable
 
-CURRENT PLAN JSON:
+${batch == data ? '' : 'Use the full summary for context. Only edit and return the days in this batch.\n'}CURRENT PLAN JSON:
 $planJson
 
 TASK:
-Return the COMPLETE plan. All ${data.days.length} days MUST appear in the response in dayIdx order ($dayIdxList). Rest days and unchanged training days MUST be echoed back verbatim — do NOT omit, do NOT collapse them.
-- numWeeks: ${data.numWeeks} — DO NOT change this value.
+Return the COMPLETE plan. All ${batch.days.length} days MUST appear in the response in dayIdx order ($dayIdxList). Rest days and unchanged training days MUST be echoed back verbatim — do NOT omit, do NOT collapse them.
+- numWeeks: ${batch.numWeeks} — DO NOT change this value.
 - Each training day MUST return the same number of exercises as listed above (or more if adding). Do NOT delete exercises without a direct replacement.
 - Adjust sets/reps to fix volume issues.
+- Preserve unaffected effort targets. When correcting effort, progress RIR mainly on demanding lifts and keep low-fatigue accessories at 0–1 RIR outside deloads unless constraints require otherwise.
 - Change exercises if necessary to address balance or SAID principle issues.
 
 Respond with JSON only — no markdown, no commentary.
-SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label":"...","exercises":${strictOutputs ? '[{"name":"<name>","muscleGroup":"<group>","weekTargets":[{"weekIdx":0,"reps":[8,8],"rir":[3,3]}]}]' : '[]'}}]}''';
+SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label":"...","exercises":${strictOutputs ? '[{"name":"<name>","muscleGroup":"<group>","weekTargets":[{"weekIdx":0,"reps":[8,8],"rir":[3,3]}]}]' : '[]'}}]}''';
 
-      onReasoning?.call(
-        revisionRequest == null ? '# Fixing Plan\n' : '# Revising Plan\n',
-      );
-      MesoImportData? result;
-      for (int attempt = 0; attempt < 3 && result == null; attempt++) {
-        try {
-          if (attempt > 0) {
-            await Future.delayed(Duration(milliseconds: 300 * attempt));
-          }
-          final text = await _chat(
-            apiUrl,
-            prompt,
-            onReasoning: attempt == 0 ? onReasoning : null,
-            stage: 'fix',
-            attempt: attempt,
-            schema: strictOutputs ? _fixSchema(data) : null,
-            validate: (text) => _parseFixedPlan(
+        MesoImportData? result;
+        for (int attempt = 0; attempt < 3 && result == null; attempt++) {
+          try {
+            if (attempt > 0) {
+              await Future.delayed(Duration(milliseconds: 300 * attempt));
+            }
+            final text = await _chat(
+              apiUrl,
+              prompt,
+              onReasoning: attempt == 0 ? onReasoning : null,
+              stage: 'fix',
+              attempt: attempt,
+              schema: strictOutputs ? _fixSchema(batch) : null,
+              validate: (text) => _parseFixedPlan(
+                text,
+                batch,
+                catalog,
+                revising: revisionRequest != null,
+              ),
+            );
+            result = _parseFixedPlan(
               text,
-              data,
+              batch,
               catalog,
               revising: revisionRequest != null,
-            ),
-          );
-          result = _parseFixedPlan(
-            text,
-            data,
-            catalog,
-            revising: revisionRequest != null,
-          );
-        } catch (_) {
-          if (attempt == 2) rethrow;
+            );
+          } on _FixContextLimit {
+            if (revisionRequest != null || batch.days.length < 2) rethrow;
+            final middle = batch.days.length ~/ 2;
+            Future<MesoImportData> part(int start, int end) => fixBatch(
+              MesoImportData(
+                name: batch.name,
+                numWeeks: batch.numWeeks,
+                days: batch.days.sublist(start, end),
+              ),
+            );
+            final left = await part(0, middle);
+            final right = await part(middle, batch.days.length);
+            return MesoImportData(
+              name: batch.name,
+              numWeeks: batch.numWeeks,
+              days: [...left.days, ...right.days],
+            );
+          } catch (_) {
+            if (attempt == 2) rethrow;
+          }
         }
+
+        return result!;
       }
 
-      final returned = result!;
+      final returned = await fixBatch(data);
       final fixed = revisionRequest == null
           ? _mergeFixedDays(data, returned)
           : MesoImportData(
@@ -838,6 +860,16 @@ SCHEMA: {"name":"<name>","numWeeks":${data.numWeeks},"days":[{"dayIdx":0,"label"
         : value;
 
     Never reject(int status, String body) {
+      // A smaller prompt is needed even when structured output is supported.
+      if (metrics['stage'] == 'fix' &&
+          (status == 413 ||
+              (status == 400 &&
+                  RegExp(
+                    r'context[_ ](size|window|length)|exceed_context|prompt (is )?too long|n_ctx',
+                    caseSensitive: false,
+                  ).hasMatch(body)))) {
+        throw _FixContextLimit();
+      }
       if (options.isNotEmpty &&
           (status == 400 || status == 422 || status == 501)) {
         throw _UnsupportedInferenceOptions();
@@ -1632,8 +1664,7 @@ $csvLines''';
         'STRENGTH — maximal force; prioritise heavy compound movements',
       'hypertrophy' =>
         'HYPERTROPHY — muscle size; moderate–high volume, varied rep ranges',
-      _ =>
-        'MIX — balanced strength + hypertrophy; compounds heavy, accessories moderate volume',
+      _ => 'MIX — balanced strength + hypertrophy; compounds heavy, accessories moderate volume',
     };
 
     final sportSection = sportContext.trim().isEmpty
@@ -1889,7 +1920,7 @@ Primary compound(s) for this day: $primaryStr''';
             ex.weekTargets.where((t) => t.weekIdx == 0).firstOrNull ??
             ex.weekTargets.firstOrNull;
         final setsReps = w0 != null
-            ? '${w0.reps.length}×${w0.reps.isNotEmpty ? w0.reps.first : "?"}@RIR${w0.rir.isNotEmpty ? w0.rir.first : "?"}'
+            ? _effortSummary(w0)
             : '';
         sb.writeln(
           '  ${ex.name} (${ex.muscleGroup})${setsReps.isNotEmpty ? " — W1: $setsReps" : ""}',
@@ -1956,9 +1987,11 @@ WEEKLY VOLUME: $weeklyVolume
 - Use the per-muscle ${compactGeneration ? "starting" : '"remaining"'} set budget from the DAY BRIEF as a rough guide, not a hard target.
 - COMPOUND OVERLAP RULE: if a pulling compound (row, pull-up, chin-up) covers back across 3+ sets this week, biceps DO NOT need dedicated curls unless there is a specific gap. If an RDL or squat covers hamstrings/glutes across 3+ sets, do not force leg curls or hip thrusts on the same day. Add isolation only for muscles with a genuine stimulus gap after compounds are placed.
 
-${strictOutputs ? '''═══ PROGRESSION ═══
-RIR is reps in reserve. Choose targets that match the lift, goal, experience, and recovery demands. Keep technique and repeatability as priorities for primary compounds. Use 0 RIR selectively where appropriate, such as an explicitly requested test or a suitable isolation exercise.
-Progress can come from load, reps, sets, technique, or planned effort. Fixed reps and RIR across weeks are valid when load is intended to progress. Allow recovery weeks and repeatable targets. Add sets when the additional volume addresses a goal and the lifter can recover from it.''' : '''═══ RIR PROGRESSION — PRIMARY DRIVER ═══
+${!_legacyCompactPrompt ? '''═══ PROGRESSION ═══
+Prescribe reps in reserve (RIR) per exercise and set according to systemic fatigue. Avoid one RIR for the whole session. Respect explicit effort targets, recovery limits, tests and deloads.
+- Systemically demanding lifts (squats, deadlifts, heavy presses): use RIR progression across training weeks, typically starting at 2–3 and working toward 1. Leave enough reserve for repeatable technique. Set top and back-off effort independently.
+- Low-fatigue accessories (curls, lateral raises, pushdowns): stay at 0–1 RIR from the first training week. For example, use 1, 1, 0 across three sets when technical failure is appropriate. Progress reps or load while keeping effort stable.
+Add sets when the additional volume addresses a goal and the lifter can recover from it.''' : '''═══ RIR PROGRESSION — PRIMARY DRIVER ═══
 RIR = reps in reserve (0 = failure, 1 = one rep left). Proximity to failure is the primary hypertrophy driver — the RIR arc across weeks is more important than hitting a specific set count.
 $legacyRirNote
 Progressive overload: each week show a rep increase OR an RIR decrease (or both). NEVER keep reps AND rir identical across consecutive normal weeks — progression is mandatory.
@@ -2183,7 +2216,7 @@ TASK: Identify up to 5 issues. Check only:
 1. Constraint honoring — only flag missing items the description EXPLICITLY names. Do NOT flag a missing 1RM/max test/AMRAP/peaking week unless the description literally requests one.
 2. Sport specificity — SAID principle misapplied for stated sport (skip if sportContext is general/empty)
 3. Volume — flagrant MEV/MRV violation vs stated goal (not minor deviations)
-4. ${strictOutputs ? 'Progression — flag changes that conflict with a stated progression goal or recovery constraint. Allow stable reps and RIR when load can progress.' : 'Progression — reps/RIR flat or regresses across consecutive normal (non-deload) weeks'}
+4. ${!_legacyCompactPrompt ? 'Progression — flag a blanket session RIR that ignores differences in systemic fatigue. Expect effort progression mainly on demanding lifts. Allow stable 0–1 RIR on low-fatigue accessories and progression via load. Respect explicit constraints and deloads.' : 'Progression — reps/RIR flat or regresses across consecutive normal (non-deload) weeks'}
 
 Frame issues at mesocycle scope. Only name specific weeks when the issue is week-specific (e.g., a progression break between W2→W3).
 
@@ -2234,6 +2267,14 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
         .toList();
   }
 
+  // Legacy compact checkpoints use a hash of the original prompt text.
+  bool get _legacyCompactPrompt => compactGeneration && !strictOutputs;
+
+  String _effortSummary(ImportWeekTarget t) {
+    if (!_legacyCompactPrompt) return '${t.reps}@RIR${t.rir}';
+    return '${t.reps.length}×${t.reps.isNotEmpty ? t.reps.first : '?'}@RIR${t.rir.isNotEmpty ? t.rir.first : '?'}';
+  }
+
   String _serializePlanForCritic(MesoImportData data) {
     final sb = StringBuffer();
     for (final day in data.days) {
@@ -2246,7 +2287,7 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
         final targets = ex.weekTargets
             .map(
               (t) =>
-                  'W${t.weekIdx + 1}: ${t.reps.length}×${t.reps.isNotEmpty ? t.reps.first : '?'}@RIR${t.rir.isNotEmpty ? t.rir.first : '?'}',
+                  'W${t.weekIdx + 1}: ${_effortSummary(t)}',
             )
             .join(', ');
         sb.writeln('  ${ex.name} (${ex.muscleGroup}) — $targets');
@@ -2412,3 +2453,7 @@ class LlmException implements Exception {
 }
 
 class _UnsupportedInferenceOptions implements Exception {}
+
+class _FixContextLimit extends LlmException {
+  _FixContextLimit() : super('Plan fix exceeds the inference context window.');
+}

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../providers.dart';
+import '../services/set_guidance.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
@@ -28,6 +29,8 @@ class SetRowActive extends ConsumerStatefulWidget {
   final ValueChanged<SetInput> onDraft;
   final MuscleGroup group;
   final bool perHand;
+  final bool deload;
+  final bool guidanceEnabled;
   final VoidCallback? onCancel;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
 
@@ -46,6 +49,8 @@ class SetRowActive extends ConsumerStatefulWidget {
     required this.onDraft,
     required this.group,
     this.perHand = false,
+    this.deload = false,
+    this.guidanceEnabled = true,
     this.onCancel,
     required this.onLogSet,
   });
@@ -129,10 +134,15 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     _display(values);
     final previous = widget.initialEntry ?? suggested;
     final previousWeight = previous?.weight;
-    final explainRepIncrease =
-        !_editingSaved &&
-        suggested?.reps == widget.targetReps - 1 &&
-        suggested?.rir == widget.targetRir + 1;
+    final guidance = _editingSaved || !widget.guidanceEnabled
+        ? null
+        : setGuidance(
+            previous: suggested,
+            targetReps: widget.targetReps,
+            targetRir: widget.targetRir,
+            deload: widget.deload,
+            now: DateTime.now(),
+          );
     final previousValue = previous == null
         ? 'No entry'
         : _readout(previousWeight, previous.reps, previous.rir);
@@ -172,43 +182,42 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
             ],
           ),
         ),
-        if (explainRepIncrease) ...[
+        if (guidance != null) ...[
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: p.accentText,
-              ),
-              onPressed: () => setState(() => _showReason = !_showReason),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Why one more rep?',
-                      style: SGText.body(14, weight: FontWeight.w800),
+            child: Semantics(
+              expanded: _showReason,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: p.accentText,
+                ),
+                onPressed: () => setState(() => _showReason = !_showReason),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Why this target?',
+                        style: SGText.body(14, weight: FontWeight.w800),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 5),
-                  Icon(
-                    _showReason ? Icons.expand_less : Icons.expand_more,
-                    size: 13,
-                  ),
-                ],
+                    const SizedBox(width: 5),
+                    Icon(
+                      _showReason ? Icons.expand_less : Icons.expand_more,
+                      size: 13,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           if (_showReason)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-              child: Text(
-                'Last session you finished with ${suggested!.rir} reps in reserve. '
-                'Try one more rep at the same weight and aim to finish with ${widget.targetRir} reps in reserve.',
-                style: SGText.body(14, color: p.textDim),
-              ),
+              child: Text(guidance, style: SGText.body(14, color: p.textDim)),
             ),
         ] else
           const SizedBox(height: 8),
@@ -251,9 +260,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                 const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, bounds) {
-                    final stacked =
-                        bounds.maxWidth < 280 ||
-                        MediaQuery.textScalerOf(context).scale(16) >= 20;
+                    final stacked = _stackControls(context, bounds);
                     final fields = [
                       _field(
                         label: widget.perHand ? 'kg per hand' : 'Weight (kg)',
@@ -279,64 +286,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                   },
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  spacing: 7,
-                  children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 49),
-                        child: _setTextEntry(
-                          WorkoutAction(
-                            label: _logging
-                                ? 'Saving set ${widget.setIndex + 1}'
-                                : _editingSaved
-                                ? 'Save changes'
-                                : 'Log set ${widget.setIndex + 1}',
-                            color: p.accent,
-                            onTap: save,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                _logging
-                                    ? 'Saving…'
-                                    : _editingSaved
-                                    ? 'Save changes'
-                                    : 'Log set ${widget.setIndex + 1}',
-                                textAlign: TextAlign.center,
-                                style: SGText.body(
-                                  16,
-                                  weight: FontWeight.w900,
-                                  color: p.onAccent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_editingSaved && widget.onCancel != null)
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(44, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: p.inputBg,
-                          foregroundColor: p.text,
-                          side: BorderSide(color: p.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(SGRadius.btn),
-                          ),
-                        ),
-                        onPressed: _logging ? null : widget.onCancel,
-                        child: Text(
-                          'Cancel',
-                          style: SGText.body(14, weight: FontWeight.w800),
-                        ),
-                      ),
-                  ],
-                ),
+                _saveActions(save),
                 if (_error case final error?)
                   Semantics(
                     liveRegion: true,
@@ -347,6 +297,76 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           ),
         ),
       ],
+    );
+  }
+
+  bool _stackControls(BuildContext context, BoxConstraints bounds) =>
+      bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(16) >= 20;
+
+  Widget _saveActions(VoidCallback? save) {
+    final p = pal(context);
+    final saveButton = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 49),
+      child: _setTextEntry(
+        WorkoutAction(
+          label: _logging
+              ? 'Saving set ${widget.setIndex + 1}'
+              : _editingSaved
+              ? 'Save changes'
+              : 'Log set ${widget.setIndex + 1}',
+          color: p.accent,
+          onTap: save,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Text(
+              _logging
+                  ? 'Saving…'
+                  : _editingSaved
+                  ? 'Save changes'
+                  : 'Log set ${widget.setIndex + 1}',
+              textAlign: TextAlign.center,
+              style: SGText.body(
+                16,
+                weight: FontWeight.w900,
+                color: p.onAccent,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!_editingSaved || widget.onCancel == null) return saveButton;
+    final cancelButton = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        backgroundColor: p.inputBg,
+        foregroundColor: p.text,
+        side: BorderSide(color: p.border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SGRadius.btn),
+        ),
+      ),
+      onPressed: _logging ? null : widget.onCancel,
+      child: Text('Cancel', style: SGText.body(14, weight: FontWeight.w800)),
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (_stackControls(context, bounds)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 7,
+            children: [saveButton, cancelButton],
+          );
+        }
+        return Row(
+          spacing: 7,
+          children: [
+            Expanded(child: saveButton),
+            cancelButton,
+          ],
+        );
+      },
     );
   }
 

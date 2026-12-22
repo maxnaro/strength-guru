@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 describe("durable online commands", () => {
-  it("saves offline edits without rewriting the canonical snapshot and rolls back failures", async () => {
+  function offlineWorkout() {
     vi.useFakeTimers();
     const storage = fakeStorage();
     vi.stubGlobal("indexedDB", storage);
@@ -112,6 +112,74 @@ describe("durable online commands", () => {
         "settings",
       ].map((k) => [k, []]),
     );
+    return { storage, tables };
+  }
+
+  it("replays the same offline set operation after losing its acknowledgement", async () => {
+    const { tables } = offlineWorkout();
+    let online = true;
+    const attempts: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (!online) throw new Error("offline");
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch: "dataset",
+          cursor: 0,
+          snapshot: tables,
+          revisions: [],
+        });
+      const { operationId, payload } = JSON.parse(String(options?.body));
+      attempts.push(operationId);
+      if (attempts.length === 1) {
+        tables.set_entries.push({
+          id: "server-set",
+          session_id: payload.sessionId,
+          slot_id: payload.slotId,
+          exercise_id: payload.exerciseId,
+          set_index: payload.setIndex,
+          weight: payload.weight,
+          reps: payload.reps,
+          rir: payload.rir,
+          done: 1,
+        });
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json({ revision: 1, result: null });
+    });
+    const { training } = await import("./index");
+    await training.initialize();
+    await training.sync();
+    online = false;
+    const actual = { weight: 27.5, reps: 9, rir: 1 };
+    await training.command("upsertSetEntry", {
+      sessionId: "session",
+      slotId: "slot",
+      exerciseId: "exercise",
+      setIndex: 0,
+      done: true,
+      ...actual,
+    });
+    await expect(training.sync()).rejects.toThrow("offline");
+    const [queued] = JSON.parse(await training.exportPending());
+    online = true;
+    await expect(training.sync()).rejects.toThrow("acknowledgement lost");
+
+    vi.resetModules();
+    const { training: reopened } = await import("./index");
+    await reopened.initialize();
+    await reopened.sync();
+    expect(attempts).toEqual([queued.id, queued.id]);
+    expect(JSON.parse(await reopened.exportPending())).toEqual([]);
+    reopened.subscribe(({ tables, pending }) => {
+      expect(pending).toBe(0);
+      expect(tables.set_entries).toEqual([
+        expect.objectContaining({ id: "server-set", ...actual }),
+      ]);
+    });
+  });
+
+  it("saves offline edits without rewriting the canonical snapshot and rolls back failures", async () => {
+    const { storage, tables } = offlineWorkout();
     let online = true;
     vi.stubGlobal("fetch", async () => {
       if (!online) throw new Error("offline");
