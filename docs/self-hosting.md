@@ -37,6 +37,16 @@ Backup synchronizes the current browser first and refuses to export while it has
 
 Copy recovery snapshots off the server periodically. Stop the app before copying the entire training volume manually, or use the application backup endpoint for a consistent live snapshot. Do not copy only an active SQLite file while ignoring its WAL.
 
+## Import workout history
+
+In the app, open **Profile → Import workout history** and choose a CSV export from Hevy (Profile → Settings → Export & Import Data) or Strong (Profile → Settings → Export Data). The web app needs a server connection and no pending changes to import. Column headings must be in English. Hevy dates must look like `28 Mar 2025, 17:29` and Strong dates like `2025-03-28 17:29:00`. Rows with other dates or invalid values are listed with their line numbers and left out.
+
+Before importing you can change the weight unit, choose how each exercise name matches your exercise list, and check the totals. Strong exports often do not state a unit, so you must choose kg or lb. Pounds are converted to kilograms. RPE becomes reps in reserve as 10 − RPE, rounded down. Warmup sets are left out unless you include them, because the logger cannot mark them. Rows without reps, such as cardio and timed holds, are skipped, as are rest timer and note rows.
+
+Each app and calendar year becomes one inactive block, for example `Hevy history 2025`, starting on the Monday on or before 1 January. Workouts on the same day share one session. Imported sets count in block reports, records and previous-set suggestions. The blocks have no planned exercises, so the calendar marks trained days but the logger does not list their sets.
+
+You can import a newer export of the same history later. Only new sets are added. Sets you edited stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it. Renaming an exercise in Hevy or Strong, or changing a workout's start time, makes its sets count as new.
+
 ## AI and GPU checks
 
 To enable AI, install an NVIDIA driver and configure NVIDIA Container Toolkit for Docker. The inference configuration targets an RTX 2070 with 8 GB VRAM.
