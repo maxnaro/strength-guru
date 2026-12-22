@@ -27,15 +27,37 @@ The proxy must preserve the app's security and cache headers. Keep `/api/v1` and
 
 On iPhone, open the private HTTPS URL in Safari and use **Share → Add to Home Screen**. Open it online once and allow the application cache to finish installing before relying on offline startup. The first visit requires the server. Later launches can open the last verified account offline until its seven-day session expires. Reconnect to sign in or switch accounts. Signing out closes workouts across browser tabs. Pending edits stay on the device for the same account to sync after signing in again. Use separate browser profiles if other users can directly access your browser storage. iOS may remove website data; the server remains the durable copy of synchronized records.
 
-## Import and backup
+## Back up
 
-Export a SQLite backup from a legacy native app that supports schema v8. In the web app's About sheet choose Restore, select the file, review the program/session/set counts, then confirm. Schema v8 is supported. Older backups must first be opened and re-exported with a legacy version that supports schema v8.
+Keep two kinds of backup.
 
-Restore preserves training IDs, set targets, ordering and history, discards obsolete AI settings, and saves a recovery snapshot in `/data/backups` before replacing data. It changes the dataset generation. Other devices with pending edits retain those edits for export rather than applying them to the restored database.
+**Each account's training data.** Sign in and choose **Profile → About Strength Guru → Backup**. The file holds that account's plans, exercises, logged sets and settings. It holds no sign-in accounts or invitations, and no body weight entries or appearance settings, which stay on the device. Every account needs its own backup.
+
+**The whole server.** This covers all accounts and the sign-in registry. Stop the app and archive its volume:
+
+```sh
+docker compose stop app
+docker compose run --rm --no-deps -T --entrypoint tar app -C /data -cf - . > strength-guru-data.tar
+docker compose start app
+```
+
+Keep the archive private and off the server. To put it back, stop the app and replace the volume's contents. This deletes everything recorded since the archive was made.
+
+```sh
+docker compose stop app
+docker compose run --rm --no-deps -T --entrypoint sh app -c 'cd /data && find . -mindepth 1 -delete && tar -xf -' < strength-guru-data.tar
+docker compose start app
+```
+
+## Restore
+
+Choose **Profile → About Strength Guru → Restore**, select the backup file, review the program, session and set counts, then confirm. It replaces the signed-in account's training data only. To move to a new server, sign in there and restore each account's own file. Saved AI jobs are not restored, and queued ones are cancelled.
+
+To bring in data from a legacy native app, export a SQLite backup there and restore it the same way. Schema v8 is supported. Older backups must first be opened and re-exported with a legacy version that supports schema v8.
 
 Backup synchronizes the current browser first and refuses to export while it has pending edits. A server backup contains synchronized records; unsynchronized edits on other devices remain on those devices. Use the sync status strip to export pending changes as JSON, retry syncing, or resolve conflicts. “Keep my edit” explicitly overwrites a conflicting current version; “Use server version” discards that local operation after confirmation. Deleted references and dataset replacements may require exporting and discarding the retained operation.
 
-Copy recovery snapshots off the server periodically. Stop the app before copying the entire training volume manually, or use the application backup endpoint for a consistent live snapshot. Do not copy only an active SQLite file while ignoring its WAL.
+Copy recovery snapshots off the server periodically. Do not copy only an active SQLite file while ignoring its WAL.
 
 ## Import workout history
 
@@ -117,6 +139,8 @@ Review exercise catalog reuse alongside constraint adherence. An exact catalog n
 The runtime image/model revisions and checksum are pinned in the Dockerfile, Compose file and downloader. Update them together only after rerunning import/generation and memory checks. The API's inference URL/model are deployment configuration, not browser settings.
 
 ## Updates and rollback
+
+Read the [release notes](release-notes-1.0.0.md) and [back up](#back-up) before updating. The server and web app ship in one image, so one update covers both.
 
 Before upgrading from a single-profile release, sync each device when possible and export any pending edits as a fallback. Back up the whole stopped training volume. Configure the existing profile's owner as `OIDC_OWNER_SUBJECT` and keep the same app origin. The server adopts the original database and backup directory for that account. Other users start with their own exercise catalog and empty history.
 
