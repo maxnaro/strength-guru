@@ -57,7 +57,7 @@ Future<void> _reimportRandomly(Random random, int run) async {
   final source = [for (var i = 0; i < 1 + random.nextInt(5); i++) create()];
   final imported = <int>{}, deletedInApp = <int>{};
   final changedInApp = <int>{};
-  var everEditedOrDeleted = false;
+  var everEditedOrDeleted = false, everRetagged = false;
   for (var round = 0; round < 6; round++) {
     final why = 'run $run round $round';
     for (var change = random.nextInt(3); round > 0 && change > 0; change--) {
@@ -77,6 +77,7 @@ Future<void> _reimportRandomly(Random random, int run) async {
           everEditedOrDeleted = true;
         case 4:
           source[at].warmup = !source[at].warmup;
+          everRetagged = true;
       }
     }
     final broken = random.nextInt(3) == 0
@@ -123,7 +124,7 @@ Future<void> _reimportRandomly(Random random, int run) async {
       if (stored.contains(set.id) || deletedInApp.contains(set.id)) continue;
       expect(reported, contains(set.id), reason: 'silently dropped, $why');
       expect(
-        everEditedOrDeleted || broken != null,
+        everEditedOrDeleted || broken != null || (everRetagged && !warmups),
         isTrue,
         reason: 'held a set that is unambiguously new, $why',
       );
@@ -558,9 +559,12 @@ void main() {
       expect(await logged(), [(40.0, 10)]);
     });
 
-    test('imports a new set when a working set became a warmup', () async {
+    test('holds a new set beside a left out warmup until it counts', () async {
+      final retagged = export([squat('W', '60', '10'), squat('1', '80', '6')]);
       await send(export([squat('1', '60', '10')]));
-      await send(export([squat('W', '60', '10'), squat('1', '80', '6')]));
+      await send(retagged);
+      expect(await logged(), [(60.0, 10)]);
+      await send(retagged, warmups: true);
       expect(await logged(), [(60.0, 10), (80.0, 6)]);
     });
 
@@ -614,6 +618,22 @@ void main() {
       ]) {
         await expectLater(change(), throwsA(isA<ProtocolException>()));
       }
+    });
+
+    test(
+      'does not duplicate an edited set next to a left out warmup',
+      () async {
+        await send(export([squat('W', '60', '10'), squat('1', '60', '10')]));
+        await send(export([squat('W', '60', '10'), squat('1', '62.5', '10')]));
+        expect(await logged(), [(60.0, 10)]);
+      },
+    );
+
+    test('recognises a set that returns to its imported values', () async {
+      await send(export([squat('1', '80', '6')]));
+      await send(export([squat('1', '82.5', '6')]));
+      await send(export([squat('1', '80', '6'), squat('2', '90', '3')]));
+      expect(await logged(), [(80.0, 6), (90.0, 3)]);
     });
 
     test(

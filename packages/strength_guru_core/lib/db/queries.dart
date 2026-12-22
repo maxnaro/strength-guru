@@ -1334,26 +1334,30 @@ class _HistoryMatch {
   _HistoryMatch(this.known, List<HistorySet> incoming) {
     final unmatched = {for (var i = 0; i < known.length; i++) i};
     var rest = incoming;
-    for (final sameTag in [true, false]) {
-      for (final same in [_sameKilograms, _sameAsExported]) {
-        final left = <HistorySet>[];
-        for (final set in rest) {
-          final values = _valuesOf(set);
-          final index = unmatched
-              .where(
-                (i) =>
-                    (!sameTag || known[i].seen.warmup == set.warmup) &&
-                    same(known[i].seen, values),
-              )
-              .firstOrNull;
-          if (index == null) {
-            left.add(set);
-          } else {
+    for (final imported in [false, true]) {
+      for (final sameTag in [true, false]) {
+        for (final same in [_sameKilograms, _sameAsExported]) {
+          final left = <HistorySet>[];
+          for (final set in rest) {
+            final values = _valuesOf(set);
+            final index = unmatched.where((i) {
+              final earlier = imported ? known[i].imported : known[i].seen;
+              return (!sameTag || earlier.warmup == set.warmup) &&
+                  same(earlier, values);
+            }).firstOrNull;
+            if (index == null) {
+              left.add(set);
+              continue;
+            }
             unmatched.remove(index);
-            _see(index, set);
+            if (!set.writable && known[index].seen.warmup != set.warmup) {
+              _borrowed.add((index, set));
+            } else {
+              _see(index, set);
+            }
           }
+          rest = left;
         }
-        rest = left;
       }
     }
     _unmatched = unmatched;
@@ -1366,6 +1370,7 @@ class _HistoryMatch {
   final fresh = <HistorySet>[];
   final differing = <HistorySet>[];
   final held = <HistorySet>[];
+  final _borrowed = <(int, HistorySet)>[];
 
   void _see(int index, HistorySet set) {
     final imported = known[index].imported;
@@ -1381,8 +1386,17 @@ class _HistoryMatch {
   /// each have as many changed rows as unmatched ones. Otherwise any of the
   /// changed rows could be new, so they are all held back. Warmups that are
   /// left out anyway do not count, but then the pairing is not remembered,
-  /// because one of them could be the unmatched set.
+  /// because one of them could be the unmatched set. A left out warmup that
+  /// matched a working set may only look like it, so new working values are
+  /// held back then too.
   void resolve({required bool unsure}) {
+    if (_borrowed.isNotEmpty && _rest.any((set) => set.writable)) {
+      held.addAll(_rest);
+      return;
+    }
+    for (final (index, set) in _borrowed) {
+      _see(index, set);
+    }
     if (_unmatched.isEmpty) {
       fresh.addAll(_rest);
       return;

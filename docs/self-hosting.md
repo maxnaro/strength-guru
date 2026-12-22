@@ -54,6 +54,7 @@ History blocks keep the dates of the workouts, so you cannot add, remove, move, 
 Known limits:
 
 - Changed sets count as edits only when the warmups and the working sets of an exercise each have as many changed rows as missing ones. Otherwise all the changed rows are left out, including any new ones among them. A warmup that was never imported can cause this.
+- With warmups left out, new or changed sets are left out when a warmup has the same values as a set imported earlier as a working set. Include warmups to import them.
 - A set deleted in the source app and replaced by another in the same exercise and workout looks like an edit, so the replacement is listed but not added.
 - While an export has a row that cannot be read, or a set without reps, changed rows in that exercise and workout are left out. A row whose date or exercise cannot be read has this effect on every workout in the file.
 - Renaming an exercise in Hevy or Strong, or changing a workout's start time, makes its sets count as new.
