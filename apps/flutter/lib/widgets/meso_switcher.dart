@@ -11,6 +11,7 @@ import '../db/queries.dart';
 import '../providers.dart';
 import '../screens/generate_program_screen.dart';
 import '../screens/meso_import_screen.dart';
+import '../screens/starter_plans_screen.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_list.dart';
 import '../theme/sg_atoms.dart';
@@ -75,6 +76,13 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
           ),
         ),
         const SizedBox(height: 12),
+        SGListItem(
+          title: 'Starter plans',
+          subtitle: 'Copy a ready-made programme',
+          trailing: Icon(Icons.library_books_outlined, color: p.textDim),
+          onTap: _handleStarterPlans,
+        ),
+        SizedBox(height: MediaQuery.textScalerOf(context).scale(16) / 2),
         SGButton.solid(
           label: 'Create blank block',
           fullWidth: true,
@@ -141,6 +149,12 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
       ref.read(tabIndexProvider.notifier).state = 1;
       Navigator.of(context).pop();
     }
+  }
+
+  void _handleStarterPlans() {
+    final nav = Navigator.of(context);
+    nav.pop();
+    nav.push(MaterialPageRoute(builder: (_) => const StarterPlansScreen()));
   }
 
   void _handleGenerate() {

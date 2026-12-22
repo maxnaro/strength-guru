@@ -445,6 +445,9 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     ref.listen(tabIndexProvider, (_, next) {
       if (_route.tab != next) _navigate(_tabLocation(next));
     });
+    ref.listen(workoutRequestProvider, (_, next) {
+      if (next != null) _navigate(next);
+    });
     final desktop = MediaQuery.sizeOf(context).width >= 900;
     final invitations = _route.uri.path == '/settings/invitations';
     _visited.add(index);
