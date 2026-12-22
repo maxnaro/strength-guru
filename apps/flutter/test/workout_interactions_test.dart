@@ -18,6 +18,7 @@ Future<void> showSet(
   bool reduced = false,
   bool perHand = false,
   int targetReps = 6,
+  int targetRir = 2,
   SetEntry? savedEntry,
   SetEntry? previous,
   VoidCallback? cancel,
@@ -48,7 +49,7 @@ Future<void> showSet(
                     exerciseId: 'dips',
                     sessionId: null,
                     targetReps: targetReps,
-                    targetRir: 2,
+                    targetRir: targetRir,
                     suggestedWeight: null,
                     initialEntry: savedEntry,
                     perHand: perHand,
@@ -75,6 +76,36 @@ Finder action(String label) => find.byWidgetPredicate(
 Finder field(String label) => find.byKey(ValueKey(label));
 
 void main() {
+  testWidgets('dips keep planned reps and RIR and adjust the load', (
+    tester,
+  ) async {
+    SetDraft? saved;
+    await showSet(
+      tester,
+      targetReps: 8,
+      targetRir: 1,
+      previous: SetEntry(
+        id: 'last',
+        sessionId: 'previous',
+        exerciseId: 'dips',
+        setIndex: 0,
+        weight: 25,
+        reps: 10,
+        rir: 2,
+        loggedAt: DateTime.now(),
+        done: true,
+      ),
+      save: (weight, reps, rir) async {
+        saved = (weight: weight, reps: reps, rir: rir);
+      },
+    );
+    expect(find.text('27.5 kg × 8 · 1 RIR'), findsOneWidget);
+    expect(find.text('25 kg × 10 · 2 RIR'), findsOneWidget);
+    await tester.tap(action('Log set 1'));
+    await tester.pumpAndSettle();
+    expect(saved, (weight: 27.5, reps: 8, rir: 1));
+  });
+
   test('logger text and controls retain contrast across all palettes', () {
     for (final preset in SGThemePreset.values) {
       for (final brightness in Brightness.values) {

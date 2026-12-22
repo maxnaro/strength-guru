@@ -10,6 +10,8 @@ Give each subagent a bounded task, coordinate shared files, and review its resul
 
 # Code style
 
+Use relative spacing between stacked buttons. Derive the gap from the local text scale so it adjusts with the surrounding content.
+
 Keep implementations simple and reuse existing components before adding new ones. Check the shared Flutter controls in `lib/theme` and `lib/widgets` when adding or changing a screen. Use descriptive names and short functions so the code explains itself. Avoid code comments and put design rationale in the relevant documentation or pull request.
 
 # Commits

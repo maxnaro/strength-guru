@@ -1,4 +1,31 @@
 import '../db/database.dart';
+import 'target_math.dart';
+
+bool _recent(SetEntry entry, DateTime now) {
+  final date = entry.loggedAt;
+  return date != null &&
+      !date.isAfter(now) &&
+      now.difference(date) < const Duration(days: 14);
+}
+
+double? suggestedSetLoad({
+  required SetEntry? previous,
+  required int targetReps,
+  required int targetRir,
+  required bool deload,
+  required DateTime now,
+}) {
+  if (previous == null || !previous.done || deload || !_recent(previous, now)) {
+    return previous?.weight;
+  }
+  return TargetMath.suggestedLoad(
+    weight: previous.weight,
+    previousReps: previous.reps,
+    previousRir: previous.rir,
+    targetReps: targetReps,
+    targetRir: targetRir,
+  );
+}
 
 String? setGuidance({
   required SetEntry? previous,
@@ -18,11 +45,18 @@ String? setGuidance({
   if (deload) {
     return '$evidence This is a deload week. Use an easier load and leave the prescribed reps in reserve.';
   }
-  final loggedAt = previous.loggedAt;
-  if (loggedAt == null ||
-      loggedAt.isAfter(now) ||
-      now.difference(loggedAt) >= const Duration(days: 14)) {
+  if (!_recent(previous, now)) {
     return '$evidence Check how the warm-up feels before choosing a load.';
+  }
+  final load = suggestedSetLoad(
+    previous: previous,
+    targetReps: targetReps,
+    targetRir: targetRir,
+    deload: deload,
+    now: now,
+  );
+  if (load != null && previous.weight != null && load > previous.weight!) {
+    return '$evidence Try the heavier load if your warm-up feels good.';
   }
   final repChange = targetReps - reps;
   final spareReps = rir - targetRir;
