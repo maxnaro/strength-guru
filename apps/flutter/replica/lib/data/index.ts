@@ -74,8 +74,6 @@ const emptyReplica = (): Replica => ({
   revisions: {},
   outbox: [],
 });
-const sameKey = (table: string, a: Row, b: Row) =>
-  keys[table].every((k) => a[k] === b[k]);
 const clone = <T>(v: T): T => structuredClone(v);
 const idForSession = (p: Row) =>
   uuidv5(
@@ -251,6 +249,10 @@ function applyPage(r: Replica, page: Row) {
       (page.revisions || []).map((x: Row) => [x.resource, x.revision]),
     );
   }
+  const indexes = new Map<string, Map<string, number>>();
+  const removed = new Set<string>();
+  const keyOf = (table: string, row: Row) =>
+    JSON.stringify(keys[table].map((k) => row[k]));
   for (const c of page.changes || []) {
     const row = JSON.parse(c.data);
     if (c.table === "sg_revisions") {
@@ -260,12 +262,23 @@ function applyPage(r: Replica, page: Row) {
     }
     if (!keys[c.table]) throw new Error(`Unknown sync table ${c.table}`);
     const rows = r.tables[c.table];
-    const idx = rows.findIndex((x) => sameKey(c.table, x, row));
+    let index = indexes.get(c.table);
+    if (!index) {
+      index = new Map(rows.map((x, i) => [keyOf(c.table, x), i]));
+      indexes.set(c.table, index);
+    }
+    const key = keyOf(c.table, row);
+    const at = index.get(key);
     if (c.deleted) {
-      if (idx >= 0) rows.splice(idx, 1);
-    } else if (idx >= 0) rows[idx] = row;
-    else rows.push(row);
+      if (at === undefined) continue;
+      delete rows[at];
+      index.delete(key);
+      removed.add(c.table);
+    } else if (at !== undefined) rows[at] = row;
+    else index.set(key, rows.push(row) - 1);
   }
+  for (const table of removed)
+    r.tables[table] = r.tables[table].filter(() => true);
   r.epoch = page.epoch;
   r.cursor = page.cursor;
 }
