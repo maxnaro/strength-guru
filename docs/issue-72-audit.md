@@ -17,9 +17,7 @@ The [walkthrough](screenshots/workflow.gif) and screenshots use Chromium with th
 
 ## Weekly volume counting rules
 
-Open Plan or Progress and select a muscle row to inspect its completed and planned sets. Day 1 is the first day of the selected training week. Each scheduled slot counts once per scheduled day, using its number of rep targets or three sets when the target is missing. A week-specific schedule replaces that day's default, including on deloads.
-
-Each completed entry counts once for the exercise's assigned muscle group. Compound lifts receive no extra credit for secondary muscles. Custom exercises use the same rule, and unknown groups appear under Other. Completed extras count even on unscheduled days. Drafts do not count. The logger has no warmup flag, so leave warmups unlogged to exclude them. Editing a completed set changes its details, and clearing completion removes it from the total.
+The rules moved to [Training metrics](training-metrics.md).
 
 ## Follow-up verification
 
