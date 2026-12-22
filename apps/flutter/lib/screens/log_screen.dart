@@ -213,7 +213,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     final last = meso.numWeeks * 7 - 1;
     final start = from ?? (before ? 0 : last);
     for (var i = start; i >= 0 && i <= last; i += before ? 1 : -1) {
-      final day = DayKey(meso.id, i ~/ 7, i % 7);
+      final day = dayAt(meso, i);
       final entries = await ref.read(dayPlanProvider(day).future);
       if (!mounted) return;
       if (entries.isNotEmpty) {
@@ -223,9 +223,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     }
     if (!mounted) return;
     if (fallback) {
-      widget.onNavigate(
-        WorkoutRoute.session(DayKey(meso.id, start ~/ 7, start % 7)),
-      );
+      widget.onNavigate(WorkoutRoute.session(dayAt(meso, start)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No later training day in this plan.')),
@@ -395,7 +393,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                     nextTrainingDay: () => _nearestSession(
                       meso,
                       before: true,
-                      from: index + 1,
+                      from: daysIntoBlock(meso, pageKey) + 1,
                       fallback: false,
                     ),
                     restDeadline: ref.read(_restDeadlinesProvider)[pageKey],
@@ -788,7 +786,7 @@ class _DayView extends ConsumerWidget {
     final date = DateTime(
       meso.startDate.year,
       meso.startDate.month,
-      meso.startDate.day + dayKey.weekIdx * 7 + dayKey.dayIdx,
+      meso.startDate.day + daysIntoBlock(meso, dayKey),
     );
     return Row(
       children: [
