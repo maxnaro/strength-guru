@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:drift/native.dart';
 import 'package:strength_guru_core/data/starter_plans.dart';
 import 'package:strength_guru_core/db/database.dart';
@@ -157,6 +157,32 @@ void main() {
     expect(data.days.last.exercisesForWeek(3), isEmpty);
     expect(data.days.first.exercisesForWeek(3).single.name, 'Dips');
     decodePlanFile(encodePlanFile(data));
+  });
+
+  test('a copy keeps zero-set weeks and spells out missing targets', () async {
+    final db = await library();
+    final meso = await db.importMesoFromPlan(variedPlan());
+    final targets = await db.getWeekTargets(meso.id, 0);
+    final [first, second, ...] = targets.keys.toList();
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 0,
+      slotId: first,
+      reps: [],
+      rir: [],
+    );
+    await (db.delete(
+      db.weekTargets,
+    )..where((t) => t.slotId.equals(second) & t.weekIdx.equals(0))).go();
+    final copy = await db.importMesoFromPlan(
+      decodePlanFile(encodePlanFile(await shared(db, meso.id))),
+    );
+    final copied = await db.getWeekTargets(copy.id, 0);
+    expect(copied, hasLength(targets.length));
+    expect(
+      copied.values.map((t) => t.reps.join(',')),
+      containsAll(['', '10,10,10']),
+    );
   });
 
   test('the file holds no history, settings, dates or identifiers', () async {

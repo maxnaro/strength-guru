@@ -1094,8 +1094,8 @@ extension MesoSharingQueries on AppDatabase {
           for (final week in weeks)
             ImportWeekTarget(
               weekIdx: week,
-              reps: targets[(week, slotId)]?.reps ?? const [],
-              rir: targets[(week, slotId)]?.rir ?? const [],
+              reps: targets[(week, slotId)]?.reps ?? const [10, 10, 10],
+              rir: targets[(week, slotId)]?.rir ?? const [2, 2, 2],
             ),
         ],
       );
@@ -1233,7 +1233,6 @@ extension MesoImportQueries on AppDatabase {
 
           for (final ex in scheduled) {
             final t = ex.targetForWeek(w);
-            if (t.reps.isEmpty) continue;
             await into(weekTargets).insertOnConflictUpdate(
               WeekTargetsCompanion.insert(
                 mesocycleId: mesoId,
