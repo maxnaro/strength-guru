@@ -118,6 +118,8 @@ final llmServiceProvider = Provider<LlmService>((ref) {
 
 final tabIndexProvider = StateProvider<int>((ref) => 0);
 
+final workoutRequestProvider = StateProvider<Uri?>((ref) => null);
+
 // ── Meso providers ────────────────────────────────────────────────────────────
 
 final activeMesoProvider = StreamProvider<Mesocycle?>((ref) {

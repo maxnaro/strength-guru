@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shelf/shelf.dart';
+import 'package:strength_guru_core/data/starter_plans.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
@@ -210,6 +211,21 @@ void main() {
       expect((await client.db.getActiveMesocycle())!.name, meso.name);
     },
   );
+
+  test('a copied starter plan keeps its deload weeks on the server', () async {
+    final client = await device();
+    final plan = starterPlans.first.build();
+    final meso = await client.db.importMesoFromPlan(plan);
+    expect(meso.deloadWeeks, '${plan.numWeeks - 1}');
+    expect(
+      (await server.exportMesoToImportData(meso.id)).deloadWeeks,
+      plan.deloadWeeks,
+    );
+    expect(
+      (await client.db.exportMesoToImportData(meso.id)).deloadWeeks,
+      plan.deloadWeeks,
+    );
+  });
 
   test('sync compresses a large response when requested', () async {
     await server.setSetting('large_test_setting', 'a' * 40000);
