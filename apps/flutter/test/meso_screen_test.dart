@@ -141,8 +141,18 @@ void main() {
       rir: 2,
       done: true,
     );
+    final scale = find.ancestor(
+      of: find.byIcon(SGIcons.check),
+      matching: find.byType(ScaleTransition),
+    );
+    for (var i = 0; i < 20 && scale.evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    expect(tester.widget<ScaleTransition>(scale).scale.value, lessThan(1));
     await tester.pumpAndSettle();
+    expect(tester.widget<ScaleTransition>(scale).scale.value, 1);
     expect(logged, findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
     await disposePlan(tester);
   });
 

@@ -10,6 +10,7 @@ import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
 import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/theme/app_shell.dart';
+import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
 import 'package:strength_guru/widgets/set_row_inactive.dart';
 
@@ -358,4 +359,83 @@ void main() {
       await disposeLogger(tester);
     });
   }
+
+  for (final reduced in [false, true]) {
+    testWidgets('the next set logs while the last one settles ($reduced)', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final day = await seedWorkout(db);
+      await pumpLogger(tester, db, day);
+      Future<int> saved() async => (await db.select(db.setEntries).get())
+          .where((set) => set.done && set.sessionId.isNotEmpty)
+          .length;
+      final before = await saved();
+      final settling = find.ancestor(
+        of: find.byType(SetRowDone),
+        matching: find.byType(SGCueMotion),
+      );
+      double offset() => tester
+          .widget<Transform>(
+            find
+                .descendant(of: settling, matching: find.byType(Transform))
+                .first,
+          )
+          .transform
+          .getTranslation()
+          .y;
+
+      await tester.tap(find.bySemanticsLabel('Log set 1'));
+      for (var i = 0; i < 20 && settling.evaluate().isEmpty; i++) {
+        await tester.pump();
+      }
+      await tester.pump();
+      expect(offset(), reduced ? 0 : lessThan(0));
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 420)),
+      );
+      await tester.enterText(field('Reps'), '9');
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!reduced) expect(tester.hasRunningAnimations, isTrue);
+      await tester.tap(find.bySemanticsLabel('Log set 2'));
+      await tester.pumpAndSettle();
+      expect(await saved(), before + 2);
+      expect(
+        (await db.select(db.setEntries).get()).where((set) => set.reps == 9),
+        hasLength(1),
+      );
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await disposeLogger(tester);
+    });
+  }
+
+  testWidgets('changing exercise shifts the card and then rests', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await pumpLogger(tester, db, await seedWorkout(db));
+    final press = tester.getTopLeft(find.text('DB press')).dx;
+    await tester.tap(find.text('DB row'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getTopLeft(find.text('DB row')).dx, greaterThan(press));
+    await tester.enterText(field('Reps'), '7');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('DB row')).dx, press);
+    expect(value(tester, 'Reps'), '7');
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await disposeLogger(tester);
+  });
 }

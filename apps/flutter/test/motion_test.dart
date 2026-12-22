@@ -125,4 +125,123 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
   }
+
+  Widget framed(Widget child, {bool reduced = false}) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: Center(child: child),
+    ),
+  );
+
+  double top(WidgetTester tester) =>
+      tester.getTopLeft(find.byKey(const ValueKey('row'))).dy;
+
+  Widget row(SGCue? cue, {bool reduced = false}) => framed(
+    SGCueMotion(
+      cue: cue,
+      child: const SizedBox(key: ValueKey('row'), width: 300, height: 44),
+    ),
+    reduced: reduced,
+  );
+
+  testWidgets('a cue plays once, even when its row is built again', (
+    tester,
+  ) async {
+    final cue = SGCue();
+    await tester.pumpWidget(row(cue));
+    final start = top(tester);
+    await tester.pumpAndSettle();
+    final rest = top(tester);
+    expect(start, lessThan(rest));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(row(cue));
+    expect(top(tester), rest);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(row(SGCue()));
+    expect(top(tester), lessThan(rest));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reduced motion skips cues, shifts and disclosures', (
+    tester,
+  ) async {
+    await tester.pumpWidget(row(null, reduced: true));
+    final rest = top(tester);
+    await tester.pumpWidget(row(SGCue(), reduced: true));
+    expect(top(tester), rest);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    Widget shifted(int position) => framed(
+      SGShift(
+        id: position,
+        position: position,
+        child: const SizedBox(key: ValueKey('row'), width: 300, height: 44),
+      ),
+      reduced: true,
+    );
+    await tester.pumpWidget(shifted(0));
+    final left = tester.getTopLeft(find.byKey(const ValueKey('row'))).dx;
+    await tester.pumpWidget(shifted(1));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('row'))).dx, left);
+
+    Widget disclosure(bool open) => framed(
+      SGDisclosure(open: open, child: const SizedBox(height: 80)),
+      reduced: true,
+    );
+    await tester.pumpWidget(disclosure(false));
+    await tester.pumpWidget(disclosure(true));
+    expect(tester.getSize(find.byType(SGDisclosure)).height, 80);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a shift comes from the side of the new position', (
+    tester,
+  ) async {
+    Widget shifted(int position) => framed(
+      SGShift(
+        id: position,
+        position: position,
+        child: const SizedBox(key: ValueKey('row'), width: 300, height: 44),
+      ),
+    );
+    double left() => tester.getTopLeft(find.byKey(const ValueKey('row'))).dx;
+    await tester.pumpWidget(shifted(1));
+    final rest = left();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(shifted(2));
+    expect(left(), greaterThan(rest));
+    await tester.pumpWidget(shifted(0));
+    expect(left(), lessThan(rest));
+    await tester.pumpAndSettle();
+    expect(left(), rest);
+  });
+
+  testWidgets('a done mark animates only a change seen after loading', (
+    tester,
+  ) async {
+    Widget mark(bool? done, {bool reduced = false}) => framed(
+      SGDoneMark(done: done, size: 16, color: const Color(0xFFFFFFFF)),
+      reduced: reduced,
+    );
+    double scale() => tester
+        .widget<ScaleTransition>(find.byType(ScaleTransition))
+        .scale
+        .value;
+    await tester.pumpWidget(mark(null));
+    await tester.pumpWidget(mark(true));
+    expect(scale(), 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(mark(false));
+    await tester.pumpWidget(mark(true));
+    expect(scale(), 0);
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
+    await tester.pumpWidget(mark(false, reduced: true));
+    await tester.pumpWidget(mark(true, reduced: true));
+    expect(scale(), 1);
+  });
 }

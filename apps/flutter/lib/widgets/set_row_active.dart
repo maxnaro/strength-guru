@@ -9,6 +9,7 @@ import '../services/guidance_dismissal.dart';
 import '../services/set_guidance.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../util/set_description.dart';
 import 'workout_action.dart';
@@ -242,11 +243,13 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
                 _guidanceButton('Dismiss', onPressed: () => _dismiss(true)),
             ],
           ),
-          if (_showReason)
-            Padding(
+          SGDisclosure(
+            open: _showReason,
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
               child: Text(guidance, style: SGText.body(14, color: p.textDim)),
             ),
+          ),
         ] else if (dismissed && widget.guidanceEnabled && !_editingSaved)
           Align(
             alignment: Alignment.centerLeft,

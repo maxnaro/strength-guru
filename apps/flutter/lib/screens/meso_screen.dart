@@ -13,6 +13,7 @@ import '../providers.dart';
 import '../seed/seeder.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_motion.dart';
 import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 import '../widgets/weekly_volume_bars.dart';
@@ -359,8 +360,9 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   Widget build(BuildContext context) {
     final p = pal(context);
     final todayKey = ref.watch(todayKeyProvider);
-    final completed =
-        ref.watch(completedExercisesProvider(widget.meso.id)).value ?? const {};
+    final completed = ref
+        .watch(completedExercisesProvider(widget.meso.id))
+        .value;
     final calendarGroupsAsync = ref.watch(
       calendarDayGroupsProvider((widget.meso.id, _mesoNumWeeks)),
     );
@@ -514,10 +516,11 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                               final isToday =
                                   isCurrentWeek && dayIdx == todayDayIdx;
 
-                              final logged = completed.containsKey((
+                              final done = completed?.containsKey((
                                 weekIdx,
                                 dayIdx,
                               ));
+                              final logged = done ?? false;
                               final fill = isRest
                                   ? p.surface
                                   : Color.alphaBlend(
@@ -575,14 +578,14 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                                     ),
                                                   ),
                                                 ),
-                                              if (logged)
-                                                Center(
-                                                  child: Icon(
-                                                    SGIcons.check,
-                                                    size: 16,
-                                                    color: markerColor,
-                                                  ),
+                                              Center(
+                                                child: SGDoneMark(
+                                                  key: ValueKey(widget.meso.id),
+                                                  done: done,
+                                                  size: 16,
+                                                  color: markerColor,
                                                 ),
+                                              ),
                                             ],
                                           ),
                                         ),
