@@ -4,6 +4,8 @@ import '../util/ids.dart';
 import 'package:uuid/uuid.dart';
 import 'database.dart';
 
+typedef LoggedSet = ({SetEntry entry, bool deload});
+
 // ── Exercise queries ──────────────────────────────────────────────────────────
 
 extension ExerciseQueries on AppDatabase {
@@ -742,6 +744,45 @@ extension SetEntryQueries on AppDatabase {
     setIndex,
     excludingSessionId,
   ).watchSingleOrNull();
+
+  Stream<List<LoggedSet>> watchExerciseHistory(
+    String exerciseId, {
+    String? excludingSessionId,
+  }) {
+    final query =
+        select(setEntries).join([
+            innerJoin(
+              sessionLogs,
+              sessionLogs.id.equalsExp(setEntries.sessionId),
+            ),
+            innerJoin(
+              mesocycles,
+              mesocycles.id.equalsExp(sessionLogs.mesocycleId),
+            ),
+          ])
+          ..where(
+            setEntries.exerciseId.equals(exerciseId) &
+                setEntries.done.equals(true) &
+                (excludingSessionId == null
+                    ? const Constant<bool>(true)
+                    : setEntries.sessionId.equals(excludingSessionId).not()),
+          )
+          ..orderBy([OrderingTerm.desc(setEntries.loggedAt)])
+          ..limit(200);
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          (
+            entry: row.readTable(setEntries),
+            deload: row
+                .readTable(mesocycles)
+                .deloadWeeks
+                .split(',')
+                .contains('${row.readTable(sessionLogs).weekIdx}'),
+          ),
+      ],
+    );
+  }
 
   Selectable<SetEntry> _previousSet(
     String exerciseId,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../providers.dart';
+import '../services/guidance_dismissal.dart';
 import '../services/set_guidance.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
@@ -31,6 +32,7 @@ class SetRowActive extends ConsumerStatefulWidget {
   final bool perHand;
   final bool deload;
   final bool guidanceEnabled;
+  final String? guidanceKey;
   final VoidCallback? onCancel;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
 
@@ -51,6 +53,7 @@ class SetRowActive extends ConsumerStatefulWidget {
     this.perHand = false,
     this.deload = false,
     this.guidanceEnabled = true,
+    this.guidanceKey,
     this.onCancel,
     required this.onLogSet,
   });
@@ -132,28 +135,41 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
   Widget build(BuildContext context) {
     final p = pal(context);
     final suggested = ref.watch(suggestedSetProvider(_suggestionKey)).value;
+    final dismissals = ref.watch(dismissedGuidanceProvider).value;
+    final dismissed = dismissals?.contains(widget.guidanceKey) ?? false;
+    final guided = widget.guidanceEnabled && dismissals != null && !dismissed;
+    final evidence = SetEvidence.from(
+      ref.watch(exerciseHistoryProvider(_suggestionKey)).value ?? const [],
+      setIndex: widget.setIndex,
+    );
+    final afterDeload = evidence.afterDeload && !widget.deload;
+    final basis = afterDeload ? evidence.basis : suggested;
     final now = DateTime.now();
-    final targetWeight = widget.guidanceEnabled
+    final targetWeight = guided && basis != null
         ? suggestedSetLoad(
-            previous: suggested,
+            previous: basis,
             targetReps: widget.targetReps,
             targetRir: widget.targetRir,
             deload: widget.deload,
             now: now,
+            lastTrained: suggested?.loggedAt,
           )
         : suggested?.weight;
     final values = _draft ?? _prefill(suggested, targetWeight);
     _display(values);
     final previous = widget.initialEntry ?? suggested;
     final previousWeight = previous?.weight;
-    final guidance = _editingSaved || !widget.guidanceEnabled
+    final guidance = _editingSaved || !guided
         ? null
         : setGuidance(
-            previous: suggested,
+            previous: basis,
             targetReps: widget.targetReps,
             targetRir: widget.targetRir,
             deload: widget.deload,
             now: now,
+            lastTrained: suggested?.loggedAt,
+            afterDeload: afterDeload,
+            plateau: evidence.plateau,
           );
     final previousValue = previous == null
         ? 'No entry'
@@ -195,43 +211,37 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           ),
         ),
         if (guidance != null) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Semantics(
-              expanded: _showReason,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: p.accentText,
-                ),
-                onPressed: () => setState(() => _showReason = !_showReason),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Why this target?',
-                        style: SGText.body(14, weight: FontWeight.w800),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Icon(
-                      _showReason ? Icons.expand_less : Icons.expand_more,
-                      size: 13,
-                    ),
-                  ],
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: MediaQuery.textScalerOf(context).scale(8),
+            runSpacing: MediaQuery.textScalerOf(context).scale(8),
+            children: [
+              Semantics(
+                expanded: _showReason,
+                child: _guidanceButton(
+                  'Why this target?',
+                  icon: _showReason ? Icons.expand_less : Icons.expand_more,
+                  onPressed: () => setState(() => _showReason = !_showReason),
                 ),
               ),
-            ),
+              if (widget.guidanceKey != null)
+                _guidanceButton('Dismiss', onPressed: () => _dismiss(true)),
+            ],
           ),
           if (_showReason)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
               child: Text(guidance, style: SGText.body(14, color: p.textDim)),
             ),
-        ] else
+        ] else if (dismissed && widget.guidanceEnabled && !_editingSaved)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _guidanceButton(
+              'Show suggestion',
+              onPressed: () => _dismiss(false),
+            ),
+          )
+        else
           const SizedBox(height: 8),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -310,6 +320,39 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
         ),
       ],
     );
+  }
+
+  Widget _guidanceButton(
+    String label, {
+    IconData? icon,
+    required VoidCallback onPressed,
+  }) => TextButton(
+    style: TextButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      foregroundColor: pal(context).accentText,
+    ),
+    onPressed: onPressed,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(label, style: SGText.body(14, weight: FontWeight.w800)),
+        ),
+        if (icon != null) ...[const SizedBox(width: 5), Icon(icon, size: 13)],
+      ],
+    ),
+  );
+
+  Future<void> _dismiss(bool dismissed) async {
+    try {
+      await ref
+          .read(dismissedGuidanceProvider.notifier)
+          .setDismissed(widget.guidanceKey!, dismissed);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
   }
 
   bool _stackControls(BuildContext context, BoxConstraints bounds) =>

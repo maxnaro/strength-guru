@@ -333,6 +333,16 @@ final suggestedSetProvider = StreamProvider.family<SetEntry?, PrevSetKey>((
   );
 });
 
+final exerciseHistoryProvider =
+    StreamProvider.family<List<LoggedSet>, PrevSetKey>((ref, key) {
+      return ref
+          .read(dbProvider)
+          .watchExerciseHistory(
+            key.exerciseId,
+            excludingSessionId: key.excludingSessionId,
+          );
+    });
+
 final suggestedWeightProvider = StreamProvider.family<double?, String>((
   ref,
   exerciseId,
