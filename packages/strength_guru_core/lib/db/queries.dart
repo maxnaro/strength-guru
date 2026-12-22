@@ -43,9 +43,12 @@ extension ExerciseQueries on AppDatabase {
         {'name': name, 'group': group},
         (v) => Exercise.fromJson(Map<String, dynamic>.from(v as Map)),
       );
-    final existing = await (select(
-      exercises,
-    )..where((t) => t.name.equals(name))).getSingleOrNull();
+    final existing =
+        await (select(exercises)
+              ..where((t) => t.name.equals(name))
+              ..orderBy([(t) => OrderingTerm.asc(t.id)])
+              ..limit(1))
+            .getSingleOrNull();
     if (existing != null) return existing;
     final id = newId();
     await into(
@@ -1036,6 +1039,126 @@ extension MesoExportQueries on AppDatabase {
   }
 }
 
+typedef SharedPlanExport = ({MesoImportData data, List<String> notes});
+
+extension MesoSharingQueries on AppDatabase {
+  Future<SharedPlanExport> exportMesoForSharing(String mesoId) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    final labels = {
+      for (final day in await (select(
+        programDays,
+      )..where((t) => t.mesocycleId.equals(mesoId))).get())
+        day.dayIdx: day.label?.trim() ?? '',
+    };
+    final overrides = {
+      for (final row in await (select(
+        dayOverrides,
+      )..where((t) => t.mesocycleId.equals(mesoId))).get())
+        (row.weekIdx, row.dayIdx): row.exerciseIdsCsv,
+    };
+    final targets = {
+      for (final row in await (select(
+        weekTargets,
+      )..where((t) => t.mesocycleId.equals(mesoId))).get())
+        (row.weekIdx, row.slotId): row,
+    };
+    final slots = await (select(
+      exerciseSlots,
+    )..where((t) => t.mesocycleId.equals(mesoId))).get();
+    final library = {
+      for (final e in await exercisesByIds(
+        slots.map((s) => s.exerciseId).toList(),
+      ))
+        e.id: e,
+    };
+    final slotExercises = {
+      for (final slot in slots)
+        if (library[slot.exerciseId] case final exercise?) slot.id: exercise,
+    };
+
+    final slotsByName = <String, List<String>>{};
+    final exerciseIdsByName = <String, Set<String>>{};
+
+    ImportExercise shared(String slotId, List<int> weeks) {
+      final exercise = slotExercises[slotId]!;
+      final sameName = slotsByName.putIfAbsent(exercise.name, () => []);
+      if (!sameName.contains(slotId)) sameName.add(slotId);
+      (exerciseIdsByName[exercise.name] ??= {}).add(exercise.id);
+      return ImportExercise(
+        name: exercise.name,
+        muscleGroup: exercise.group,
+        slot: sameName.indexOf(slotId),
+        weekTargets: [
+          for (final week in weeks)
+            ImportWeekTarget(
+              weekIdx: week,
+              reps: targets[(week, slotId)]?.reps ?? const [10, 10, 10],
+              rir: targets[(week, slotId)]?.rir ?? const [2, 2, 2],
+            ),
+        ],
+      );
+    }
+
+    List<String> scheduled(int week, int day) =>
+        (overrides[(week, day)] ?? overrides[(-1, day)] ?? '')
+            .split(',')
+            .where(slotExercises.containsKey)
+            .toList();
+
+    ImportDay? sharedDay(int day) {
+      final weeks = [for (var w = 0; w < meso.numWeeks; w++) scheduled(w, day)];
+      final base = weeks.first.join(',');
+      final changed = [
+        if (overrides.containsKey((-1, day))) -1,
+        for (var w = 1; w < meso.numWeeks; w++)
+          if (weeks[w].join(',') != base) w,
+      ];
+      final label = labels[day] ?? '';
+      final isUnused =
+          label.isEmpty &&
+          weeks.every((week) => week.isEmpty) &&
+          scheduled(-1, day).isEmpty;
+      if (isUnused) return null;
+      final baseWeeks = [
+        for (var w = 0; w < meso.numWeeks; w++)
+          if (!changed.contains(w)) w,
+      ];
+      return ImportDay(
+        dayIdx: day,
+        label: label,
+        exercises: [for (final slot in weeks.first) shared(slot, baseWeeks)],
+        changedWeeks: {
+          for (final week in changed)
+            week: [
+              for (final slot in scheduled(week, day)) shared(slot, [week]),
+            ],
+        },
+      );
+    }
+
+    final data = MesoImportData(
+      name: meso.name,
+      numWeeks: meso.numWeeks,
+      deloadWeeks: MesoImportData.weeksWithin(
+        meso.deloadWeeks.split(',').map(int.tryParse),
+        meso.numWeeks,
+      ),
+      days: [for (var day = 0; day < 7; day++) ?sharedDay(day)],
+    );
+    return (
+      data: data,
+      notes: [
+        for (final MapEntry(:key, :value) in exerciseIdsByName.entries)
+          if (value.length > 1)
+            'You have more than one exercise called "$key". '
+                'They become one exercise in the copy.',
+      ],
+    );
+  }
+}
+
 extension MesoImportQueries on AppDatabase {
   Future<Mesocycle> importMesoFromPlan(MesoImportData data) async {
     if (hasDispatcher)
@@ -1069,15 +1192,14 @@ extension MesoImportQueries on AppDatabase {
 
       // Resolve / create all exercises and slots up-front
       final exIdByName = <String, String>{};
-      final slotIdByExName = <String, String>{};
+      final slotIds = <(String, int), String>{};
       for (final day in data.days) {
-        for (final ex in day.exercises) {
-          if (exIdByName.containsKey(ex.name)) continue;
-          final e = await findOrCreateExerciseByName(ex.name, ex.muscleGroup);
-          exIdByName[ex.name] = e.id;
-
-          final slot = await findOrCreateExerciseSlot(mesoId, e.id);
-          slotIdByExName[ex.name] = slot.id;
+        for (final ex in day.everyExercise) {
+          final key = (ex.name, ex.slot);
+          if (slotIds.containsKey(key)) continue;
+          final exerciseId = exIdByName[ex.name] ??=
+              (await findOrCreateExerciseByName(ex.name, ex.muscleGroup)).id;
+          slotIds[key] = (await createExerciseSlot(mesoId, exerciseId)).id;
         }
       }
 
@@ -1093,28 +1215,29 @@ extension MesoImportQueries on AppDatabase {
       }
 
       // DayOverrides + WeekTargets per week
-      for (var w = 0; w < data.numWeeks; w++) {
+      for (var w = -1; w < data.numWeeks; w++) {
         for (final day in data.days) {
-          final slotIds = day.exercises
-              .map((e) => slotIdByExName[e.name]!)
-              .toList();
+          if (w < 0 && !day.changedWeeks.containsKey(w)) continue;
+          final scheduled = day.exercisesForWeek(w);
 
           await into(dayOverrides).insertOnConflictUpdate(
             DayOverridesCompanion.insert(
               mesocycleId: mesoId,
               weekIdx: w,
               dayIdx: day.dayIdx,
-              exerciseIdsCsv: slotIds.join(','),
+              exerciseIdsCsv: scheduled
+                  .map((e) => slotIds[(e.name, e.slot)]!)
+                  .join(','),
             ),
           );
 
-          for (final ex in day.exercises) {
+          for (final ex in scheduled) {
             final t = ex.targetForWeek(w);
             await into(weekTargets).insertOnConflictUpdate(
               WeekTargetsCompanion.insert(
                 mesocycleId: mesoId,
                 weekIdx: w,
-                slotId: slotIdByExName[ex.name]!,
+                slotId: slotIds[(ex.name, ex.slot)]!,
                 reps: t.reps,
                 rir: t.rir,
               ),

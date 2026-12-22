@@ -46,7 +46,7 @@ class VolumeValidator {
   static Map<MuscleGroup, int> setsForWeek(MesoImportData data, int weekIdx) {
     final result = <MuscleGroup, int>{};
     for (final day in data.days) {
-      for (final ex in day.exercises) {
+      for (final ex in day.exercisesForWeek(weekIdx)) {
         final g = MuscleGroupX.fromString(ex.muscleGroup);
         if (g == MuscleGroup.other ||
             g == MuscleGroup.rest ||

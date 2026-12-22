@@ -52,20 +52,35 @@ class ImportDay {
   int dayIdx;
   String label;
   final List<ImportExercise> exercises;
+  final Map<int, List<ImportExercise>> changedWeeks;
 
   ImportDay({
     required this.dayIdx,
     required this.label,
     required this.exercises,
+    this.changedWeeks = const {},
   });
+
+  static List<ImportExercise> _exercisesFrom(Object? json) =>
+      (json as List<dynamic>? ?? [])
+          .map((e) => ImportExercise.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+  List<ImportExercise> exercisesForWeek(int weekIdx) =>
+      changedWeeks[weekIdx] ?? exercises;
+
+  Iterable<ImportExercise> get everyExercise =>
+      exercises.followedBy(changedWeeks.values.expand((week) => week));
 
   factory ImportDay.fromJson(Map<String, dynamic> json) {
     return ImportDay(
       dayIdx: (json['dayIdx'] as int?) ?? 0,
       label: (json['label'] as String?) ?? '',
-      exercises: (json['exercises'] as List<dynamic>? ?? [])
-          .map((e) => ImportExercise.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      exercises: _exercisesFrom(json['exercises']),
+      changedWeeks: {
+        for (final week in json['changedWeeks'] as List<dynamic>? ?? const [])
+          (week as Map)['weekIdx'] as int: _exercisesFrom(week['exercises']),
+      },
     );
   }
 
@@ -73,12 +88,21 @@ class ImportDay {
     'dayIdx': dayIdx,
     'label': label,
     'exercises': exercises.map((e) => e.toJson()).toList(),
+    if (changedWeeks.isNotEmpty)
+      'changedWeeks': [
+        for (final MapEntry(:key, :value) in changedWeeks.entries)
+          {
+            'weekIdx': key,
+            'exercises': value.map((e) => e.toJson()).toList(),
+          },
+      ],
   };
 }
 
 class ImportExercise {
   String name;
   String muscleGroup;
+  final int slot;
   final List<ImportWeekTarget> weekTargets;
   bool isExistingInDb;
 
@@ -86,6 +110,7 @@ class ImportExercise {
     required this.name,
     required this.muscleGroup,
     required this.weekTargets,
+    this.slot = 0,
     this.isExistingInDb = false,
   });
 
@@ -114,11 +139,15 @@ class ImportExercise {
           (json['group'] as String?) ??
           (json['muscleGroup'] as String?) ??
           'other',
+      slot: (json['slot'] as int?) ?? 0,
       weekTargets: weekTargets,
     );
   }
 
   ImportWeekTarget targetForWeek(int weekIdx) {
+    if (weekTargets.isEmpty) {
+      return ImportWeekTarget(weekIdx: weekIdx, reps: [], rir: []);
+    }
     if (weekTargets.length == 1) return weekTargets.first;
     return weekTargets.firstWhere(
       (t) => t.weekIdx == weekIdx,
@@ -139,6 +168,7 @@ class ImportExercise {
   Map<String, dynamic> toJson() => {
     'name': name,
     'muscleGroup': muscleGroup,
+    if (slot != 0) 'slot': slot,
     'weekTargets': weekTargets.map((t) => t.toJson()).toList(),
   };
 }

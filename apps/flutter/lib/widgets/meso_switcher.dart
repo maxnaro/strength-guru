@@ -9,8 +9,10 @@ import 'package:intl/intl.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../services/plan_files.dart';
 import '../screens/generate_program_screen.dart';
 import '../screens/meso_import_screen.dart';
+import '../screens/plan_sharing_screens.dart';
 import '../screens/starter_plans_screen.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_list.dart';
@@ -71,6 +73,7 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
                 onRename: (newName) => _handleRename(m, newName),
                 onDuplicate: (newName) => _handleDuplicate(m, newName),
                 onDelete: () => _handleDelete(m),
+                onShare: () => _handleShare(m),
               );
             }).toList(),
           ),
@@ -101,6 +104,13 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
           subtitle: 'Review an AI draft before saving',
           trailing: Icon(Icons.auto_awesome_outlined, color: p.textDim),
           onTap: _handleGenerate,
+        ),
+        const SizedBox(height: 8),
+        SGListItem(
+          title: 'Import shared plan',
+          subtitle: 'Preview a plan file before copying',
+          trailing: Icon(Icons.file_open_outlined, color: p.textDim),
+          onTap: _handleImportShared,
         ),
       ],
     );
@@ -155,6 +165,22 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
     final nav = Navigator.of(context);
     nav.pop();
     nav.push(MaterialPageRoute(builder: (_) => const StarterPlansScreen()));
+  }
+
+  void _handleShare(Mesocycle meso) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    nav.push(
+      MaterialPageRoute(builder: (_) => SharePlanScreen(mesoId: meso.id)),
+    );
+  }
+
+  Future<void> _handleImportShared() async {
+    final bytes = await ref.read(planFilePickerProvider)();
+    if (bytes == null || !mounted) return;
+    final nav = Navigator.of(context);
+    nav.pop();
+    nav.push(MaterialPageRoute(builder: (_) => ImportPlanScreen(bytes: bytes)));
   }
 
   void _handleGenerate() {
@@ -265,6 +291,7 @@ class _MesoRow extends StatelessWidget {
   final Function(String newName)? onRename;
   final Function(String newName)? onDuplicate;
   final VoidCallback? onDelete;
+  final VoidCallback onShare;
 
   const _MesoRow({
     required this.meso,
@@ -274,6 +301,7 @@ class _MesoRow extends StatelessWidget {
     this.onRename,
     this.onDuplicate,
     this.onDelete,
+    required this.onShare,
   });
 
   @override
@@ -323,6 +351,16 @@ class _MesoRow extends StatelessWidget {
                 if (newName != null && newName.isNotEmpty) {
                   onDuplicate?.call(newName);
                 }
+              },
+            ),
+            const SizedBox(height: 10),
+            SGButton.ghost(
+              label: 'Share plan',
+              color: palette.textDim,
+              fullWidth: true,
+              onTap: () {
+                Navigator.pop(context);
+                onShare();
               },
             ),
             const SizedBox(height: 10),
