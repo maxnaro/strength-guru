@@ -417,25 +417,4 @@ void main() {
       await disposeLogger(tester);
     });
   }
-
-  testWidgets('changing exercise shifts the card and then rests', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final db = AppDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    await pumpLogger(tester, db, await seedWorkout(db));
-    final press = tester.getTopLeft(find.text('DB press')).dx;
-    await tester.tap(find.text('DB row'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-    expect(tester.getTopLeft(find.text('DB row')).dx, greaterThan(press));
-    await tester.enterText(field('Reps'), '7');
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('DB row')).dx, press);
-    expect(value(tester, 'Reps'), '7');
-    expect(tester.binding.hasScheduledFrame, isFalse);
-    await disposeLogger(tester);
-  });
 }

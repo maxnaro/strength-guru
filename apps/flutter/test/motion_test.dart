@@ -172,27 +172,12 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('reduced motion skips cues, shifts and disclosures', (
-    tester,
-  ) async {
+  testWidgets('reduced motion skips cues and disclosures', (tester) async {
     await tester.pumpWidget(row(null, reduced: true));
     final rest = top(tester);
     await tester.pumpWidget(row(SGCue(), reduced: true));
     expect(top(tester), rest);
     expect(tester.binding.hasScheduledFrame, isFalse);
-
-    Widget shifted(int position) => framed(
-      SGShift(
-        id: position,
-        position: position,
-        child: const SizedBox(key: ValueKey('row'), width: 300, height: 44),
-      ),
-      reduced: true,
-    );
-    await tester.pumpWidget(shifted(0));
-    final left = tester.getTopLeft(find.byKey(const ValueKey('row'))).dx;
-    await tester.pumpWidget(shifted(1));
-    expect(tester.getTopLeft(find.byKey(const ValueKey('row'))).dx, left);
 
     Widget disclosure(bool open) => framed(
       SGDisclosure(open: open, child: const SizedBox(height: 80)),
@@ -202,28 +187,6 @@ void main() {
     await tester.pumpWidget(disclosure(true));
     expect(tester.getSize(find.byType(SGDisclosure)).height, 80);
     expect(tester.binding.hasScheduledFrame, isFalse);
-  });
-
-  testWidgets('a shift comes from the side of the new position', (
-    tester,
-  ) async {
-    Widget shifted(int position) => framed(
-      SGShift(
-        id: position,
-        position: position,
-        child: const SizedBox(key: ValueKey('row'), width: 300, height: 44),
-      ),
-    );
-    double left() => tester.getTopLeft(find.byKey(const ValueKey('row'))).dx;
-    await tester.pumpWidget(shifted(1));
-    final rest = left();
-    expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(shifted(2));
-    expect(left(), greaterThan(rest));
-    await tester.pumpWidget(shifted(0));
-    expect(left(), lessThan(rest));
-    await tester.pumpAndSettle();
-    expect(left(), rest);
   });
 
   testWidgets('a done mark animates only a change seen after loading', (

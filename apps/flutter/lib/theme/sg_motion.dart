@@ -15,7 +15,6 @@ abstract final class SGMotion {
   static const panel = Duration(milliseconds: 230);
   static const disclosure = Duration(milliseconds: 250);
   static const page = Duration(milliseconds: 280);
-  static const exerciseChange = Duration(milliseconds: 240);
   static const progress = Duration(milliseconds: 240);
   static const highlightHold = Duration(milliseconds: 450);
   static const highlightFade = Duration(milliseconds: 150);
@@ -355,64 +354,6 @@ class _HighlightPainter extends CustomPainter {
   @override
   bool shouldRepaint(_HighlightPainter old) =>
       old.color != color || old.strength != strength;
-}
-
-class SGShift extends StatefulWidget {
-  const SGShift({
-    super.key,
-    required this.id,
-    required this.position,
-    required this.child,
-  });
-
-  final Object id;
-  final int position;
-  final Widget child;
-
-  @override
-  State<SGShift> createState() => _SGShiftState();
-}
-
-class _SGShiftState extends State<SGShift> with SingleTickerProviderStateMixin {
-  static const _distance = 16.0;
-
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: SGMotion.exerciseChange,
-    value: 1,
-  );
-  double _from = 0;
-
-  @override
-  void didUpdateWidget(SGShift oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.id == widget.id) return;
-    _from = widget.position < oldWidget.position ? -_distance : _distance;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.value = 1;
-    } else {
-      _controller.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    builder: (context, child) => Transform.translate(
-      offset: Offset(
-        _from * (1 - SGMotion.curve.transform(_controller.value)),
-        0,
-      ),
-      child: child,
-    ),
-    child: RepaintBoundary(child: widget.child),
-  );
 }
 
 class SGDoneMark extends StatefulWidget {
