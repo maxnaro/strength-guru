@@ -45,7 +45,17 @@ Before importing you can change the weight unit, choose how each exercise name m
 
 Each app and calendar year becomes one inactive block, for example `Hevy history 2025`, starting on the Monday on or before 1 January. Workouts on the same day share one session. Imported sets count in block reports, records and previous-set suggestions. The blocks have no planned exercises, so the calendar marks trained days but the logger does not list their sets.
 
-You can import a newer export of the same history later. Only new sets are added. Sets you edited stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it. Renaming an exercise in Hevy or Strong, or changing a workout's start time, makes its sets count as new.
+You can import a newer export of the same history later. A set is recognised by its workout start time, exercise name, weight, reps, RPE and warmup marker as written in the export. Choosing another unit, exercise match or warmup option here does not duplicate sets. Sets you edited stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it.
+
+History blocks keep the dates of the workouts, so you cannot add, remove or move their weeks and days, or set their current week. Deleting the active plan never activates a history block.
+
+Known limits:
+
+- Changes made in Hevy or Strong to already imported sets are not copied here. Changed sets are paired in order with the earlier ones of the same exercise and workout. If you edit one set and add another before it, the older version of the edited set may be added instead of the new one.
+- A set deleted in the source app and replaced by another in the same exercise and workout counts as an edit, so the replacement is not added.
+- Renaming an exercise in Hevy or Strong, or changing a workout's start time, makes its sets count as new.
+- You can replace a unit the file states only when the whole file states the same one.
+- A file separated by semicolons reads commas as decimal marks. If it also has numbers with decimal points, those rows are reported instead of imported.
 
 ## AI and GPU checks
 
