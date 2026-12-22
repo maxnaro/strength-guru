@@ -34,7 +34,7 @@ This list compares against commit `55c6d00`, the last published build before the
 - Copying or importing a plan keeps its deload weeks.
 - Block report adherence no longer counts future sessions as missed, equal estimated 1RM values share a record, and an open report updates when sets change. See [training metrics](training-metrics.md).
 - The calendar marks a day only when it has a completed set. Dumbbell loads say "per hand", an unsaved edit survives switching exercises, and touch targets are larger on narrow phones.
-- The app no longer uses the Flutter renderer that could freeze Chrome on the loading logo.
+- Flutter is updated to 3.50.4, which fixes a renderer bug that could freeze Chrome on the loading logo.
 - The light and dark button left the workout screen. The setting is in **Profile → Appearance**.
 - Short animations on page changes, saved sets and charts. They are off when your system asks for reduced motion.
 
