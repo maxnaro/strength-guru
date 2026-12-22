@@ -66,6 +66,7 @@ const logging = new Set([
   "upsertSetEntry",
   "deleteSetEntry",
 ]);
+const refusable = new Set(["acceptDeload", "undoDeload"]);
 const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
 const emptyTables = (): Tables =>
   Object.fromEntries(Object.keys(keys).map((k) => [k, []]));
@@ -881,6 +882,7 @@ export class Training {
     }
     // Check the current dataset before treating a saved result as success.
     await this.sync();
+    if (refusable.has(type)) await this.throwRefusal(id!);
     const hasResult = await this.lock(async () => {
       const r = await this.read();
       return Object.prototype.hasOwnProperty.call(r.results || {}, id!);
@@ -907,6 +909,18 @@ export class Training {
       delete r.resultBodies?.[id!];
       await this.changed(r);
       return value;
+    });
+  }
+  private async throwRefusal(id: string): Promise<void> {
+    await this.lock(async () => {
+      const r = await this.read();
+      const refused = r.outbox.find(
+        (q) => q.id === id && q.state === "conflict",
+      );
+      if (!refused) return;
+      r.outbox = r.outbox.filter((q) => q.id !== id);
+      await this.changed(r);
+      throw new Error(refused.error);
     });
   }
   async legacyStatus(): Promise<"none" | "adoptable" | "export"> {
