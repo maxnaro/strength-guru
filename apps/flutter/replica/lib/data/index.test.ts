@@ -617,6 +617,33 @@ describe("durable online commands", () => {
     });
   });
 
+  it.each(["acceptDeload", "undoDeload"])(
+    "does not keep a refused %s as a pending change",
+    async (type) => {
+      const { tables } = offlineWorkout();
+      vi.stubGlobal("fetch", async (path: string) =>
+        path.startsWith("/api/v1/sync")
+          ? Response.json({
+              epoch: "dataset",
+              cursor: 0,
+              snapshot: tables,
+              revisions: [],
+            })
+          : Response.json(
+              { code: "stale_deload", message: "Week 2 has already started." },
+              { status: 409 },
+            ),
+      );
+      const { training } = await import("./index");
+      await training.initialize();
+      await training.sync();
+      await expect(
+        training.command(type, { mesoId: "meso", weekIdx: 1 }),
+      ).rejects.toThrow("Week 2 has already started.");
+      expect(JSON.parse(await training.exportPending())).toEqual([]);
+    },
+  );
+
   it("compares a conflicting local set with the canonical server value", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("indexedDB", fakeStorage());
