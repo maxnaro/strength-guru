@@ -95,36 +95,38 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               onTap: widget.onAppearance,
             ),
             const SizedBox(height: 24),
-            if (guidance != null) ...[
-              SGListItem(
-                title: 'Target guidance',
-                subtitle: 'Show training suggestions in the workout logger',
-                trailing: Semantics(
-                  label: 'Target guidance',
-                  child: Switch(
-                    value: guidance,
-                    onChanged: (value) async {
-                      try {
-                        await ref
-                            .read(dbProvider)
-                            .setSetting(
-                              targetGuidanceKey,
-                              value ? 'on' : 'off',
+            SGListItem(
+              title: 'Target guidance',
+              subtitle: 'Show training suggestions in the workout logger',
+              trailing: Semantics(
+                label: 'Target guidance',
+                child: Switch(
+                  value: guidance ?? true,
+                  onChanged: guidance == null
+                      ? null
+                      : (value) async {
+                          try {
+                            await ref
+                                .read(dbProvider)
+                                .setSetting(
+                                  targetGuidanceKey,
+                                  value ? 'on' : 'off',
+                                );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Could not save target guidance.',
+                                ),
+                              ),
                             );
-                      } catch (_) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not save target guidance.'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
+                          }
+                        },
                 ),
               ),
-              const SizedBox(height: 24),
-            ],
+            ),
+            const SizedBox(height: 24),
             _heading('DATA', p.textFaint),
             SGListItem(
               title: 'Import workout history',

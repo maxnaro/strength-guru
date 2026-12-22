@@ -51,7 +51,7 @@ test('a Hevy export is imported once and its days list the sets', async ({ page 
   };
   await expect.poll(async () => (await savedSets()).length).toBe(3);
 
-  await page.getByRole('button', { name: 'New plan', exact: true }).click();
+  await page.getByRole('button', { name: /^View imported history/ }).click();
   await page.getByRole('group', { name: /^Hevy history 2025/ }).click();
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('button', { name: /sets logged/ }).click();
