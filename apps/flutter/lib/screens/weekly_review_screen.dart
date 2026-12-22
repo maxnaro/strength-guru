@@ -36,7 +36,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   bool _saving = false;
   bool _interpreting = false;
   String? _interpretation;
-  final BarFractions _shownVolume = {};
+  final _volumeGrowth = SGCue();
 
   @override
   void initState() {
@@ -223,7 +223,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                 if (review.byGroup.isEmpty)
                   const SGListMessage('No working sets planned or logged.')
                 else
-                  WeeklyVolumeBars(review: review, shown: _shownVolume),
+                  WeeklyVolumeBars(review: review, growth: _volumeGrowth),
                 _sectionHeading('Training signals'),
                 Text(
                   review.sessions == 1
@@ -739,7 +739,7 @@ class BlockReportScreen extends ConsumerStatefulWidget {
 }
 
 class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
-  final BarFractions _shownSets = {};
+  final _setsGrowth = SGCue();
 
   @override
   Widget build(BuildContext context) {
@@ -822,7 +822,7 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
                       _WeekChart(
                         title: 'Working sets · ${sets.length} total',
                         values: [for (final w in weeks) w.sets.toDouble()],
-                        shown: _shownSets,
+                        growth: _setsGrowth,
                         deloadWeeks: deloadWeeks,
                       ),
                       const SizedBox(height: 20),
@@ -1014,7 +1014,7 @@ class _ExerciseTrends extends StatefulWidget {
 class _ExerciseTrendsState extends State<_ExerciseTrends> {
   String? selected;
   TrendMetric? metric;
-  final BarFractions _shownTrend = {};
+  final _trendGrowth = SGCue();
 
   @override
   Widget build(BuildContext context) {
@@ -1092,7 +1092,7 @@ class _ExerciseTrendsState extends State<_ExerciseTrends> {
             TrendMetric.reps => 'Most reps',
           },
           values: values,
-          shown: _shownTrend,
+          growth: _trendGrowth,
           deloadWeeks: widget.deloadWeeks,
         ),
         if (active == TrendMetric.estimate)
@@ -1139,12 +1139,12 @@ class _WeekChart extends StatelessWidget {
   const _WeekChart({
     required this.title,
     required this.values,
-    required this.shown,
+    required this.growth,
     required this.deloadWeeks,
   });
 
   final List<double?> values;
-  final BarFractions shown;
+  final SGCue growth;
   final String title;
   final Set<int> deloadWeeks;
 
@@ -1171,7 +1171,7 @@ class _WeekChart extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: RepaintBoundary(
                   child: SGBarMotion(
-                    shown: shown,
+                    growth: growth,
                     fractions: {
                       for (final (index, value) in values.indexed)
                         index: peak == 0 ? 0 : (value ?? 0) / peak,

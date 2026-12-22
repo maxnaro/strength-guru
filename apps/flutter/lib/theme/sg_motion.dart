@@ -63,13 +63,11 @@ class SGBarMotion extends StatefulWidget {
     super.key,
     required this.fractions,
     required this.builder,
-    this.shown,
-    this.grow = true,
+    this.growth,
   });
 
   final BarFractions fractions;
-  final BarFractions? shown;
-  final bool grow;
+  final SGCue? growth;
   final Widget Function(
     BuildContext context,
     Animation<double> Function(Object key) fraction,
@@ -92,7 +90,7 @@ class _SGBarMotionState extends State<SGBarMotion>
   @override
   void initState() {
     super.initState();
-    _from = {...?widget.grow ? widget.shown : widget.fractions};
+    if (widget.growth == null) _from = widget.fractions;
   }
 
   @override
@@ -128,10 +126,12 @@ class _SGBarMotionState extends State<SGBarMotion>
   )!;
 
   void _run() {
-    widget.shown
-      ?..clear()
-      ..addAll(widget.fractions);
-    if (MediaQuery.disableAnimationsOf(context) || !_differs(_from)) {
+    final growth = widget.growth;
+    final settled = growth?._played ?? false;
+    growth?._played = true;
+    if (settled ||
+        MediaQuery.disableAnimationsOf(context) ||
+        !_differs(_from)) {
       _controller.value = 1;
     } else {
       _controller.forward(from: 0);

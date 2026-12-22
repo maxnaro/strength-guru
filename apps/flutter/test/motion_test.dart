@@ -8,7 +8,7 @@ void main() {
 
   Widget bars(
     BarFractions fractions, {
-    BarFractions? shown,
+    SGCue? growth,
     bool reduced = false,
     bool ticking = true,
   }) => Directionality(
@@ -19,7 +19,7 @@ void main() {
         enabled: ticking,
         child: SGBarMotion(
           fractions: fractions,
-          shown: shown,
+          growth: growth,
           builder: (context, fraction) => Column(
             children: [
               for (final key in fractions.keys)
@@ -39,44 +39,46 @@ void main() {
 
   setUp(() => painted = {});
 
-  testWidgets('bars grow from zero, then move from where they are', (
+  testWidgets('bars start in place and move from where they are', (
     tester,
   ) async {
+    await tester.pumpWidget(bars({'chest': 0}));
+    expect(tester.binding.hasScheduledFrame, isFalse);
     await tester.pumpWidget(bars({'chest': .8}));
-    expect(painted['chest'], 0);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 60));
     final midway = painted['chest']!;
     expect(midway, inExclusiveRange(0, .8));
-
-    await tester.pumpWidget(bars({'chest': .2, 'back': .5}));
+    await tester.pumpWidget(bars({'chest': .2}));
     expect(painted['chest'], closeTo(midway, .001));
-    expect(painted['back'], 0);
     await tester.pumpAndSettle();
-    expect(painted, {'chest': closeTo(.2, .001), 'back': closeTo(.5, .001)});
+    expect(painted['chest'], closeTo(.2, .001));
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('a rebuilt chart continues from the fractions it last showed', (
+  testWidgets('a chart grows once and later weeks appear in place', (
     tester,
   ) async {
-    final shown = <Object, double>{};
-    await tester.pumpWidget(bars({'chest': .8}, shown: shown));
+    final growth = SGCue();
+    await tester.pumpWidget(bars({'chest': .8}, growth: growth));
+    expect(painted['chest'], 0);
     await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(bars({'chest': .8}, shown: shown));
     expect(painted['chest'], .8);
+    await tester.pumpWidget(bars({'chest': .5}, growth: growth));
+    expect(painted['chest'], .5);
     expect(tester.binding.hasScheduledFrame, isFalse);
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(bars({'chest': .4}, shown: shown));
-    expect(painted['chest'], .8);
-    await tester.pumpAndSettle();
+    await tester.pumpWidget(bars({'chest': .4}, growth: growth));
     expect(painted['chest'], .4);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('reduced motion shows the final fractions at once', (
     tester,
   ) async {
-    await tester.pumpWidget(bars({'chest': .8}, reduced: true));
+    await tester.pumpWidget(
+      bars({'chest': .8}, growth: SGCue(), reduced: true),
+    );
     expect(painted['chest'], .8);
     await tester.pumpWidget(bars({'chest': .3}, reduced: true));
     expect(painted['chest'], .3);
@@ -84,9 +86,13 @@ void main() {
   });
 
   testWidgets('bars in a hidden tab schedule no frames', (tester) async {
-    await tester.pumpWidget(bars({'chest': .8}, ticking: false));
+    final growth = SGCue();
+    await tester.pumpWidget(
+      bars({'chest': .8}, growth: growth, ticking: false),
+    );
+    expect(painted['chest'], 0);
     expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(bars({'chest': .8}));
+    await tester.pumpWidget(bars({'chest': .8}, growth: growth));
     await tester.pumpAndSettle();
     expect(painted['chest'], .8);
   });

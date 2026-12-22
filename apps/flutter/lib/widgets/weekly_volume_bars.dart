@@ -9,10 +9,10 @@ import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 
 class WeeklyVolumeBars extends StatelessWidget {
-  const WeeklyVolumeBars({super.key, required this.review, this.shown});
+  const WeeklyVolumeBars({super.key, required this.review, this.growth});
 
   final WeeklyReview review;
-  final BarFractions? shown;
+  final SGCue? growth;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +21,7 @@ class WeeklyVolumeBars extends StatelessWidget {
       ..sort((a, b) => b.value.planned.compareTo(a.value.planned));
 
     return SGBarMotion(
-      shown: shown,
+      growth: growth,
       fractions: {
         for (final MapEntry(key: group, value: sets) in groups)
           group: sets.planned == 0

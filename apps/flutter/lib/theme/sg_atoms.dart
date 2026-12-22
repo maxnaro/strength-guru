@@ -773,7 +773,6 @@ class SGProgressRail extends StatelessWidget {
     return SizedBox(
       width: width,
       child: SGBarMotion(
-        grow: false,
         fractions: {'': progress.clamp(0.0, 1.0)},
         builder: (context, fraction) => SGBar.horizontal(
           height: height,

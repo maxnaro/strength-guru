@@ -712,7 +712,6 @@ class _DayView extends ConsumerWidget {
           value: '$logged of ${progress.length} sets',
           child: RepaintBoundary(
             child: SGBarMotion(
-              grow: false,
               fractions: {
                 for (final (i, set) in progress.indexed) i: set.done ? 1 : 0,
               },
