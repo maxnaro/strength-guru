@@ -4,12 +4,15 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../models/meso_import_data.dart';
 import '../seed/seeder.dart';
+import 'deload.dart';
 
 const loggingCommands = {
   'getOrCreateSessionLog',
   'upsertSetEntry',
   'deleteSetEntry',
 };
+
+const previewCommands = {'acceptDeload', 'undoDeload'};
 
 class ProtocolException implements Exception {
   final String code;
@@ -170,6 +173,10 @@ Future<dynamic> executeCommand(
         }
         await db.setSetting(key, decision);
       });
+    case 'acceptDeload':
+      await acceptDeload(db, p);
+    case 'undoDeload':
+      await undoDeload(db, p);
     case 'upsertWeekTarget':
       await db.upsertWeekTarget(
         mesoId: s('mesoId'),
