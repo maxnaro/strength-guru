@@ -15,6 +15,7 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 import '../theme/sg_list.dart';
+import '../theme/sg_motion.dart';
 import 'athlete_profile_screen.dart';
 import '../widgets/training_preferences.dart';
 
@@ -561,7 +562,7 @@ class _OptionTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: SGMotion.of(context, SGMotion.quick),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: selected ? p.accent.withValues(alpha: 0.10) : p.chipBg,

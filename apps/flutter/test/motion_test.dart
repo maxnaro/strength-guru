@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/theme/sg_motion.dart';
+import 'package:strength_guru/theme/tokens.dart';
+
+void main() {
+  late BarFractions painted;
+
+  Widget bars(
+    BarFractions fractions, {
+    SGCue? growth,
+    bool reduced = false,
+    bool ticking = true,
+  }) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: TickerMode(
+        enabled: ticking,
+        child: SGBarMotion(
+          fractions: fractions,
+          growth: growth,
+          builder: (context, fraction) => Column(
+            children: [
+              for (final key in fractions.keys)
+                AnimatedBuilder(
+                  animation: fraction(key),
+                  builder: (_, _) {
+                    painted[key] = fraction(key).value;
+                    return const SizedBox();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  setUp(() => painted = {});
+
+  testWidgets('bars start in place and move from where they are', (
+    tester,
+  ) async {
+    await tester.pumpWidget(bars({'chest': 0}));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(bars({'chest': .8}));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 60));
+    final midway = painted['chest']!;
+    expect(midway, inExclusiveRange(0, .8));
+    await tester.pumpWidget(bars({'chest': .2}));
+    expect(painted['chest'], closeTo(midway, .001));
+    await tester.pumpAndSettle();
+    expect(painted['chest'], closeTo(.2, .001));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a chart grows once and later weeks appear in place', (
+    tester,
+  ) async {
+    final growth = SGCue();
+    await tester.pumpWidget(bars({'chest': .8}, growth: growth));
+    expect(painted['chest'], 0);
+    await tester.pumpAndSettle();
+    expect(painted['chest'], .8);
+    await tester.pumpWidget(bars({'chest': .5}, growth: growth));
+    expect(painted['chest'], .5);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(bars({'chest': .4}, growth: growth));
+    expect(painted['chest'], .4);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('reduced motion shows the final fractions at once', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      bars({'chest': .8}, growth: SGCue(), reduced: true),
+    );
+    expect(painted['chest'], .8);
+    await tester.pumpWidget(bars({'chest': .3}, reduced: true));
+    expect(painted['chest'], .3);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('bars in a hidden tab schedule no frames', (tester) async {
+    final growth = SGCue();
+    await tester.pumpWidget(
+      bars({'chest': .8}, growth: growth, ticking: false),
+    );
+    expect(painted['chest'], 0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(bars({'chest': .8}, growth: growth));
+    await tester.pumpAndSettle();
+    expect(painted['chest'], .8);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('pushed pages slide over the previous one ($reduced)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: buildTheme(Brightness.dark),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: child!,
+          ),
+          home: const Scaffold(body: Text('First')),
+        ),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Second')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final left = tester.getTopLeft(find.byType(Scaffold).last).dx;
+      expect(left, reduced ? 0 : inExclusiveRange(0, 393));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(Scaffold).last).dx, 0);
+      expect(find.text('First'), findsNothing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  }
+
+  Widget framed(Widget child, {bool reduced = false}) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: Center(child: child),
+    ),
+  );
+
+  double top(WidgetTester tester) =>
+      tester.getTopLeft(find.byKey(const ValueKey('row'))).dy;
+
+  Widget row(SGCue? cue, {bool reduced = false}) => framed(
+    SGCueMotion(
+      cue: cue,
+      child: const SizedBox(key: ValueKey('row'), width: 300, height: 44),
+    ),
+    reduced: reduced,
+  );
+
+  testWidgets('a cue plays once, even when its row is built again', (
+    tester,
+  ) async {
+    final cue = SGCue();
+    await tester.pumpWidget(row(cue));
+    final start = top(tester);
+    await tester.pumpAndSettle();
+    final rest = top(tester);
+    expect(start, lessThan(rest));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(row(cue));
+    expect(top(tester), rest);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(row(SGCue()));
+    expect(top(tester), lessThan(rest));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reduced motion skips cues and disclosures', (tester) async {
+    await tester.pumpWidget(row(null, reduced: true));
+    final rest = top(tester);
+    await tester.pumpWidget(row(SGCue(), reduced: true));
+    expect(top(tester), rest);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    Widget disclosure(bool open) => framed(
+      SGDisclosure(open: open, child: const SizedBox(height: 80)),
+      reduced: true,
+    );
+    await tester.pumpWidget(disclosure(false));
+    await tester.pumpWidget(disclosure(true));
+    expect(tester.getSize(find.byType(SGDisclosure)).height, 80);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a done mark animates only a change seen after loading', (
+    tester,
+  ) async {
+    Widget mark(bool? done, {bool reduced = false}) => framed(
+      SGDoneMark(done: done, size: 16, color: const Color(0xFFFFFFFF)),
+      reduced: reduced,
+    );
+    double scale() => tester
+        .widget<ScaleTransition>(find.byType(ScaleTransition))
+        .scale
+        .value;
+    await tester.pumpWidget(mark(null));
+    await tester.pumpWidget(mark(true));
+    expect(scale(), 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(mark(false));
+    await tester.pumpWidget(mark(true));
+    expect(scale(), 0);
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
+    await tester.pumpWidget(mark(false, reduced: true));
+    await tester.pumpWidget(mark(true, reduced: true));
+    expect(scale(), 1);
+  });
+}

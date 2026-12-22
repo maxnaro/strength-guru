@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/system_text_field.dart';
 import '../widgets/workout_action.dart';
+import 'sg_motion.dart';
 import 'tokens.dart';
 import 'groups.dart';
 
@@ -769,23 +770,15 @@ class SGProgressRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = pal(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(height / 2),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Stack(
-          children: [
-            Container(color: p.railBg),
-            AnimatedFractionallySizedBox(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              widthFactor: progress.clamp(0.0, 1.0),
-              child: Container(color: color),
-            ),
-          ],
+    return SizedBox(
+      width: width,
+      child: SGBarMotion(
+        fractions: {'': progress.clamp(0.0, 1.0)},
+        builder: (context, fraction) => SGBar.horizontal(
+          height: height,
+          fraction: fraction(''),
+          color: color,
+          track: pal(context).railBg,
         ),
       ),
     );

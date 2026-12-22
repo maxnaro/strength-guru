@@ -4,13 +4,15 @@ import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_list.dart';
+import '../theme/sg_motion.dart';
 import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 
 class WeeklyVolumeBars extends StatelessWidget {
-  const WeeklyVolumeBars({super.key, required this.review});
+  const WeeklyVolumeBars({super.key, required this.review, this.growth});
 
   final WeeklyReview review;
+  final SGCue? growth;
 
   @override
   Widget build(BuildContext context) {
@@ -18,53 +20,63 @@ class WeeklyVolumeBars extends StatelessWidget {
     final groups = review.byGroup.entries.toList()
       ..sort((a, b) => b.value.planned.compareTo(a.value.planned));
 
-    return Column(
-      children: [
-        for (final entry in groups)
-          Semantics(
-            button: true,
-            label:
-                '${entry.key.label}, ${entry.value.completed} completed, '
-                '${entry.value.planned} planned. Show sets',
-            excludeSemantics: true,
-            onTap: () => _showSets(context, entry.key),
-            child: InkWell(
+    return SGBarMotion(
+      growth: growth,
+      fractions: {
+        for (final MapEntry(key: group, value: sets) in groups)
+          group: sets.planned == 0
+              ? 0
+              : (sets.completed / sets.planned).clamp(0.0, 1.0),
+      },
+      builder: (context, fraction) => Column(
+        children: [
+          for (final entry in groups)
+            Semantics(
+              button: true,
+              label:
+                  '${entry.key.label}, ${entry.value.completed} completed, '
+                  '${entry.value.planned} planned. Show sets',
+              excludeSemantics: true,
               onTap: () => _showSets(context, entry.key),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        entry.key.label,
-                        style: SGText.body(15, color: p.text),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: SGProgressRail(
-                          height: 9,
-                          progress: entry.value.planned == 0
-                              ? 0
-                              : entry.value.completed / entry.value.planned,
-                          color: entry.key.color,
+              child: InkWell(
+                onTap: () => _showSets(context, entry.key),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          entry.key.label,
+                          style: SGText.body(15, color: p.text),
                         ),
                       ),
-                    ),
-                    Text(
-                      '${entry.value.completed} / ${entry.value.planned}',
-                      style: SGText.mono(15, color: p.text),
-                    ),
-                    Icon(Icons.chevron_right, size: 18, color: p.textDim),
-                  ],
+                      Expanded(
+                        flex: 3,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: RepaintBoundary(
+                            child: SGBar.horizontal(
+                              height: 9,
+                              fraction: fraction(entry.key),
+                              color: entry.key.color,
+                              track: p.railBg,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${entry.value.completed} / ${entry.value.planned}',
+                        style: SGText.mono(15, color: p.text),
+                      ),
+                      Icon(Icons.chevron_right, size: 18, color: p.textDim),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 

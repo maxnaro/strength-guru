@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'sg_motion.dart';
 import 'tokens.dart';
 
 /// A two-way choice with a single moving highlight behind fixed tap targets.
@@ -21,7 +22,6 @@ class SGToggle<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = pal(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final reduced = MediaQuery.disableAnimationsOf(context);
     final atLeft = (selected == first.$1) != rtl;
 
     return Container(
@@ -38,10 +38,8 @@ class SGToggle<T> extends StatelessWidget {
               widthFactor: 0.5,
               child: AnimatedSlide(
                 offset: atLeft ? Offset.zero : const Offset(1, 0),
-                duration: reduced
-                    ? Duration.zero
-                    : const Duration(milliseconds: 150),
-                curve: Curves.easeOutCubic,
+                duration: SGMotion.of(context, SGMotion.quick),
+                curve: SGMotion.curve,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: p.surface,

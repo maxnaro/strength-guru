@@ -16,6 +16,7 @@ import '../services/body_weight_load.dart';
 import '../theme/groups.dart';
 import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
 import '../widgets/history_day_sets.dart';
@@ -52,6 +53,8 @@ final _pendingSetResources = StreamProvider.autoDispose<Map<String, String>>((
   yield* sync.events.stream.asyncMap((_) => readQueue());
 });
 
+typedef _SavedSet = ({DayKey day, String slotId, int setIndex, SGCue cue});
+
 const _restDuration = Duration(minutes: 2);
 final _restDeadlinesProvider = Provider((_) => <DayKey, DateTime>{});
 
@@ -76,6 +79,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   bool _jumpingPage = false;
   bool _saving = false;
   DayKey? _lastSavedDay;
+  _SavedSet? _savedSet;
   final _afterSave = Stopwatch();
 
   @override
@@ -130,6 +134,9 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
+      _savedSet = nextSetIndex == null
+          ? null
+          : (day: effective, slotId: slotId, setIndex: setIndex, cue: SGCue());
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
@@ -169,7 +176,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       _pageController
           .animateToPage(
             target,
-            duration: const Duration(milliseconds: 220),
+            duration: SGMotion.dayChange,
             curve: Curves.easeInOut,
           )
           .whenComplete(() {
@@ -405,6 +412,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                       from: daysIntoBlock(meso, pageKey) + 1,
                       fallback: false,
                     ),
+                    savedSet: _savedSet?.day == pageKey ? _savedSet : null,
                     restDeadline: ref.read(_restDeadlinesProvider)[pageKey],
                     onSkipRest: () => setState(
                       () => ref.read(_restDeadlinesProvider).remove(pageKey),
@@ -511,6 +519,7 @@ class _DayView extends ConsumerWidget {
   final Map<String, int> extraSetsBySlotId;
   final Map<(String, int), SetInput> drafts;
   final VoidCallback nextTrainingDay;
+  final _SavedSet? savedSet;
   final DateTime? restDeadline;
   final VoidCallback onSkipRest;
 
@@ -542,6 +551,7 @@ class _DayView extends ConsumerWidget {
     required this.extraSetsBySlotId,
     required this.drafts,
     required this.nextTrainingDay,
+    required this.savedSet,
     required this.restDeadline,
     required this.onSkipRest,
     required this.onLogSet,
@@ -655,15 +665,16 @@ class _DayView extends ConsumerWidget {
     final progress = [
       for (final item in items)
         for (var i = 0; i < setCounts[item.slot.id]!; i++)
-          if (entriesBySlot[item.slot.id]?.any(
-                (e) => e.setIndex == i && e.done,
-              ) ??
-              false)
-            MuscleGroupX.fromString(item.group).color
-          else
-            null,
+          (
+            color: MuscleGroupX.fromString(item.group).color,
+            done:
+                entriesBySlot[item.slot.id]?.any(
+                  (e) => e.setIndex == i && e.done,
+                ) ??
+                false,
+          ),
     ];
-    final logged = progress.nonNulls.length;
+    final logged = progress.where((set) => set.done).length;
     final complete = implicitActive == null;
 
     final title =
@@ -699,23 +710,28 @@ class _DayView extends ConsumerWidget {
         Semantics(
           label: 'Workout progress',
           value: '$logged of ${progress.length} sets',
-          child: Row(
-            children: [
-              for (final color in progress)
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 240),
-                    height: 4,
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(2),
-                      color: color ?? p.railBg,
+          child: RepaintBoundary(
+            child: SGBarMotion(
+              fractions: {
+                for (final (i, set) in progress.indexed) i: set.done ? 1 : 0,
+              },
+              builder: (context, fraction) => Row(
+                children: [
+                  for (final (i, set) in progress.indexed)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: SGBar.horizontal(
+                          height: 4,
+                          fraction: fraction(i),
+                          color: set.color,
+                          track: p.railBg,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 13),
@@ -736,6 +752,7 @@ class _DayView extends ConsumerWidget {
         const SizedBox(height: 6),
         _ExerciseCard(
           key: ValueKey(selected.slot.id),
+          savedSet: savedSet?.slotId == selected.slot.id ? savedSet : null,
           item: selected,
           deload: deload,
           group: MuscleGroupX.fromString(selected.group),
@@ -981,9 +998,7 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
       if (chip != null && renderObject != null) {
         Scrollable.of(chip).position.ensureVisible(
           renderObject,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
+          duration: SGMotion.of(context, SGMotion.scroll),
           curve: Curves.easeInOut,
           alignment: 0.5,
         );
@@ -1124,9 +1139,7 @@ class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
         onTap: () => widget.onDaySelected(widget.effective.weekIdx, dayIdx),
         child: AnimatedContainer(
           margin: const EdgeInsets.symmetric(horizontal: 2),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 150),
+          duration: SGMotion.of(context, SGMotion.quick),
           curve: Curves.easeOut,
           decoration: BoxDecoration(
             color: active
@@ -1232,11 +1245,7 @@ void _showEditor(BuildContext context) {
     position.jumpTo(0);
   } else {
     unawaited(
-      position.animateTo(
-        0,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      ),
+      position.animateTo(0, duration: SGMotion.scroll, curve: Curves.easeOut),
     );
   }
 }
@@ -1379,6 +1388,7 @@ class _ExerciseChoice extends StatelessWidget {
 }
 
 class _ExerciseCard extends ConsumerWidget {
+  final _SavedSet? savedSet;
   final bool deload;
   final ExerciseSlotWithExercise item;
   final MuscleGroup group;
@@ -1401,6 +1411,7 @@ class _ExerciseCard extends ConsumerWidget {
 
   const _ExerciseCard({
     super.key,
+    required this.savedSet,
     required this.item,
     required this.deload,
     required this.group,
@@ -1562,34 +1573,38 @@ class _ExerciseCard extends ConsumerWidget {
         for (final i in indexes.reversed)
           if (completed[i] case final entry? when i != index)
             Padding(
+              key: ValueKey(i),
               padding: const EdgeInsets.only(top: 6),
-              child: _WorkoutSurface(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SetRowDone(
-                        setIndex: i,
-                        entry: entry,
-                        syncLabel:
-                            pending?['set:${entry.sessionId}:${entry.slotId}:$i'],
-                        targetRir: _targetAt(target?.rir, i, 2),
-                        perHand: perHand,
-                        onTap: () {
-                          _showEditor(context);
-                          onActivate(i);
-                        },
+              child: SGCueMotion(
+                cue: savedSet?.setIndex == i ? savedSet!.cue : null,
+                child: _WorkoutSurface(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SetRowDone(
+                          setIndex: i,
+                          entry: entry,
+                          syncLabel:
+                              pending?['set:${entry.sessionId}:${entry.slotId}:$i'],
+                          targetRir: _targetAt(target?.rir, i, 2),
+                          perHand: perHand,
+                          onTap: () {
+                            _showEditor(context);
+                            onActivate(i);
+                          },
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete saved set ${i + 1}',
-                      icon: Icon(
-                        Icons.delete_outline,
-                        size: 17,
-                        color: p.textDim,
+                      IconButton(
+                        tooltip: 'Delete saved set ${i + 1}',
+                        icon: Icon(
+                          Icons.delete_outline,
+                          size: 17,
+                          color: p.textDim,
+                        ),
+                        onPressed: () => _confirmDelete(context, entry),
                       ),
-                      onPressed: () => _confirmDelete(context, entry),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1641,15 +1656,20 @@ class _RestTimer extends StatefulWidget {
 
 class _RestTimerState extends State<_RestTimer> {
   Timer? _ticker;
+  SGCue? _cue;
   int get _seconds =>
       (widget.deadline.difference(DateTime.now()).inMilliseconds / 1000).ceil();
 
   @override
   void initState() {
     super.initState();
+    if (_seconds >= _restDuration.inSeconds) _cue = SGCue(highlights: false);
     if (_seconds > 0) {
       _ticker = Timer.periodic(const Duration(seconds: 1), (ticker) {
-        if (_seconds <= 0) ticker.cancel();
+        if (_seconds <= 0) {
+          ticker.cancel();
+          _cue = SGCue(settles: false);
+        }
         setState(() {});
       });
     }
@@ -1670,34 +1690,37 @@ class _RestTimerState extends State<_RestTimer> {
         '${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}';
     return Padding(
       padding: const EdgeInsets.only(top: 7),
-      child: _WorkoutSurface(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 12, right: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      remaining == 0 ? 'REST COMPLETE' : 'REST TIMER',
-                      style: _eyebrow(p.accentText),
+      child: SGCueMotion(
+        cue: _cue,
+        child: _WorkoutSurface(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 12, right: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        remaining == 0 ? 'REST COMPLETE' : 'REST TIMER',
+                        style: _eyebrow(p.accentText),
+                      ),
                     ),
-                  ),
-                  Text(time, style: SGText.display(17, color: p.text)),
-                  TextButton(
-                    onPressed: widget.onSkip,
-                    child: Text(remaining == 0 ? 'Done' : 'Skip'),
-                  ),
-                ],
+                    Text(time, style: SGText.display(17, color: p.text)),
+                    TextButton(
+                      onPressed: widget.onSkip,
+                      child: Text(remaining == 0 ? 'Done' : 'Skip'),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            LinearProgressIndicator(
-              value: (remaining / _restDuration.inSeconds).clamp(0.0, 1.0),
-              minHeight: 2,
-              color: p.accent,
-              backgroundColor: p.railBg,
-            ),
-          ],
+              LinearProgressIndicator(
+                value: (remaining / _restDuration.inSeconds).clamp(0.0, 1.0),
+                minHeight: 2,
+                color: p.accent,
+                backgroundColor: p.railBg,
+              ),
+            ],
+          ),
         ),
       ),
     );
