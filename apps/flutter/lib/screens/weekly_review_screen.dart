@@ -255,68 +255,14 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     );
   }
 
-  Widget _workingSetsHeading() {
-    final p = pal(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Working sets',
-              style: SGText.display(18, color: p.text),
-            ),
-          ),
-          SGButton.ghost(
-            label: 'Counting rules',
-            color: p.accent,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
-            onTap: _showCountingRules,
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showCountingRules() {
-    showSGSheet<void>(
-      context,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          Text(
-            'How sets count',
-            style: SGText.display(24, color: pal(context).text),
-          ),
-          const SGListItem(
-            title: 'Working sets',
-            subtitle:
-                'Each completed working set counts once toward its primary muscle group.',
-          ),
-          const SGListItem(
-            title: 'Compound lifts',
-            subtitle:
-                'A bench press counts for chest. Secondary muscle groups receive no additional sets.',
-          ),
-          const SGListItem(
-            title: 'Custom exercises',
-            subtitle: 'Unassigned exercises appear under Other.',
-          ),
-          const SGListItem(
-            title: 'Warmups',
-            subtitle:
-                'Leave warmups unlogged to exclude them from working sets.',
-          ),
-          const SGListItem(
-            title: 'Deload weeks',
-            subtitle:
-                'Completed sets are compared with the prescription for the selected week.',
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _workingSetsHeading() => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 2),
+    child: _RulesHeading(
+      title: 'Working sets',
+      sheetTitle: 'How sets count',
+      rules: _weeklyRules,
+    ),
+  );
 
   Widget _sectionHeading(String title) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 10),
@@ -396,6 +342,118 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         reps: item.reps,
         rir: item.rir,
         onSave: (reps, rir, _) => _save(item, 'Edited', reps, rir),
+      ),
+    );
+  }
+}
+
+const _weeklyRules = [
+  (
+    'Working sets',
+    'Each completed working set counts once toward its primary muscle group. '
+        'Extra and unscheduled sets count. Drafts do not.',
+  ),
+  (
+    'Planned sets',
+    'Each scheduled exercise counts its rep targets for the week, or three '
+        'sets without a target.',
+  ),
+  ('Remaining', 'Planned minus completed sets, never below zero.'),
+  ('Logged sessions', 'Days of this week with at least one completed set.'),
+  (
+    'Compound lifts',
+    'A bench press counts for chest. Secondary muscle groups receive no additional sets.',
+  ),
+  ('Custom exercises', 'Unassigned exercises appear under Other.'),
+  ('Warmups', 'Leave warmups unlogged to exclude them from working sets.'),
+  (
+    'Deload weeks',
+    'Completed sets are compared with the prescription for the selected week.',
+  ),
+  (
+    'Training signals',
+    'At least two sets in a week are compared by estimated 1RM up to 12 reps, '
+        'or by reps without load. Fatigue: down more than 3% with two missed '
+        'targets at 0–1 RIR. Plateau: within 2% for three weeks. Progression: '
+        'every target met with more RIR than planned. Deload weeks are skipped.',
+  ),
+];
+
+const _blockRules = [
+  (
+    'Sessions',
+    'Scheduled days with at least one completed set, out of all scheduled days '
+        'in the block. Rest days and unscheduled days are excluded.',
+  ),
+  (
+    'Adherence',
+    'Completed sessions divided by sessions due. A session is due once its '
+        'date has passed or it has a completed set.',
+  ),
+  (
+    'Working sets',
+    'Completed sets, including extras and unscheduled days. Drafts are excluded.',
+  ),
+  (
+    'Reps and RIR',
+    'Actual and target averages use the same sets: those with both a logged '
+        'value and a target for that set number. Missing values are left out, '
+        'not counted as zero.',
+  ),
+  (
+    'Estimated 1RM, load and reps',
+    'The best completed set of each week. Estimated 1RM is load × '
+        '(1 + reps ÷ 30) and needs a positive load and reps. Load is the '
+        'heaviest logged load.',
+  ),
+  (
+    'Records across blocks',
+    'The best value for the same exercise in each block. Equal values share '
+        'the record.',
+  ),
+  ('Deload weeks', 'Marked D. Their sets count like any other week.'),
+];
+
+class _RulesHeading extends StatelessWidget {
+  const _RulesHeading({
+    required this.title,
+    required this.sheetTitle,
+    required this.rules,
+  });
+
+  final String title;
+  final String sheetTitle;
+  final List<(String, String)> rules;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(title, style: SGText.display(18, color: p.text)),
+        ),
+        SGButton.ghost(
+          label: 'Counting rules',
+          color: p.accent,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+          onTap: () => _showRules(context),
+        ),
+      ],
+    );
+  }
+
+  void _showRules(BuildContext context) {
+    showSGSheet<void>(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Text(sheetTitle, style: SGText.display(24, color: pal(context).text)),
+          for (final (title, rule) in rules)
+            SGListItem(title: title, subtitle: rule),
+        ],
       ),
     );
   }
@@ -536,23 +594,6 @@ class BlockReportScreen extends ConsumerStatefulWidget {
 }
 
 class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
-  late Future<List<WeeklyReview>> _weeks;
-
-  @override
-  void initState() {
-    super.initState();
-    _weeks = _load();
-  }
-
-  Future<List<WeeklyReview>> _load() async {
-    final db = ref.read(dbProvider);
-    final meso = widget.meso;
-    return [
-      for (var week = 0; week < meso.numWeeks; week++)
-        await loadWeeklyReview(db, meso, week),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final meso = widget.meso;
@@ -578,14 +619,15 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1200),
           child: LayoutBuilder(
-            builder: (context, constraints) => FutureBuilder<List<WeeklyReview>>(
-              future: _weeks,
-              builder: (context, snapshot) {
-                final weeks = snapshot.data;
-                final scheduled =
-                    weeks?.fold(0, (sum, w) => sum + w.scheduledDays) ?? 0;
-                final completed =
-                    weeks?.fold(0, (sum, w) => sum + w.completedDays) ?? 0;
+            builder: (context, constraints) => Consumer(
+              builder: (context, ref, _) {
+                final report = ref.watch(_blockWeeks(meso));
+                final weeks = report.value;
+                final (:scheduled, :completed, :due) = blockAdherence(
+                  meso,
+                  weeks ?? const [],
+                  now,
+                );
                 final sets =
                     weeks?.expand((w) => w.loggedSets).toList() ??
                     <ReportSet>[];
@@ -601,12 +643,12 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
                     const SizedBox(height: 10),
                     Text(meso.name, style: SGText.display(31, color: p.text)),
                     const SizedBox(height: 24),
-                    if (snapshot.connectionState == ConnectionState.waiting)
+                    if (weeks == null && report.isLoading)
                       const LinearProgressIndicator()
-                    else if (snapshot.hasError)
+                    else if (report.hasError)
                       SGButton.soft(
                         label: 'Could not load the report. Retry',
-                        onTap: () => setState(() => _weeks = _load()),
+                        onTap: () => ref.invalidate(_blockWeeks(meso)),
                       )
                     else if (weeks != null && weeks.isNotEmpty) ...[
                       _ReportMetrics(
@@ -617,15 +659,16 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
                           ),
                           (
                             label: 'Adherence',
-                            value: scheduled == 0
+                            value: due == 0
                                 ? '—'
-                                : '${(completed * 100 / scheduled).round()}%',
+                                : '${(completed * 100 / due).round()}%',
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Scheduled days with at least one completed set. Rest days are excluded.',
+                        'Adherence: $completed completed of $due sessions due so far. '
+                        'Rest days and upcoming sessions are excluded.',
                         style: SGText.body(13, color: p.textDim),
                       ),
                       const SizedBox(height: 16),
@@ -635,9 +678,10 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
                         deloadWeeks: deloadWeeks,
                       ),
                       const SizedBox(height: 20),
-                      Text(
-                        'Actual vs target',
-                        style: SGText.display(18, color: p.text),
+                      const _RulesHeading(
+                        title: 'Actual vs target',
+                        sheetTitle: 'How the report counts',
+                        rules: _blockRules,
                       ),
                       const SizedBox(height: 10),
                       SGListItem(
@@ -663,7 +707,8 @@ class _BlockReportScreenState extends ConsumerState<BlockReportScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Averages use completed sets with both a logged value and a target.',
+                        'Averages use completed sets with both a logged value and a target. '
+                        '${_missingEffort(sets)}',
                         style: SGText.body(13, color: p.textDim),
                       ),
                       if (!wide) ...[
@@ -734,9 +779,35 @@ String _comparison(
       : '${(logged / count).toStringAsFixed(1)} / ${(planned / count).toStringAsFixed(1)}';
 }
 
+void _reloadOnChange(Ref ref, AppDatabase db) {
+  final updates = db.tableUpdates().listen((_) => ref.invalidateSelf());
+  ref.onDispose(updates.cancel);
+}
+
+final _blockWeeks = FutureProvider.autoDispose
+    .family<List<WeeklyReview>, Mesocycle>((ref, meso) async {
+      final db = ref.watch(dbProvider);
+      _reloadOnChange(ref, db);
+      return [
+        for (var week = 0; week < meso.numWeeks; week++)
+          await loadWeeklyReview(db, meso, week),
+      ];
+    });
+
+String _missingEffort(List<ReportSet> sets) {
+  String lacking(int count, String value) =>
+      '$count ${count == 1 ? 'has' : 'have'} no $value';
+  final reps = sets.where((s) => s.entry.reps == null).length;
+  final rir = sets.where((s) => s.entry.rir == null).length;
+  return 'Of ${sets.length} completed sets, ${lacking(reps, 'reps')} and '
+      '${lacking(rir, 'RIR')}.';
+}
+
 final _records = FutureProvider.autoDispose
     .family<List<BlockRecord>, (String, TrendMetric)>((ref, key) {
-      return blockRecords(ref.watch(dbProvider), key.$1, key.$2);
+      final db = ref.watch(dbProvider);
+      _reloadOnChange(ref, db);
+      return blockRecords(db, key.$1, key.$2);
     });
 
 class _BlockRecords extends ConsumerWidget {

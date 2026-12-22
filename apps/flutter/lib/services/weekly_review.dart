@@ -55,7 +55,7 @@ enum TrendMetric {
     if (this == TrendMetric.reps) return reps?.toDouble();
     if (weight == null || weight <= 0) return null;
     if (this == load) return weight;
-    return reps == null || reps <= 0 ? null : weight * (1 + reps / 30);
+    return reps == null || reps <= 0 ? null : weight * (30 + reps) / 30;
   }
 
   SetEntry? best(WeeklyReview week, String exerciseId) {
@@ -87,6 +87,7 @@ class WeeklyReview {
     required this.sessions,
     required this.scheduledDays,
     required this.completedDays,
+    required this.openDays,
     required this.loggedSets,
     required this.plannedByGroup,
     required this.completedByGroup,
@@ -99,6 +100,7 @@ class WeeklyReview {
   final int sessions;
   final int scheduledDays;
   final int completedDays;
+  final Set<int> openDays;
   final List<ReportSet> loggedSets;
   final Map<MuscleGroup, List<VolumeSet>> plannedByGroup;
   final Map<MuscleGroup, List<VolumeSet>> completedByGroup;
@@ -231,6 +233,31 @@ ReviewRecommendation? reviewExercise({
         signal == ReviewSignal.fatigue && rir < 4 ? rir + 1 : rir,
     ],
   );
+}
+
+DateTime scheduledDate(DateTime start, int week, int day) => DateTime(
+  start.year,
+  start.month,
+  start.day + week * 7 + (day - (start.weekday - 1)) % 7,
+);
+
+({int scheduled, int completed, int due}) blockAdherence(
+  Mesocycle meso,
+  List<WeeklyReview> weeks,
+  DateTime now,
+) {
+  final today = DateTime(now.year, now.month, now.day);
+  var scheduled = 0, completed = 0, missed = 0;
+  for (final (week, review) in weeks.indexed) {
+    scheduled += review.scheduledDays;
+    completed += review.completedDays;
+    missed += review.openDays
+        .where(
+          (day) => scheduledDate(meso.startDate, week, day).isBefore(today),
+        )
+        .length;
+  }
+  return (scheduled: scheduled, completed: completed, due: completed + missed);
 }
 
 String reviewFeedbackKey(String mesoId, int week, String slotId) =>
@@ -414,6 +441,7 @@ Future<WeeklyReview> loadWeeklyReview(
     sessions: sessions.length,
     scheduledDays: scheduledDays.length,
     completedDays: completedDays.length,
+    openDays: scheduledDays.difference(completedDays),
     loggedSets: loggedSets,
     plannedByGroup: plannedByGroup,
     completedByGroup: completedByGroup,
