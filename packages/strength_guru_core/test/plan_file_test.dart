@@ -8,6 +8,7 @@ import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/models/meso_import_data.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 import 'package:strength_guru_core/services/plan_file.dart';
+import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:test/test.dart';
 
 Future<AppDatabase> library() async {
@@ -123,6 +124,18 @@ void main() {
       );
     },
   );
+
+  test('week changes and slots survive the sync command', () async {
+    final db = await library();
+    final direct = await db.importMesoFromPlan(variedPlan());
+    final sent = await executeCommand(db, 'importMesoFromPlan', {
+      'data': jsonDecode(jsonEncode(variedPlan().toJson())),
+    });
+    expect(
+      (await shared(db, sent['id'] as String)).toJson(),
+      (await shared(db, direct.id)).toJson(),
+    );
+  });
 
   test('every starter plan survives a round trip', () async {
     final db = await library();
