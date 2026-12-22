@@ -37,6 +37,30 @@ Backup synchronizes the current browser first and refuses to export while it has
 
 Copy recovery snapshots off the server periodically. Stop the app before copying the entire training volume manually, or use the application backup endpoint for a consistent live snapshot. Do not copy only an active SQLite file while ignoring its WAL.
 
+## Import workout history
+
+In the app, open **Profile → Import workout history** and choose a CSV export from Hevy (Profile → Settings → Export & Import Data) or Strong (Profile → Settings → Export Data). The web app needs a server connection and no pending changes to import. Column headings must be in English. Hevy dates must look like `28 Mar 2025, 17:29` and Strong dates like `2025-03-28 17:29:00`. Rows with other dates or invalid values are listed with their line numbers and left out.
+
+Before importing you can change the weight unit, choose how each exercise name matches your exercise list, and check the totals. Strong exports often do not state a unit, so you must choose kg or lb. Pounds are converted to kilograms. RPE becomes reps in reserve as 10 − RPE, rounded down. Warmup sets are left out unless you include them, because the logger cannot mark them. Rows without reps, such as cardio and timed holds, are skipped, as are rest timer and note rows.
+
+Each app and calendar year becomes one inactive block, for example `Hevy history 2025`, starting on the Monday on or before 1 January. Workouts on the same day share one session. Imported sets count in block reports, records and previous-set suggestions. The blocks have no planned exercises. The calendar marks trained days, and opening one lists its sets without editing controls.
+
+You can import a newer export of the same history later. A set is recognised within its workout and exercise by its weight, reps and RPE, either as written in the export or converted to kilograms, so switching the unit of the source app does not by itself duplicate sets. A changed warmup marker, unit, exercise match or warmup option does not either. Sets you edited here stay edited, and sets you deleted stay deleted. Deleting a whole history block forgets this, so the next import restores it.
+
+Imported sets are never rewritten. After the import, the app lists the sets that differ from what was imported and were left alone, and the sets it did not import because it could not tell whether they were new or changed. Those sets are not added to the block.
+
+History blocks keep the dates of the workouts, so you cannot add, remove, move, clear or duplicate their weeks and days, or set their current week. You can rename, delete, activate or duplicate a history block, but not share it as a plan file. Deleting the active plan never activates a history block.
+
+Known limits:
+
+- Changed sets count as edits only when the warmups and the working sets of an exercise each have as many changed rows as missing ones. Otherwise all the changed rows are left out, including any new ones among them. A warmup that was never imported can cause this.
+- With warmups left out, new or changed sets are left out when a warmup has the same values as a set imported earlier as a working set. Include warmups to import them.
+- A set deleted in the source app and replaced by another in the same exercise and workout looks like an edit, so the replacement is listed but not added.
+- While an export has a row that cannot be read, or a set without reps, changed rows in that exercise and workout are left out. A row whose date or exercise cannot be read has this effect on every workout in the file.
+- Renaming an exercise in Hevy or Strong, or changing a workout's start time, makes its sets count as new.
+- You can replace a unit the file states only when the whole file states the same one.
+- A file separated by semicolons reads commas as decimal marks. If it also has numbers with decimal points, those rows are reported instead of imported.
+
 ## AI and GPU checks
 
 To enable AI, install an NVIDIA driver and configure NVIDIA Container Toolkit for Docker. The inference configuration targets an RTX 2070 with 8 GB VRAM.

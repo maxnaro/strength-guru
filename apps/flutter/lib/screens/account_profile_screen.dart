@@ -12,6 +12,7 @@ import '../widgets/about_sheet.dart';
 import '../widgets/ai_jobs_sheet.dart';
 import '../widgets/sync_status.dart';
 import '../widgets/brand_mark.dart';
+import 'history_import_screen.dart';
 
 class AccountProfileScreen extends ConsumerStatefulWidget {
   const AccountProfileScreen({
@@ -94,36 +95,48 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               onTap: widget.onAppearance,
             ),
             const SizedBox(height: 24),
-            if (guidance != null) ...[
-              SGListItem(
-                title: 'Target guidance',
-                subtitle: 'Show training suggestions in the workout logger',
-                trailing: Semantics(
-                  label: 'Target guidance',
-                  child: Switch(
-                    value: guidance,
-                    onChanged: (value) async {
-                      try {
-                        await ref
-                            .read(dbProvider)
-                            .setSetting(
-                              targetGuidanceKey,
-                              value ? 'on' : 'off',
+            SGListItem(
+              title: 'Target guidance',
+              subtitle: 'Show training suggestions in the workout logger',
+              trailing: Semantics(
+                label: 'Target guidance',
+                child: Switch(
+                  value: guidance ?? true,
+                  onChanged: guidance == null
+                      ? null
+                      : (value) async {
+                          try {
+                            await ref
+                                .read(dbProvider)
+                                .setSetting(
+                                  targetGuidanceKey,
+                                  value ? 'on' : 'off',
+                                );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Could not save target guidance.',
+                                ),
+                              ),
                             );
-                      } catch (_) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not save target guidance.'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
+                          }
+                        },
                 ),
               ),
-              const SizedBox(height: 24),
-            ],
+            ),
+            const SizedBox(height: 24),
+            _heading('DATA', p.textFaint),
+            SGListItem(
+              title: 'Import workout history',
+              subtitle: 'Hevy or Strong CSV export',
+              trailing: Icon(Icons.chevron_right, color: p.textDim),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const HistoryImportScreen()),
+              ),
+            ),
+            const SizedBox(height: 24),
             if (sync != null) ...[
               _heading('ACCOUNT', p.textFaint),
               SGListItem(

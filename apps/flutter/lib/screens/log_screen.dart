@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
+import '../models/history_import_data.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
 import '../theme/groups.dart';
@@ -16,6 +17,7 @@ import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
+import '../widgets/history_day_sets.dart';
 import '../widgets/day_program_editor.dart';
 import '../widgets/meso_switcher.dart';
 import '../widgets/set_row_active.dart';
@@ -619,12 +621,16 @@ class _DayView extends ConsumerWidget {
         padding: padding,
         children: [
           _SessionHeader(day: dayKey, deload: deload, chooseDay: chooseDay),
-          Text('Rest day', style: SGText.display(31, color: p.text)),
-          SGButton.ghost(
-            label: 'Next training day',
-            color: p.accent,
-            onTap: nextTrainingDay,
-          ),
+          if (isHistoryBlock(meso.id) && entriesList.isNotEmpty)
+            HistoryDaySets(entries: entriesList)
+          else ...[
+            Text('Rest day', style: SGText.display(31, color: p.text)),
+            SGButton.ghost(
+              label: 'Next training day',
+              color: p.accent,
+              onTap: nextTrainingDay,
+            ),
+          ],
         ],
       );
     }

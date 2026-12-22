@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:drift/drift.dart';
+import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
+import '../sync/protocol.dart';
 import '../util/ids.dart';
 import 'package:uuid/uuid.dart';
 import 'database.dart';
@@ -172,11 +175,11 @@ extension MesoQueries on AppDatabase {
       await (delete(mesocycles)..where((t) => t.id.equals(id))).go();
 
       if (meso.isActive) {
-        final next =
-            await (select(mesocycles)
-                  ..orderBy([(t) => OrderingTerm.desc(t.startDate)])
-                  ..limit(1))
-                .getSingleOrNull();
+        final newestFirst = select(mesocycles)
+          ..orderBy([(t) => OrderingTerm.desc(t.startDate)]);
+        final next = (await newestFirst.get())
+            .where((block) => !isHistoryBlock(block.id))
+            .firstOrNull;
         if (next != null) {
           await (update(mesocycles)..where((t) => t.id.equals(next.id))).write(
             const MesocyclesCompanion(isActive: Value(true)),
@@ -284,6 +287,7 @@ extension MesoQueries on AppDatabase {
   }
 
   Future<void> setMesoCurrentWeek(String id, int targetWeekIdx) async {
+    _requireAllowedOnHistory('setMesoCurrentWeek', id);
     if (hasDispatcher)
       return dispatch<void>('setMesoCurrentWeek', {
         'id': id,
@@ -862,6 +866,7 @@ extension MesoMutationQueries on AppDatabase {
   }
 
   Future<void> deleteWeek(String mesoId, int weekIdx) async {
+    _requireAllowedOnHistory('deleteWeek', mesoId);
     if (hasDispatcher)
       return dispatch<void>('deleteWeek', {
         'mesoId': mesoId,
@@ -1251,6 +1256,436 @@ extension MesoImportQueries on AppDatabase {
   }
 }
 
+/// Commands that would move or delete the dated sessions of a history block.
+/// Every other command treats a history block like any other block.
+const historyRefusedCommands = {
+  'setMesoCurrentWeek',
+  'setMesoNumWeeks',
+  'deleteWeek',
+  'swapDays',
+  'clearDay',
+  'duplicateDay',
+};
+
+void _requireAllowedOnHistory(String command, String mesoId) {
+  if (historyRefusedCommands.contains(command) && isHistoryBlock(mesoId)) {
+    throw const ProtocolException('history_block', historyDatesMessage);
+  }
+}
+
+// ── History import ────────────────────────────────────────────────────────────
+
+extension HistoryImportQueries on AppDatabase {
+  /// Adds the sets that have not been imported before. Imported sets are never
+  /// rewritten, deleted ones stay deleted for as long as their history block
+  /// exists, and rows that may be changed versions of imported sets are only
+  /// reported.
+  Future<HistoryImportResult> importHistory(HistoryImportData data) async {
+    data.validate();
+    if (hasDispatcher)
+      return dispatch<HistoryImportResult>(
+        'importHistory',
+        {'data': data.toJson()},
+        (v) =>
+            HistoryImportResult.fromJson(Map<String, dynamic>.from(v as Map)),
+      );
+    return transaction(() => _HistoryWriter(this, data).write());
+  }
+}
+
+typedef _Values = ({
+  double? source,
+  double? kilograms,
+  String? unit,
+  int reps,
+  double? rpe,
+  bool warmup,
+});
+
+typedef _Remembered = ({_Values seen, _Values imported});
+
+const _sameWeight = 0.05;
+
+_Values _valuesOf(HistorySet set) => (
+  source: set.sourceWeight,
+  kilograms: set.weight,
+  unit: set.unit,
+  reps: set.reps,
+  rpe: set.rpe,
+  warmup: set.warmup,
+);
+
+bool _sameKilograms(_Values a, _Values b) {
+  final left = a.kilograms, right = b.kilograms;
+  if (a.reps != b.reps || a.rpe != b.rpe) return false;
+  if (left == null || right == null) return left == right;
+  return (left - right).abs() <= _sameWeight;
+}
+
+bool _sameAsExported(_Values a, _Values b) =>
+    a.reps == b.reps &&
+    a.rpe == b.rpe &&
+    a.source == b.source &&
+    (a.unit == null || b.unit == null || a.unit == b.unit);
+
+/// Matches the sets of one exercise in one workout against those imported
+/// before, and sorts the rest into new, changed and uncertain ones.
+class _HistoryMatch {
+  _HistoryMatch(this.known, List<HistorySet> incoming) {
+    final unmatched = {for (var i = 0; i < known.length; i++) i};
+    var rest = incoming;
+    for (final imported in [false, true]) {
+      for (final sameTag in [true, false]) {
+        for (final same in [_sameKilograms, _sameAsExported]) {
+          final left = <HistorySet>[];
+          for (final set in rest) {
+            final values = _valuesOf(set);
+            final index = unmatched.where((i) {
+              final earlier = imported ? known[i].imported : known[i].seen;
+              return (!sameTag || earlier.warmup == set.warmup) &&
+                  same(earlier, values);
+            }).firstOrNull;
+            if (index == null) {
+              left.add(set);
+              continue;
+            }
+            unmatched.remove(index);
+            if (!set.writable && known[index].seen.warmup != set.warmup) {
+              _borrowed.add((index, set));
+            } else {
+              _see(index, set);
+            }
+          }
+          rest = left;
+        }
+      }
+    }
+    _unmatched = unmatched;
+    _rest = rest;
+  }
+
+  final List<_Remembered> known;
+  late final Set<int> _unmatched;
+  late final List<HistorySet> _rest;
+  final fresh = <HistorySet>[];
+  final differing = <HistorySet>[];
+  final held = <HistorySet>[];
+  final _borrowed = <(int, HistorySet)>[];
+
+  void _see(int index, HistorySet set) {
+    final imported = known[index].imported;
+    final values = _valuesOf(set);
+    known[index] = (seen: values, imported: imported);
+    if (!_sameKilograms(imported, values) &&
+        !_sameAsExported(imported, values)) {
+      differing.add(set);
+    }
+  }
+
+  /// Pairs leftover sets as edits only when the warmups and the working sets
+  /// each have as many changed rows as unmatched ones. Otherwise any of the
+  /// changed rows could be new, so they are all held back. Warmups that are
+  /// left out anyway do not count, but then the pairing is not remembered,
+  /// because one of them could be the unmatched set. A left out warmup that
+  /// matched a working set may only look like it, so new working values are
+  /// held back then too.
+  void resolve({required bool unsure}) {
+    if (_borrowed.isNotEmpty && _rest.any((set) => set.writable)) {
+      held.addAll(_rest);
+      return;
+    }
+    for (final (index, set) in _borrowed) {
+      _see(index, set);
+    }
+    if (_unmatched.isEmpty) {
+      fresh.addAll(_rest);
+      return;
+    }
+    Iterable<int> earlier(bool warmup) =>
+        _unmatched.where((i) => known[i].seen.warmup == warmup);
+    final changed = _rest
+        .where((set) => set.writable || earlier(set.warmup).isNotEmpty)
+        .toList();
+    List<HistorySet> tagged(bool warmup) =>
+        changed.where((set) => set.warmup == warmup).toList();
+    if (unsure ||
+        [true, false].any((w) => earlier(w).length != tagged(w).length)) {
+      held.addAll(_rest);
+      return;
+    }
+    final certain = changed.length == _rest.length;
+    for (final warmup in [true, false]) {
+      final sets = tagged(warmup);
+      for (final (position, index) in earlier(warmup).toList().indexed) {
+        certain ? _see(index, sets[position]) : differing.add(sets[position]);
+      }
+    }
+  }
+}
+
+class _HistoryWriter {
+  _HistoryWriter(this.db, this.data)
+    : mesoId = historyBlockId(data.source, data.year);
+
+  final AppDatabase db;
+  final HistoryImportData data;
+  final String mesoId;
+  final _slots = <int, ExerciseSlot>{};
+
+  String get _memoryPrefix => 'history-import:$mesoId:';
+
+  Future<HistoryImportResult> write() async {
+    var block = await (db.select(
+      db.mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingleOrNull();
+    block ??= await _createBlock();
+    var numWeeks = block.numWeeks;
+    var result = const HistoryImportResult();
+    for (final workout in data.workouts) {
+      final written = await _writeWorkout(workout);
+      result += written;
+      final weeks = historyWeek(workout.start) + 1;
+      if (written.added > 0 && weeks > numWeeks) numWeeks = weeks;
+    }
+    if (numWeeks != block.numWeeks) {
+      await (db.update(db.mesocycles)..where((t) => t.id.equals(mesoId))).write(
+        MesocyclesCompanion(numWeeks: Value(numWeeks)),
+      );
+    }
+    return result;
+  }
+
+  Future<Mesocycle> _createBlock() async {
+    await _removeLeftovers();
+    await db
+        .into(db.mesocycles)
+        .insert(
+          MesocyclesCompanion.insert(
+            id: mesoId,
+            name: '${data.source.label} history ${data.year}',
+            startDate: data.startDate,
+            isActive: const Value(false),
+            numWeeks: const Value(1),
+          ),
+        );
+    return (db.select(
+      db.mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+  }
+
+  /// Databases without foreign keys keep a deleted block's rows.
+  Future<void> _removeLeftovers() async {
+    final sessions = db.selectOnly(db.sessionLogs)
+      ..addColumns([db.sessionLogs.id])
+      ..where(db.sessionLogs.mesocycleId.equals(mesoId));
+    await (db.delete(
+      db.setEntries,
+    )..where((t) => t.sessionId.isInQuery(sessions))).go();
+    await (db.delete(
+      db.sessionLogs,
+    )..where((t) => t.mesocycleId.equals(mesoId))).go();
+    await (db.delete(
+      db.exerciseSlots,
+    )..where((t) => t.mesocycleId.equals(mesoId))).go();
+    await (db.delete(
+      db.settings,
+    )..where((t) => t.key.like('$_memoryPrefix%'))).go();
+  }
+
+  Future<HistoryImportResult> _writeWorkout(HistoryWorkout workout) async {
+    final key = '$_memoryPrefix${historyId([data.source.name, workout.start])}';
+    final saved = await db.getSetting(key);
+    final memory = _decodeMemory(saved);
+    final incoming = <String, List<HistorySet>>{};
+    for (final set in workout.sets) {
+      (incoming[data.exercises[set.exercise].title] ??= []).add(set);
+    }
+    final unsure = {
+      for (final index in workout.unsure) data.exercises[index].title,
+    };
+    var added = 0;
+    final differing = <HistoryNote>[], held = <HistoryNote>[];
+    SessionLog? session;
+    for (final MapEntry(key: title, value: sets) in incoming.entries) {
+      sets.sort((a, b) => a.ordinal.compareTo(b.ordinal));
+      final known = memory[title] ?? [];
+      final match = _HistoryMatch(known, sets)
+        ..resolve(unsure: unsure.contains(title));
+      HistoryNote note(HistorySet set) => HistoryNote(
+        start: workout.start,
+        title: title,
+        reps: set.reps,
+        weight: set.sourceWeight,
+      );
+      differing.addAll(match.differing.map(note));
+      held.addAll(match.held.where((set) => set.writable).map(note));
+      for (final set in match.fresh.where((set) => set.writable)) {
+        final id = historyId([
+          data.source.name,
+          workout.start,
+          title,
+          known.length,
+        ]);
+        known.add((seen: _valuesOf(set), imported: _valuesOf(set)));
+        final existing = await (db.select(
+          db.setEntries,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (existing != null) continue;
+        session ??= await _session(workout);
+        final slot = _slots[set.exercise] ??= await _slot(
+          data.exercises[set.exercise],
+        );
+        await db
+            .into(db.setEntries)
+            .insert(
+              SetEntriesCompanion.insert(
+                id: id,
+                sessionId: session.id,
+                exerciseId: slot.exerciseId,
+                slotId: Value(slot.id),
+                setIndex: await _nextSetIndex(session.id, slot),
+                weight: Value(set.weight),
+                reps: Value(set.reps),
+                rir: Value(set.rir),
+                done: const Value(true),
+                loggedAt: Value(workout.at),
+              ),
+            );
+        added++;
+      }
+      if (known.isNotEmpty) memory[title] = known;
+    }
+    final remembered = _encodeMemory(memory);
+    if (memory.isNotEmpty && remembered != saved) {
+      await db.setSetting(key, remembered);
+    }
+    return HistoryImportResult(added: added, differing: differing, held: held);
+  }
+
+  static List<Object?> _encodeValues(_Values values) => [
+    values.source,
+    values.kilograms,
+    values.unit,
+    values.reps,
+    values.rpe,
+    values.warmup,
+  ];
+
+  static _Values _decodeValues(List<dynamic> json) => (
+    source: (json[0] as num?)?.toDouble(),
+    kilograms: (json[1] as num?)?.toDouble(),
+    unit: json[2] as String?,
+    reps: json[3] as int,
+    rpe: (json[4] as num?)?.toDouble(),
+    warmup: json[5] as bool,
+  );
+
+  static Map<String, List<_Remembered>> _decodeMemory(String? saved) => {
+    if (saved != null)
+      for (final entry in (jsonDecode(saved) as Map<String, dynamic>).entries)
+        entry.key: [
+          for (final values in entry.value as List)
+            (
+              seen: _decodeValues(values[0] as List),
+              imported: _decodeValues((values[1] ?? values[0]) as List),
+            ),
+        ],
+  };
+
+  static String _encodeMemory(Map<String, List<_Remembered>> memory) =>
+      jsonEncode({
+        for (final entry in memory.entries)
+          entry.key: [
+            for (final (:seen, :imported) in entry.value)
+              [
+                _encodeValues(seen),
+                seen == imported ? null : _encodeValues(imported),
+              ],
+          ],
+      });
+
+  Future<SessionLog> _session(HistoryWorkout workout) async {
+    final week = historyWeek(workout.start);
+    final dayIdx = historyDate(workout.start).weekday - DateTime.monday;
+    final existing = await db.getSessionLog(mesoId, week, dayIdx);
+    if (existing != null) return existing;
+    final id = historyId([
+      'session',
+      data.source.name,
+      workout.start.substring(0, 10),
+    ]);
+    await db
+        .into(db.sessionLogs)
+        .insert(
+          SessionLogsCompanion.insert(
+            id: id,
+            mesocycleId: mesoId,
+            weekIdx: week,
+            dayIdx: dayIdx,
+            startedAt: Value(workout.at),
+          ),
+        );
+    return (db.select(db.sessionLogs)..where((t) => t.id.equals(id))).getSingle();
+  }
+  Future<ExerciseSlot> _slot(HistoryExercise choice) async {
+    final exerciseId = await _exerciseId(choice);
+    final query = db.select(db.exerciseSlots)
+      ..where(
+        (t) => t.mesocycleId.equals(mesoId) & t.exerciseId.equals(exerciseId),
+      )
+      ..limit(1);
+    final existing = await query.getSingleOrNull();
+    if (existing != null) return existing;
+    await db
+        .into(db.exerciseSlots)
+        .insert(
+          ExerciseSlotsCompanion.insert(
+            id: historyId(['slot', mesoId, exerciseId]),
+            mesocycleId: mesoId,
+            exerciseId: exerciseId,
+          ),
+        );
+    return query.getSingle();
+  }
+
+  Future<String> _exerciseId(HistoryExercise choice) async {
+    final id = choice.id;
+    final query = db.select(db.exercises)
+      ..where((t) => id == null ? t.name.equals(choice.name) : t.id.equals(id))
+      ..limit(1);
+    final existing = await query.getSingleOrNull();
+    if (existing != null) return existing.id;
+    if (id != null) {
+      throw FormatException('"${choice.name}" no longer exists.');
+    }
+    final created = newId();
+    await db
+        .into(db.exercises)
+        .insert(
+          ExercisesCompanion.insert(
+            id: created,
+            name: choice.name,
+            group: choice.group,
+          ),
+        );
+    return created;
+  }
+
+  Future<int> _nextSetIndex(String sessionId, ExerciseSlot slot) async {
+    final highest = db.setEntries.setIndex.max();
+    final row =
+        await (db.selectOnly(db.setEntries)
+              ..addColumns([highest])
+              ..where(
+                db.setEntries.sessionId.equals(sessionId) &
+                    (db.setEntries.exerciseId.equals(slot.exerciseId) |
+                        db.setEntries.slotId.equals(slot.id)),
+              ))
+            .getSingle();
+    return (row.read(highest) ?? -1) + 1;
+  }
+}
+
 // ── Wipe ──────────────────────────────────────────────────────────────────────
 
 extension WipeQueries on AppDatabase {
@@ -1290,6 +1725,7 @@ extension SettingsQueries on AppDatabase {
 
 extension DayMutationQueries on AppDatabase {
   Future<void> clearDay(String mesoId, int dayIdx) async {
+    _requireAllowedOnHistory('clearDay', mesoId);
     if (hasDispatcher)
       return dispatch<void>('clearDay', {'mesoId': mesoId, 'dayIdx': dayIdx});
     await transaction(() async {
@@ -1309,6 +1745,7 @@ extension DayMutationQueries on AppDatabase {
   }
 
   Future<void> duplicateDay(String mesoId, int fromIdx, int toIdx) async {
+    _requireAllowedOnHistory('duplicateDay', mesoId);
     if (hasDispatcher)
       return dispatch<void>('duplicateDay', {
         'mesoId': mesoId,
@@ -1346,6 +1783,7 @@ extension DayMutationQueries on AppDatabase {
   }
 
   Future<void> swapDays(String mesoId, int dayA, int dayB) async {
+    _requireAllowedOnHistory('swapDays', mesoId);
     if (hasDispatcher)
       return dispatch<void>('swapDays', {
         'mesoId': mesoId,
@@ -1408,6 +1846,7 @@ extension DayMutationQueries on AppDatabase {
 
 extension MesoMetadataQueries on AppDatabase {
   Future<void> setMesoNumWeeks(String id, int numWeeks) async {
+    _requireAllowedOnHistory('setMesoNumWeeks', id);
     if (hasDispatcher)
       return dispatch<void>('setMesoNumWeeks', {
         'id': id,

@@ -703,4 +703,56 @@ describe("durable online commands", () => {
     await training.initialize();
     expect(error).toContain("safe multi-tab storage");
   });
+
+  it("applies a page of changes without searching the table for each row", async () => {
+    const { tables } = offlineWorkout();
+    tables.set_entries = [
+      { id: "kept", reps: 1 },
+      { id: "updated", reps: 1 },
+      { id: "removed", reps: 1 },
+    ];
+    tables.settings = [{ key: "theme", value: "dark" }];
+    const change = (table: string, row: object, deleted = 0) => ({
+      table,
+      data: JSON.stringify(row),
+      deleted,
+    });
+    let cursor = 0;
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        cursor++ === 0
+          ? { epoch: "dataset", cursor: 0, snapshot: tables, revisions: [] }
+          : {
+              epoch: "dataset",
+              cursor: 1,
+              changes: [
+                change("set_entries", { id: "updated", reps: 2 }),
+                change("set_entries", { id: "removed" }, 1),
+                change("set_entries", { id: "missing" }, 1),
+                change("set_entries", { id: "added", reps: 3 }),
+                change("set_entries", { id: "added", reps: 4 }),
+                change("settings", { key: "theme" }, 1),
+                change("settings", { key: "theme", value: "light" }),
+              ],
+            },
+      ),
+    );
+    const { training } = await import("./index");
+    let state: any;
+    training.subscribe((s) => {
+      state = s;
+    });
+    await training.initialize();
+    await training.sync();
+    const search = vi.spyOn(Array.prototype, "findIndex");
+    await training.sync();
+    expect(search).not.toHaveBeenCalled();
+    search.mockRestore();
+    expect(state.tables.set_entries).toEqual([
+      { id: "kept", reps: 1 },
+      { id: "updated", reps: 2 },
+      { id: "added", reps: 4 },
+    ]);
+    expect(state.tables.settings).toEqual([{ key: "theme", value: "light" }]);
+  });
 });

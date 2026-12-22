@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
+import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
 import '../seed/seeder.dart';
 import 'deload.dart';
@@ -265,6 +266,16 @@ Future<dynamic> executeCommand(
       return (await db.importMesoFromPlan(
         MesoImportData.fromJson(Map<String, dynamic>.from(p['data'] as Map)),
       )).toJson();
+    case 'importHistory':
+      try {
+        return (await db.importHistory(
+          HistoryImportData.fromJson(
+            Map<String, dynamic>.from(p['data'] as Map),
+          ),
+        )).toJson();
+      } on FormatException catch (error) {
+        throw ProtocolException('invalid_history', error.message);
+      }
     case 'wipeAllData':
       await db.wipeAllData();
     case 'forceReseed':

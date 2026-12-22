@@ -10,6 +10,7 @@ import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/main.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/generate_program_screen.dart';
+import 'package:strength_guru/screens/history_import_screen.dart';
 import 'package:strength_guru/screens/starter_plans_screen.dart';
 import 'package:strength_guru/services/ai_status.dart';
 import 'package:strength_guru/services/api.dart';
@@ -17,6 +18,7 @@ import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/widgets/ai_plan_option.dart';
 import 'package:strength_guru/widgets/meso_switcher.dart';
 import 'package:strength_guru/widgets/welcome_view.dart';
+import 'package:strength_guru_core/models/history_import_data.dart';
 import 'package:strength_guru_core/models/starter_plan.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 import 'package:strength_guru_core/sync/client.dart';
@@ -75,6 +77,28 @@ void main() {
     await close(tester, db);
   });
 
+  testWidgets('an account with only imported history is still welcomed', (
+    tester,
+  ) async {
+    final db = await openApp(
+      tester,
+      prepare: (db) => db
+          .into(db.mesocycles)
+          .insert(
+            MesocyclesCompanion.insert(
+              id: historyBlockId(HistorySource.hevy, 2025),
+              name: 'Hevy 2025',
+              startDate: DateTime(2025),
+              numWeeks: const Value(53),
+            ),
+          ),
+    );
+    expect(find.byType(WelcomeView), findsOneWidget);
+    await choose(tester, 'View imported history');
+    expect(find.text('Hevy 2025'), findsOneWidget);
+    await close(tester, db);
+  });
+
   testWidgets('starter plans open with the chosen goal and days', (
     tester,
   ) async {
@@ -116,6 +140,14 @@ void main() {
 
     expect((await db.getActiveMesocycle())!.name, 'Block 1');
     expect(find.byType(WelcomeView), findsNothing);
+    await close(tester, db);
+  });
+
+  testWidgets('a new account can import its training history', (tester) async {
+    final db = await openApp(tester);
+    await choose(tester, 'Import training history');
+
+    expect(find.byType(HistoryImportScreen), findsOneWidget);
     await close(tester, db);
   });
 
