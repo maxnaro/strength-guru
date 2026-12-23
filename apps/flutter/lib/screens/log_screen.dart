@@ -141,15 +141,13 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
-      _savedSet = nextSetIndex == null
-          ? null
-          : (
-              day: effective,
-              slotId: slotId,
-              setIndex: setIndex,
-              cue: SGCue(),
-              check: SGCue(),
-            );
+      _savedSet = (
+        day: effective,
+        slotId: slotId,
+        setIndex: setIndex,
+        cue: SGCue(),
+        check: SGCue(),
+      );
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));

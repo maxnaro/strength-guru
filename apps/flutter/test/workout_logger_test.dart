@@ -86,7 +86,12 @@ Future<WorkoutRoute Function()> pumpLogger(
   return () => route;
 }
 
-Future<void> logSets(AppDatabase db, DayKey day, int count) async {
+Future<void> logSets(
+  AppDatabase db,
+  DayKey day,
+  int count, {
+  bool fromLast = false,
+}) async {
   final session = await db.getOrCreateSessionLog(
     day.mesoId,
     day.weekIdx,
@@ -99,7 +104,7 @@ Future<void> logSets(AppDatabase db, DayKey day, int count) async {
     for (final id in ids)
       for (var set = 0; set < 2; set++) (slots[id]!, set),
   ];
-  for (final (slot, set) in sets.take(count)) {
+  for (final (slot, set) in (fromLast ? sets.reversed : sets).take(count)) {
     await db.upsertSetEntry(
       sessionId: session.id,
       exerciseId: slot.exerciseId,
@@ -556,6 +561,44 @@ void main() {
       await disposeLogger(tester);
     });
   }
+
+  testWidgets('the set that finishes a workout in view draws its check once', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await logSets(db, day, 3, fromLast: true);
+    await pumpLogger(tester, db, day);
+    final row = find.byWidgetPredicate(
+      (widget) => widget is SetRowDone && widget.setIndex == 0,
+    );
+    double drawn() => tester
+        .widget<ClipRect>(
+          find.descendant(of: row, matching: find.byType(ClipRect)),
+        )
+        .clipper!
+        .getClip(const Size.square(14))
+        .width;
+
+    await tester.enterText(field('kg per hand'), '30');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.bySemanticsLabel('Log set 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Log set 1'));
+    for (var i = 0; i < 20 && row.evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(drawn(), inExclusiveRange(0, 14));
+    await tester.pumpAndSettle();
+    expect(find.text('Workout complete'), findsOneWidget);
+    expect(drawn(), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await disposeLogger(tester);
+  });
 
   testWidgets('opening a completed workout plays nothing', (tester) async {
     await tester.binding.setSurfaceSize(const Size(393, 1100));
