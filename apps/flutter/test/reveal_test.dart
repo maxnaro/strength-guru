@@ -17,7 +17,11 @@ void main() {
   final reveal = find.byType(SGReveal);
   var taps = 0;
 
-  Widget revealing(int trigger, {bool reduced = false}) => Directionality(
+  Widget revealing(
+    int trigger, {
+    bool reduced = false,
+    Color color = background,
+  }) => Directionality(
     textDirection: TextDirection.ltr,
     child: MediaQuery(
       data: MediaQueryData(disableAnimations: reduced),
@@ -27,7 +31,7 @@ void main() {
           height: 100,
           child: SGReveal(
             trigger: trigger,
-            background: background,
+            background: color,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => taps++,
@@ -38,10 +42,11 @@ void main() {
     ),
   );
 
+  Finder coverSurface() =>
+      find.descendant(of: reveal, matching: find.byType(CustomPaint)).first;
+
   List<(Rect, Color)> cover(WidgetTester tester) {
-    final surface = find
-        .descendant(of: reveal, matching: find.byType(CustomPaint))
-        .first;
+    final surface = coverSurface();
     final canvas = TestRecordingCanvas();
     tester
         .widget<CustomPaint>(surface)
@@ -91,6 +96,38 @@ void main() {
     await tester.pumpWidget(revealing(1));
     expect(cover(tester), isEmpty);
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('the cover repaints as it fades', (tester) async {
+    await tester.pumpWidget(revealing(0));
+    await tester.pumpWidget(revealing(1));
+    await tester.pump();
+    await tester.pump(halfFade, EnginePhase.layout);
+    expect(tester.renderObject(coverSurface()).debugNeedsPaint, isTrue);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a new trigger part-way covers fully again', (tester) async {
+    await tester.pumpWidget(revealing(0));
+    await tester.pumpWidget(revealing(1));
+    await tester.pump();
+    await tester.pump(halfFade);
+    await tester.pumpWidget(revealing(2));
+    expectCover(tester, background, 1);
+    await tester.pumpAndSettle();
+    expect(cover(tester), isEmpty);
+  });
+
+  testWidgets('a new background part-way keeps the progress', (tester) async {
+    const replacement = Color(0xff405060);
+    await tester.pumpWidget(revealing(0));
+    await tester.pumpWidget(revealing(1));
+    await tester.pump();
+    await tester.pump(halfFade);
+    await tester.pumpWidget(revealing(1, color: replacement));
+    expectCover(tester, replacement, fading(.5));
+    await tester.pumpAndSettle();
+    expect(cover(tester), isEmpty);
   });
 
   testWidgets('taps reach the child while it is covered', (tester) async {
