@@ -36,6 +36,7 @@ This list compares against commit `55c6d00`, the last published build before the
 - The calendar marks a day only when it has a completed set. Dumbbell loads say "per hand", an unsaved edit survives switching exercises, and touch targets are larger on narrow phones.
 - Flutter is updated to 3.50.4, which fixes a renderer bug that could freeze Chrome on the loading logo.
 - The light and dark button left the workout screen. The setting is in **Profile → Appearance**.
+- The web app starts from the data on the device and checks the session in the background. It downloads and stores less, fetches only changed files in an update, and stops polling while hidden. On iPhone, it has launch images for light and dark mode.
 - Short animations on page changes, saved sets and charts. They are off when your system asks for reduced motion.
 
 ## Upgrading

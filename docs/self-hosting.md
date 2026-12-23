@@ -23,9 +23,9 @@ Manage eligibility at your OIDC provider. Users can sign in directly, and the ow
 
 Forward your private HTTPS origin to `http://127.0.0.1:8080`. Only this loopback port is published; inference has no published port. If your proxy is itself containerized, connect it to the app's Docker network and forward to `app:8080`. Keep that network private. Retain the same hostname: browser data and its offline queue are scoped to the origin.
 
-The proxy must preserve the app's security and cache headers. Keep `/api/v1` and the web frontend on the same origin. The Dart static handler serves `index.html` for extensionless app routes, while missing compiled assets and unknown `/api/` URLs remain 404. Disable buffering/compression for `/api/v1/jobs/*/events`; allow at least a 10-minute stream timeout. Allow backup uploads up to 64 MiB. Terminate trusted HTTPS even on the VPN: service workers and persistent browser features require a secure origin.
+The proxy must preserve the app's security and cache headers. Keep `/api/v1` and the web frontend on the same origin. The Dart static handler serves `index.html` for extensionless app routes, while missing compiled assets and unknown `/api/` URLs remain 404. The app serves static files already compressed with Brotli or gzip, so let the proxy pass `Accept-Encoding` and `ETag` through unchanged. Disable buffering/compression for `/api/v1/jobs/*/events`; allow at least a 10-minute stream timeout. Allow backup uploads up to 64 MiB. Terminate trusted HTTPS even on the VPN: service workers and persistent browser features require a secure origin.
 
-On iPhone, open the private HTTPS URL in Safari and use **Share → Add to Home Screen**. Open it online once and allow the application cache to finish installing before relying on offline startup. The first visit requires the server. Later launches can open the last verified account offline until its seven-day session expires. Reconnect to sign in or switch accounts. Signing out closes workouts across browser tabs. Pending edits stay on the device for the same account to sync after signing in again. Use separate browser profiles if other users can directly access your browser storage. iOS may remove website data; the server remains the durable copy of synchronized records.
+On iPhone, open the private HTTPS URL in Safari and use **Share → Add to Home Screen**. Open it online once and allow the application cache to finish installing before relying on offline startup. Choose light or dark before adding the app: iOS takes the launch image at that moment. The first visit requires the server. Later launches show the training data on the device first and check the session in the background, so a weak connection does not hold up the start. They can also open the last verified account offline until its seven-day session expires. Reconnect to sign in or switch accounts. Signing out closes workouts across browser tabs. Pending edits stay on the device for the same account to sync after signing in again. Use separate browser profiles if other users can directly access your browser storage. iOS may remove website data; the server remains the durable copy of synchronized records.
 
 ## Back up
 
@@ -172,7 +172,8 @@ APP_IMAGE=strength-guru:local docker compose up --pull never -d
 
 
 Flutter web lives in `apps/flutter/`. The Dart API serves its static build at
-the same origin. The build uses Node 24.22.3 to bundle the browser replica.
+the same origin. The build uses Node 24.22.3 to bundle the browser replica
+and the Python `brotli` module (`python3-brotli` on Ubuntu) to compress assets.
 
 ```sh
 cd apps/flutter
@@ -212,6 +213,10 @@ Firefox and WebKit, and retains browser results.
 Keep the same public origin when upgrading so existing browser replicas remain
 available. Apply the waiting update from the sync panel after reviewing queued
 changes. The worker at `/sw.js` replaces the app asset cache on activation.
+It stores the app shell and the one renderer that browser uses, and an update
+downloads only files whose content changed. The first update to this version
+and updates to a new Flutter engine download every renderer once. The license page and archived-data recovery load
+their files when first opened, so open them online.
 IndexedDB and OPFS remain available. First installation needs a successful
 online launch before offline startup works.
 
