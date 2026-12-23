@@ -117,8 +117,12 @@
       let updateCheckedAt = Date.now();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || Date.now() - updateCheckedAt < 3_600_000) return;
+        const previousCheck = updateCheckedAt;
         updateCheckedAt = Date.now();
-        navigator.serviceWorker.getRegistration(scope).then(reg => reg?.update()).catch(console.error);
+        navigator.serviceWorker.getRegistration(scope).then(reg => reg?.update()).catch(error => {
+          updateCheckedAt = previousCheck;
+          console.error(error);
+        });
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (window.sgApplyUpdate) location.reload();

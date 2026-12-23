@@ -323,6 +323,16 @@ test('checks for an update when the app becomes visible, at most once an hour', 
   await becomeVisible(1.2);
   await page.waitForTimeout(1500);
   expect(workerRequests()).toEqual([]);
+
+  deployment.failing.add('/sw.js');
+  await becomeVisible(2.3);
+  await expect.poll(workerRequests).toEqual(['/sw.js']);
+  deployment.failing.clear();
+  deployment.forgetRequests();
+  await expect.poll(async () => {
+    await becomeVisible(2.4);
+    return workerRequests();
+  }).toEqual(['/sw.js']);
 });
 
 test('offers launch images for each iPhone screen in the active theme', async ({ page, request, baseURL }) => {
