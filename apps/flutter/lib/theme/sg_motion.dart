@@ -16,6 +16,7 @@ abstract final class SGMotion {
   static const disclosure = Duration(milliseconds: 250);
   static const page = Duration(milliseconds: 280);
   static const progress = Duration(milliseconds: 240);
+  static const celebration = Duration(milliseconds: 600);
   static const highlightHold = Duration(milliseconds: 450);
   static const highlightFade = Duration(milliseconds: 150);
 
@@ -423,6 +424,82 @@ class _SGDoneMarkState extends State<SGDoneMark>
           child: Icon(SGIcons.check, size: widget.size, color: widget.color),
         )
       : const SizedBox.shrink();
+}
+
+class SGDrawnCheck extends StatefulWidget {
+  const SGDrawnCheck({
+    super.key,
+    this.cue,
+    required this.size,
+    required this.color,
+  });
+
+  final SGCue? cue;
+  final double size;
+  final Color color;
+
+  @override
+  State<SGDrawnCheck> createState() => _SGDrawnCheckState();
+}
+
+class _SGDrawnCheckState extends State<SGDrawnCheck>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(SGDrawnCheck oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _play();
+  }
+
+  void _play() {
+    final cue = widget.cue;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      cue?._played = true;
+      _controller?.value = 1;
+      return;
+    }
+    if (cue == null || cue._played) return;
+    cue._played = true;
+    (_controller ??= AnimationController(
+      vsync: this,
+      duration: SGMotion.disclosure,
+    )).forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    clipper: _RevealClipper(
+      _controller?.drive(CurveTween(curve: SGMotion.curve)) ??
+          kAlwaysCompleteAnimation,
+    ),
+    child: Icon(SGIcons.check, size: widget.size, color: widget.color),
+  );
+}
+
+class _RevealClipper extends CustomClipper<Rect> {
+  _RevealClipper(this.revealed) : super(reclip: revealed);
+
+  final Animation<double> revealed;
+
+  @override
+  Rect getClip(Size size) =>
+      Offset.zero & Size(size.width * revealed.value, size.height);
+
+  @override
+  bool shouldReclip(_RevealClipper old) => old.revealed != revealed;
 }
 
 class SGDisclosure extends StatelessWidget {

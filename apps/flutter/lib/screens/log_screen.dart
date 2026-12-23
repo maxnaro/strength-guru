@@ -16,6 +16,7 @@ import '../services/body_weight_load.dart';
 import '../theme/groups.dart';
 import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_celebration.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
@@ -53,7 +54,13 @@ final _pendingSetResources = StreamProvider.autoDispose<Map<String, String>>((
   yield* sync.events.stream.asyncMap((_) => readQueue());
 });
 
-typedef _SavedSet = ({DayKey day, String slotId, int setIndex, SGCue cue});
+typedef _SavedSet = ({
+  DayKey day,
+  String slotId,
+  int setIndex,
+  SGCue cue,
+  SGCue check,
+});
 
 const _restDuration = Duration(minutes: 2);
 final _restDeadlinesProvider = Provider((_) => <DayKey, DateTime>{});
@@ -136,7 +143,13 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       HapticFeedback.lightImpact();
       _savedSet = nextSetIndex == null
           ? null
-          : (day: effective, slotId: slotId, setIndex: setIndex, cue: SGCue());
+          : (
+              day: effective,
+              slotId: slotId,
+              setIndex: setIndex,
+              cue: SGCue(),
+              check: SGCue(),
+            );
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
@@ -686,228 +699,248 @@ class _DayView extends ConsumerWidget {
             .map((item) => MuscleGroupX.fromString(item.group).label)
             .toSet()
             .join(' & ');
-    final logger = ListView(
-      primary: false,
-      key: ValueKey(split ? selected.slot.id : dayKey),
-      padding: padding,
-      children: [
-        _SessionHeader(
-          day: dayKey,
-          deload: deload,
-          chooseDay: chooseDay,
-          count: '$logged / ${progress.length} sets',
+    Widget logger(Animation<double> celebration) {
+      final heading = Text(
+        complete ? 'Workout complete' : title,
+        style: SGText.display(31, color: p.text).copyWith(
+          height: 1.17,
+          letterSpacing: -1.4,
+          fontWeight: FontWeight.w800,
         ),
-        const SizedBox(height: 10),
-        Text(
-          complete ? 'Workout complete' : title,
-          style: SGText.display(31, color: p.text).copyWith(
-            height: 1.17,
-            letterSpacing: -1.4,
-            fontWeight: FontWeight.w800,
+      );
+      return ListView(
+        primary: false,
+        key: ValueKey(split ? selected.slot.id : dayKey),
+        padding: padding,
+        children: [
+          _SessionHeader(
+            day: dayKey,
+            deload: deload,
+            chooseDay: chooseDay,
+            count: '$logged / ${progress.length} sets',
           ),
-        ),
-        const SizedBox(height: 12),
-        Semantics(
-          label: 'Workout progress',
-          value: '$logged of ${progress.length} sets',
-          child: RepaintBoundary(
-            child: SGBarMotion(
-              fractions: {
-                for (final (i, set) in progress.indexed) i: set.done ? 1 : 0,
-              },
-              builder: (context, fraction) => Row(
-                children: [
-                  for (final (i, set) in progress.indexed)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: SGBar.horizontal(
-                          height: 4,
-                          fraction: fraction(i),
-                          color: set.color,
-                          track: p.railBg,
+          const SizedBox(height: 10),
+          if (complete)
+            SGSettle(animation: celebration, child: heading)
+          else
+            heading,
+          const SizedBox(height: 12),
+          Semantics(
+            label: 'Workout progress',
+            value: '$logged of ${progress.length} sets',
+            child: RepaintBoundary(
+              child: SGBarMotion(
+                fractions: {
+                  for (final (i, set) in progress.indexed) i: set.done ? 1 : 0,
+                },
+                builder: (context, fraction) => Row(
+                  children: [
+                    for (final (i, set) in progress.indexed)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: SGRipple(
+                            animation: celebration,
+                            index: i,
+                            count: progress.length,
+                            child: SGBar.horizontal(
+                              height: 4,
+                              fraction: fraction(i),
+                              color: set.color,
+                              track: p.railBg,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 13),
-        Row(
-          children: [
-            Expanded(
-              child: Text('CURRENT EXERCISE', style: _eyebrow(p.textDim)),
-            ),
-            if (!desktop)
-              const Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SyncStatus(compact: true),
+                  ],
                 ),
               ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        _ExerciseCard(
-          key: ValueKey(selected.slot.id),
-          savedSet: savedSet?.slotId == selected.slot.id ? savedSet : null,
-          item: selected,
-          deload: deload,
-          group: MuscleGroupX.fromString(selected.group),
-          target: targets[selected.slot.id],
-          entries: entriesBySlot[selected.slot.id] ?? const [],
-          activeIndex: effectiveActiveSet?.setIndex,
-          numSets: setCounts[selected.slot.id]!,
-          extraSets: extraSetsBySlotId[selected.slot.id] ?? 0,
-          sessionId: sessionLog?.id,
-          day: dayKey,
-          rest: restDeadline == null
-              ? null
-              : _RestTimer(
-                  key: ValueKey(restDeadline),
-                  deadline: restDeadline!,
-                  onSkip: onSkipRest,
-                ),
-          onLogSet: (si, editing, next, w, r, ri) => onLogSet(
-            selected.exerciseId,
-            selected.slot.id,
-            si,
-            editing,
-            next,
-            w,
-            r,
-            ri,
-          ),
-          onActivate: (si) => onActivate(selected.slot.id, si),
-          onAddSet: () => onAddSet(selected.slot.id),
-          onRemoveSet: () => onRemoveSet(selected.slot.id),
-          onDeleteSet: (id) => onDeleteSet(selected.exerciseId, id),
-          drafts: drafts,
-          onGuide: () => onOpenPanel('guide', selected.slot.id),
-          onSwap: () => onOpenPanel('swap', selected.slot.id),
-        ),
-        if (!split && otherItems.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('OTHER EXERCISES', style: _eyebrow(p.textDim)),
-          const SizedBox(height: 6),
-          _WorkoutSurface(
-            child: Column(
-              children: [
-                for (final item in otherItems) ...[
-                  if (item != otherItems.first)
-                    Divider(height: 1, color: p.border),
-                  _ExerciseChoice(
-                    item: item,
-                    entries: entriesBySlot[item.slot.id] ?? const [],
-                    count: setCounts[item.slot.id]!,
-                    drafts: drafts,
-                    onSelect: (index) => onActivate(item.slot.id, index),
-                  ),
-                ],
-              ],
             ),
           ),
-        ],
-      ],
-    );
-    if (!split) return logger;
-    final date = DateTime(
-      meso.startDate.year,
-      meso.startDate.month,
-      meso.startDate.day + daysIntoBlock(meso, dayKey),
-    );
-    return Row(
-      children: [
-        Expanded(child: logger),
-        VerticalDivider(width: 1, indent: 25, endIndent: 25, color: p.border),
-        Expanded(
-          child: ListView(
-            primary: false,
-            padding: padding,
+          const SizedBox(height: 13),
+          Row(
             children: [
-              Text(
-                'WEEK ${dayKey.weekIdx + 1}  /  ${DateFormat('EEE d MMM').format(date).toUpperCase()}',
-                style: _eyebrow(p.textDim),
+              Expanded(
+                child: Text('CURRENT EXERCISE', style: _eyebrow(p.textDim)),
               ),
-              const SizedBox(height: 12),
-              Text(title, style: SGText.display(31, color: p.text)),
-              const SizedBox(height: 16),
-              _DayPickerStrip(
-                meso: meso,
-                effective: dayKey,
-                onDaySelected: (week, day) =>
-                    selectDay(DayKey(meso.id, week, day)),
-              ),
-              Row(
+              if (!desktop)
+                const Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SyncStatus(compact: true),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _ExerciseCard(
+            key: ValueKey(selected.slot.id),
+            savedSet: savedSet?.slotId == selected.slot.id ? savedSet : null,
+            item: selected,
+            deload: deload,
+            group: MuscleGroupX.fromString(selected.group),
+            target: targets[selected.slot.id],
+            entries: entriesBySlot[selected.slot.id] ?? const [],
+            activeIndex: effectiveActiveSet?.setIndex,
+            numSets: setCounts[selected.slot.id]!,
+            extraSets: extraSetsBySlotId[selected.slot.id] ?? 0,
+            sessionId: sessionLog?.id,
+            day: dayKey,
+            rest: restDeadline == null
+                ? null
+                : _RestTimer(
+                    key: ValueKey(restDeadline),
+                    deadline: restDeadline!,
+                    onSkip: onSkipRest,
+                  ),
+            onLogSet: (si, editing, next, w, r, ri) => onLogSet(
+              selected.exerciseId,
+              selected.slot.id,
+              si,
+              editing,
+              next,
+              w,
+              r,
+              ri,
+            ),
+            onActivate: (si) => onActivate(selected.slot.id, si),
+            onAddSet: () => onAddSet(selected.slot.id),
+            onRemoveSet: () => onRemoveSet(selected.slot.id),
+            onDeleteSet: (id) => onDeleteSet(selected.exerciseId, id),
+            drafts: drafts,
+            onGuide: () => onOpenPanel('guide', selected.slot.id),
+            onSwap: () => onOpenPanel('swap', selected.slot.id),
+          ),
+          if (!split && otherItems.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text('OTHER EXERCISES', style: _eyebrow(p.textDim)),
+            const SizedBox(height: 6),
+            _WorkoutSurface(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _SessionMetric(
-                      label: 'Completed',
-                      value: '$logged of ${progress.length}',
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: _SessionMetric(
-                      label: 'Time',
-                      value: _elapsed(sessionLog?.startedAt),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Exercises',
-                      style: SGText.display(18, color: p.text),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => showSGSheet(
-                      context,
-                      maxHeightFraction: .9,
-                      child: DayProgramEditor(
-                        meso: meso,
-                        dayIdx: dayKey.dayIdx,
-                      ),
-                    ),
-                    child: const Text('Edit day'),
-                  ),
-                ],
-              ),
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _WorkoutSurface(
-                    child: _ExerciseChoice(
+                  for (final item in otherItems) ...[
+                    if (item != otherItems.first)
+                      Divider(height: 1, color: p.border),
+                    _ExerciseChoice(
                       item: item,
                       entries: entriesBySlot[item.slot.id] ?? const [],
                       count: setCounts[item.slot.id]!,
                       drafts: drafts,
-                      outline: true,
-                      target: targets[item.slot.id],
                       onSelect: (index) => onActivate(item.slot.id, index),
                     ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    Widget splitView(Widget logger) {
+      final date = DateTime(
+        meso.startDate.year,
+        meso.startDate.month,
+        meso.startDate.day + daysIntoBlock(meso, dayKey),
+      );
+      return Row(
+        children: [
+          Expanded(child: logger),
+          VerticalDivider(width: 1, indent: 25, endIndent: 25, color: p.border),
+          Expanded(
+            child: ListView(
+              primary: false,
+              padding: padding,
+              children: [
+                Text(
+                  'WEEK ${dayKey.weekIdx + 1}  /  ${DateFormat('EEE d MMM').format(date).toUpperCase()}',
+                  style: _eyebrow(p.textDim),
+                ),
+                const SizedBox(height: 12),
+                Text(title, style: SGText.display(31, color: p.text)),
+                const SizedBox(height: 16),
+                _DayPickerStrip(
+                  meso: meso,
+                  effective: dayKey,
+                  onDaySelected: (week, day) =>
+                      selectDay(DayKey(meso.id, week, day)),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SessionMetric(
+                        label: 'Completed',
+                        value: '$logged of ${progress.length}',
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: _SessionMetric(
+                        label: 'Time',
+                        value: _elapsed(sessionLog?.startedAt),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Exercises',
+                        style: SGText.display(18, color: p.text),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => showSGSheet(
+                        context,
+                        maxHeightFraction: .9,
+                        child: DayProgramEditor(
+                          meso: meso,
+                          dayIdx: dayKey.dayIdx,
+                        ),
+                      ),
+                      child: const Text('Edit day'),
+                    ),
+                  ],
+                ),
+                for (final item in items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _WorkoutSurface(
+                      child: _ExerciseChoice(
+                        item: item,
+                        entries: entriesBySlot[item.slot.id] ?? const [],
+                        count: setCounts[item.slot.id]!,
+                        drafts: drafts,
+                        outline: true,
+                        target: targets[item.slot.id],
+                        onSelect: (index) => onActivate(item.slot.id, index),
+                      ),
+                    ),
+                  ),
+                SGButton.soft(
+                  label: '+ Add exercise',
+                  fullWidth: true,
+                  color: p.accent,
+                  onTap: () => showSGSheet(
+                    context,
+                    maxHeightFraction: .9,
+                    child: DayProgramEditor(meso: meso, dayIdx: dayKey.dayIdx),
                   ),
                 ),
-              SGButton.soft(
-                label: '+ Add exercise',
-                fullWidth: true,
-                color: p.accent,
-                onTap: () => showSGSheet(
-                  context,
-                  maxHeightFraction: .9,
-                  child: DayProgramEditor(meso: meso, dayIdx: dayKey.dayIdx),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      );
+    }
+
+    return SGCelebration(
+      key: ValueKey(dayKey),
+      complete: complete,
+      builder: (context, celebration) =>
+          split ? splitView(logger(celebration)) : logger(celebration),
     );
   }
 
@@ -1584,6 +1617,9 @@ class _ExerciseCard extends ConsumerWidget {
                         child: SetRowDone(
                           setIndex: i,
                           entry: entry,
+                          checkCue: savedSet?.setIndex == i
+                              ? savedSet!.check
+                              : null,
                           syncLabel:
                               pending?['set:${entry.sessionId}:${entry.slotId}:$i'],
                           targetRir: _targetAt(target?.rir, i, 2),
