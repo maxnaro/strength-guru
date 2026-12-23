@@ -94,6 +94,7 @@ class _SGRollingNumberState extends State<SGRollingNumber>
 
   @override
   Widget build(BuildContext context) => ClipRect(
+    clipper: const _AboveAndBelowClipper(),
     clipBehavior: _outgoing == null ? Clip.none : Clip.hardEdge,
     child: Stack(
       children: [
@@ -105,4 +106,15 @@ class _SGRollingNumberState extends State<SGRollingNumber>
       ],
     ),
   );
+}
+
+class _AboveAndBelowClipper extends CustomClipper<Rect> {
+  const _AboveAndBelowClipper();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(Rect.largest.left, 0, Rect.largest.right, size.height);
+
+  @override
+  bool shouldReclip(_AboveAndBelowClipper oldClipper) => false;
 }

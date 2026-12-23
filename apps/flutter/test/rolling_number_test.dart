@@ -76,6 +76,7 @@ void main() {
     for (final value in [8, 9, 10]) {
       await tester.pumpWidget(number(value));
       await tester.pump(const Duration(milliseconds: 30));
+      expect(find.text('${value - 2}'), findsNothing);
     }
     await tester.pumpAndSettle();
     expectStill(tester, '10');
@@ -130,6 +131,24 @@ void main() {
     expect(tester.getCenter(find.text('100')).dx, tester.getCenter(rolling).dx);
     await tester.pumpAndSettle();
     semantics.dispose();
+  });
+
+  testWidgets('a wider outgoing number is clipped only above and below', (
+    tester,
+  ) async {
+    await tester.pumpWidget(number(10));
+    await tester.pumpWidget(number(9));
+    await halfway(tester);
+    final clipRect = tester.widget<ClipRect>(find.byType(ClipRect));
+    final box = tester.getRect(rolling);
+    final visible = clipRect.clipper!.getClip(box.size).shift(box.topLeft);
+    final outgoing = tester.getRect(find.text('10'));
+    expect(outgoing.width, greaterThan(box.width));
+    expect(visible.left, lessThanOrEqualTo(outgoing.left));
+    expect(visible.right, greaterThanOrEqualTo(outgoing.right));
+    expect(visible.top, box.top);
+    expect(visible.height, tester.getSize(find.text('9')).height);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a stepper rolls its value', (tester) async {
