@@ -9,6 +9,7 @@ import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/services/block_records.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/weekly_volume_bars.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 
@@ -394,4 +395,150 @@ void main() {
       expect((await db.getWeekTarget('meso', 3, 'slot'))?.reps, [8, 8]);
     },
   );
+
+  group('week selection', () {
+    const midFade = Duration(milliseconds: 60);
+
+    Finder cell(int week) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics && widget.properties.label == 'Week $week',
+    );
+
+    T inCell<T extends Widget>(WidgetTester tester, int week) => tester
+        .widget<T>(find.descendant(of: cell(week), matching: find.byType(T)));
+
+    SGPalette palette(WidgetTester tester) => pal(tester.element(cell(1)));
+
+    ({Color? fill, Color? label}) colors(WidgetTester tester, int week) => (
+      fill: inCell<Material>(tester, week).color,
+      label: inCell<Text>(tester, week).style?.color,
+    );
+
+    ({Color? fill, Color? label}) faded(SGPalette p, double selection) => (
+      fill: Color.lerp(p.text.withValues(alpha: 0), p.text, selection),
+      label: Color.lerp(p.textDim, p.bg, selection),
+    );
+
+    Future<void> load(WidgetTester tester) async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(Duration.zero);
+      }
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    }
+
+    void choose(WidgetTester tester, int week) =>
+        inCell<InkWell>(tester, week).onTap!();
+
+    Future<void> show(
+      WidgetTester tester,
+      AppDatabase db,
+      Mesocycle meso, {
+      Brightness brightness = Brightness.dark,
+      bool reduced = false,
+    }) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: buildTheme(brightness),
+          themeAnimationDuration: Duration.zero,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: child!,
+          ),
+          home: WeeklyReviewScreen(meso: meso, initialWeek: 2),
+        ),
+      ),
+    );
+
+    Future<void> onScreen(
+      WidgetTester tester,
+      Future<void> Function(AppDatabase db, Mesocycle meso) body, {
+      bool reduced = false,
+    }) async {
+      final db = await reportDatabase();
+      final meso = await db.select(db.mesocycles).getSingle();
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await show(tester, db, meso, reduced: reduced);
+      try {
+        await body(db, meso);
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(Duration.zero);
+      }
+    }
+
+    void expectResting(WidgetTester tester, {required int selected}) {
+      final p = palette(tester);
+      for (final week in [1, 2, 3]) {
+        expect(colors(tester, week), faded(p, week == selected ? 1 : 0));
+      }
+    }
+
+    testWidgets(
+      'rests without fading on first build and theme change',
+      (tester) => onScreen(tester, (db, meso) async {
+        expectResting(tester, selected: 3);
+        await load(tester);
+        await tester.pump(midFade);
+        expectResting(tester, selected: 3);
+        await tester.pumpAndSettle();
+        final dark = palette(tester);
+        await show(tester, db, meso, brightness: Brightness.light);
+        expect(palette(tester).text, isNot(dark.text));
+        expectResting(tester, selected: 3);
+        await tester.pump(midFade);
+        expectResting(tester, selected: 3);
+      }),
+    );
+
+    testWidgets(
+      'fades only the old and new cells',
+      (tester) => onScreen(tester, (db, meso) async {
+        await load(tester);
+        await tester.pumpAndSettle();
+        final p = palette(tester);
+        choose(tester, 2);
+        await load(tester);
+        expect(colors(tester, 3), faded(p, 1));
+        expect(colors(tester, 2), faded(p, 0));
+        final title = tester.widget(find.text('Weekly volume'));
+        await tester.pump(midFade);
+        final progress = Curves.easeOutCubic.transform(.4);
+        expect(colors(tester, 3), faded(p, 1 - progress));
+        expect(colors(tester, 2), faded(p, progress));
+        expect(colors(tester, 1), faded(p, 0));
+        expect(tester.widget(find.text('Weekly volume')), same(title));
+        await tester.pumpAndSettle();
+        expectResting(tester, selected: 2);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }),
+    );
+
+    testWidgets(
+      'reduced motion changes at once',
+      (tester) => onScreen(tester, reduced: true, (db, meso) async {
+        await load(tester);
+        choose(tester, 2);
+        await tester.pump();
+        expectResting(tester, selected: 2);
+        await load(tester);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }),
+    );
+
+    testWidgets(
+      'turning on reduced motion finishes a fade',
+      (tester) => onScreen(tester, (db, meso) async {
+        await load(tester);
+        choose(tester, 2);
+        await load(tester);
+        await tester.pump(midFade);
+        await show(tester, db, meso, reduced: true);
+        expectResting(tester, selected: 2);
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }),
+    );
+  });
 }

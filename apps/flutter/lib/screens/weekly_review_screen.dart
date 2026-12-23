@@ -641,44 +641,76 @@ class _WeekSelector extends StatelessWidget {
                 for (var i = 0; i < numWeeks; i++)
                   SizedBox(
                     width: constraints.maxWidth / columns,
-                    child: Semantics(
-                      label:
+                    child: _WeekCell(
+                      label: '${i + 1}${deloadWeeks.contains(i) ? ' D' : ''}',
+                      semanticLabel:
                           'Week ${i + 1}${deloadWeeks.contains(i) ? ', deload' : ''}',
                       selected: i == week,
-                      button: true,
-                      excludeSemantics: true,
                       onTap: onWeekChanged == null
                           ? null
                           : () => onWeekChanged!(i),
-                      child: Material(
-                        color: i == week ? p.text : Colors.transparent,
-                        borderRadius: radius,
-                        child: InkWell(
-                          onTap: onWeekChanged == null
-                              ? null
-                              : () => onWeekChanged!(i),
-                          borderRadius: radius,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            child: Center(
-                              child: Text(
-                                '${i + 1}${deloadWeeks.contains(i) ? ' D' : ''}',
-                                textAlign: TextAlign.center,
-                                style: SGText.body(
-                                  14,
-                                  color: i == week ? p.bg : p.textDim,
-                                  weight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     ),
                   ),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekCell extends StatelessWidget {
+  const _WeekCell({
+    required this.label,
+    required this.semanticLabel,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: semanticLabel,
+    selected: selected,
+    button: true,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: TweenAnimationBuilder<double>(
+      key: ValueKey(MediaQuery.disableAnimationsOf(context)),
+      tween: Tween(end: selected ? 1 : 0),
+      duration: SGMotion.of(context, SGMotion.quick),
+      curve: SGMotion.curve,
+      builder: (context, selection, _) => _face(context, selection),
+    ),
+  );
+
+  Widget _face(BuildContext context, double selection) {
+    final p = pal(context);
+    const radius = BorderRadius.all(Radius.circular(SGRadius.btn));
+    return Material(
+      color: Color.lerp(p.text.withValues(alpha: 0), p.text, selection),
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Center(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: SGText.body(
+                14,
+                color: Color.lerp(p.textDim, p.bg, selection),
+                weight: FontWeight.w700,
+              ),
+            ),
+          ),
         ),
       ),
     );
