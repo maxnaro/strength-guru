@@ -325,7 +325,7 @@ Future<void> showArchivedFlutterRecovery(
   final loading = sync.archivedFlutter();
   await showDialog<void>(
     context: context,
-    animationStyle: SGMotion.overlay(context),
+    animationStyle: SGMotion.dialog(context),
     builder: (dialogContext) => FutureBuilder(
       future: loading,
       builder: (context, snapshot) {

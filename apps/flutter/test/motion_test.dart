@@ -622,7 +622,7 @@ void main() {
 
   const margin = Duration(milliseconds: 10);
 
-  final closingTimes = {'sheet': SGMotion.scroll, 'dialog': SGMotion.panel};
+  final openingTimes = {'sheet': SGMotion.panel, 'dialog': SGMotion.scroll};
 
   for (final MapEntry(key: name, value: show) in overlays.entries) {
     testWidgets('a $name opens and closes on the shared timing', (
@@ -632,13 +632,13 @@ void main() {
       show(context);
       await tester.pump();
       final progress = overlayProgress(tester);
-      await tester.pump(SGMotion.panel - margin);
+      await tester.pump(openingTimes[name]! - margin);
       expect(progress.status, AnimationStatus.forward);
       await tester.pump(margin * 2);
       expect(progress.status, AnimationStatus.completed);
       Navigator.of(context).pop();
       await tester.pump();
-      await tester.pump(closingTimes[name]! - margin);
+      await tester.pump(SGMotion.scroll - margin);
       expect(progress.status, AnimationStatus.reverse);
       await tester.pump(margin * 2);
       expect(progress.status, AnimationStatus.dismissed);
@@ -660,6 +660,53 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
   }
+
+  final halfway = Curves.easeOutCubic.transform(.5);
+
+  testWidgets('a sheet rises and falls along the shared curve', (tester) async {
+    final context = await overlayHost(tester);
+    overlays['sheet']!(context);
+    await tester.pump();
+    double top() => tester.getTopLeft(find.text('Overlay')).dy;
+    await tester.pump(SGMotion.panel ~/ 2);
+    final opening = top();
+    await tester.pumpAndSettle();
+    final rest = top();
+    final height = tester.getSize(find.byType(BottomSheet)).height;
+    expect(opening - rest, closeTo(height * (1 - halfway), .5));
+    Navigator.of(context).pop();
+    await tester.pump();
+    await tester.pump(SGMotion.scroll ~/ 2);
+    expect(top() - rest, closeTo(height * halfway, .5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a dialog fades in and out along the shared curve', (
+    tester,
+  ) async {
+    final context = await overlayHost(tester);
+    overlays['dialog']!(context);
+    await tester.pump();
+    double opacity() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byType(AlertDialog),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    await tester.pump(SGMotion.scroll ~/ 2);
+    expect(opacity(), closeTo(halfway, .001));
+    await tester.pumpAndSettle();
+    Navigator.of(context).pop();
+    await tester.pump();
+    await tester.pump(SGMotion.scroll ~/ 2);
+    expect(opacity(), closeTo(1 - halfway, .001));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('a sheet dragged towards closed follows the finger', (
     tester,

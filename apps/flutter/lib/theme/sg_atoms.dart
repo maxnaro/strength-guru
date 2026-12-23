@@ -212,7 +212,7 @@ Future<bool?> showSGConfirmation(
 }) {
   return showDialog<bool>(
     context: context,
-    animationStyle: SGMotion.overlay(context),
+    animationStyle: SGMotion.dialog(context),
     builder: (context) {
       final p = pal(context);
       return AlertDialog(
@@ -458,7 +458,7 @@ class _SGStepperState extends State<SGStepper> {
     String? error;
     final route = DialogRoute<({num? value})>(
       context: context,
-      animationStyle: SGMotion.overlay(context),
+      animationStyle: SGMotion.dialog(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           void submit(String input) {
@@ -653,7 +653,7 @@ Future<T?> showSGSheet<T>(
     isScrollControlled: isScrollControlled || maxHeightFraction != null,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    sheetAnimationStyle: SGMotion.overlay(context),
+    sheetAnimationStyle: SGMotion.sheet(context),
     builder: (ctx) {
       final p = pal(ctx);
       const shape = RoundedRectangleBorder(

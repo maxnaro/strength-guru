@@ -277,7 +277,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
 
     final revised = await showDialog<MesoImportData>(
       context: context,
-      animationStyle: SGMotion.overlay(context),
+      animationStyle: SGMotion.dialog(context),
       barrierDismissible: false,
       builder: (_) => PlanRevisionDialog(
         original: original,

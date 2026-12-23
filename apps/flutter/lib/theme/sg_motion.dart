@@ -25,11 +25,16 @@ abstract final class SGMotion {
   static Duration of(BuildContext context, Duration duration) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 
-  static AnimationStyle overlay(BuildContext context) =>
+  static AnimationStyle sheet(BuildContext context) => _overlay(context, panel);
+
+  static AnimationStyle dialog(BuildContext context) =>
+      _overlay(context, scroll);
+
+  static AnimationStyle _overlay(BuildContext context, Duration opening) =>
       MediaQuery.disableAnimationsOf(context)
       ? AnimationStyle.noAnimation
       : AnimationStyle(
-          duration: panel,
+          duration: opening,
           reverseDuration: scroll,
           curve: curve,
           reverseCurve: curve.flipped,

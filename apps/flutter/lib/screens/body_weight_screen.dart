@@ -9,6 +9,7 @@ import '../services/body_weight.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/sg_list.dart';
+import '../theme/sg_motion.dart';
 import '../theme/sg_toggle.dart';
 import '../theme/tokens.dart';
 
@@ -133,11 +134,14 @@ class _BodyWeightScreenState extends ConsumerState<BodyWeightScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showDialog<DateTime>(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
+      animationStyle: SGMotion.dialog(context),
+      builder: (_) => DatePickerDialog(
+        initialDate: _date,
+        firstDate: DateTime(1900),
+        lastDate: DateTime.now(),
+      ),
     );
     if (picked != null && mounted) setState(() => _date = picked);
   }

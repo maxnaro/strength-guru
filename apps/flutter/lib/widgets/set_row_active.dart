@@ -543,7 +543,7 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
     SetDraft? preview;
     final route = DialogRoute<SetDraft>(
       context: context,
-      animationStyle: SGMotion.overlay(context),
+      animationStyle: SGMotion.dialog(context),
       builder: (dialogContext) {
         void apply() {
           if (formKey.currentState?.validate() ?? false) {

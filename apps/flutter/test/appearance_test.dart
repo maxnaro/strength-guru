@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/theme/appearance.dart';
+import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/sg_navigation.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/brand_mark.dart';
@@ -183,5 +184,33 @@ void main() {
         expect(selected.last, index);
       }
     }
+  });
+
+  testWidgets('the appearance panel slides in and out along the shared curve', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: const Scaffold(body: SizedBox.expand()),
+      ),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    final screen = tester.getSize(find.byType(Scaffold)).width;
+    final halfway = Curves.easeOutCubic.transform(.5);
+    showAppearance(context, const SGAppearance());
+    await tester.pump();
+    double left() =>
+        tester.getTopLeft(find.byTooltip('Cancel theme changes')).dx;
+    await tester.pump(SGMotion.panel ~/ 2);
+    final opening = left();
+    await tester.pumpAndSettle();
+    final rest = left();
+    expect(opening - rest, closeTo(screen * (1 - halfway), .5));
+    Navigator.of(context).pop();
+    await tester.pump();
+    await tester.pump(SGMotion.panel ~/ 2);
+    expect(left() - rest, closeTo(screen * halfway, .5));
+    await tester.pumpAndSettle();
   });
 }
