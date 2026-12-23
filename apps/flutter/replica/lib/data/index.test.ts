@@ -94,9 +94,13 @@ describe("durable online commands", () => {
     vi.stubGlobal("indexedDB", storage);
     vi.stubGlobal("BroadcastChannel", undefined);
     vi.stubGlobal("navigator", { locks: fakeLocks() });
-    vi.stubGlobal("window", { addEventListener() {} });
+    vi.stubGlobal("window", {
+      addEventListener() {},
+      removeEventListener() {},
+    });
     vi.stubGlobal("document", {
       addEventListener() {},
+      removeEventListener() {},
       visibilityState: "visible",
     });
     const tables: Record<string, any[]> = Object.fromEntries(
@@ -781,5 +785,109 @@ describe("durable online commands", () => {
       { id: "added", reps: 4 },
     ]);
     expect(state.tables.settings).toEqual([{ key: "theme", value: "light" }]);
+  });
+
+  async function syncedAccount(tables: Record<string, any[]>) {
+    const broadcasts: unknown[] = [];
+    vi.stubGlobal(
+      "BroadcastChannel",
+      class {
+        postMessage(message: unknown) {
+          broadcasts.push(message);
+        }
+        close() {}
+      },
+    );
+    const server = {
+      online: true,
+      page: { cursor: 1, changes: [] as object[] },
+      requests: 0,
+    };
+    const account: any = {
+      id: "account",
+      signal: new AbortController().signal,
+      assertActive() {},
+      async fetch(path: string) {
+        server.requests++;
+        if (!server.online) throw new Error("offline");
+        return Response.json(
+          path.includes("cursor=")
+            ? { epoch: "dataset", ...server.page }
+            : {
+                epoch: "dataset",
+                cursor: 1,
+                snapshot: tables,
+                revisions: [],
+              },
+        );
+      },
+    };
+    const { Training } = await import("./index");
+    const training = new Training(account);
+    const view = { state: undefined as any };
+    training.subscribe((s) => {
+      view.state = s;
+    });
+    await training.sync();
+    broadcasts.length = 0;
+    return { training, server, broadcasts, view };
+  }
+
+  it("does not write or broadcast when a sync changes nothing", async () => {
+    const { storage, tables } = offlineWorkout();
+    const { training, server, broadcasts, view } = await syncedAccount(tables);
+    const before = { ...storage.writes };
+    server.online = false;
+    await expect(training.sync()).rejects.toThrow("offline");
+    expect(view.state.connected).toBe(false);
+    server.online = true;
+    await training.sync();
+    expect(storage.writes).toEqual(before);
+    expect(broadcasts).toEqual([]);
+    expect(view.state.connected).toBe(true);
+    expect(view.state.error).toBeUndefined();
+    training.close();
+  });
+
+  it.each([
+    ["cursor", { cursor: 2, changes: [] }],
+    [
+      "revisions",
+      {
+        cursor: 1,
+        changes: [
+          {
+            table: "sg_revisions",
+            deleted: 0,
+            data: JSON.stringify({ resource: "program", revision: 4 }),
+          },
+        ],
+      },
+    ],
+  ])("saves a pull that only advances the %s", async (_, page) => {
+    const { storage, tables } = offlineWorkout();
+    const { training, server, broadcasts } = await syncedAccount(tables);
+    const before = storage.writes.replica;
+    server.page = page;
+    await training.sync();
+    expect(storage.writes.replica).toBe(before + 1);
+    expect(broadcasts).toEqual(["changed"]);
+    training.close();
+  });
+
+  it("does not poll while the document is hidden", async () => {
+    const { tables } = offlineWorkout();
+    const { training, server } = await syncedAccount(tables);
+    await training.initialize();
+    await training.sync();
+    const document = globalThis.document as any;
+    document.visibilityState = "hidden";
+    const before = server.requests;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(server.requests).toBe(before);
+    document.visibilityState = "visible";
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(server.requests).toBeGreaterThan(before);
+    training.close();
   });
 });

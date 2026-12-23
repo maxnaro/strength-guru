@@ -16,6 +16,8 @@ void Function() watchConnectivity(void Function() resume) {
   };
 }
 
+bool appHidden() => web.document.visibilityState == 'hidden';
+
 @JS('sgActivateUpdate')
 external void _activateUpdate();
 void activateUpdate() => _activateUpdate();
