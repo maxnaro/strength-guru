@@ -420,6 +420,22 @@ class SGStepper extends StatefulWidget {
 }
 
 class _SGStepperState extends State<SGStepper> {
+  num? _requested;
+  bool _rolls = false;
+
+  @override
+  void didUpdateWidget(SGStepper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) return;
+    _rolls = widget.value == _requested;
+    _requested = null;
+  }
+
+  void _request(num value) {
+    _requested = value;
+    widget.onChanged(value);
+  }
+
   String _format(num v) {
     if (v is double && v == v.truncateToDouble()) {
       return v.toInt().toString();
@@ -512,7 +528,7 @@ class _SGStepperState extends State<SGStepper> {
     route.completed.whenComplete(ctrl.dispose);
     if (!mounted || !widget.enabled || result == null) return;
     if (result.value case final value?) {
-      widget.onChanged(value);
+      _request(value);
     } else {
       widget.onClear?.call();
     }
@@ -543,7 +559,7 @@ class _SGStepperState extends State<SGStepper> {
                 icon: Icons.remove,
                 label: 'Decrease ${widget.label ?? "value"}',
                 onTap: widget.enabled && value > widget.min
-                    ? () => widget.onChanged(
+                    ? () => _request(
                         (value - widget.step).clamp(widget.min, widget.max),
                       )
                     : null,
@@ -567,6 +583,7 @@ class _SGStepperState extends State<SGStepper> {
                           value: widget.value,
                           text: widget.value == null ? '—' : _format(value),
                           style: SGText.display(22, color: p.text, ls: -0.2),
+                          rolls: _rolls,
                         ),
                       ),
                     ),
@@ -577,7 +594,7 @@ class _SGStepperState extends State<SGStepper> {
                 icon: Icons.add,
                 label: 'Increase ${widget.label ?? "value"}',
                 onTap: widget.enabled && value < widget.max
-                    ? () => widget.onChanged(
+                    ? () => _request(
                         (value + widget.step).clamp(widget.min, widget.max),
                       )
                     : null,

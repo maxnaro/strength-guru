@@ -8,11 +8,13 @@ class SGRollingNumber extends StatefulWidget {
     required this.value,
     required this.text,
     required this.style,
+    required this.rolls,
   });
 
   final num? value;
   final String text;
   final TextStyle style;
+  final bool rolls;
 
   @override
   State<SGRollingNumber> createState() => _SGRollingNumberState();
@@ -40,7 +42,10 @@ class _SGRollingNumberState extends State<SGRollingNumber>
     final from = oldWidget.value;
     final to = widget.value;
     if (from == to) return;
-    if (from == null || to == null || MediaQuery.disableAnimationsOf(context)) {
+    if (from == null ||
+        to == null ||
+        !widget.rolls ||
+        MediaQuery.disableAnimationsOf(context)) {
       _settle();
     } else {
       _roll(oldWidget.text, to > from ? 1 : -1);

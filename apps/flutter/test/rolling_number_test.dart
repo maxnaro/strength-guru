@@ -8,19 +8,21 @@ void main() {
   const halfRoll = Duration(milliseconds: 75);
   final rolling = find.byType(SGRollingNumber);
 
-  Widget number(num? value, {bool reduced = false}) => Directionality(
-    textDirection: TextDirection.ltr,
-    child: MediaQuery(
-      data: MediaQueryData(disableAnimations: reduced),
-      child: Center(
-        child: SGRollingNumber(
-          value: value,
-          text: value?.toString() ?? '—',
-          style: const TextStyle(fontSize: 20),
+  Widget number(num? value, {bool reduced = false, bool rolls = true}) =>
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: Center(
+            child: SGRollingNumber(
+              value: value,
+              text: value?.toString() ?? '—',
+              rolls: rolls,
+              style: const TextStyle(fontSize: 20),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   double top(WidgetTester tester, String text) =>
       tester.getTopLeft(find.text(text)).dy;
@@ -106,6 +108,16 @@ void main() {
     expectStill(tester, '—');
   });
 
+  testWidgets('a number that does not roll swaps at once', (tester) async {
+    await tester.pumpWidget(number(7));
+    await tester.pumpWidget(number(8, rolls: false));
+    expectStill(tester, '8');
+    await tester.pumpWidget(number(9));
+    await halfway(tester);
+    await tester.pumpWidget(number(12, rolls: false));
+    expectStill(tester, '12');
+  });
+
   testWidgets('reduced motion swaps at once', (tester) async {
     await tester.pumpWidget(number(7, reduced: true));
     await tester.pumpWidget(number(8, reduced: true));
@@ -151,30 +163,85 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a stepper rolls its value', (tester) async {
-    var value = 7;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.dark),
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) => SGStepper(
-              value: value,
-              min: 0,
-              max: 20,
-              step: 1,
-              onChanged: (next) => setState(() => value = next.toInt()),
+  group('stepper', () {
+    late int value;
+    late StateSetter update;
+
+    Future<void> showStepper(WidgetTester tester) {
+      value = 7;
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                update = setState;
+                return SGStepper(
+                  value: value,
+                  min: 0,
+                  max: 20,
+                  step: 1,
+                  onChanged: (next) => setState(() => value = next.toInt()),
+                );
+              },
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.byIcon(Icons.add));
-    await halfway(tester);
-    expect(find.text('7'), findsOneWidget);
-    expect(find.text('8'), findsOneWidget);
-    await tester.pumpAndSettle();
-    expect(find.text('7'), findsNothing);
-    expect(find.text('8'), findsOneWidget);
+      );
+    }
+
+    Future<void> setFromOutside(WidgetTester tester, int next) async {
+      update(() => value = next);
+      await tester.pump();
+    }
+
+    void expectSwapped(WidgetTester tester, String from, String to) {
+      expect(find.text(from), findsNothing);
+      expect(find.text(to), findsOneWidget);
+      expect(tester.getTopLeft(find.text(to)), tester.getTopLeft(rolling));
+    }
+
+    testWidgets('rolls a value the user stepped', (tester) async {
+      await showStepper(tester);
+      await tester.tap(find.byIcon(Icons.add));
+      await halfway(tester);
+      expect(find.text('7'), findsOneWidget);
+      expect(find.text('8'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('7'), findsNothing);
+      expect(find.text('8'), findsOneWidget);
+    });
+
+    testWidgets('rolls a value the user typed', (tester) async {
+      await showStepper(tester);
+      await tester.tap(find.text('7'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), '12');
+      await tester.tap(find.text('OK'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(
+        find.descendant(of: rolling, matching: find.byType(Text)),
+        findsNWidgets(2),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('shows an outside change at once', (tester) async {
+      await showStepper(tester);
+      await setFromOutside(tester, 9);
+      expectSwapped(tester, '7', '9');
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('forgets a stepped value once it has arrived', (tester) async {
+      await showStepper(tester);
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+      await setFromOutside(tester, 3);
+      expectSwapped(tester, '8', '3');
+      await setFromOutside(tester, 8);
+      expectSwapped(tester, '3', '8');
+    });
   });
 }
