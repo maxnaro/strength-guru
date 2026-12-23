@@ -30,7 +30,6 @@ class _WorkoutActionState extends State<WorkoutAction> {
 
   @override
   Widget build(BuildContext context) {
-    final reduced = MediaQuery.disableAnimationsOf(context);
     final enabled = widget.onTap != null;
     return Semantics(
       button: true,
@@ -46,13 +45,8 @@ class _WorkoutActionState extends State<WorkoutAction> {
           borderRadius: BorderRadius.circular(SGRadius.btn),
           onTap: widget.onTap,
           onHighlightChanged: (down) => setState(() => _pressed = down),
-          child: AnimatedScale(
-            scale: enabled && _pressed && !reduced ? 0.96 : 1,
-            duration: SGMotion.of(
-              context,
-              _pressed ? SGMotion.press : SGMotion.release,
-            ),
-            curve: SGMotion.curve,
+          child: SGPressScale(
+            pressed: enabled && _pressed,
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),
               alignment: Alignment.center,

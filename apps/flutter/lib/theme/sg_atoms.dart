@@ -39,7 +39,7 @@ class SGChip extends StatelessWidget {
 
 enum ButtonVariant { solid, soft, ghost }
 
-class SGButton extends StatelessWidget {
+class SGButton extends StatefulWidget {
   final String label;
   final Widget? leadingIcon;
   final Widget? trailingIcon;
@@ -95,7 +95,32 @@ class SGButton extends StatelessWidget {
   }) : variant = ButtonVariant.ghost;
 
   @override
+  State<SGButton> createState() => _SGButtonState();
+}
+
+class _SGButtonState extends State<SGButton> {
+  bool _pressed = false;
+
+  void _highlight(bool pressed) {
+    if (widget.onTap == null) {
+      _pressed = pressed;
+    } else {
+      setState(() => _pressed = pressed);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final SGButton(
+      :label,
+      :leadingIcon,
+      :trailingIcon,
+      :variant,
+      :color,
+      :onTap,
+      :fullWidth,
+      :padding,
+    ) = widget;
     final p = pal(context);
     final baseColor = color ?? p.text;
 
@@ -127,7 +152,7 @@ class SGButton extends StatelessWidget {
       mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (leadingIcon != null) ...[leadingIcon!, const SizedBox(width: 6)],
+        if (leadingIcon != null) ...[leadingIcon, const SizedBox(width: 6)],
         Flexible(
           child: Text(
             label,
@@ -135,7 +160,7 @@ class SGButton extends StatelessWidget {
             style: SGText.body(15, weight: FontWeight.w700, color: fg),
           ),
         ),
-        if (trailingIcon != null) ...[const SizedBox(width: 6), trailingIcon!],
+        if (trailingIcon != null) ...[const SizedBox(width: 6), trailingIcon],
       ],
     );
 
@@ -144,17 +169,21 @@ class SGButton extends StatelessWidget {
       container: true,
       button: true,
       enabled: !disabled,
-      child: Material(
-        color: bg,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
+      child: SGPressScale(
+        pressed: !disabled && _pressed,
+        child: Material(
+          color: bg,
           borderRadius: radius,
-          child: Padding(
-            padding:
-                padding ??
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-            child: content,
+          child: InkWell(
+            onTap: onTap,
+            onHighlightChanged: _highlight,
+            borderRadius: radius,
+            child: Padding(
+              padding:
+                  padding ??
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+              child: content,
+            ),
           ),
         ),
       ),
