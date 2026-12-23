@@ -28,6 +28,10 @@ async function filesToInstall(precache) {
     Object.keys(files).some(path => path.startsWith('/canvaskit/') && loaded.includes(path)));
   return allHashes({shell: precache.shell, renderers: used.length ? used : renderers});
 }
+async function requireInstalled(paths) {
+  const stored = await Promise.all(paths.map(path => caches.match(path, {cacheName: CACHE})));
+  if (!stored.every(Boolean)) throw new Error('This release was removed while it was installing');
+}
 async function previousReleases() {
   const releases = [];
   for (const key of await caches.keys()) {
@@ -54,6 +58,7 @@ self.addEventListener('install', event => {
       if (await cache.match(path)) return;
       await cache.put(path, await findUnchanged(path, hash, releases) || await download(path, hash));
     }));
+    await requireInstalled([PRECACHE, ...Object.keys(files)]);
   })());
 });
 self.addEventListener('activate', event => {

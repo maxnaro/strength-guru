@@ -14,10 +14,12 @@ const sha256 = (body: string | Buffer) => createHash('sha256').update(body).dige
 async function startDeployment(upstream: string) {
   const replaced = new Map<string, string>();
   const failing = new Set<string>();
+  const held = new Map<string, Promise<void>>();
   let requested: string[] = [];
-  const server = createServer((incoming, outgoing) => {
+  const server = createServer(async (incoming, outgoing) => {
     const path = new URL(incoming.url!, upstream).pathname;
     requested.push(path);
+    await held.get(path);
     if (failing.has(path)) return outgoing.writeHead(503).end();
     const body = replaced.get(path);
     const headers: Record<string, any> = { ...incoming.headers, host: new URL(upstream).host };
@@ -45,8 +47,13 @@ async function startDeployment(upstream: string) {
     server.close(() => done());
     server.closeAllConnections();
   });
+  const hold = (path: string) => {
+    let release!: () => void;
+    held.set(path, new Promise(done => { release = done; }));
+    return () => { held.delete(path); release(); };
+  };
   return {
-    origin, replaced, failing, stop,
+    origin, replaced, failing, stop, hold,
     forgetRequests: () => { requested = []; },
     staticRequests: () => [...new Set(requested.filter(path => !path.startsWith('/api/')))].sort(),
     text: async (path: string) => replaced.get(path) ?? await (await fetch(upstream + path)).text(),
@@ -213,6 +220,29 @@ for (const [reason, engine, record] of [
     expect((await appCaches(page))[await releaseCache(deployment)]).toEqual([...allFiles(precache), '/precache.json'].sort());
   });
 }
+
+test('an install whose cache is removed by another update does not complete without it', async ({ page, deployment }) => {
+  await install(page, deployment);
+  await releaseUpdate(deployment, '/manifest.json');
+  expect(await checkForUpdate(page)).toBe('installed');
+  const appliedCache = await releaseCache(deployment);
+  const releaseFiles = (await appCaches(page))[appliedCache];
+
+  await releaseUpdate(deployment, '/version.json');
+  const newestCache = await releaseCache(deployment);
+  const finishDownload = deployment.hold('/version.json');
+  deployment.forgetRequests();
+  await page.evaluate(() => { void navigator.serviceWorker.getRegistration().then(registration => registration!.update()); });
+  await expect.poll(deployment.staticRequests).toContain('/version.json');
+  await applyUpdate(page);
+  await expect.poll(async () => Object.keys(await appCaches(page))).toEqual([appliedCache]);
+  finishDownload();
+
+  expect(await checkForUpdate(page)).toBe('installed');
+  expect((await appCaches(page))[newestCache]).toEqual(releaseFiles);
+  await applyUpdate(page);
+  await reopenOffline(page, deployment);
+});
 
 for (const [problem, breakFile] of [
   ['fails', (deployment: Deployment) => deployment.failing.add('/manifest.json')],
