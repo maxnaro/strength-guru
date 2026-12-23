@@ -397,6 +397,12 @@ class _SGDoneMarkState extends State<SGDoneMark>
   AnimationController? _controller;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _controller?.value = 1;
+  }
+
+  @override
   void didUpdateWidget(SGDoneMark oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.done == false &&

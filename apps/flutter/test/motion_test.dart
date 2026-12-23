@@ -366,6 +366,28 @@ void main() {
     expectPlain(tester, complete);
   });
 
+  testWidgets('reducing motion part-way finishes the done mark', (
+    tester,
+  ) async {
+    Widget mark(bool done, {bool reduced = false}) => framed(
+      SGDoneMark(done: done, size: 16, color: const Color(0xFFFFFFFF)),
+      reduced: reduced,
+    );
+    double scale() => tester
+        .widget<ScaleTransition>(find.byType(ScaleTransition))
+        .scale
+        .value;
+    await tester.pumpWidget(mark(false));
+    await tester.pumpWidget(mark(true));
+    await tester.pump();
+    await tester.pump(halfFill);
+    expect(scale(), inExclusiveRange(0, 1));
+    await tester.pumpWidget(mark(true, reduced: true));
+    expect(scale(), 1);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   Widget check(SGCue? cue, {bool reduced = false}) => framed(
     SGDrawnCheck(cue: cue, size: 14, color: const Color(0xFFFFFFFF)),
     reduced: reduced,
