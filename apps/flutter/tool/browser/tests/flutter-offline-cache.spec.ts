@@ -266,3 +266,28 @@ test('checks for an update when the app becomes visible, at most once an hour', 
   await page.waitForTimeout(1500);
   expect(workerRequests()).toEqual([]);
 });
+
+test('offers launch images for each iPhone screen in the active theme', async ({ page, request, baseURL }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const links = page.locator('link[rel="apple-touch-startup-image"]');
+  await expect(links).toHaveCount(13);
+  const images = () => links.evaluateAll(all => all.map(link => ({
+    media: (link as HTMLLinkElement).media, href: new URL((link as HTMLLinkElement).href).pathname,
+  })));
+  const checkSizes = async (theme: string) => {
+    for (const { media, href } of await images()) {
+      expect(href).toMatch(new RegExp(`^/splash/${theme}-`));
+      const [width, height, scale] = media.match(/\d+/g)!.map(Number);
+      const response = await request.get(new URL(href, baseURL).href);
+      expect(response.headers()['content-type']).toBe('image/png');
+      const png = await response.body();
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], media).toEqual([width * scale, height * scale]);
+    }
+  };
+  await checkSizes('dark');
+  await page.evaluate(() => (window as any).sgSetTheme('light'));
+  await checkSizes('light');
+  await page.evaluate(() => (window as any).sgSetTheme('auto'));
+  expect((await images())[0].href).toMatch(/^\/splash\/dark-/);
+});

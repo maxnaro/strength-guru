@@ -55,6 +55,15 @@
       const meta = document.getElementById('sg-theme-color');
       const media = matchMedia('(prefers-color-scheme: dark)');
       const root = document.documentElement;
+      const launchImages = [
+        [320, 568, 2], [375, 667, 2], [414, 736, 3], [375, 812, 3], [414, 896, 2], [414, 896, 3], [390, 844, 3],
+        [393, 852, 3], [402, 874, 3], [420, 912, 3], [428, 926, 3], [430, 932, 3], [440, 956, 3],
+      ].map(([width, height, scale]) => {
+        const link = document.createElement('link');
+        link.rel = 'apple-touch-startup-image';
+        link.media = `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${scale}) and (orientation: portrait)`;
+        return {link, size: `${width * scale}x${height * scale}`};
+      });
       let mode = 'auto';
       try { mode = localStorage.getItem('sg-theme') || 'auto'; } catch (_) {}
       const apply = () => {
@@ -71,12 +80,14 @@
         root.style.colorScheme = dark ? 'dark' : 'light';
         root.style.setProperty('--sg-bg', color);
         root.style.setProperty('--sg-text', savedColor('text', dark ? '#f2efe8' : '#1a1916'));
+        for (const {link, size} of launchImages) link.href = `splash/${dark ? 'dark' : 'light'}-${size}.png`;
       };
       window.sgSetTheme = selected => {
         mode = selected;
         apply();
       };
       apply();
+      document.head.append(...launchImages.map(({link}) => link));
       media.addEventListener?.('change', apply);
     })();
     window.addEventListener('flutter-first-frame', () => document.querySelector('#loading')?.remove());
