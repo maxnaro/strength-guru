@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db/database.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 
 class SetRowDone extends StatelessWidget {
@@ -10,6 +11,7 @@ class SetRowDone extends StatelessWidget {
   final bool perHand;
   final String? syncLabel;
   final VoidCallback? onTap;
+  final SGCue? checkCue;
 
   const SetRowDone({
     super.key,
@@ -19,6 +21,7 @@ class SetRowDone extends StatelessWidget {
     this.onTap,
     this.perHand = false,
     this.syncLabel,
+    this.checkCue,
   });
 
   @override
@@ -46,7 +49,7 @@ class SetRowDone extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
             child: Row(
               children: [
-                Icon(SGIcons.check, size: 14, color: p.accentText),
+                SGDrawnCheck(cue: checkCue, size: 14, color: p.accentText),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text.rich(

@@ -217,6 +217,92 @@ void main() {
     expect(scale(), 1);
   });
 
+  Widget check(SGCue? cue, {bool reduced = false}) => framed(
+    SGDrawnCheck(cue: cue, size: 14, color: const Color(0xFFFFFFFF)),
+    reduced: reduced,
+  );
+
+  double drawnWidth(WidgetTester tester) => tester
+      .widget<ClipRect>(find.byType(ClipRect))
+      .clipper!
+      .getClip(const Size.square(14))
+      .width;
+
+  testWidgets('a saved check draws from left to right and settles', (
+    tester,
+  ) async {
+    await tester.pumpWidget(check(SGCue()));
+    expect(drawnWidth(tester), 0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(drawnWidth(tester), inExclusiveRange(0, 14));
+    await tester.pumpAndSettle();
+    expect(drawnWidth(tester), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a check cue plays once, even when its row is built again', (
+    tester,
+  ) async {
+    final cue = SGCue();
+    await tester.pumpWidget(check(null));
+    await tester.pumpWidget(check(cue));
+    expect(drawnWidth(tester), 0);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(check(cue));
+    expect(drawnWidth(tester), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a check without motion shows whole and schedules no frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(check(null));
+    expect(drawnWidth(tester), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    final cue = SGCue();
+    await tester.pumpWidget(check(cue, reduced: true));
+    expect(drawnWidth(tester), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(check(cue));
+    expect(drawnWidth(tester), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('reducing motion mid-draw completes the check', (tester) async {
+    final cue = SGCue();
+    await tester.pumpWidget(check(cue));
+    await tester.pumpWidget(check(cue, reduced: true));
+    expect(drawnWidth(tester), 14);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a check is drawn the same way in right-to-left layouts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: Center(
+          child: SGDrawnCheck(
+            cue: SGCue(),
+            size: 14,
+            color: const Color(0xFFFFFFFF),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final clip = tester
+        .widget<ClipRect>(find.byType(ClipRect))
+        .clipper!
+        .getClip(const Size.square(14));
+    expect(clip.left, 0);
+    await tester.pumpAndSettle();
+  });
+
   Widget button({VoidCallback? onTap, bool reduced = false}) => MaterialApp(
     theme: buildTheme(Brightness.dark),
     builder: (context, child) => MediaQuery(

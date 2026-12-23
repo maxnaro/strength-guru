@@ -53,7 +53,13 @@ final _pendingSetResources = StreamProvider.autoDispose<Map<String, String>>((
   yield* sync.events.stream.asyncMap((_) => readQueue());
 });
 
-typedef _SavedSet = ({DayKey day, String slotId, int setIndex, SGCue cue});
+typedef _SavedSet = ({
+  DayKey day,
+  String slotId,
+  int setIndex,
+  SGCue cue,
+  SGCue check,
+});
 
 const _restDuration = Duration(minutes: 2);
 final _restDeadlinesProvider = Provider((_) => <DayKey, DateTime>{});
@@ -136,7 +142,13 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       HapticFeedback.lightImpact();
       _savedSet = nextSetIndex == null
           ? null
-          : (day: effective, slotId: slotId, setIndex: setIndex, cue: SGCue());
+          : (
+              day: effective,
+              slotId: slotId,
+              setIndex: setIndex,
+              cue: SGCue(),
+              check: SGCue(),
+            );
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
@@ -1584,6 +1596,9 @@ class _ExerciseCard extends ConsumerWidget {
                         child: SetRowDone(
                           setIndex: i,
                           entry: entry,
+                          checkCue: savedSet?.setIndex == i
+                              ? savedSet!.check
+                              : null,
                           syncLabel:
                               pending?['set:${entry.sessionId}:${entry.slotId}:$i'],
                           targetRir: _targetAt(target?.rir, i, 2),

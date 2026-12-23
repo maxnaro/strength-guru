@@ -417,4 +417,55 @@ void main() {
       await disposeLogger(tester);
     });
   }
+
+  testWidgets('saving a set draws the check on that row only', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await pumpLogger(tester, db, day);
+    double drawn(int set) {
+      final row = find.byWidgetPredicate(
+        (widget) => widget is SetRowDone && widget.setIndex == set - 1,
+      );
+      return tester
+          .widget<ClipRect>(
+            find.descendant(of: row, matching: find.byType(ClipRect)),
+          )
+          .clipper!
+          .getClip(const Size.square(14))
+          .width;
+    }
+
+    Future<void> logAndCatchDrawing(int set) async {
+      await tester.tap(find.bySemanticsLabel('Log set $set'));
+      for (
+        var i = 0;
+        i < 20 && find.byType(SetRowDone).evaluate().length < set;
+        i++
+      ) {
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
+    await tapVisible(tester, find.text('Add set'));
+    await logAndCatchDrawing(1);
+    expect(drawn(1), inExclusiveRange(0, 14));
+    await tester.pumpAndSettle();
+    expect(drawn(1), 14);
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 420)),
+    );
+    await logAndCatchDrawing(2);
+    expect(drawn(2), inExclusiveRange(0, 14));
+    expect(drawn(1), 14);
+    await tester.pumpAndSettle();
+    expect(drawn(2), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await disposeLogger(tester);
+  });
 }
