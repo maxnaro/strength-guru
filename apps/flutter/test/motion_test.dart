@@ -222,11 +222,12 @@ void main() {
     reduced: reduced,
   );
 
-  double drawnWidth(WidgetTester tester) => tester
+  Rect drawnClip(WidgetTester tester) => tester
       .widget<ClipRect>(find.byType(ClipRect))
       .clipper!
-      .getClip(const Size.square(14))
-      .width;
+      .getClip(const Size.square(14));
+
+  double drawnWidth(WidgetTester tester) => drawnClip(tester).width;
 
   testWidgets('a saved check draws from left to right and settles', (
     tester,
@@ -275,7 +276,8 @@ void main() {
     await tester.pumpWidget(check(cue));
     await tester.pumpWidget(check(cue, reduced: true));
     expect(drawnWidth(tester), 14);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('a check is drawn the same way in right-to-left layouts', (
@@ -295,11 +297,8 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    final clip = tester
-        .widget<ClipRect>(find.byType(ClipRect))
-        .clipper!
-        .getClip(const Size.square(14));
-    expect(clip.left, 0);
+    expect(drawnClip(tester).left, 0);
+    expect(drawnWidth(tester), inExclusiveRange(0, 14));
     await tester.pumpAndSettle();
   });
 
