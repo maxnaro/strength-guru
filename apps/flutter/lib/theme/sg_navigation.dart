@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/brand_mark.dart';
+import 'sg_tab_underline.dart';
 import 'tokens.dart';
 
 const _destinations = ['Workout', 'Plan', 'Progress', 'Profile'];
 
-class SGTabBar extends StatelessWidget {
+class SGTabBar extends StatefulWidget {
   const SGTabBar({
     super.key,
     required this.currentIndex,
@@ -14,6 +15,13 @@ class SGTabBar extends StatelessWidget {
 
   final int currentIndex;
   final ValueChanged<int> onTabChanged;
+
+  @override
+  State<SGTabBar> createState() => _SGTabBarState();
+}
+
+class _SGTabBarState extends State<SGTabBar> {
+  final _labels = [for (final _ in _destinations) GlobalKey()];
 
   @override
   Widget build(BuildContext context) {
@@ -31,17 +39,23 @@ class SGTabBar extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: p.border)),
               ),
-              child: Row(
-                children: [
-                  for (final (index, name) in _destinations.indexed)
-                    Expanded(
-                      child: _NavigationItem(
-                        name: name,
-                        selected: currentIndex == index,
-                        onTap: () => onTabChanged(index),
+              child: SGTabUnderline(
+                index: widget.currentIndex,
+                labels: _labels,
+                color: p.text,
+                child: Row(
+                  children: [
+                    for (final (index, name) in _destinations.indexed)
+                      Expanded(
+                        child: _NavigationItem(
+                          name: name,
+                          selected: widget.currentIndex == index,
+                          onTap: () => widget.onTabChanged(index),
+                          labelKey: _labels[index],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -129,12 +143,14 @@ class _NavigationItem extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.rail = false,
+    this.labelKey,
   });
 
   final String name;
   final bool selected;
   final VoidCallback onTap;
   final bool rail;
+  final Key? labelKey;
 
   @override
   Widget build(BuildContext context) {
@@ -172,23 +188,10 @@ class _NavigationItem extends StatelessWidget {
                   )
                 : Center(
                     heightFactor: 1,
-                    child: Stack(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                          child: FittedBox(fit: BoxFit.scaleDown, child: label),
-                        ),
-                        if (selected)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: 0,
-                            child: ColoredBox(
-                              color: p.text,
-                              child: const SizedBox(height: 3),
-                            ),
-                          ),
-                      ],
+                    child: Padding(
+                      key: labelKey,
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: label),
                     ),
                   ),
           ),
