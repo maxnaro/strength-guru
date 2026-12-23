@@ -11,6 +11,7 @@ import '../providers.dart';
 import '../services/llm_service.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/exercise_picker.dart';
 import '../widgets/import_week_edit_sheet.dart';
@@ -276,6 +277,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
 
     final revised = await showDialog<MesoImportData>(
       context: context,
+      animationStyle: SGMotion.overlay(context),
       barrierDismissible: false,
       builder: (_) => PlanRevisionDialog(
         original: original,

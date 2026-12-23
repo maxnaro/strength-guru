@@ -590,4 +590,93 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
   });
+
+  Future<BuildContext> overlayHost(
+    WidgetTester tester, {
+    bool reduced = false,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+          child: child!,
+        ),
+        home: const Scaffold(body: SizedBox.expand()),
+      ),
+    );
+    return tester.element(find.byType(Scaffold));
+  }
+
+  final overlays = <String, void Function(BuildContext context)>{
+    'sheet': (context) => showSGSheet<void>(
+      context,
+      child: const SizedBox(height: 200, child: Text('Overlay')),
+    ),
+    'dialog': (context) =>
+        showSGConfirmation(context, title: 'Overlay', confirmLabel: 'Delete'),
+  };
+
+  Animation<double> overlayProgress(WidgetTester tester) =>
+      ModalRoute.of(tester.element(find.text('Overlay')))!.animation!;
+
+  const margin = Duration(milliseconds: 10);
+
+  final closingTimes = {'sheet': SGMotion.scroll, 'dialog': SGMotion.panel};
+
+  for (final MapEntry(key: name, value: show) in overlays.entries) {
+    testWidgets('a $name opens and closes on the shared timing', (
+      tester,
+    ) async {
+      final context = await overlayHost(tester);
+      show(context);
+      await tester.pump();
+      final progress = overlayProgress(tester);
+      await tester.pump(SGMotion.panel - margin);
+      expect(progress.status, AnimationStatus.forward);
+      await tester.pump(margin * 2);
+      expect(progress.status, AnimationStatus.completed);
+      Navigator.of(context).pop();
+      await tester.pump();
+      await tester.pump(closingTimes[name]! - margin);
+      expect(progress.status, AnimationStatus.reverse);
+      await tester.pump(margin * 2);
+      expect(progress.status, AnimationStatus.dismissed);
+      await tester.pumpAndSettle();
+      expect(find.text('Overlay'), findsNothing);
+    });
+
+    testWidgets('reduced motion shows and hides a $name at once', (
+      tester,
+    ) async {
+      final context = await overlayHost(tester, reduced: true);
+      show(context);
+      await tester.pump();
+      expect(overlayProgress(tester).status, AnimationStatus.completed);
+      Navigator.of(context).pop();
+      await tester.pump();
+      expect(find.text('Overlay'), findsNothing);
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  }
+
+  testWidgets('a sheet dragged towards closed follows the finger', (
+    tester,
+  ) async {
+    final context = await overlayHost(tester);
+    overlays['sheet']!(context);
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Overlay')),
+    );
+    await gesture.moveBy(const Offset(0, kTouchSlop + 1));
+    await tester.pump();
+    final start = tester.getTopLeft(find.text('Overlay')).dy;
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Overlay')).dy, closeTo(start + 40, .5));
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
 }

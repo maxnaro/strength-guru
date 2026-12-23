@@ -24,6 +24,16 @@ abstract final class SGMotion {
 
   static Duration of(BuildContext context, Duration duration) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+
+  static AnimationStyle overlay(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : AnimationStyle(
+          duration: panel,
+          reverseDuration: scroll,
+          curve: curve,
+          reverseCurve: curve.flipped,
+        );
 }
 
 class SGPressScale extends StatelessWidget {
