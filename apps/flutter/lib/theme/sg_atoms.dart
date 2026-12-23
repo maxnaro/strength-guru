@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/system_text_field.dart';
 import '../widgets/workout_action.dart';
 import 'sg_motion.dart';
+import 'sg_rolling_number.dart';
 import 'tokens.dart';
 import 'groups.dart';
 
@@ -562,10 +563,10 @@ class _SGStepperState extends State<SGStepper> {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.center,
-                        child: Text(
-                          widget.value == null ? '—' : _format(value),
+                        child: SGRollingNumber(
+                          value: widget.value,
+                          text: widget.value == null ? '—' : _format(value),
                           style: SGText.display(22, color: p.text, ls: -0.2),
-                          maxLines: 1,
                         ),
                       ),
                     ),
