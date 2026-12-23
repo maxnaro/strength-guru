@@ -22,7 +22,7 @@ class SGTabUnderline extends StatefulWidget {
 
 class _SGTabUnderlineState extends State<SGTabUnderline>
     with SingleTickerProviderStateMixin {
-  final _canvas = GlobalKey();
+  final _surface = GlobalKey();
   late final _position = AnimationController(
     vsync: this,
     value: widget.index.toDouble(),
@@ -63,10 +63,10 @@ class _SGTabUnderlineState extends State<SGTabUnderline>
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
-      key: _canvas,
+      key: _surface,
       foregroundPainter: _UnderlinePainter(
         position: _position,
-        canvas: _canvas,
+        surface: _surface,
         labels: widget.labels,
         color: widget.color,
       ),
@@ -78,7 +78,7 @@ class _SGTabUnderlineState extends State<SGTabUnderline>
 class _UnderlinePainter extends CustomPainter {
   _UnderlinePainter({
     required this.position,
-    required this.canvas,
+    required this.surface,
     required this.labels,
     required this.color,
   }) : super(repaint: position);
@@ -86,7 +86,7 @@ class _UnderlinePainter extends CustomPainter {
   static const _thickness = 3.0;
 
   final Animation<double> position;
-  final GlobalKey canvas;
+  final GlobalKey surface;
   final List<GlobalKey> labels;
   final Color color;
 
@@ -108,7 +108,7 @@ class _UnderlinePainter extends CustomPainter {
     if (label is! RenderBox || !label.hasSize) return null;
     final origin = label.localToGlobal(
       Offset.zero,
-      ancestor: canvas.currentContext?.findRenderObject(),
+      ancestor: surface.currentContext?.findRenderObject(),
     );
     return origin & label.size;
   }

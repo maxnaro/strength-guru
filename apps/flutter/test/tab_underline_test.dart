@@ -58,7 +58,11 @@ void main() {
     return Rect.fromLTWH(rect.left, rect.top, rect.width, 3);
   }
 
-  PaintPattern paintsUnderline(Rect rect) => paints..rect(rect: rect);
+  PaintPattern paintsUnderline(Rect rect) => paints
+    ..rect(
+      rect: rect,
+      color: pal(find.byType(SGTabBar).evaluate().single).text,
+    );
 
   void usePhone(WidgetTester tester) {
     tester.view.physicalSize = const Size(393, 852);
@@ -105,9 +109,11 @@ void main() {
     usePhone(tester);
     await show(tester, 0, reduced: true);
     await show(tester, 3, reduced: true);
+    expect(tester.binding.transientCallbackCount, 0);
     expect(underline, paintsUnderline(under(tester, 3)));
     await tester.pumpAndSettle();
     await show(tester, 1, reduced: true);
+    expect(tester.binding.transientCallbackCount, 0);
     await tester.pump();
     expect(underline, paintsUnderline(under(tester, 1)));
   });
@@ -119,6 +125,7 @@ void main() {
     await tester.pump();
     await tester.pump(halfGlide);
     await show(tester, 3, reduced: true);
+    expect(tester.binding.transientCallbackCount, 0);
     expect(underline, paintsUnderline(under(tester, 3)));
   });
 
