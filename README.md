@@ -1,39 +1,104 @@
-# Strength Guru
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo.svg" width="220" alt="Strength Guru">
+  </picture>
+</p>
 
-Strength Guru is a private, self-hosted strength tracker for desktop and mobile. Plan training blocks, log sets at the gym, and use reps in reserve (RIR) to guide progression.
+<p align="center">
+  <strong>Plan the block. Log the set. Know what to lift next.</strong>
+</p>
 
-| Session with a logged set | Mesocycle calendar |
+<p align="center">
+  A strength tracker for lifters who train in blocks, running on your own server.<br>
+  It opens in the browser on your phone and desktop, and keeps logging when the gym has no signal.
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/self-hosting.md">Self-hosting guide</a> ·
+  <a href="docs/training-metrics.md">Training metrics</a> ·
+  <a href="docs/release-notes-1.0.0.md">1.0.0 release notes (draft)</a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="31%" alt="Workout screen with the target, a logged set, the rest timer and the next set ready to log"></a>
+  <a href="docs/screenshots/session-calendar.png"><img src="docs/screenshots/session-calendar.png" width="31%" alt="Nine-week block calendar with a check mark on Monday and deloads in weeks four and nine"></a>
+  <a href="docs/screenshots/progress.png"><img src="docs/screenshots/progress.png" width="31%" alt="Weekly volume screen comparing completed and planned sets for each muscle group"></a>
+</p>
+
+## At the gym
+
+<img align="right" src="docs/screenshots/workflow.gif" width="28%" alt="Opening a planned session from the calendar, logging a set, and returning to see the day checked off">
+
+Open today's session and the next set is waiting, with its target reps, its reps in reserve (RIR) and what you lifted last time. Adjust the numbers, tap **Log set**, and the rest timer starts.
+
+- **Works offline.** Sets save on your device and sync when you reconnect. Open the app online once first; offline access then lasts until your seven-day session expires.
+- **Type a set the way you'd say it.** Long-press **Log set** and enter `80 kg for 8 at 2 RIR`. You check the fields before anything is saved.
+- **Loads based on your own sets.** Suggestions use your recent sets and the planned reps and RIR. After a deload, they go back to the last set you did before it.
+- **Dips and pull-ups that add up.** Enter your body weight, if you like, and suggested loads account for it. Measurements stay on that device.
+- **Rack taken?** **Swap exercise** offers up to three alternatives.
+
+<br clear="right">
+
+## Plans that run for weeks
+
+Lay out a whole training block with targets for every set, week by week, and deloads where you want them. The calendar shows where you are; the timeline shows how each lift progresses.
+
+<a href="docs/screenshots/desktop-plan.png"><img src="docs/screenshots/desktop-plan.png" alt="Desktop plan view with the block calendar beside a timeline of sets, reps and RIR for each exercise"></a>
+
+There are several ways to begin:
+
+| Start from | What you get |
 | --- | --- |
-| <a href="docs/screenshots/workout-log.png"><img src="docs/screenshots/workout-log.png" width="260" alt="Session screen showing a logged set and the next set ready"></a> | <a href="docs/screenshots/session-calendar.png"><img src="docs/screenshots/session-calendar.png" width="260" alt="Mesocycle calendar with a check mark on the Monday session after logging a set"></a> |
+| **A starter plan** | 14 plans for two to five days a week, covering strength, size or both. One needs only dumbbells, another only a pull-up bar. |
+| **A blank block** | Your own days, exercises and targets. |
+| **A friend's plan** | An independent copy from a shared file. Shared plans leave out logged sets, weights and dates. |
+| **A description or CSV** | A draft from the optional AI, ready to review and revise before you accept it. |
 
-*Flutter web screenshots from an emulated iPhone 16.*
+Coming from **Hevy** or **Strong**? [Import your CSV export](docs/self-hosting.md#import-workout-history). You preview the matches first, and your old sets count toward records and suggestions.
 
-- Log sets offline and sync them when you reconnect.
-- Long-press **Log set** or **Save changes** to enter a single set like `80 kg for 8 at 2 RIR`. Review the fields before saving.
-- Plan multiweek blocks with per-set targets and deload weeks.
-- Start a new plan by describing it (optional AI inference on your own server), importing a CSV, or building it by hand.
-- Revisit logged sessions from the calendar and edit your program in **Plan**.
-- In **Profile → Appearance**, preview six palettes, switch between light, dark and system mode, or set a custom accent. The saved theme stays on this device.
+## Progress you can check
 
-## Coaching tools
+- **Weekly review** compares planned and logged sets, then suggests changes for next week. Accept, edit or dismiss each one.
+- **Fatigue and plateau signals** come from your logged performance. When your lifts keep falling, the review can propose a deload, which you preview first and can undo until you log a set in that week.
+- **Block reports** cover adherence, working sets, and estimated 1RM, load and reps for each exercise. Records compare lifts across every block.
+- **The formulas are public.** [Training metrics](docs/training-metrics.md) explains how sets are counted and what triggers each signal.
 
-- Open **Athlete profile** in Generate Program to save equipment, preferred and excluded exercises, movement limitations, and a session time limit. The profile stays on this device for your account. Generation and repair requests from this screen include those details.
-- Use **Revise with AI** while reviewing a generated or imported plan. Ask for changes, refine the proposal, and check the cumulative differences before accepting. The number of weeks and day slots stays fixed.
-- Open **Swap exercise** for up to three alternatives. The app infers movements and equipment from exercise names. Check each suggestion against your equipment and limitations.
-- Open **Validate training volume** from **Plan** to see the share of weekly muscle group checks within the selected range. Deloads and specialized blocks can lower this percentage.
-- Open **Progress** or choose **Weekly review** from a day’s menu in **Plan**. Compare planned and logged sets, then accept, edit, or dismiss suggestions for the next week. The browser needs a connection to save decisions. The optional AI explanation sends the summary, including flagged exercise names, to your configured inference service.
-- See [Training metrics](docs/training-metrics.md) for how sets, adherence, estimated 1RM and records are calculated.
+## Your server, your data
 
-## Workflow demo
+Training data lives in SQLite on your server, with a separate database for each account. The app has no analytics or error reporting service. You can back up and restore each account from the app.
 
-Pick a session from the calendar, log a set, and see the session marked as started.
+AI is optional, and planning, logging and progress all work without it. If you have a suitable NVIDIA GPU, a local model can draft programs, read CSVs, revise plans and explain your weekly review. Your prompts and training history stay on your server. When drafting a program, the server also searches Europe PMC for training research, using a preset query that contains none of your data.
 
-<img src="docs/screenshots/workflow.gif" width="260" alt="Workflow demo showing how to open a planned session, enter a weight, log a set, and see the check mark on the calendar">
+## Make it yours
+
+Choose from six palettes in light or dark, or set your own accent colour.
+
+<p align="center">
+  <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" width="29%" alt="Appearance settings with six palettes and a custom accent colour"></a>
+  <a href="docs/screenshots/kimbie.png"><img src="docs/screenshots/kimbie.png" width="29%" alt="Strength Guru in the dark Kimbie palette"></a>
+  <a href="docs/screenshots/kimbie-light.png"><img src="docs/screenshots/kimbie-light.png" width="29%" alt="Strength Guru in the light Kimbie palette"></a>
+</p>
 
 ## Quick start
 
-Set up an OpenID Connect client and configure Docker Compose using the self-hosting guide. Anyone authorized for the OpenID Connect client gets a private Strength Guru account on first sign-in.
+You need a Linux x86-64 server with Docker Compose, a private HTTPS address, and an OpenID Connect provider for sign-in.
 
-The guide also covers private HTTPS access, iPhone Home Screen installation, NVIDIA inference, and [importing Hevy or Strong history](docs/self-hosting.md#import-workout-history). [Self-hosting guide](docs/self-hosting.md)
+```sh
+git clone https://github.com/maxnaro/strength-guru.git
+cd strength-guru
+cp .env.example .env
+# Set APP_ORIGIN and the OIDC settings in .env, then:
+docker compose up --pull always -d
+```
 
-Upgrading? Read the [1.0.0 release notes](docs/release-notes-1.0.0.md) (draft).
+Point your HTTPS proxy at `http://127.0.0.1:8080` and sign in. Everyone you authorize at your provider gets a private account on first sign-in. On iPhone, use **Share → Add to Home Screen** in Safari.
+
+The [self-hosting guide](docs/self-hosting.md) covers the sign-in settings, proxy, backups and AI setup.
+
+## Project status
+
+Version 1.0.0 is in preparation. The web app is tested automatically in Chromium, Firefox and WebKit, but not yet verified on physical phones. See the [draft release notes](docs/release-notes-1.0.0.md) for new features, upgrade steps and known limitations.
+
+Strength Guru is free software under the [GNU GPL v3.0](LICENSE).
