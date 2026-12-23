@@ -160,4 +160,66 @@ void main() {
     await pumpEventQueue();
     expect(session.connection, same(stored));
   });
+
+  group('when a data request invalidates the pending connection', () {
+    late List<Completer<http.Response>> requests;
+    late AccountSession session;
+    late int notifications;
+
+    setUp(() async {
+      store('first');
+      requests = [];
+      session = AccountSession(
+        auth: ApiClient(
+          Uri.parse('http://strength.test'),
+          client: MockClient((_) {
+            requests.add(Completer());
+            return requests.last.future;
+          }),
+        ),
+        openBrowser: (_) => browser,
+        entry: Uri.parse('/'),
+      );
+      addTearDown(session.dispose);
+      notifications = 0;
+      session.addListener(() => notifications++);
+      await pumpEventQueue();
+    });
+
+    Future<void> answerRequest(int index, int status, Object body) {
+      requests[index].complete(http.Response(jsonEncode(body), status));
+      return pumpEventQueue();
+    }
+
+    test('opens the account of the server without a timer tick', () async {
+      session.connection!.invalidate();
+      expect(session.connection, isNull);
+      expect(session.checking, isTrue);
+      expect(notifications, isPositive);
+      await answerRequest(0, 200, account('second'));
+      await answerRequest(1, 200, account('second'));
+      expect(session.connection?.id, 'second');
+      expect(session.checking, isFalse);
+    });
+
+    test('ends at sign-in when the session is rejected', () async {
+      session.connection!.invalidate();
+      await answerRequest(0, 401, {'code': 'unauthorized'});
+      await answerRequest(1, 401, {'code': 'unauthorized'});
+      expect(session.connection, isNull);
+      expect(session.checking, isFalse);
+      expect(requests, hasLength(2));
+    });
+
+    test('retries once while data requests keep failing', () async {
+      session.connection!.invalidate();
+      await answerRequest(0, 200, account('first'));
+      await answerRequest(1, 200, account('first'));
+      session.connection!.invalidate();
+      await pumpEventQueue();
+      expect(session.connection, isNull);
+      expect(session.checking, isFalse);
+      expect(requests, hasLength(2));
+    });
+  });
 }

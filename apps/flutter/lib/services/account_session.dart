@@ -97,6 +97,7 @@ class AccountSession extends ChangeNotifier {
     };
     _stopConnectivity = watchConnectivity(() => unawaited(refresh()));
     _periodic = Timer.periodic(const Duration(seconds: 15), (_) {
+      _retried = false;
       if (!appHidden()) unawaited(refresh());
     });
     _logoutAccount = _browser.read(_logoutKey);
@@ -119,6 +120,7 @@ class AccountSession extends ChangeNotifier {
   bool _refreshing = false;
   bool _signingOut = false;
   bool _disposed = false;
+  bool _retried = false;
   String? _logoutAccount;
   AccountConnection? connection;
   bool checking = true;
@@ -207,7 +209,9 @@ class AccountSession extends ChangeNotifier {
       _closeAccount();
       late final AccountConnection next;
       next = AccountConnection._(session, () {
-        if (connection == next) _invalidate();
+        if (connection != next) return;
+        _invalidate();
+        _retryOnce();
       });
       connection = next;
     }
@@ -218,6 +222,14 @@ class AccountSession extends ChangeNotifier {
       _invalidate();
       unawaited(refresh());
     });
+  }
+
+  void _retryOnce() {
+    if (_retried || _disposed || logoutPending) return;
+    _retried = true;
+    checking = true;
+    notifyListeners();
+    unawaited(refresh());
   }
 
   void _closeAccount() {

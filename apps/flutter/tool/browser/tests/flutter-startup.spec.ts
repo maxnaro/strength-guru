@@ -43,11 +43,16 @@ test('returns to sign-in once the server reports a revoked session', async ({ pa
 });
 
 test('stops polling while hidden', async ({ page }) => {
+  await page.clock.install();
   await openWorkout(page);
   const setVisibility = (state: string) => page.evaluate(state => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
     document.dispatchEvent(new Event('visibilitychange'));
   }, state);
+  const polled = Promise.all([page.waitForRequest(sessionRequests), page.waitForRequest(syncRequests)]);
+  await page.clock.runFor(16_000);
+  await polled;
+
   await setVisibility('hidden');
   await page.waitForTimeout(2000);
   const requests: string[] = [];
@@ -55,7 +60,8 @@ test('stops polling while hidden', async ({ page }) => {
     if (request.url().includes('/api/')) requests.push(request.url());
   });
 
-  await page.waitForTimeout(32_000);
+  await page.clock.runFor(32_000);
+  await page.waitForTimeout(2000);
   expect(requests).toEqual([]);
 
   const resumed = page.waitForRequest(sessionRequests);
