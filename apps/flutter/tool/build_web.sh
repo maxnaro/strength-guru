@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+python3 -c 'import brotli'
 flutter pub get --enforce-lockfile
 python3 tool/verify_assets.py
 dart compile js -O4 web/drift_worker.dart -o web/drift_worker.dart.js

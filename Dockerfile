@@ -14,7 +14,7 @@ RUN dart pub get --enforce-lockfile \
  && dart build cli --target=bin/server.dart --output=build
 
 FROM ubuntu@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS flutter-sdk
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git python3 unzip xz-utils \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git python3 python3-brotli unzip xz-utils \
  && rm -rf /var/lib/apt/lists/*
 ARG FLUTTER_VERSION=3.50.4
 ARG FLUTTER_SHA256=42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
