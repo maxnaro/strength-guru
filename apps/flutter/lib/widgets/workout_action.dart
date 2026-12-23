@@ -28,6 +28,14 @@ class WorkoutAction extends StatefulWidget {
 class _WorkoutActionState extends State<WorkoutAction> {
   bool _pressed = false;
 
+  void _highlight(bool pressed) {
+    if (widget.onTap == null) {
+      _pressed = pressed;
+    } else {
+      setState(() => _pressed = pressed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
@@ -44,7 +52,7 @@ class _WorkoutActionState extends State<WorkoutAction> {
         child: InkWell(
           borderRadius: BorderRadius.circular(SGRadius.btn),
           onTap: widget.onTap,
-          onHighlightChanged: (down) => setState(() => _pressed = down),
+          onHighlightChanged: _highlight,
           child: SGPressScale(
             pressed: enabled && _pressed,
             child: Container(

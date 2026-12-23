@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/workout_action.dart';
 
 void main() {
   late BarFractions painted;
@@ -261,6 +262,33 @@ void main() {
     expect(buttonScale(tester), 1);
     await gesture.up();
     await tester.pumpWidget(button(onTap: () {}));
+    expect(buttonScale(tester), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a workout button disabled while held returns to full size', (
+    tester,
+  ) async {
+    Widget action(VoidCallback? onTap) => MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      home: Scaffold(
+        body: Center(
+          child: WorkoutAction(
+            label: 'Save',
+            color: const Color(0xFF000000),
+            onTap: onTap,
+            child: const Text('Save'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(action(() {}));
+    final gesture = await hold(tester);
+    await tester.pumpWidget(action(null));
+    expect(tester.takeException(), isNull);
+    expect(buttonScale(tester), 1);
+    await gesture.up();
+    await tester.pumpWidget(action(() {}));
     expect(buttonScale(tester), 1);
     await tester.pumpAndSettle();
   });
