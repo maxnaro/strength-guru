@@ -580,7 +580,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                                 ),
                                               Center(
                                                 child: SGDoneMark(
-                                                  key: ValueKey(widget.meso.id),
                                                   done: done,
                                                   size: 16,
                                                   color: markerColor,

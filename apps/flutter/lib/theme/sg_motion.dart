@@ -376,6 +376,40 @@ class _HighlightPainter extends CustomPainter {
       old.color != color || old.strength != strength;
 }
 
+mixin _DoneTrigger<T extends StatefulWidget>
+    on State<T>, SingleTickerProviderStateMixin<T> {
+  AnimationController? _controller;
+
+  bool? doneOf(T widget);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _settle();
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (doneOf(widget) != true || MediaQuery.disableAnimationsOf(context)) {
+      _settle();
+    } else if (doneOf(oldWidget) == false) {
+      (_controller ??= AnimationController(
+        vsync: this,
+        duration: SGMotion.disclosure,
+      )).forward(from: 0);
+    }
+  }
+
+  void _settle() => _controller?.value = 1;
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+}
+
 class SGDoneMark extends StatefulWidget {
   const SGDoneMark({
     super.key,
@@ -393,33 +427,9 @@ class SGDoneMark extends StatefulWidget {
 }
 
 class _SGDoneMarkState extends State<SGDoneMark>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-
+    with SingleTickerProviderStateMixin, _DoneTrigger<SGDoneMark> {
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) _controller?.value = 1;
-  }
-
-  @override
-  void didUpdateWidget(SGDoneMark oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.done == false &&
-        widget.done == true &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      (_controller ??= AnimationController(
-        vsync: this,
-        duration: SGMotion.disclosure,
-      )).forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
+  bool? doneOf(SGDoneMark widget) => widget.done;
 
   @override
   Widget build(BuildContext context) => widget.done == true
@@ -453,35 +463,9 @@ class SGDoneFill extends StatefulWidget {
 }
 
 class _SGDoneFillState extends State<SGDoneFill>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-
+    with SingleTickerProviderStateMixin, _DoneTrigger<SGDoneFill> {
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) _settle();
-  }
-
-  @override
-  void didUpdateWidget(SGDoneFill oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.done != true || MediaQuery.disableAnimationsOf(context)) {
-      _settle();
-    } else if (oldWidget.done == false) {
-      (_controller ??= AnimationController(
-        vsync: this,
-        duration: SGMotion.disclosure,
-      )).forward(from: 0);
-    }
-  }
-
-  void _settle() => _controller?.value = 1;
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
+  bool? doneOf(SGDoneFill widget) => widget.done;
 
   @override
   Widget build(BuildContext context) {

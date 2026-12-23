@@ -357,11 +357,23 @@ void main() {
   });
 
   testWidgets('reducing motion part-way fills at once', (tester) async {
-    await tester.pumpWidget(cell(false));
-    await tester.pumpWidget(cell(true));
+    Widget sized(Widget child, {bool reduced = false}) => framed(
+      SizedBox.fromSize(size: cellSize, child: child),
+      reduced: reduced,
+    );
+    SGDoneFill filling(bool done) => SGDoneFill(
+      done: done,
+      pending: pending,
+      complete: complete,
+      border: border,
+      child: const SizedBox.expand(),
+    );
+    final logged = filling(true);
+    await tester.pumpWidget(sized(filling(false)));
+    await tester.pumpWidget(sized(logged));
     await tester.pump();
     await tester.pump(halfFill);
-    await tester.pumpWidget(cell(true, reduced: true));
+    await tester.pumpWidget(sized(logged, reduced: true));
     await tester.pump();
     expectPlain(tester, complete);
   });
@@ -385,6 +397,28 @@ void main() {
     await tester.pumpWidget(mark(true, reduced: true));
     expect(scale(), 1);
     await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a done mark unlogged part-way stops at once', (tester) async {
+    Widget mark(bool? done) => framed(
+      SGDoneMark(done: done, size: 16, color: const Color(0xFFFFFFFF)),
+    );
+    double scale() => tester
+        .widget<ScaleTransition>(find.byType(ScaleTransition))
+        .scale
+        .value;
+    for (final unlogged in [false, null]) {
+      await tester.pumpWidget(mark(false));
+      await tester.pumpWidget(mark(true));
+      await tester.pump();
+      await tester.pump(halfFill);
+      await tester.pumpWidget(mark(unlogged));
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+    await tester.pumpWidget(mark(true));
+    expect(scale(), 1);
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
