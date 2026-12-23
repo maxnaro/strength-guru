@@ -105,6 +105,8 @@ function canonical(value: any): any {
     );
   return value;
 }
+const sameValue = (a: unknown, b: unknown) =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
 function resource(type: string, p: Row, tables: Tables): string {
@@ -282,6 +284,10 @@ function applyPage(r: Replica, page: Row) {
     r.tables[table] = r.tables[table].filter(() => true);
   r.epoch = page.epoch;
   r.cursor = page.cursor;
+}
+function sameSnapshot(a: Replica, b: Replica) {
+  return a.tableGeneration === b.tableGeneration && a.epoch === b.epoch &&
+    a.cursor === b.cursor && sameValue(a.revisions, b.revisions);
 }
 class ApiError extends Error {
   constructor(
@@ -538,7 +544,7 @@ export class Training {
       this.assertActive();
       void navigator.storage?.persist?.().catch(() => false);
       this.onOnline();
-      this.timer = setInterval(this.onOnline, 15000);
+      this.timer = setInterval(this.onVisible, 15000);
       window.addEventListener("online", this.onOnline);
       document.addEventListener("visibilitychange", this.onVisible);
     })().catch((e) => {
@@ -586,6 +592,7 @@ export class Training {
   private async pullAndCommit(): Promise<void> {
     const staged = await this.read();
     const originalEpoch = staged.epoch;
+    const originalTables = staged.tables;
     // Fetch every page into a private view, then publish it in one commit.
     await this.pull(staged);
     await this.lock(async () => {
@@ -601,19 +608,25 @@ export class Training {
           409,
         );
       }
+      const restored = !!latest.restorePending &&
+        staged.epoch !== latest.restorePending;
+      if (!restored && staged.tables === originalTables &&
+          sameSnapshot(latest, staged))
+        return;
       latest.tables = staged.tables;
       latest.revisions = staged.revisions;
       latest.epoch = staged.epoch;
       latest.cursor = staged.cursor;
-      if (latest.restorePending && staged.epoch !== latest.restorePending)
-        delete latest.restorePending;
+      if (restored) delete latest.restorePending;
       await this.changed(latest);
     });
   }
   private async finalizeAccepted(): Promise<void> {
     await this.lock(async () => {
       const r = await this.read();
-      for (const q of r.outbox.filter((x) => x.state === "accepted")) {
+      const accepted = r.outbox.filter((x) => x.state === "accepted");
+      if (!accepted.length) return;
+      for (const q of accepted) {
         const response = q.response;
         if (!response)
           throw new Error("Missing acknowledgement for pending change.");

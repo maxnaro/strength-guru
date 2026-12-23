@@ -78,8 +78,15 @@ class AccountConnection {
 }
 
 class AccountSession extends ChangeNotifier {
-  AccountSession() : _entry = workoutLocation() {
-    _browser = AccountBrowser(_crossTabChange);
+  AccountSession({
+    ApiClient? auth,
+    AccountBrowser Function(void Function({String? signedOut}) changed)
+        openBrowser =
+        AccountBrowser.new,
+    Uri? entry,
+  }) : _auth = auth ?? ApiClient(apiOrigin),
+       _entry = entry ?? workoutLocation() {
+    _browser = openBrowser(_crossTabChange);
     error = switch (_entry.queryParameters['authError']) {
       'invitation_required' =>
         'An invitation is required to create an account.',
@@ -89,20 +96,21 @@ class AccountSession extends ChangeNotifier {
       null => null,
     };
     _stopConnectivity = watchConnectivity(() => unawaited(refresh()));
-    _periodic = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => unawaited(refresh()),
-    );
+    _periodic = Timer.periodic(const Duration(seconds: 15), (_) {
+      _retried = false;
+      if (!appHidden()) unawaited(refresh());
+    });
     _logoutAccount = _browser.read(_logoutKey);
     if (_logoutAccount != null) {
       checking = false;
       unawaited(signOut());
     } else {
+      _openStoredSession();
       unawaited(refresh());
     }
   }
 
-  final _auth = ApiClient(apiOrigin);
+  final ApiClient _auth;
   final Uri _entry;
   late final AccountBrowser _browser;
   late final void Function() _stopConnectivity;
@@ -112,6 +120,7 @@ class AccountSession extends ChangeNotifier {
   bool _refreshing = false;
   bool _signingOut = false;
   bool _disposed = false;
+  bool _retried = false;
   String? _logoutAccount;
   AccountConnection? connection;
   bool checking = true;
@@ -130,6 +139,14 @@ class AccountSession extends ChangeNotifier {
   }
 
   void openTraining() => _browser.navigate('/');
+
+  void _openStoredSession() {
+    if (isInvitation || error != null) return;
+    final stored = _VerifiedSession.decode(_browser.read(_sessionKey));
+    if (stored == null || !stored.valid) return;
+    _useSession(stored);
+    checking = false;
+  }
 
   Future<void> refresh() async {
     if (_disposed || _refreshing || _signingOut || logoutPending) return;
@@ -192,7 +209,9 @@ class AccountSession extends ChangeNotifier {
       _closeAccount();
       late final AccountConnection next;
       next = AccountConnection._(session, () {
-        if (connection == next) _invalidate();
+        if (connection != next) return;
+        _invalidate();
+        _retryOnce();
       });
       connection = next;
     }
@@ -203,6 +222,14 @@ class AccountSession extends ChangeNotifier {
       _invalidate();
       unawaited(refresh());
     });
+  }
+
+  void _retryOnce() {
+    if (_retried || _disposed || logoutPending) return;
+    _retried = true;
+    checking = true;
+    notifyListeners();
+    unawaited(refresh());
   }
 
   void _closeAccount() {
