@@ -55,6 +55,15 @@
       const meta = document.getElementById('sg-theme-color');
       const media = matchMedia('(prefers-color-scheme: dark)');
       const root = document.documentElement;
+      const launchImages = [
+        [320, 568, 2], [375, 667, 2], [414, 736, 3], [375, 812, 3], [414, 896, 2], [414, 896, 3], [390, 844, 3],
+        [393, 852, 3], [402, 874, 3], [420, 912, 3], [428, 926, 3], [430, 932, 3], [440, 956, 3],
+      ].map(([width, height, scale]) => {
+        const link = document.createElement('link');
+        link.rel = 'apple-touch-startup-image';
+        link.media = `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${scale}) and (orientation: portrait)`;
+        return {link, size: `${width * scale}x${height * scale}`};
+      });
       let mode = 'auto';
       try { mode = localStorage.getItem('sg-theme') || 'auto'; } catch (_) {}
       const apply = () => {
@@ -71,12 +80,14 @@
         root.style.colorScheme = dark ? 'dark' : 'light';
         root.style.setProperty('--sg-bg', color);
         root.style.setProperty('--sg-text', savedColor('text', dark ? '#f2efe8' : '#1a1916'));
+        for (const {link, size} of launchImages) link.href = `splash/${dark ? 'dark' : 'light'}-${size}.png`;
       };
       window.sgSetTheme = selected => {
         mode = selected;
         apply();
       };
       apply();
+      document.head.append(...launchImages.map(({link}) => link));
       media.addEventListener?.('change', apply);
     })();
     window.addEventListener('flutter-first-frame', () => document.querySelector('#loading')?.remove());
@@ -88,9 +99,31 @@
       const scope = document.baseURI;
       const register = () => navigator.serviceWorker
         .register(new URL('sw.js', scope), {scope, type: 'module'}).catch(console.error);
-      if (navigator.serviceWorker.controller?.scriptURL === new URL('sw.js', scope).href) register();
+      // The worker reads this list to precache only the renderer this browser uses.
+      const recordLoadedFiles = async () => {
+        const paths = performance.getEntriesByType('resource').map(entry => new URL(entry.name))
+          .filter(url => url.origin === location.origin).map(url => url.pathname);
+        const cache = await caches.open('sg-flutter-loaded');
+        const engine = window._flutter?.buildConfig?.engineRevision;
+        await cache.put('/loaded.json', new Response(JSON.stringify({engine, paths: [...new Set(paths)]})));
+      };
+      if (navigator.serviceWorker.controller?.scriptURL === new URL('sw.js', scope).href) {
+        register();
+        window.addEventListener('flutter-first-frame', () => recordLoadedFiles().catch(console.error), {once: true});
+      }
       // Let the initial replica download finish before precaching the offline app.
-      else window.addEventListener('sg-replica-ready', register, {once: true});
+      else window.addEventListener('sg-replica-ready',
+        () => recordLoadedFiles().catch(console.error).then(register), {once: true});
+      let updateCheckedAt = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || Date.now() - updateCheckedAt < 3_600_000) return;
+        const previousCheck = updateCheckedAt;
+        updateCheckedAt = Date.now();
+        navigator.serviceWorker.getRegistration(scope).then(reg => reg?.update()).catch(error => {
+          updateCheckedAt = previousCheck;
+          console.error(error);
+        });
+      });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (window.sgApplyUpdate) location.reload();
       });

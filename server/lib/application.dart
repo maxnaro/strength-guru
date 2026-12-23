@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:shelf_static/shelf_static.dart';
@@ -40,29 +42,103 @@ Future<Map<String, dynamic>> readJson(Request request) async =>
       jsonDecode(utf8.decode(await readBytes(request))) as Map,
     );
 
-const _compressedAssetMime = {
-  'js': 'text/javascript',
-  'mjs': 'text/javascript',
-  'wasm': 'application/wasm',
-  'ttf': 'font/ttf',
-  'otf': 'font/otf',
+const _compressibleExtensions = {
+  '.js',
+  '.mjs',
+  '.wasm',
+  '.ttf',
+  '.otf',
+  '.json',
+  '.html',
+  '.svg',
+  '.css',
+  '.frag',
 };
 
-bool _acceptsGzip(String? header) {
-  double? gzip;
+const _sidecarSuffixes = {'br': '.br', 'gzip': '.gz'};
+
+bool _isCompressible(String path) =>
+    _compressibleExtensions.contains(p.url.extension(path)) ||
+    p.url.basename(path) == 'NOTICES';
+
+bool _acceptsEncoding(String? header, String encoding) {
+  double? named;
   double? wildcard;
-  for (final encoding in (header ?? '').toLowerCase().split(',')) {
-    final parts = encoding.trim().split(';');
+  for (final offered in (header ?? '').toLowerCase().split(',')) {
+    final parts = offered.trim().split(';');
     final name = parts.first.trim();
     final quality = parts
         .skip(1)
         .map((part) => part.trim())
         .firstWhere((part) => part.startsWith('q='), orElse: () => 'q=1');
     final value = double.tryParse(quality.substring(2)) ?? 0;
-    if (name == 'gzip') gzip = value;
+    if (name == encoding) named = value;
     if (name == '*') wildcard = value;
   }
-  return (gzip ?? wildcard ?? 0) > 0;
+  return (named ?? wildcard ?? 0) > 0;
+}
+
+Request _withPath(Request request, List<String> segments) => Request(
+  request.method,
+  request.requestedUri.replace(pathSegments: segments),
+  headers: request.headersAll,
+);
+
+Handler _appFiles(String root) {
+  final digests = <(String, int, DateTime), String>{};
+  Future<String> contentETag(File file, FileStat stat) async =>
+      digests[(file.path, stat.size, stat.modified)] ??=
+          '"${await sha256.bind(file.openRead()).first}"';
+  final files = createStaticHandler(
+    root,
+    defaultDocument: 'index.html',
+    generateETag: contentETag,
+  );
+  final hasCompressedAssets = File('$root/precache.json').existsSync();
+
+  Future<Response?> compressed(Request request) async {
+    final original = await files(Request('HEAD', request.requestedUri));
+    if (original.statusCode != 200) return null;
+    final accepted = request.headers['accept-encoding'];
+    for (final MapEntry(key: encoding, value: suffix)
+        in _sidecarSuffixes.entries) {
+      if (!_acceptsEncoding(accepted, encoding)) continue;
+      final segments = [...request.url.pathSegments];
+      segments.last += suffix;
+      final sidecar = await files(_withPath(request, segments));
+      if (sidecar.statusCode == 200 || sidecar.statusCode == 304) {
+        return sidecar.change(
+          headers: {
+            'content-encoding': encoding,
+            'content-type': original.headers['content-type'],
+          },
+        );
+      }
+    }
+    return null;
+  }
+
+  Future<Response> asset(Request request) async {
+    if (!hasCompressedAssets || !_isCompressible(request.url.path)) {
+      return files(request);
+    }
+    final encoded = request.headers.containsKey('range')
+        ? null
+        : await compressed(request);
+    final response = encoded ?? await files(request);
+    return response.change(headers: {'vary': 'Accept-Encoding'});
+  }
+
+  Future<Response> shell(Request request) =>
+      asset(_withPath(request, ['index.html']));
+
+  return (request) async {
+    final path = request.url.path;
+    if (path.isEmpty) return shell(request);
+    final response = await asset(request);
+    if (response.statusCode != 404 || path.contains('.')) return response;
+    return shell(request);
+  };
 }
 
 Handler accountApplication({
@@ -91,7 +167,8 @@ Handler accountApplication({
     );
     final json = jsonEncode(result);
     final compressible = json.length >= 32 * 1024;
-    final compress = compressible && _acceptsGzip(r.headers['accept-encoding']);
+    final compress =
+        compressible && _acceptsEncoding(r.headers['accept-encoding'], 'gzip');
     return Response.ok(
       compress ? GZipCodec(level: 3).encode(utf8.encode(json)) : json,
       headers: {
@@ -214,50 +291,7 @@ Handler accountApplication({
       },
     );
   });
-  Handler appFiles(String root) {
-    final files = createStaticHandler(root, defaultDocument: 'index.html');
-    final hasCompressedAssets = File('$root/precache.json').existsSync();
-    return (request) async {
-      final path = request.url.path;
-      final mime = hasCompressedAssets
-          ? _compressedAssetMime[path.split('.').last]
-          : null;
-      const vary = {'vary': 'Accept-Encoding'};
-      if (mime != null &&
-          !request.headers.containsKey('range') &&
-          _acceptsGzip(request.headers['accept-encoding'])) {
-        final segments = [...request.url.pathSegments];
-        segments.last += '.gz';
-        final sidecar = await files(
-          Request(
-            request.method,
-            request.requestedUri.replace(pathSegments: segments),
-            headers: request.headersAll,
-          ),
-        );
-        if (sidecar.statusCode == 200 || sidecar.statusCode == 304) {
-          return sidecar.change(
-            headers: {
-              ...vary,
-              'content-encoding': 'gzip',
-              'content-type': mime,
-            },
-          );
-        }
-      }
-      final plain = await files(request);
-      final response = mime == null ? plain : plain.change(headers: vary);
-      if (response.statusCode != 404 || path.contains('.')) {
-        return response;
-      }
-      return Response.ok(
-        await File('$root/index.html').readAsBytes(),
-        headers: {'content-type': 'text/html'},
-      );
-    };
-  }
-
-  final rootFiles = appFiles(webRoot);
+  final rootFiles = _appFiles(webRoot);
   return (Request request) async {
     try {
       if (!['GET', 'HEAD'].contains(request.method)) {
