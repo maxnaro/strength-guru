@@ -3,7 +3,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
 import { test as signedIn } from './fixtures';
-import { enableFlutterSemantics } from './helpers';
+import { enableFlutterSemantics, reseed } from './helpers';
 
 type Files = Record<string, string>;
 type Precache = { engine: string; shell: Files; renderers: Record<string, Files> };
@@ -69,6 +69,8 @@ const test = signedIn.extend<{ deployment: Deployment }>({
     await deployment.stop().catch(() => {});
   },
 });
+
+test.beforeEach(async ({ request, baseURL }) => reseed(request, baseURL!));
 
 async function releaseUpdate(deployment: Deployment, changedPath: string, engine?: string) {
   const oldPrecache = await deployment.text('/precache.json');
