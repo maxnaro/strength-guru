@@ -192,6 +192,47 @@ void main() {
     await disposePlan(tester);
   });
 
+  Object? tickerOf(State state) => state
+      .toDiagnosticsNode()
+      .getProperties()
+      .singleWhere((property) => property.name == 'ticker')
+      .value;
+
+  testWidgets('an idle calendar grid is one layer with no controllers', (
+    tester,
+  ) async {
+    await showSeededPlan(tester, const Size(393, 850));
+    final fills = find.byType(SGDoneFill);
+    final marks = find.byType(SGDoneMark);
+    expect(fills, findsNWidgets(14));
+    for (final state in [
+      ...tester.stateList(fills),
+      ...tester.stateList(marks),
+    ]) {
+      expect(tickerOf(state), isNull);
+    }
+
+    RenderObject layerOf(Element element) {
+      var node = element.renderObject!;
+      while (!node.isRepaintBoundary) {
+        node = node.parent!;
+      }
+      return node;
+    }
+
+    final layers = fills.evaluate().map(layerOf).toSet();
+    expect(layers, hasLength(1));
+    expect(
+      layers.single,
+      isNot(layerOf(tester.element(find.text('Calendar')))),
+    );
+    expect(
+      layers.single,
+      isNot(layerOf(tester.element(find.text('D  Deload')))),
+    );
+    await disposePlan(tester);
+  });
+
   testWidgets('timeline marks logged exercises and names deload weeks', (
     tester,
   ) async {

@@ -611,7 +611,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(builder: grid),
+        RepaintBoundary(child: LayoutBuilder(builder: grid)),
         Padding(
           padding: _MesoScreenState._screenInsets,
           child: Column(

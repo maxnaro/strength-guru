@@ -315,20 +315,14 @@ void main() {
     expectPlain(tester, complete);
   });
 
-  testWidgets('a filling cell repaints without layout or its surroundings', (
-    tester,
-  ) async {
+  testWidgets('a filling cell repaints without layout', (tester) async {
     await tester.pumpWidget(cell(false));
     await tester.pumpWidget(cell(true));
     await tester.pump();
-    final surroundings = tester.renderObject(
-      find.ancestor(of: fill, matching: find.byType(RepaintBoundary)).first,
-    );
     await tester.pump(halfFill, EnginePhase.layout);
     final surface = tester.renderObject(fillSurface());
     expect(surface.debugNeedsPaint, isTrue);
     expect(surface.debugNeedsLayout, isFalse);
-    expect(surroundings.debugNeedsPaint, isFalse);
     await tester.pumpAndSettle();
   });
 

@@ -481,25 +481,23 @@ class _SGDoneFillState extends State<SGDoneFill>
   Widget build(BuildContext context) {
     final progress = _controller ?? kAlwaysCompleteAnimation;
     final resting = widget.done == true ? widget.complete : widget.pending;
-    return RepaintBoundary(
-      child: CustomPaint(
-        painter: _GrowingFillPainter(
-          progress: progress,
-          pending: widget.pending,
-          complete: widget.complete,
-        ),
-        child: AnimatedBuilder(
-          animation: progress,
-          builder: (context, child) => Container(
-            decoration: BoxDecoration(
-              color: progress.isCompleted ? resting : null,
-              borderRadius: BorderRadius.circular(SGRadius.btn),
-              border: widget.border,
-            ),
-            child: child,
+    return CustomPaint(
+      painter: _GrowingFillPainter(
+        progress: progress,
+        pending: widget.pending,
+        complete: widget.complete,
+      ),
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, child) => Container(
+          decoration: BoxDecoration(
+            color: progress.isCompleted ? resting : null,
+            borderRadius: BorderRadius.circular(SGRadius.btn),
+            border: widget.border,
           ),
-          child: widget.child,
+          child: child,
         ),
+        child: widget.child,
       ),
     );
   }
