@@ -25,6 +25,25 @@ abstract final class SGMotion {
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 }
 
+class SGPressScale extends StatelessWidget {
+  const SGPressScale({super.key, required this.pressed, required this.child});
+
+  static const _pressedScale = .96;
+
+  final bool pressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: pressed && !MediaQuery.disableAnimationsOf(context)
+        ? _pressedScale
+        : 1,
+    duration: SGMotion.of(context, pressed ? SGMotion.press : SGMotion.release),
+    curve: SGMotion.curve,
+    child: child,
+  );
+}
+
 class SGPageTransitionsBuilder extends PageTransitionsBuilder {
   const SGPageTransitionsBuilder();
 

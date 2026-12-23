@@ -5,9 +5,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/generate_program_screen.dart';
+import 'package:strength_guru/services/browser_sync.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
+import 'package:strength_guru/theme/sg_rolling_number.dart';
+
+class _SlowDrafts extends Fake implements BrowserSync {
+  static const delay = Duration(milliseconds: 100);
+
+  @override
+  String generationDraftKey() => 'draft';
+
+  @override
+  Future<dynamic> readDraft(String key) => Future.delayed(
+    delay,
+    () => <String, dynamic>{'numWeeks': 8, 'trainingDays': 6},
+  );
+}
 
 void main() {
+  testWidgets('a restored draft appears without rolling', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          syncClientProvider.overrideWithValue(_SlowDrafts()),
+        ],
+        child: const MaterialApp(home: GenerateProgramScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(_SlowDrafts.delay);
+    final numbers = find.byType(SGRollingNumber, skipOffstage: false);
+    final texts = find.descendant(
+      of: numbers,
+      matching: find.byType(Text, skipOffstage: false),
+      skipOffstage: false,
+    );
+    expect(tester.widgetList<Text>(texts).map((text) => text.data), ['6', '8']);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('updates the schedule and focuses an empty description', (
     tester,
   ) async {

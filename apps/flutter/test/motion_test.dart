@@ -1,7 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/workout_action.dart';
 
 void main() {
   late BarFractions painted;
@@ -212,5 +215,89 @@ void main() {
     await tester.pumpWidget(mark(false, reduced: true));
     await tester.pumpWidget(mark(true, reduced: true));
     expect(scale(), 1);
+  });
+
+  Widget button({VoidCallback? onTap, bool reduced = false}) => MaterialApp(
+    theme: buildTheme(Brightness.dark),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+      child: child!,
+    ),
+    home: Scaffold(
+      body: Center(
+        child: SGButton.solid(label: 'Save', onTap: onTap),
+      ),
+    ),
+  );
+
+  double buttonScale(WidgetTester tester) =>
+      tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale;
+
+  Future<TestGesture> hold(WidgetTester tester) async {
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Save')),
+    );
+    await tester.pump(kPressTimeout);
+    await tester.pump(const Duration(milliseconds: 100));
+    return gesture;
+  }
+
+  testWidgets('a shared button shrinks while held and returns', (tester) async {
+    await tester.pumpWidget(button(onTap: () {}));
+    final gesture = await hold(tester);
+    expect(buttonScale(tester), .96);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(buttonScale(tester), 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a button disabled while held returns to full size', (
+    tester,
+  ) async {
+    await tester.pumpWidget(button(onTap: () {}));
+    final gesture = await hold(tester);
+    await tester.pumpWidget(button());
+    expect(tester.takeException(), isNull);
+    expect(buttonScale(tester), 1);
+    await gesture.up();
+    await tester.pumpWidget(button(onTap: () {}));
+    expect(buttonScale(tester), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a workout button disabled while held returns to full size', (
+    tester,
+  ) async {
+    Widget action(VoidCallback? onTap) => MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      home: Scaffold(
+        body: Center(
+          child: WorkoutAction(
+            label: 'Save',
+            color: const Color(0xFF000000),
+            onTap: onTap,
+            child: const Text('Save'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(action(() {}));
+    final gesture = await hold(tester);
+    await tester.pumpWidget(action(null));
+    expect(tester.takeException(), isNull);
+    expect(buttonScale(tester), 1);
+    await gesture.up();
+    await tester.pumpWidget(action(() {}));
+    expect(buttonScale(tester), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reduced motion keeps a held button still', (tester) async {
+    await tester.pumpWidget(button(onTap: () {}, reduced: true));
+    final gesture = await hold(tester);
+    expect(buttonScale(tester), 1);
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 }

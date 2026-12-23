@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/system_text_field.dart';
 import '../widgets/workout_action.dart';
 import 'sg_motion.dart';
+import 'sg_rolling_number.dart';
 import 'tokens.dart';
 import 'groups.dart';
 
@@ -39,7 +40,7 @@ class SGChip extends StatelessWidget {
 
 enum ButtonVariant { solid, soft, ghost }
 
-class SGButton extends StatelessWidget {
+class SGButton extends StatefulWidget {
   final String label;
   final Widget? leadingIcon;
   final Widget? trailingIcon;
@@ -95,7 +96,32 @@ class SGButton extends StatelessWidget {
   }) : variant = ButtonVariant.ghost;
 
   @override
+  State<SGButton> createState() => _SGButtonState();
+}
+
+class _SGButtonState extends State<SGButton> {
+  bool _pressed = false;
+
+  void _highlight(bool pressed) {
+    if (widget.onTap == null) {
+      _pressed = pressed;
+    } else {
+      setState(() => _pressed = pressed);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final SGButton(
+      :label,
+      :leadingIcon,
+      :trailingIcon,
+      :variant,
+      :color,
+      :onTap,
+      :fullWidth,
+      :padding,
+    ) = widget;
     final p = pal(context);
     final baseColor = color ?? p.text;
 
@@ -127,7 +153,7 @@ class SGButton extends StatelessWidget {
       mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (leadingIcon != null) ...[leadingIcon!, const SizedBox(width: 6)],
+        if (leadingIcon != null) ...[leadingIcon, const SizedBox(width: 6)],
         Flexible(
           child: Text(
             label,
@@ -135,7 +161,7 @@ class SGButton extends StatelessWidget {
             style: SGText.body(15, weight: FontWeight.w700, color: fg),
           ),
         ),
-        if (trailingIcon != null) ...[const SizedBox(width: 6), trailingIcon!],
+        if (trailingIcon != null) ...[const SizedBox(width: 6), trailingIcon],
       ],
     );
 
@@ -144,17 +170,21 @@ class SGButton extends StatelessWidget {
       container: true,
       button: true,
       enabled: !disabled,
-      child: Material(
-        color: bg,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
+      child: SGPressScale(
+        pressed: !disabled && _pressed,
+        child: Material(
+          color: bg,
           borderRadius: radius,
-          child: Padding(
-            padding:
-                padding ??
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-            child: content,
+          child: InkWell(
+            onTap: onTap,
+            onHighlightChanged: _highlight,
+            borderRadius: radius,
+            child: Padding(
+              padding:
+                  padding ??
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+              child: content,
+            ),
           ),
         ),
       ),
@@ -390,6 +420,22 @@ class SGStepper extends StatefulWidget {
 }
 
 class _SGStepperState extends State<SGStepper> {
+  num? _requested;
+  bool _rolls = false;
+
+  @override
+  void didUpdateWidget(SGStepper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) return;
+    _rolls = widget.value == _requested;
+    _requested = null;
+  }
+
+  void _request(num value) {
+    _requested = value;
+    widget.onChanged(value);
+  }
+
   String _format(num v) {
     if (v is double && v == v.truncateToDouble()) {
       return v.toInt().toString();
@@ -482,7 +528,7 @@ class _SGStepperState extends State<SGStepper> {
     route.completed.whenComplete(ctrl.dispose);
     if (!mounted || !widget.enabled || result == null) return;
     if (result.value case final value?) {
-      widget.onChanged(value);
+      _request(value);
     } else {
       widget.onClear?.call();
     }
@@ -513,7 +559,7 @@ class _SGStepperState extends State<SGStepper> {
                 icon: Icons.remove,
                 label: 'Decrease ${widget.label ?? "value"}',
                 onTap: widget.enabled && value > widget.min
-                    ? () => widget.onChanged(
+                    ? () => _request(
                         (value - widget.step).clamp(widget.min, widget.max),
                       )
                     : null,
@@ -533,10 +579,11 @@ class _SGStepperState extends State<SGStepper> {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.center,
-                        child: Text(
-                          widget.value == null ? '—' : _format(value),
+                        child: SGRollingNumber(
+                          value: widget.value,
+                          text: widget.value == null ? '—' : _format(value),
                           style: SGText.display(22, color: p.text, ls: -0.2),
-                          maxLines: 1,
+                          rolls: _rolls,
                         ),
                       ),
                     ),
@@ -547,7 +594,7 @@ class _SGStepperState extends State<SGStepper> {
                 icon: Icons.add,
                 label: 'Increase ${widget.label ?? "value"}',
                 onTap: widget.enabled && value < widget.max
-                    ? () => widget.onChanged(
+                    ? () => _request(
                         (value + widget.step).clamp(widget.min, widget.max),
                       )
                     : null,

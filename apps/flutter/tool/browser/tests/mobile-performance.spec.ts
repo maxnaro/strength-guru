@@ -150,6 +150,14 @@ test('mobile frame gaps while logging and reviewing', async ({ page, browserName
   }
   report('save set', saves);
 
+  const tabs: number[][] = [];
+  for (const name of ['Plan', 'Workout', 'Plan', 'Workout', 'Plan', 'Workout', 'Plan', 'Workout', 'Plan', 'Workout']) {
+    const gaps = await frameGaps(page, page.getByRole('button', { name, exact: true }));
+    if (tabs.length > 0 || name === 'Workout') tabs.push(gaps);
+    await page.waitForTimeout(400);
+  }
+  report('switch tab', tabs);
+
   await page.getByRole('button', { name: 'Progress', exact: true }).click();
   await page.getByRole('button', { name: /^Week 1\b/ }).waitFor();
   await page.waitForTimeout(1500);
