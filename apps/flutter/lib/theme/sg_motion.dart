@@ -426,6 +426,122 @@ class _SGDoneMarkState extends State<SGDoneMark>
       : const SizedBox.shrink();
 }
 
+class SGDoneFill extends StatefulWidget {
+  const SGDoneFill({
+    super.key,
+    required this.done,
+    required this.pending,
+    required this.complete,
+    this.border,
+    required this.child,
+  });
+
+  final bool? done;
+  final Color pending;
+  final Color complete;
+  final BoxBorder? border;
+  final Widget child;
+
+  @override
+  State<SGDoneFill> createState() => _SGDoneFillState();
+}
+
+class _SGDoneFillState extends State<SGDoneFill>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _settle();
+  }
+
+  @override
+  void didUpdateWidget(SGDoneFill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.done != true || MediaQuery.disableAnimationsOf(context)) {
+      _settle();
+    } else if (oldWidget.done == false) {
+      (_controller ??= AnimationController(
+        vsync: this,
+        duration: SGMotion.disclosure,
+      )).forward(from: 0);
+    }
+  }
+
+  void _settle() => _controller?.value = 1;
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _controller ?? kAlwaysCompleteAnimation;
+    final resting = widget.done == true ? widget.complete : widget.pending;
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _GrowingFillPainter(
+          progress: progress,
+          pending: widget.pending,
+          complete: widget.complete,
+        ),
+        child: AnimatedBuilder(
+          animation: progress,
+          builder: (context, child) => Container(
+            decoration: BoxDecoration(
+              color: progress.isCompleted ? resting : null,
+              borderRadius: BorderRadius.circular(SGRadius.btn),
+              border: widget.border,
+            ),
+            child: child,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _GrowingFillPainter extends CustomPainter {
+  _GrowingFillPainter({
+    required this.progress,
+    required this.pending,
+    required this.complete,
+  }) : super(repaint: progress);
+
+  final Animation<double> progress;
+  final Color pending;
+  final Color complete;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress.isCompleted) return;
+    final cell = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(SGRadius.btn),
+    );
+    final centre = size.center(Offset.zero);
+    canvas.drawRRect(cell, Paint()..color = pending);
+    canvas.save();
+    canvas.clipRRect(cell);
+    canvas.drawCircle(
+      centre,
+      centre.distance * SGMotion.curve.transform(progress.value),
+      Paint()..color = complete,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GrowingFillPainter old) =>
+      old.progress != progress ||
+      old.pending != pending ||
+      old.complete != complete;
+}
+
 class SGDrawnCheck extends StatefulWidget {
   const SGDrawnCheck({
     super.key,

@@ -8,6 +8,7 @@ import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/meso_screen.dart';
 import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
 
@@ -149,6 +150,41 @@ void main() {
       await tester.pump();
     }
     expect(tester.widget<ScaleTransition>(scale).scale.value, lessThan(1));
+    final dayFill = find.ancestor(
+      of: find.byIcon(SGIcons.check),
+      matching: find.byType(SGDoneFill),
+    );
+    final meso = await db.select(db.mesocycles).getSingle();
+    expect(tester.widget(dayFill).key, ValueKey(meso.id));
+    final surface = find
+        .descendant(of: dayFill, matching: find.byType(CustomPaint))
+        .first;
+    expect(tester.renderObject(surface), paints..circle(radius: 0));
+    final cellColors = tester.widget<SGDoneFill>(dayFill);
+    final context = tester.element(find.byType(MesoScreen));
+    final today = ProviderScope.containerOf(context).read(todayKeyProvider);
+    final weekBackground = today?.weekIdx == 0
+        ? Color.alphaBlend(
+            pal(context).accent.withValues(alpha: 0.1),
+            pal(context).bg,
+          )
+        : pal(context).bg;
+    expect(cellColors.complete.a, 1);
+    expect(
+      cellColors.pending,
+      Color.alphaBlend(
+        cellColors.complete.withValues(alpha: 0.36),
+        weekBackground,
+      ),
+    );
+    final restDay = tester.widget<SGDoneFill>(
+      find.descendant(
+        of: find.bySemanticsLabel(RegExp('^Week 1, Tuesday')),
+        matching: find.byType(SGDoneFill),
+      ),
+    );
+    expect(restDay.pending, pal(context).surface);
+    expect(restDay.complete, pal(context).surface);
     await tester.pumpAndSettle();
     expect(tester.widget<ScaleTransition>(scale).scale.value, 1);
     expect(logged, findsOneWidget);

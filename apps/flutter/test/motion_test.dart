@@ -217,6 +217,161 @@ void main() {
     expect(scale(), 1);
   });
 
+  const pending = Color(0xFF203040);
+  const complete = Color(0xFF80A0C0);
+  const cellSize = Size(40, 30);
+  const halfFill = Duration(milliseconds: 125);
+  final border = Border.all(color: const Color(0xFFFFFFFF), width: 2);
+  final fill = find.byType(SGDoneFill);
+
+  Widget cell(
+    bool? done, {
+    bool reduced = false,
+    Color waiting = pending,
+    Color finished = complete,
+  }) => framed(
+    RepaintBoundary(
+      child: SizedBox.fromSize(
+        size: cellSize,
+        child: SGDoneFill(
+          done: done,
+          pending: waiting,
+          complete: finished,
+          border: border,
+          child: const SizedBox.expand(key: ValueKey('mark')),
+        ),
+      ),
+    ),
+    reduced: reduced,
+  );
+
+  Finder fillSurface() =>
+      find.descendant(of: fill, matching: find.byType(CustomPaint));
+
+  List<Invocation> growth(WidgetTester tester) {
+    final canvas = TestRecordingCanvas();
+    tester.widget<CustomPaint>(fillSurface()).painter!.paint(canvas, cellSize);
+    return [for (final call in canvas.invocations) call.invocation];
+  }
+
+  Invocation drawn(WidgetTester tester, Symbol member) =>
+      growth(tester).singleWhere((call) => call.memberName == member);
+
+  Color colorOf(Invocation call) =>
+      (call.positionalArguments.last as Paint).color;
+
+  double radius(WidgetTester tester) =>
+      drawn(tester, #drawCircle).positionalArguments[1] as double;
+
+  BoxDecoration resting(WidgetTester tester) =>
+      tester
+              .widget<DecoratedBox>(
+                find.descendant(of: fill, matching: find.byType(DecoratedBox)),
+              )
+              .decoration
+          as BoxDecoration;
+
+  void expectPlain(WidgetTester tester, Color color) {
+    expect(growth(tester), isEmpty);
+    expect(
+      resting(tester),
+      BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(SGRadius.btn),
+        border: border,
+      ),
+    );
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  }
+
+  testWidgets('a logged cell fills from its centre to its corners', (
+    tester,
+  ) async {
+    await tester.pumpWidget(cell(false));
+    expectPlain(tester, pending);
+    await tester.pumpWidget(cell(true));
+    expect(resting(tester).color, isNull);
+    expect(resting(tester).border, border);
+    final rounded = RRect.fromRectAndRadius(
+      Offset.zero & cellSize,
+      const Radius.circular(SGRadius.btn),
+    );
+    final base = drawn(tester, #drawRRect);
+    expect(base.positionalArguments.first, rounded);
+    expect(colorOf(base), isSameColorAs(pending));
+    expect(drawn(tester, #clipRRect).positionalArguments.first, rounded);
+    final circle = drawn(tester, #drawCircle);
+    expect(circle.positionalArguments.first, cellSize.center(Offset.zero));
+    expect(colorOf(circle), isSameColorAs(complete));
+    expect(radius(tester), 0);
+    await tester.pump();
+    await tester.pump(halfFill);
+    final corner = cellSize.center(Offset.zero).distance;
+    expect(
+      radius(tester),
+      closeTo(corner * Curves.easeOutCubic.transform(.5), .001),
+    );
+    await tester.pumpAndSettle();
+    expectPlain(tester, complete);
+  });
+
+  testWidgets('a filling cell repaints without layout or its surroundings', (
+    tester,
+  ) async {
+    await tester.pumpWidget(cell(false));
+    await tester.pumpWidget(cell(true));
+    await tester.pump();
+    final surroundings = tester.renderObject(
+      find.ancestor(of: fill, matching: find.byType(RepaintBoundary)).first,
+    );
+    await tester.pump(halfFill, EnginePhase.layout);
+    final surface = tester.renderObject(fillSurface());
+    expect(surface.debugNeedsPaint, isTrue);
+    expect(surface.debugNeedsLayout, isFalse);
+    expect(surroundings.debugNeedsPaint, isFalse);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('only a newly logged cell fills', (tester) async {
+    await tester.pumpWidget(cell(null));
+    await tester.pumpWidget(cell(true));
+    expectPlain(tester, complete);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(cell(true));
+    expectPlain(tester, complete);
+    const recoloured = Color(0xFF102010);
+    await tester.pumpWidget(cell(true, finished: recoloured));
+    expectPlain(tester, recoloured);
+    await tester.pumpWidget(cell(false, reduced: true));
+    await tester.pumpWidget(cell(true, reduced: true));
+    expectPlain(tester, complete);
+  });
+
+  testWidgets('a cell unlogged part-way empties at once', (tester) async {
+    await tester.pumpWidget(cell(false));
+    await tester.pumpWidget(cell(true));
+    await tester.pump();
+    await tester.pump(halfFill);
+    await tester.pumpWidget(cell(false));
+    expect(growth(tester), isEmpty);
+    expect(resting(tester).color, pending);
+    await tester.pump();
+    expectPlain(tester, pending);
+    await tester.pumpWidget(cell(null));
+    await tester.pumpWidget(cell(true));
+    expectPlain(tester, complete);
+  });
+
+  testWidgets('reducing motion part-way fills at once', (tester) async {
+    await tester.pumpWidget(cell(false));
+    await tester.pumpWidget(cell(true));
+    await tester.pump();
+    await tester.pump(halfFill);
+    await tester.pumpWidget(cell(true, reduced: true));
+    await tester.pump();
+    expectPlain(tester, complete);
+  });
+
   Widget check(SGCue? cue, {bool reduced = false}) => framed(
     SGDrawnCheck(cue: cue, size: 14, color: const Color(0xFFFFFFFF)),
     reduced: reduced,
