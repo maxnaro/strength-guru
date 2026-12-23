@@ -10,6 +10,7 @@ import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
 import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/theme/app_shell.dart';
+import 'package:strength_guru/theme/sg_celebration.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
 import 'package:strength_guru/widgets/set_row_inactive.dart';
@@ -83,6 +84,33 @@ Future<WorkoutRoute Function()> pumpLogger(
   );
   await tester.pumpAndSettle();
   return () => route;
+}
+
+Future<void> logSets(AppDatabase db, DayKey day, int count) async {
+  final session = await db.getOrCreateSessionLog(
+    day.mesoId,
+    day.weekIdx,
+    day.dayIdx,
+  );
+  final plan = await db.getDayOverride(day.mesoId, day.weekIdx, day.dayIdx);
+  final ids = plan!.exerciseIdsCsv.split(',');
+  final slots = {for (final slot in await db.getSlotsByIds(ids)) slot.id: slot};
+  final sets = [
+    for (final id in ids)
+      for (var set = 0; set < 2; set++) (slots[id]!, set),
+  ];
+  for (final (slot, set) in sets.take(count)) {
+    await db.upsertSetEntry(
+      sessionId: session.id,
+      exerciseId: slot.exerciseId,
+      slotId: slot.id,
+      setIndex: set,
+      weight: 30,
+      reps: 10,
+      rir: 2,
+      done: true,
+    );
+  }
 }
 
 Finder field(String label) => find.byKey(ValueKey(label));
@@ -466,6 +494,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(drawn(2), 14);
     expect(tester.binding.hasScheduledFrame, isFalse);
+    await disposeLogger(tester);
+  });
+
+  List<double> rippleScales(WidgetTester tester) => [
+    for (final ripple in find.byType(SGRipple).evaluate())
+      tester
+          .widget<Transform>(
+            find.descendant(
+              of: find.byWidget(ripple.widget),
+              matching: find.byType(Transform),
+            ),
+          )
+          .transform
+          .entry(1, 1),
+  ];
+
+  double titleOpacity(WidgetTester tester) => tester
+      .widget<FadeTransition>(
+        find.descendant(
+          of: find.byType(SGSettle),
+          matching: find.byType(FadeTransition),
+        ),
+      )
+      .opacity
+      .value;
+
+  for (final size in const [Size(393, 1100), Size(1280, 800)]) {
+    testWidgets('saving the last set marks the workout once at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final day = await seedWorkout(db);
+      await logSets(db, day, 3);
+      await pumpLogger(tester, db, day);
+
+      expect(find.byType(SGSettle), findsNothing);
+      expect(rippleScales(tester), [1, 1, 1, 1]);
+      await tester.enterText(field('kg per hand'), '30');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.bySemanticsLabel('Log set 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Log set 2'));
+      for (var i = 0; i < 20 && find.byType(SGSettle).evaluate().isEmpty; i++) {
+        await tester.pump();
+      }
+      expect(titleOpacity(tester), 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(titleOpacity(tester), inExclusiveRange(0, 1));
+      expect(rippleScales(tester).first, greaterThan(1));
+      await tester.pumpAndSettle();
+      expect(find.text('Workout complete'), findsOneWidget);
+      expect(titleOpacity(tester), 1);
+      expect(rippleScales(tester), [1, 1, 1, 1]);
+      await disposeLogger(tester);
+    });
+  }
+
+  testWidgets('opening a completed workout plays nothing', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await logSets(db, day, 4);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: AppShell(
+          home: LogScreen(
+            route: WorkoutRoute(WorkoutRoute.session(day)),
+            onNavigate: (_, {replace = false}) {},
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 40 && find.byType(SGSettle).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Workout complete'), findsOneWidget);
+    expect(titleOpacity(tester), 1);
+    expect(rippleScales(tester), [1, 1, 1, 1]);
     await disposeLogger(tester);
   });
 }

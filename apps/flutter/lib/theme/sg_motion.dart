@@ -16,6 +16,7 @@ abstract final class SGMotion {
   static const disclosure = Duration(milliseconds: 250);
   static const page = Duration(milliseconds: 280);
   static const progress = Duration(milliseconds: 240);
+  static const celebration = Duration(milliseconds: 600);
   static const highlightHold = Duration(milliseconds: 450);
   static const highlightFade = Duration(milliseconds: 150);
 
