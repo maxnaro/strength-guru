@@ -78,8 +78,15 @@ class AccountConnection {
 }
 
 class AccountSession extends ChangeNotifier {
-  AccountSession() : _entry = workoutLocation() {
-    _browser = AccountBrowser(_crossTabChange);
+  AccountSession({
+    ApiClient? auth,
+    AccountBrowser Function(void Function({String? signedOut}) changed)
+        openBrowser =
+        AccountBrowser.new,
+    Uri? entry,
+  }) : _auth = auth ?? ApiClient(apiOrigin),
+       _entry = entry ?? workoutLocation() {
+    _browser = openBrowser(_crossTabChange);
     error = switch (_entry.queryParameters['authError']) {
       'invitation_required' =>
         'An invitation is required to create an account.',
@@ -89,20 +96,20 @@ class AccountSession extends ChangeNotifier {
       null => null,
     };
     _stopConnectivity = watchConnectivity(() => unawaited(refresh()));
-    _periodic = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => unawaited(refresh()),
-    );
+    _periodic = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!appHidden()) unawaited(refresh());
+    });
     _logoutAccount = _browser.read(_logoutKey);
     if (_logoutAccount != null) {
       checking = false;
       unawaited(signOut());
     } else {
+      _openStoredSession();
       unawaited(refresh());
     }
   }
 
-  final _auth = ApiClient(apiOrigin);
+  final ApiClient _auth;
   final Uri _entry;
   late final AccountBrowser _browser;
   late final void Function() _stopConnectivity;
@@ -130,6 +137,14 @@ class AccountSession extends ChangeNotifier {
   }
 
   void openTraining() => _browser.navigate('/');
+
+  void _openStoredSession() {
+    if (isInvitation || error != null) return;
+    final stored = _VerifiedSession.decode(_browser.read(_sessionKey));
+    if (stored == null || !stored.valid) return;
+    _useSession(stored);
+    checking = false;
+  }
 
   Future<void> refresh() async {
     if (_disposed || _refreshing || _signingOut || logoutPending) return;
