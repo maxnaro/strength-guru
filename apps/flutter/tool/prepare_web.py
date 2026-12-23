@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -57,7 +58,9 @@ with ThreadPoolExecutor() as pool:
     list(pool.map(write_sidecars, files))
 
 hashes = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+engine = re.search(r'"engineRevision":\s*"([0-9a-f]+)"', (root / 'flutter_bootstrap.js').read_text()).group(1)
 precache = json.dumps({
+    'engine': engine,
     'shell': {'/' + name: hashes[name] for name in hashes if is_shell(name)},
     'renderers': {
         renderer: {'/' + name: hashes[name] for name in names}

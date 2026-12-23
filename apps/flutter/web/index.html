@@ -104,7 +104,8 @@
         const paths = performance.getEntriesByType('resource').map(entry => new URL(entry.name))
           .filter(url => url.origin === location.origin).map(url => url.pathname);
         const cache = await caches.open('sg-flutter-loaded');
-        await cache.put('/loaded.json', new Response(JSON.stringify([...new Set(paths)])));
+        const engine = window._flutter?.buildConfig?.engineRevision;
+        await cache.put('/loaded.json', new Response(JSON.stringify({engine, paths: [...new Set(paths)]})));
       };
       if (navigator.serviceWorker.controller?.scriptURL === new URL('sw.js', scope).href) {
         register();

@@ -6,7 +6,7 @@ import { test as signedIn } from './fixtures';
 import { enableFlutterSemantics } from './helpers';
 
 type Files = Record<string, string>;
-type Precache = { shell: Files; renderers: Record<string, Files> };
+type Precache = { engine: string; shell: Files; renderers: Record<string, Files> };
 
 const sha256 = (body: string | Buffer) => createHash('sha256').update(body).digest('hex');
 
@@ -63,11 +63,12 @@ const test = signedIn.extend<{ deployment: Deployment }>({
   },
 });
 
-async function releaseUpdate(deployment: Deployment, changedPath: string) {
+async function releaseUpdate(deployment: Deployment, changedPath: string, engine?: string) {
   const oldPrecache = await deployment.text('/precache.json');
   const changed = await deployment.text(changedPath) + '\n';
   const precache: Precache = JSON.parse(oldPrecache);
   precache.shell[changedPath] = sha256(changed);
+  if (engine) precache.engine = engine;
   const newPrecache = JSON.stringify(precache);
   const worker = await deployment.text('/sw.js');
   const buildId = worker.match(/PREFIX \+ '([0-9a-f]+)'/)![1];
@@ -112,6 +113,12 @@ const usedRenderer = async (page: Page, precache: Precache) => {
   expect(used).toHaveLength(1);
   return Object.keys(used[0]);
 };
+
+const allFiles = (precache: Precache) =>
+  Object.keys(Object.assign({}, precache.shell, ...Object.values(precache.renderers)));
+
+const releaseCache = async (deployment: Deployment) =>
+  'sg-flutter-root-' + (await deployment.text('/sw.js')).match(/PREFIX \+ '([0-9a-f]+)'/)![1];
 
 const checkForUpdate = (page: Page) => page.evaluate(async () => {
   const registration = (await navigator.serviceWorker.getRegistration())!;
@@ -178,6 +185,7 @@ test('an update downloads only changed files and waits for the user', async ({ p
   expect(deployment.staticRequests()).toEqual(['/manifest.json', '/precache.json', '/sw.js']);
   const waiting = await appCaches(page);
   expect(Object.keys(waiting)).toHaveLength(2);
+  expect(waiting[await releaseCache(deployment)]).toEqual(waiting[oldCache]);
 
   await applyUpdate(page);
   await expect.poll(async () => Object.keys(await appCaches(page))).toEqual(
@@ -185,6 +193,26 @@ test('an update downloads only changed files and waits for the user', async ({ p
   await reopenOffline(page, deployment);
   expect(await page.evaluate(async () => (await fetch('/manifest.json')).text())).toMatch(/\n\n$/);
 });
+
+for (const [reason, engine, record] of [
+  ['the engine changed', 'f'.repeat(40), undefined],
+  ['the record has no engine', undefined, (paths: string[]) => JSON.stringify(paths)],
+  ['the record is unreadable', undefined, () => 'not json'],
+] as const) {
+  test(`an update installs every renderer when ${reason}`, async ({ page, deployment }) => {
+    await install(page, deployment);
+    if (record) {
+      const paths = Object.values(await appCaches(page))[0];
+      await page.evaluate(async body => {
+        await (await caches.open('sg-flutter-loaded')).put('/loaded.json', new Response(body));
+      }, record(paths));
+    }
+    await releaseUpdate(deployment, '/manifest.json', engine);
+    expect(await checkForUpdate(page)).toBe('installed');
+    const precache: Precache = JSON.parse(await deployment.text('/precache.json'));
+    expect((await appCaches(page))[await releaseCache(deployment)]).toEqual([...allFiles(precache), '/precache.json'].sort());
+  });
+}
 
 for (const [problem, breakFile] of [
   ['fails', (deployment: Deployment) => deployment.failing.add('/manifest.json')],
@@ -228,9 +256,9 @@ self.addEventListener('fetch', event => {
 
 test('upgrades from the released worker, whose cache has no hashes', async ({ page, deployment }) => {
   const precache: Precache = JSON.parse(await deployment.text('/precache.json'));
-  const everything = Object.assign({}, precache.shell, ...Object.values(precache.renderers));
+  const everything = allFiles(precache);
   deployment.replaced.set('/sw.js', releasedWorker);
-  deployment.replaced.set('/precache.json', JSON.stringify(Object.keys(everything)));
+  deployment.replaced.set('/precache.json', JSON.stringify(everything));
   await install(page, deployment);
   expect(Object.keys(await appCaches(page))).toEqual(['sg-flutter-root-0123456789abcdef']);
 
@@ -238,7 +266,7 @@ test('upgrades from the released worker, whose cache has no hashes', async ({ pa
   deployment.replaced.clear();
   deployment.forgetRequests();
   expect(await checkForUpdate(page)).toBe('installed');
-  expect(deployment.staticRequests()).toEqual([...Object.keys(everything), '/precache.json', '/sw.js'].sort());
+  expect(deployment.staticRequests()).toEqual([...everything, '/precache.json', '/sw.js'].sort());
 
   await applyUpdate(page);
   await expect.poll(async () => Object.keys(await appCaches(page))).not.toContain('sg-flutter-root-0123456789abcdef');

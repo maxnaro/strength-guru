@@ -17,8 +17,12 @@ async function download(path, hash) {
   if (!response.ok || !await matchesHash(response, hash)) throw new Error('Could not download this release of ' + path);
   return response;
 }
+async function loadedPaths(engine) {
+  const loaded = await readJson('/loaded.json', LOADED_CACHE).catch(() => null);
+  return loaded?.engine === engine && Array.isArray(loaded.paths) ? loaded.paths : [];
+}
 async function filesToInstall(precache) {
-  const loaded = await readJson('/loaded.json', LOADED_CACHE) || [];
+  const loaded = await loadedPaths(precache.engine);
   const renderers = Object.values(precache.renderers);
   const used = renderers.filter(files =>
     Object.keys(files).some(path => path.startsWith('/canvaskit/') && loaded.includes(path)));
