@@ -27,7 +27,9 @@ import 'screens/invitations_screen.dart';
 import 'screens/meso_screen.dart';
 
 import 'screens/account_profile_screen.dart';
+import 'screens/exercise_progress_screen.dart';
 import 'screens/weekly_review_screen.dart';
+import 'theme/sg_toggle.dart';
 import 'theme/app_shell.dart';
 import 'widgets/brand_mark.dart';
 
@@ -553,8 +555,42 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
   }
 }
 
-class _ProgressTab extends ConsumerWidget {
+enum _ProgressView { exercises, volume }
+
+class _ProgressTab extends StatefulWidget {
   const _ProgressTab();
+
+  @override
+  State<_ProgressTab> createState() => _ProgressTabState();
+}
+
+class _ProgressTabState extends State<_ProgressTab> {
+  _ProgressView _view = _ProgressView.exercises;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        child: SGToggle(
+          first: (_ProgressView.exercises, 'Exercises'),
+          second: (_ProgressView.volume, 'Weekly volume'),
+          selected: _view,
+          onChanged: (view) => setState(() => _view = view),
+        ),
+      ),
+      Expanded(
+        child: switch (_view) {
+          _ProgressView.exercises => const ExerciseList(),
+          _ProgressView.volume => const _WeeklyVolume(),
+        },
+      ),
+    ],
+  );
+}
+
+class _WeeklyVolume extends ConsumerWidget {
+  const _WeeklyVolume();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -578,32 +614,6 @@ class _ProgressTab extends ConsumerWidget {
                       ),
                     ],
                   ),
-                )
-              : MediaQuery.sizeOf(context).width >= 1045
-              ? Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => WeeklyReviewScreen(
-                              meso: meso,
-                              initialWeek: ref.read(todayKeyProvider)?.weekIdx,
-                            ),
-                          ),
-                        ),
-                        child: const Text('Weekly volume'),
-                      ),
-                    ),
-                    Expanded(
-                      child: BlockReportScreen(
-                        key: ValueKey(meso.id),
-                        meso: meso,
-                        embedded: true,
-                      ),
-                    ),
-                  ],
                 )
               : WeeklyReviewScreen(
                   key: ValueKey(meso.id),

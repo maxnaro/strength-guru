@@ -242,7 +242,7 @@ void main() {
   );
 
   testWidgets(
-    'report pairs exercise trends on desktop and opens them on mobile',
+    'report pairs the exercise list on desktop and opens it on mobile',
     (tester) async {
       final db = await reportDatabase();
       final meso = await db.select(db.mesocycles).getSingle();
@@ -257,10 +257,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('8.0 / 7.0'), findsOneWidget);
       expect(find.text('— / —'), findsOneWidget);
+      await tester.tap(find.text('Bench press'));
+      await tester.pumpAndSettle();
       expect(find.text('90 kg'), findsOneWidget);
       await tester.tap(find.text('Reps'));
       await tester.pumpAndSettle();
       expect(find.text('Most reps'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.binding.setSurfaceSize(const Size(393, 852));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -270,6 +274,8 @@ void main() {
         maxScrolls: 5,
       );
       await tester.tap(find.text('Exercise trends'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bench press'));
       await tester.pumpAndSettle();
       expect(find.text('90 kg'), findsOneWidget);
     },

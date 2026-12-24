@@ -277,10 +277,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
             label: 'View block report',
             fullWidth: true,
             onTap: () {
-              if (fixedView == _MesoViz.calendar) {
-                ref.read(tabIndexProvider.notifier).state = 2;
-                return;
-              }
               Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => BlockReportScreen(meso: meso),

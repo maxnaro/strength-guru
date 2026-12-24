@@ -30,6 +30,7 @@ class SGListItem extends StatelessWidget {
   const SGListItem({
     super.key,
     required this.title,
+    this.leading,
     this.subtitle,
     this.trailing,
     this.onTap,
@@ -37,6 +38,7 @@ class SGListItem extends StatelessWidget {
   });
 
   final String title;
+  final Widget? leading;
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -50,6 +52,7 @@ class SGListItem extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
+          ?leading,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,7 +70,7 @@ class SGListItem extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );
