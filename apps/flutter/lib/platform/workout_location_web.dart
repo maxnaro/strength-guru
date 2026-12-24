@@ -16,9 +16,8 @@ bool restoredWorkoutLocation() =>
 
 void writeWorkoutLocation(Uri location, {bool replace = false}) {
   final target = Uri.base.resolveUri(location);
-  if (target == Uri.base) return;
   final state = _internalEntry.toJS;
-  if (replace) {
+  if (replace || target == Uri.base) {
     web.window.history.replaceState(state, '', target.toString());
   } else {
     web.window.history.pushState(state, '', target.toString());
