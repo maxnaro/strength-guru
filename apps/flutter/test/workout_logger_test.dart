@@ -14,6 +14,7 @@ import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/theme/sg_celebration.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
+import 'package:strength_guru/widgets/brand_mark.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
 
 Future<DayKey> seedWorkout(AppDatabase db) async {
@@ -191,6 +192,29 @@ void main() {
     await tap('Skip');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the first set of a workout keeps the workout on screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await pumpLogger(tester, db, day);
+
+    await tester.enterText(field('kg per hand'), '30');
+    await tester.tap(find.bySemanticsLabel('Log set 1'));
+    var loadingFrames = 0;
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      loadingFrames += find.byType(LoadingMark).evaluate().length;
+    }
+    final savedRows = find.byType(SetRowDone).evaluate().length;
+    await disposeLogger(tester);
+    expect(savedRows, 1);
+    expect(loadingFrames, 0);
   });
 
   testWidgets('switching exercises restores the draft and cancelling an edit '

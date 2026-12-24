@@ -308,6 +308,16 @@ final setsForLogProvider = StreamProvider.family<List<SetEntry>, String>((
   return ref.watch(dbProvider).watchSetsForSession(sessionId);
 });
 
+final setsForDayProvider = FutureProvider.family<List<SetEntry>, DayKey>((
+  ref,
+  key,
+) async {
+  final session = await ref.watch(sessionLogProvider(key).future);
+  return session == null
+      ? const []
+      : ref.watch(setsForLogProvider(session.id).future);
+});
+
 // ── Week targets ──────────────────────────────────────────────────────────────
 
 final weekTargetsProvider =
