@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../services/block_records.dart';
+import '../services/exercise_search.dart';
 import '../services/exercise_summaries.dart';
 import '../services/weekly_review.dart';
 import '../theme/groups.dart';
@@ -87,10 +88,9 @@ class _ExerciseListState extends ConsumerState<ExerciseList> {
       );
 
   Widget _searchable(List<ExerciseSummary> summaries) {
-    final query = _search.text.trim().toLowerCase();
     final matches = [
       for (final summary in summaries)
-        if (summary.exercise.name.toLowerCase().contains(query)) summary,
+        if (matchesExerciseSearch(summary.exercise.name, _search.text)) summary,
     ];
     return Column(
       children: [
