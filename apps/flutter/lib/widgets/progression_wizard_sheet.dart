@@ -45,21 +45,20 @@ class _SetConfig {
     required this.startRir,
     int? endReps,
     int? endRir,
-  })  : endReps = endReps ?? startReps,
-        endRir = endRir ?? startRir;
+  }) : endReps = endReps ?? startReps,
+       endRir = endRir ?? startRir;
 
   _SetConfig copyWith({
     int? startReps,
     int? startRir,
     int? endReps,
     int? endRir,
-  }) =>
-      _SetConfig(
-        startReps: startReps ?? this.startReps,
-        startRir: startRir ?? this.startRir,
-        endReps: endReps ?? this.endReps,
-        endRir: endRir ?? this.endRir,
-      );
+  }) => _SetConfig(
+    startReps: startReps ?? this.startReps,
+    startRir: startRir ?? this.startRir,
+    endReps: endReps ?? this.endReps,
+    endRir: endRir ?? this.endRir,
+  );
 }
 
 int _progIdx(int weekIdx, Set<int> deloadWeeks) {
@@ -84,7 +83,11 @@ int _rirAt(int startR, int endR, int progIdx, int numRirWeeks) {
 }
 
 int _effectiveReps(
-    _SetConfig config, int weekIdx, Set<int> deloadWeeks, int numActive) {
+  _SetConfig config,
+  int weekIdx,
+  Set<int> deloadWeeks,
+  int numActive,
+) {
   final numRepsWeeks = (numActive + 1) ~/ 2;
   final isDeload = deloadWeeks.contains(weekIdx);
   final pIdx = _progIdx(weekIdx, deloadWeeks);
@@ -93,7 +96,11 @@ int _effectiveReps(
 }
 
 int _effectiveRir(
-    _SetConfig config, int weekIdx, Set<int> deloadWeeks, int numActive) {
+  _SetConfig config,
+  int weekIdx,
+  Set<int> deloadWeeks,
+  int numActive,
+) {
   if (deloadWeeks.contains(weekIdx)) return 4;
   final numRirWeeks = numActive - (numActive + 1) ~/ 2;
   final pIdx = _progIdx(weekIdx, deloadWeeks);
@@ -168,12 +175,14 @@ class _ExerciseProgressionSheetState
         numWeeks: widget.numWeeks,
         slotId: widget.slotId,
         sets: _sets
-            .map((s) => (
-                  startReps: s.startReps,
-                  startRir: s.startRir,
-                  endReps: s.endReps,
-                  endRir: s.endRir,
-                ))
+            .map(
+              (s) => (
+                startReps: s.startReps,
+                startRir: s.startRir,
+                endReps: s.endReps,
+                endRir: s.endRir,
+              ),
+            )
             .toList(),
         deloadWeeks: widget.deloadWeeks,
       );
@@ -195,12 +204,16 @@ class _ExerciseProgressionSheetState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
-          SGGroupDot(widget.group, size: 8),
-          const SizedBox(width: 6),
-          Text('PROGRESSION ARC',
-              style: SGText.mono(11, color: p.textDim, ls: 1.0)),
-        ]),
+        Row(
+          children: [
+            SGGroupDot(widget.group, size: 8),
+            const SizedBox(width: 6),
+            Text(
+              'PROGRESSION ARC',
+              style: SGText.mono(11, color: p.textDim, ls: 1.0),
+            ),
+          ],
+        ),
         const SizedBox(height: 6),
         Text(widget.exerciseName, style: SGText.display(20, color: p.text)),
         const SizedBox(height: 20),
@@ -220,27 +233,31 @@ class _ExerciseProgressionSheetState
                     palette: p,
                     canDelete: _sets.length > 1,
                     onDelete: () => setState(() => _sets.removeAt(i)),
-                    onChanged: (updated) =>
-                        setState(() => _sets[i] = updated),
+                    onChanged: (updated) => setState(() => _sets[i] = updated),
                   ),
                 const SizedBox(height: 8),
                 SGButton.ghost(
                   label: '+ Add set',
                   color: p.textDim,
-                  onTap: () => setState(() => _sets.add(
-                        _SetConfig(
-                          startReps: _sets.last.startReps,
-                          startRir: _sets.last.startRir,
-                          endReps: _sets.last.endReps,
-                          endRir: _sets.last.endRir,
-                        ),
-                      )),
+                  onTap: () => setState(
+                    () => _sets.add(
+                      _SetConfig(
+                        startReps: _sets.last.startReps,
+                        startRir: _sets.last.startRir,
+                        endReps: _sets.last.endReps,
+                        endRir: _sets.last.endRir,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 20),
 
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Preview', style: SGText.display(15, color: p.text)),
+                  child: Text(
+                    'Preview',
+                    style: SGText.display(15, color: p.text),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 _ProgressionPreview(
@@ -302,79 +319,89 @@ class _SetRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Text('SET ${index + 1}',
-                style: SGText.mono(10, color: palette.textFaint)),
-            const Spacer(),
-            if (canDelete)
-              GestureDetector(
-                onTap: onDelete,
-                child: Icon(Icons.close, size: 16, color: palette.textFaint),
+          Row(
+            children: [
+              Text(
+                'SET ${index + 1}',
+                style: SGText.mono(10, color: palette.textFaint),
               ),
-          ]),
+              const Spacer(),
+              if (canDelete)
+                GestureDetector(
+                  onTap: onDelete,
+                  child: Icon(Icons.close, size: 16, color: palette.textFaint),
+                ),
+            ],
+          ),
           const SizedBox(height: 10),
 
           Text('START  W1', style: SGText.mono(9, color: palette.textFaint)),
           const SizedBox(height: 6),
-          Row(children: [
-            Expanded(
-              child: SGStepper(
-                value: config.startReps,
-                min: 1,
-                max: 99,
-                step: 1,
-                label: 'REPS',
-                accentColor: groupColor,
-                onChanged: (v) =>
-                    onChanged(config.copyWith(startReps: v.toInt())),
+          Row(
+            children: [
+              Expanded(
+                child: SGStepper(
+                  value: config.startReps,
+                  min: 1,
+                  max: 99,
+                  step: 1,
+                  label: 'REPS',
+                  accentColor: groupColor,
+                  onChanged: (v) =>
+                      onChanged(config.copyWith(startReps: v.toInt())),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SGStepper(
-                value: config.startRir,
-                min: 0,
-                max: 5,
-                step: 1,
-                label: 'RIR',
-                accentColor: groupColor,
-                onChanged: (v) =>
-                    onChanged(config.copyWith(startRir: v.toInt())),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SGStepper(
+                  value: config.startRir,
+                  min: 0,
+                  max: 5,
+                  step: 1,
+                  label: 'RIR',
+                  accentColor: groupColor,
+                  onChanged: (v) =>
+                      onChanged(config.copyWith(startRir: v.toInt())),
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
           const SizedBox(height: 10),
 
-          Text('FINISH  W$lastActiveWeek',
-              style: SGText.mono(9, color: palette.textFaint)),
+          Text(
+            'FINISH  W$lastActiveWeek',
+            style: SGText.mono(9, color: palette.textFaint),
+          ),
           const SizedBox(height: 6),
-          Row(children: [
-            Expanded(
-              child: SGStepper(
-                value: config.endReps,
-                min: 1,
-                max: 99,
-                step: 1,
-                label: 'REPS',
-                accentColor: groupColor,
-                onChanged: (v) =>
-                    onChanged(config.copyWith(endReps: v.toInt())),
+          Row(
+            children: [
+              Expanded(
+                child: SGStepper(
+                  value: config.endReps,
+                  min: 1,
+                  max: 99,
+                  step: 1,
+                  label: 'REPS',
+                  accentColor: groupColor,
+                  onChanged: (v) =>
+                      onChanged(config.copyWith(endReps: v.toInt())),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SGStepper(
-                value: config.endRir,
-                min: 0,
-                max: 5,
-                step: 1,
-                label: 'RIR',
-                accentColor: groupColor,
-                onChanged: (v) =>
-                    onChanged(config.copyWith(endRir: v.toInt())),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SGStepper(
+                  value: config.endRir,
+                  min: 0,
+                  max: 5,
+                  step: 1,
+                  label: 'RIR',
+                  accentColor: groupColor,
+                  onChanged: (v) =>
+                      onChanged(config.copyWith(endRir: v.toInt())),
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
         ],
       ),
     );
@@ -407,8 +434,7 @@ class _ProgressionPreview extends StatelessWidget {
           final isDeload = deloadWeeks.contains(w);
           return Container(
             margin: const EdgeInsets.only(right: 6),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: palette.chipBg,
               borderRadius: BorderRadius.circular(SGRadius.card),
@@ -425,12 +451,13 @@ class _ProgressionPreview extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('W${w + 1}',
-                        style: SGText.mono(9, color: palette.textFaint)),
+                    Text(
+                      'W${w + 1}',
+                      style: SGText.mono(9, color: palette.textFaint),
+                    ),
                     if (isDeload) ...[
                       const SizedBox(width: 4),
-                      Text('DL',
-                          style: SGText.mono(8, color: palette.warn)),
+                      Text('DL', style: SGText.mono(8, color: palette.warn)),
                     ],
                   ],
                 ),
@@ -494,11 +521,13 @@ class _WeekSetChip extends StatelessWidget {
         ),
         Text(
           '$reps@$rir',
-          style: SGText.body(12,
-              color: valueColor,
-              weight: (hasProgression || isDeload)
-                  ? FontWeight.w600
-                  : FontWeight.normal),
+          style: SGText.body(
+            12,
+            color: valueColor,
+            weight: (hasProgression || isDeload)
+                ? FontWeight.w600
+                : FontWeight.normal,
+          ),
         ),
       ],
     );
