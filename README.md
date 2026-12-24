@@ -18,7 +18,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/self-hosting.md">Self-hosting guide</a> ·
   <a href="docs/training-metrics.md">Training metrics</a> ·
-  <a href="docs/release-notes-1.0.0.md">1.0.0 release notes (draft)</a>
+  <a href="docs/release-notes-1.0.0.md">1.0.0 release notes (draft)</a> ·
+  <a href="https://github.com/sponsors/maxnaro">Sponsor</a>
 </p>
 
 <p align="center">
@@ -96,6 +97,10 @@ docker compose up --pull always -d
 Point your HTTPS proxy at `http://127.0.0.1:8080` and sign in. Everyone you authorize at your provider gets a private account on first sign-in. On iPhone, use **Share → Add to Home Screen** in Safari.
 
 The [self-hosting guide](docs/self-hosting.md) covers the sign-in settings, proxy, backups and AI setup.
+
+## Support the project
+
+Strength Guru is free, and sponsorship does not unlock features. If it helps your training, you can [sponsor its development on GitHub](https://github.com/sponsors/maxnaro). The first goal is to cover the yearly Apple Developer membership needed to distribute a [native iPhone app](https://github.com/maxnaro/strength-guru/issues/106).
 
 ## Project status
 
