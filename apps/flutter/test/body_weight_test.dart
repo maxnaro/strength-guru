@@ -17,6 +17,7 @@ import 'package:strength_guru/services/body_weight_native.dart';
 import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/services/llm_service.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
 import 'package:strength_guru/widgets/workout_action.dart';
@@ -358,6 +359,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the date picker keeps its limits and opens as a dialog', (
+    tester,
+  ) async {
+    await showScreen(tester, memoryStore(turnedOn([])));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final measuredToday = 'Measured on ${isoDay(today)}';
+    await tester.scrollUntilVisible(
+      find.text(measuredToday),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text(measuredToday));
+    await tester.pump();
+    final picker = find.byType(DatePickerDialog);
+    final opening = ModalRoute.of(tester.element(picker))!.animation!;
+    await tester.pump(SGMotion.scroll - const Duration(milliseconds: 10));
+    expect(opening.status, AnimationStatus.forward);
+    await tester.pumpAndSettle();
+    final dialog = tester.widget<DatePickerDialog>(picker);
+    expect(dialog.initialDate, today);
+    expect(dialog.firstDate, DateTime(1900));
+    expect(dialog.lastDate, today);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text(measuredToday), findsOneWidget);
+
+    await tester.tap(find.text(measuredToday));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    final firstOfMonth = DateTime(today.year, today.month);
+    expect(find.text('Measured on ${isoDay(firstOfMonth)}'), findsOneWidget);
+  });
 
   testWidgets('signing out confirms, deletes and then signs out', (
     tester,

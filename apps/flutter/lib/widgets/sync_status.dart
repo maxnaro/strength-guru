@@ -8,6 +8,7 @@ import '../providers.dart';
 import '../platform/download.dart';
 import '../services/browser_sync.dart';
 import '../theme/sg_atoms.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import 'ai_jobs_sheet.dart';
 
@@ -324,6 +325,7 @@ Future<void> showArchivedFlutterRecovery(
   final loading = sync.archivedFlutter();
   await showDialog<void>(
     context: context,
+    animationStyle: SGMotion.dialog(context),
     builder: (dialogContext) => FutureBuilder(
       future: loading,
       builder: (context, snapshot) {

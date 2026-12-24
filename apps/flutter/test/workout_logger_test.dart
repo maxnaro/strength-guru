@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,7 +88,12 @@ Future<WorkoutRoute Function()> pumpLogger(
   return () => route;
 }
 
-Future<void> logSets(AppDatabase db, DayKey day, int count) async {
+Future<void> logSets(
+  AppDatabase db,
+  DayKey day,
+  int count, {
+  bool fromLast = false,
+}) async {
   final session = await db.getOrCreateSessionLog(
     day.mesoId,
     day.weekIdx,
@@ -99,7 +106,7 @@ Future<void> logSets(AppDatabase db, DayKey day, int count) async {
     for (final id in ids)
       for (var set = 0; set < 2; set++) (slots[id]!, set),
   ];
-  for (final (slot, set) in sets.take(count)) {
+  for (final (slot, set) in (fromLast ? sets.reversed : sets).take(count)) {
     await db.upsertSetEntry(
       sessionId: session.id,
       exerciseId: slot.exerciseId,
@@ -556,6 +563,197 @@ void main() {
       await disposeLogger(tester);
     });
   }
+
+  testWidgets('the set that finishes a workout in view draws its check once', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await logSets(db, day, 3, fromLast: true);
+    await pumpLogger(tester, db, day);
+    final row = find.byWidgetPredicate(
+      (widget) => widget is SetRowDone && widget.setIndex == 0,
+    );
+    double drawn() => tester
+        .widget<ClipRect>(
+          find.descendant(of: row, matching: find.byType(ClipRect)),
+        )
+        .clipper!
+        .getClip(const Size.square(14))
+        .width;
+
+    await tester.enterText(field('kg per hand'), '30');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.bySemanticsLabel('Log set 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Log set 1'));
+    for (var i = 0; i < 20 && row.evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(drawn(), inExclusiveRange(0, 14));
+    await tester.pumpAndSettle();
+    expect(find.text('Workout complete'), findsOneWidget);
+    expect(drawn(), 14);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await disposeLogger(tester);
+  });
+
+  Future<void> expectRowAtRest(WidgetTester tester, int setIndex) async {
+    final row = find.byWidgetPredicate(
+      (widget) => widget is SetRowDone && widget.setIndex == setIndex,
+    );
+    for (var i = 0; i < 40 && row.evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    final check = tester.widget<ClipRect>(
+      find.descendant(of: row, matching: find.byType(ClipRect)),
+    );
+    expect(check.clipper!.getClip(const Size.square(14)).width, 14);
+    final settled = find.ancestor(of: row, matching: find.byType(SGCueMotion));
+    final drop = tester.widget<Transform>(
+      find.descendant(of: settled, matching: find.byType(Transform)).first,
+    );
+    expect(drop.transform.getTranslation().y, 0);
+    await tester.pump();
+    await tester.pump(SGMotion.highlightHold);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  }
+
+  Future<(AppDatabase, DayKey, String)> seedPress(
+    WidgetTester tester,
+    int logged,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await logSets(db, day, logged);
+    final plan = await db.getDayOverride(day.mesoId, day.weekIdx, day.dayIdx);
+    return (db, day, plan!.exerciseIdsCsv.split(',').first);
+  }
+
+  Future<ValueNotifier<({Uri uri, bool visible})>> pumpSwitchable(
+    WidgetTester tester,
+    AppDatabase db,
+    Uri start, {
+    void Function(ValueNotifier<({Uri uri, bool visible})>)? onSaved,
+    Future<void> Function()? delivery,
+  }) async {
+    final view = ValueNotifier((uri: start, visible: true));
+    addTearDown(view.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          if (delivery != null)
+            setsForLogProvider.overrideWith(
+              (ref, id) => db.watchSetsForSession(id).asyncMap((sets) async {
+                await delivery();
+                return sets;
+              }),
+            ),
+        ],
+        child: AppShell(
+          home: ValueListenableBuilder(
+            valueListenable: view,
+            builder: (context, shown, _) => TickerMode(
+              enabled: shown.visible,
+              child: LogScreen(
+                route: WorkoutRoute(shown.uri),
+                onNavigate: (uri, {replace = false}) {
+                  view.value = (uri: uri, visible: true);
+                  if (replace) onSaved?.call(view);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return view;
+  }
+
+  for (final detour in [false, true]) {
+    testWidgets('a finished exercise opens at rest (day detour: $detour)', (
+      tester,
+    ) async {
+      final (db, day, press) = await seedPress(tester, 1);
+      final view = await pumpSwitchable(tester, db, WorkoutRoute.session(day));
+      await tester.tap(find.bySemanticsLabel('Log set 2'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SetRowDone), findsNothing);
+      await tapVisible(tester, find.text('Skip'));
+      if (detour) {
+        for (final other in [DayKey(day.mesoId, 1, 1), day]) {
+          view.value = (uri: WorkoutRoute.session(other), visible: true);
+          await tester.pumpAndSettle();
+        }
+      }
+      view.value = (
+        uri: WorkoutRoute.session(day, slot: press, set: 0),
+        visible: true,
+      );
+      await expectRowAtRest(tester, 1);
+      await disposeLogger(tester);
+    });
+  }
+
+  testWidgets('a set delivered after its day was left never animates', (
+    tester,
+  ) async {
+    final (db, day, press) = await seedPress(tester, 0);
+    var delivered = Completer<void>()..complete();
+    final view = await pumpSwitchable(
+      tester,
+      db,
+      WorkoutRoute.session(day, slot: press, set: 0),
+      delivery: () => delivered.future,
+    );
+    delivered = Completer<void>();
+    await tester.tap(find.bySemanticsLabel('Log set 1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetRowDone), findsNothing);
+    view.value = (
+      uri: WorkoutRoute.session(DayKey(day.mesoId, 1, 1)),
+      visible: true,
+    );
+    await tester.pumpAndSettle();
+    view.value = (
+      uri: WorkoutRoute.session(day, slot: press, set: 1),
+      visible: true,
+    );
+    await tester.pump();
+    delivered.complete();
+    await expectRowAtRest(tester, 0);
+    await disposeLogger(tester);
+  });
+
+  testWidgets('a set saved as the tab is hidden never animates', (
+    tester,
+  ) async {
+    final (db, day, press) = await seedPress(tester, 0);
+    final view = await pumpSwitchable(
+      tester,
+      db,
+      WorkoutRoute.session(day, slot: press, set: 0),
+      onSaved: (view) {
+        expect(find.byType(SetRowDone), findsNothing);
+        view.value = (uri: view.value.uri, visible: false);
+      },
+    );
+    await tester.tap(find.bySemanticsLabel('Log set 1'));
+    await tester.pumpAndSettle();
+    view.value = (uri: view.value.uri, visible: true);
+    await expectRowAtRest(tester, 0);
+    await disposeLogger(tester);
+  });
 
   testWidgets('opening a completed workout plays nothing', (tester) async {
     await tester.binding.setSurfaceSize(const Size(393, 1100));

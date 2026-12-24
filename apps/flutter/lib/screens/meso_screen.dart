@@ -521,15 +521,17 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                 dayIdx,
                               ));
                               final logged = done ?? false;
-                              final fill = isRest
+                              Color dayColor(double strength) => isRest
                                   ? p.surface
                                   : Color.alphaBlend(
-                                      group.color.withValues(
-                                        alpha: logged ? 1 : 0.36,
-                                      ),
+                                      group.color.withValues(alpha: strength),
                                       weekBackground,
                                     );
-                              final markerColor = contrastForeground(fill);
+                              final pending = dayColor(0.36);
+                              final complete = dayColor(1);
+                              final markerColor = contrastForeground(
+                                logged ? complete : pending,
+                              );
 
                               return Expanded(
                                 child: Semantics(
@@ -550,19 +552,17 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                           horizontal: 3,
                                           vertical: 2.5,
                                         ),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: fill,
-                                            borderRadius: BorderRadius.circular(
-                                              SGRadius.btn,
-                                            ),
-                                            border: isToday
-                                                ? Border.all(
-                                                    color: p.text,
-                                                    width: 2,
-                                                  )
-                                                : null,
-                                          ),
+                                        child: SGDoneFill(
+                                          key: ValueKey(widget.meso.id),
+                                          done: done,
+                                          pending: pending,
+                                          complete: complete,
+                                          border: isToday
+                                              ? Border.all(
+                                                  color: p.text,
+                                                  width: 2,
+                                                )
+                                              : null,
                                           child: Stack(
                                             children: [
                                               if (isDeload &&
@@ -580,7 +580,6 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                                                 ),
                                               Center(
                                                 child: SGDoneMark(
-                                                  key: ValueKey(widget.meso.id),
                                                   done: done,
                                                   size: 16,
                                                   color: markerColor,
@@ -611,7 +610,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(builder: grid),
+        RepaintBoundary(child: LayoutBuilder(builder: grid)),
         Padding(
           padding: _MesoScreenState._screenInsets,
           child: Column(

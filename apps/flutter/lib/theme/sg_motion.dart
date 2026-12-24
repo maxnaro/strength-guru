@@ -24,6 +24,21 @@ abstract final class SGMotion {
 
   static Duration of(BuildContext context, Duration duration) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+
+  static AnimationStyle sheet(BuildContext context) => _overlay(context, panel);
+
+  static AnimationStyle dialog(BuildContext context) =>
+      _overlay(context, scroll);
+
+  static AnimationStyle _overlay(BuildContext context, Duration opening) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : AnimationStyle(
+          duration: opening,
+          reverseDuration: scroll,
+          curve: curve,
+          reverseCurve: curve.flipped,
+        );
 }
 
 class SGPressScale extends StatelessWidget {
@@ -265,6 +280,8 @@ class SGCue {
   final bool settles;
   final bool highlights;
   bool _played = false;
+
+  void discard() => _played = true;
 }
 
 class SGCueMotion extends StatefulWidget {
@@ -376,6 +393,40 @@ class _HighlightPainter extends CustomPainter {
       old.color != color || old.strength != strength;
 }
 
+mixin _DoneTrigger<T extends StatefulWidget>
+    on State<T>, SingleTickerProviderStateMixin<T> {
+  AnimationController? _controller;
+
+  bool? doneOf(T widget);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _settle();
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (doneOf(widget) != true || MediaQuery.disableAnimationsOf(context)) {
+      _settle();
+    } else if (doneOf(oldWidget) == false) {
+      (_controller ??= AnimationController(
+        vsync: this,
+        duration: SGMotion.disclosure,
+      )).forward(from: 0);
+    }
+  }
+
+  void _settle() => _controller?.value = 1;
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+}
+
 class SGDoneMark extends StatefulWidget {
   const SGDoneMark({
     super.key,
@@ -393,27 +444,9 @@ class SGDoneMark extends StatefulWidget {
 }
 
 class _SGDoneMarkState extends State<SGDoneMark>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-
+    with SingleTickerProviderStateMixin, _DoneTrigger<SGDoneMark> {
   @override
-  void didUpdateWidget(SGDoneMark oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.done == false &&
-        widget.done == true &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      (_controller ??= AnimationController(
-        vsync: this,
-        duration: SGMotion.disclosure,
-      )).forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
+  bool? doneOf(SGDoneMark widget) => widget.done;
 
   @override
   Widget build(BuildContext context) => widget.done == true
@@ -424,6 +457,94 @@ class _SGDoneMarkState extends State<SGDoneMark>
           child: Icon(SGIcons.check, size: widget.size, color: widget.color),
         )
       : const SizedBox.shrink();
+}
+
+class SGDoneFill extends StatefulWidget {
+  const SGDoneFill({
+    super.key,
+    required this.done,
+    required this.pending,
+    required this.complete,
+    this.border,
+    required this.child,
+  });
+
+  final bool? done;
+  final Color pending;
+  final Color complete;
+  final BoxBorder? border;
+  final Widget child;
+
+  @override
+  State<SGDoneFill> createState() => _SGDoneFillState();
+}
+
+class _SGDoneFillState extends State<SGDoneFill>
+    with SingleTickerProviderStateMixin, _DoneTrigger<SGDoneFill> {
+  @override
+  bool? doneOf(SGDoneFill widget) => widget.done;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _controller ?? kAlwaysCompleteAnimation;
+    final resting = widget.done == true ? widget.complete : widget.pending;
+    return CustomPaint(
+      painter: _GrowingFillPainter(
+        progress: progress,
+        pending: widget.pending,
+        complete: widget.complete,
+      ),
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, child) => Container(
+          decoration: BoxDecoration(
+            color: progress.isCompleted ? resting : null,
+            borderRadius: BorderRadius.circular(SGRadius.btn),
+            border: widget.border,
+          ),
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _GrowingFillPainter extends CustomPainter {
+  _GrowingFillPainter({
+    required this.progress,
+    required this.pending,
+    required this.complete,
+  }) : super(repaint: progress);
+
+  final Animation<double> progress;
+  final Color pending;
+  final Color complete;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress.isCompleted) return;
+    final cell = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(SGRadius.btn),
+    );
+    final centre = size.center(Offset.zero);
+    canvas.drawRRect(cell, Paint()..color = pending);
+    canvas.save();
+    canvas.clipRRect(cell);
+    canvas.drawCircle(
+      centre,
+      centre.distance * SGMotion.curve.transform(progress.value),
+      Paint()..color = complete,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GrowingFillPainter old) =>
+      old.progress != progress ||
+      old.pending != pending ||
+      old.complete != complete;
 }
 
 class SGDrawnCheck extends StatefulWidget {

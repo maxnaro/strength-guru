@@ -26,16 +26,45 @@ Future<SGAppearance?> showAppearance(
         child: _AppearancePanel(appearance: appearance, onPreview: onPreview),
       ),
     ),
-    transitionBuilder: (context, animation, _, child) => SlideTransition(
-      position: animation
-          .drive(CurveTween(curve: SGMotion.curve))
-          .drive(Tween(begin: const Offset(1, 0), end: Offset.zero)),
-      textDirection: Directionality.of(context),
-      child: child,
-    ),
+    transitionBuilder: (context, animation, _, child) =>
+        _PanelSlide(animation: animation, child: child),
   );
   if (result == null && context.mounted) onPreview?.call(appearance);
   return result;
+}
+
+class _PanelSlide extends StatefulWidget {
+  const _PanelSlide({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_PanelSlide> createState() => _PanelSlideState();
+}
+
+class _PanelSlideState extends State<_PanelSlide> {
+  late final _curved = CurvedAnimation(
+    parent: widget.animation,
+    curve: SGMotion.curve,
+    reverseCurve: SGMotion.curve.flipped,
+  );
+  late final _position = _curved.drive(
+    Tween(begin: const Offset(1, 0), end: Offset.zero),
+  );
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SlideTransition(
+    position: _position,
+    textDirection: Directionality.of(context),
+    child: widget.child,
+  );
 }
 
 class _AppearancePanel extends StatefulWidget {

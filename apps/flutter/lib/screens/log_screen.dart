@@ -62,6 +62,13 @@ typedef _SavedSet = ({
   SGCue check,
 });
 
+extension on _SavedSet {
+  void discard() {
+    cue.discard();
+    check.discard();
+  }
+}
+
 const _restDuration = Duration(minutes: 2);
 final _restDeadlinesProvider = Provider((_) => <DayKey, DateTime>{});
 
@@ -141,15 +148,13 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
-      _savedSet = nextSetIndex == null
-          ? null
-          : (
-              day: effective,
-              slotId: slotId,
-              setIndex: setIndex,
-              cue: SGCue(),
-              check: SGCue(),
-            );
+      _savedSet = (
+        day: effective,
+        slotId: slotId,
+        setIndex: setIndex,
+        cue: SGCue(),
+        check: SGCue(),
+      );
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
@@ -322,6 +327,12 @@ class _LogScreenState extends ConsumerState<LogScreen> {
           ),
         ),
       );
+    }
+
+    if (_savedSet?.day != effective ||
+        widget.route.panel != null ||
+        !TickerMode.valuesOf(context).enabled) {
+      _savedSet?.discard();
     }
 
     if (widget.route.panel case final panel?) {
@@ -664,6 +675,7 @@ class _DayView extends ConsumerWidget {
           (item) => item.slot.id == effectiveActiveSet?.slotId,
         ) ??
         items.first;
+    if (savedSet?.slotId != selected.slot.id) savedSet?.discard();
     final setCounts = {
       for (final item in items)
         item.slot.id: _setCount(

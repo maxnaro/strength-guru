@@ -20,6 +20,7 @@ import 'providers.dart';
 import 'seed/seeder.dart';
 import 'theme/tokens.dart';
 import 'theme/sg_atoms.dart';
+import 'theme/sg_reveal.dart';
 import 'screens/body_weight_screen.dart';
 import 'screens/log_screen.dart';
 import 'screens/invitations_screen.dart';
@@ -502,15 +503,19 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
             ],
           ),
         Expanded(
-          child: IndexedStack(
-            index: index,
-            children: [
-              for (var i = 0; i < screens.length; i++)
-                if (_visited.contains(i))
-                  TickerMode(enabled: i == index, child: screens[i])
-                else
-                  const SizedBox.shrink(),
-            ],
+          child: SGReveal(
+            trigger: index,
+            background: pal(context).bg,
+            child: IndexedStack(
+              index: index,
+              children: [
+                for (var i = 0; i < screens.length; i++)
+                  if (_visited.contains(i))
+                    TickerMode(enabled: i == index, child: screens[i])
+                  else
+                    const SizedBox.shrink(),
+              ],
+            ),
           ),
         ),
       ],
