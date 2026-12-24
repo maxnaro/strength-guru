@@ -21,7 +21,8 @@ class VolumeValidationSheet extends ConsumerStatefulWidget {
   const VolumeValidationSheet({super.key, required this.meso});
 
   @override
-  ConsumerState<VolumeValidationSheet> createState() => _VolumeValidationSheetState();
+  ConsumerState<VolumeValidationSheet> createState() =>
+      _VolumeValidationSheetState();
 }
 
 class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
@@ -56,9 +57,9 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Validation failed: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Validation failed: $e')));
       }
     }
   }
@@ -83,10 +84,13 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Review weekly volume', style: SGText.display(20, color: p.text)),
+              Text(
+                'Review weekly volume',
+                style: SGText.display(20, color: p.text),
+              ),
               const SizedBox(height: 4),
               Text(
-                'Check set counts by muscle group before changing your block.',
+                'Check set counts by muscle group before changing your plan.',
                 style: SGText.body(14, color: p.textDim),
               ),
               const SizedBox(height: 24),
@@ -117,8 +121,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SGButton.solid(
-            label: 'Check this block',
-            color: p.text,
+            label: 'Check this plan',
             fullWidth: true,
             onTap: _loading ? null : _runValidation,
           ),
@@ -149,8 +152,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
             palette: p,
             onFixRequested: () => _onFixRequested(result.advisories),
           ),
-        ]
-        else
+        ] else
           const SizedBox(height: 20),
 
         SizedBox(height: bottomPad + 16),
@@ -189,7 +191,8 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MesoImportScreen(
-          dataProducer: (_, onReasoning) => fix(importData, advisories, onReasoning),
+          dataProducer: (_, onReasoning) =>
+              fix(importData, advisories, onReasoning),
           fixProducer: fix,
         ),
       ),
@@ -219,7 +222,10 @@ class _ResultsView extends StatelessWidget {
         decoration: BoxDecoration(
           color: p.success.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(SGRadius.card),
-          border: Border.all(color: p.success.withValues(alpha: 0.3), width: 0.5),
+          border: Border.all(
+            color: p.success.withValues(alpha: 0.3),
+            width: 0.5,
+          ),
         ),
         child: Row(
           children: [
@@ -227,8 +233,12 @@ class _ResultsView extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Volume looks optimal across the mesocycle!',
-                style: SGText.body(14, color: p.success, weight: FontWeight.w600),
+                'Volume looks optimal across the plan!',
+                style: SGText.body(
+                  14,
+                  color: p.success,
+                  weight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -249,7 +259,10 @@ class _ResultsView extends StatelessWidget {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: true,
-            tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 2,
+            ),
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
             title: Row(
               children: [
@@ -258,7 +271,11 @@ class _ResultsView extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '(${advisories.length})',
-                    style: SGText.body(16, color: p.text, weight: FontWeight.w600),
+                    style: SGText.body(
+                      16,
+                      color: p.text,
+                      weight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (onFixRequested != null)
@@ -266,28 +283,39 @@ class _ResultsView extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 8),
                     child: SGButton.ghost(
                       label: 'Fix with AI',
-                      leadingIcon: Icon(Icons.auto_awesome, size: 14, color: p.text),
+                      leadingIcon: Icon(
+                        Icons.auto_awesome,
+                        size: 14,
+                        color: p.text,
+                      ),
                       color: p.text,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       onTap: onFixRequested,
                     ),
                   ),
               ],
             ),
             children: advisories
-                .map((a) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('• ', style: SGText.mono(12, color: p.textDim)),
-                          Expanded(
-                            child: Text(a.message,
-                                style: SGText.mono(12, color: p.textDim)),
+                .map(
+                  (a) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('• ', style: SGText.mono(12, color: p.textDim)),
+                        Expanded(
+                          child: Text(
+                            a.message,
+                            style: SGText.mono(12, color: p.textDim),
                           ),
-                        ],
-                      ),
-                    ))
+                        ),
+                      ],
+                    ),
+                  ),
+                )
                 .toList(),
           ),
         ),

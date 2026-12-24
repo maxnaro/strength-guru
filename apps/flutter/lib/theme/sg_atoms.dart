@@ -123,13 +123,14 @@ class _SGButtonState extends State<SGButton> {
       :padding,
     ) = widget;
     final p = pal(context);
-    final baseColor = color ?? p.text;
+    final baseColor =
+        color ?? (variant == ButtonVariant.solid ? p.accent : p.text);
 
     final disabled = onTap == null;
     final solidBg = disabled
         ? Color.alphaBlend(p.bg.withValues(alpha: 0.55), baseColor)
         : baseColor;
-    final buttonFg = color == null ? p.bg : contrastForeground(solidBg);
+    final buttonFg = contrastForeground(solidBg);
     final usesAccent = color == p.accent;
     final variantFg = usesAccent ? p.accentText : baseColor;
     final (bg, fg) = switch (variant) {
@@ -230,7 +231,7 @@ Future<bool?> showSGConfirmation(
           ),
           SGButton.solid(
             label: confirmLabel,
-            color: destructive ? p.warn : p.accent,
+            color: destructive ? p.warn : null,
             onTap: () => Navigator.pop(context, true),
           ),
         ],
@@ -340,6 +341,19 @@ class SGPlateDisc extends StatelessWidget {
   }
 }
 
+class SGSectionLabel extends StatelessWidget {
+  const SGSectionLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label.toUpperCase(),
+    semanticsLabel: label,
+    style: SGText.mono(11, color: pal(context).textDim, ls: 1),
+  );
+}
+
 class SGStat extends StatelessWidget {
   final String label;
   final String value;
@@ -378,7 +392,7 @@ class SGStat extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: SGText.mono(9, color: p.textFaint)),
+                Text(label, style: SGText.mono(11, color: p.textFaint)),
                 const SizedBox(height: 2),
                 Text(value, style: SGText.display(15, color: p.text)),
               ],
@@ -481,7 +495,7 @@ class _SGStepperState extends State<SGStepper> {
           return AlertDialog(
             backgroundColor: p.surface,
             title: widget.label != null
-                ? Text(widget.label!, style: SGText.mono(11, color: p.textDim))
+                ? Text(widget.label!, style: SGText.display(20, color: p.text))
                 : null,
             content: SystemTextField(
               controller: ctrl,

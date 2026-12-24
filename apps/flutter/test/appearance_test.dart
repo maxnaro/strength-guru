@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/theme/appearance.dart';
+import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/sg_navigation.dart';
 import 'package:strength_guru/theme/tokens.dart';
@@ -46,6 +47,53 @@ void main() {
           expect(
             contrastRatio(p.accent, p.onAccent),
             greaterThanOrEqualTo(4.5),
+          );
+        }
+      }
+    }
+  });
+
+  test('rebuilding the theme does not restart its animation', () {
+    for (final brightness in Brightness.values) {
+      expect(buildTheme(brightness), buildTheme(brightness));
+    }
+  });
+
+  testWidgets('solid buttons default to a readable accent in every palette', (
+    tester,
+  ) async {
+    for (final preset in SGThemePreset.values) {
+      for (final brightness in Brightness.values) {
+        final theme = buildTheme(
+          brightness,
+          appearance: SGAppearance(preset: preset),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            themeAnimationDuration: Duration.zero,
+            home: Column(
+              children: [
+                SGButton.solid(label: 'Enabled', onTap: () {}),
+                const SGButton.solid(label: 'Disabled'),
+              ],
+            ),
+          ),
+        );
+        final palette = theme.extension<SGPalette>()!;
+        for (final label in ['Enabled', 'Disabled']) {
+          final button = find.widgetWithText(SGButton, label);
+          final background = tester
+              .widget<Material>(
+                find.descendant(of: button, matching: find.byType(Material)),
+              )
+              .color!;
+          final text = tester.widget<Text>(find.text(label)).style!.color!;
+          if (label == 'Enabled') expect(background, palette.accent);
+          expect(
+            contrastRatio(Color.alphaBlend(text, background), background),
+            greaterThanOrEqualTo(label == 'Enabled' ? 4.5 : 2.5),
+            reason: '${preset.label}, ${brightness.name}, $label',
           );
         }
       }

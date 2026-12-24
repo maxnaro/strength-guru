@@ -372,6 +372,26 @@ void main() {
     await disposeLogger(tester);
   });
 
+  testWidgets('stacked set fields do not paint over their borders', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = await seedWorkout(db);
+    await pumpLogger(tester, db, day);
+
+    for (final label in ['kg per hand', 'Reps', 'RIR']) {
+      final input = tester.widget<TextField>(field(label));
+      expect(input.textAlign, TextAlign.end, reason: label);
+      expect(input.decoration!.filled, isFalse, reason: label);
+    }
+    expect(tester.takeException(), isNull);
+    await disposeLogger(tester);
+  });
+
   for (final size in const [Size(393, 852), Size(1280, 800)]) {
     testWidgets('the workout screen has no theme toggle at $size', (
       tester,

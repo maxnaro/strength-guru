@@ -30,7 +30,7 @@ class ImportWeekEditSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Edit weekly target', style: SGText.display(18, color: p.text)),
+        Text('Edit weekly target', style: SGText.display(20, color: p.text)),
         const SizedBox(height: 4),
         Text(
           'Adjust sets, reps and effort for this week.',

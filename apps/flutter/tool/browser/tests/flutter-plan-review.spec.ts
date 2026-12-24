@@ -69,13 +69,13 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await page.getByRole('button', { name: 'Zercher Focus', exact: true }).first().click();
   await page.getByRole('button', { name: /^Describe a plan/ }).click();
 
-  const description = page.getByRole('textbox', { name: 'Program description' });
+  const description = page.getByRole('textbox', { name: 'Plan description' });
   await description.click();
   await expect(description).toBeFocused();
   await page.keyboard.type('A simple strength plan', { delay: 25 });
   await expect(description).toHaveValue('A simple strength plan');
-  await page.getByRole('button', { name: 'Generate Program', exact: true }).click();
-  await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Program generation failed');
+  await page.getByRole('button', { name: 'Generate plan', exact: true }).click();
+  await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Plan generation failed');
   await expect.poll(() => page.locator('flutter-view').ariaSnapshot()).toContain('Stubbed generation failure.');
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
 
@@ -88,7 +88,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await expect(planName).toHaveValue('Edited Review Plan');
 
   await page.getByRole('button', { name: 'Fix with AI', exact: true }).click();
-  const save = page.getByRole('button', { name: 'Save Reviewed Plan', exact: true });
+  const save = page.getByRole('button', { name: 'Save reviewed plan', exact: true });
   await expect(save).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fix with AI', exact: true })).toHaveCount(0);
   await planName.click();

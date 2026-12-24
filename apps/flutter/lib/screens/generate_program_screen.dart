@@ -250,7 +250,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     final sessions = _trainingDays * _numWeeks;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: sgAppBar(context, 'Generate Program'),
+      appBar: sgAppBar(context, 'Generate plan'),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -263,7 +263,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Describe your program',
+                    'Describe your plan',
                     style: SGText.display(20, color: p.text),
                   ),
                   const SizedBox(height: 8),
@@ -292,10 +292,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                   ),
                   const SizedBox(height: 24),
                   if (_mesocycles.isNotEmpty) ...[
-                    Text(
-                      'Base on prior mesocycle (optional)',
-                      style: SGText.body(13, color: p.textDim),
-                    ),
+                    const SGSectionLabel('Base on an earlier plan (optional)'),
                     const SizedBox(height: 8),
                     _MesoPicker(
                       mesocycles: _mesocycles,
@@ -318,7 +315,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                   ],
                   SGTextInput(
                     controller: _descriptionController,
-                    label: 'Program description',
+                    label: 'Plan description',
                     hint:
                         'I prefer an upper/lower split with dumbbells and a bench. Keep sessions under 45 minutes.',
                     maxLines: 6,
@@ -330,7 +327,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                       }
                     },
                     errorText: _missingDescription
-                        ? 'Describe your program to continue.'
+                        ? 'Describe your plan to continue.'
                         : null,
                   ),
                   const SizedBox(height: 12),
@@ -418,21 +415,15 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text(
-                    'Sport / Context (optional)',
-                    style: SGText.body(13, color: p.textDim),
-                  ),
-                  const SizedBox(height: 8),
                   SGTextInput(
                     controller: _sportController,
-                    label: 'Sport / context',
+                    label: 'Sport / context (optional)',
                     hint: 'climbing, running, BJJ, general fitness…',
                     maxLines: 1,
                   ),
                   const SizedBox(height: 24),
                   SGButton.solid(
-                    label: 'Generate Program',
-                    color: p.accent,
+                    label: 'Generate plan',
                     fullWidth: true,
                     onTap: _readingProfile ? null : _onGenerate,
                   ),
@@ -467,7 +458,7 @@ class _MesoPicker extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Prior mesocycle', style: SGText.display(18, color: p.text)),
+          Text('Earlier plan', style: SGText.display(20, color: p.text)),
           const SizedBox(height: 16),
           _OptionTile(
             label: 'None',

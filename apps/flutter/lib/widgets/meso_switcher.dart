@@ -56,16 +56,22 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
       );
     }
 
+    final gap = SizedBox(
+      height: MediaQuery.textScalerOf(context).scale(16) / 2,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Your blocks', style: SGText.display(23, color: p.text)),
+        Semantics(
+          header: true,
+          child: Text('Your plans', style: SGText.display(20, color: p.text)),
+        ),
         const SizedBox(height: 16),
         mesosAsync.when(
           loading: () => const Center(child: LoadingMark()),
           error: (e, _) =>
-              Text('Error: $e', style: SGText.body(13, color: p.accent)),
+              Text('Error: $e', style: SGText.body(13, color: p.warn)),
           data: (mesos) => Column(
             children: mesos.map((m) {
               final isActive = m.id == activeMeso?.id;
@@ -73,7 +79,9 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
                 meso: m,
                 isActive: isActive,
                 palette: p,
-                onTap: isActive ? null : () => _activate(m),
+                onTap: isActive
+                    ? () => Navigator.of(context).pop()
+                    : () => _activate(m),
                 onRename: (newName) => _handleRename(m, newName),
                 onDuplicate: (newName) => _handleDuplicate(m, newName),
                 onDelete: () => _handleDelete(m),
@@ -82,39 +90,42 @@ class _MesoSwitcherState extends ConsumerState<MesoSwitcher> {
             }).toList(),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        Semantics(header: true, child: const SGSectionLabel('New plan')),
+        const SizedBox(height: 8),
         SGListItem(
           title: 'Starter plans',
-          subtitle: 'Copy a ready-made programme',
+          subtitle: 'Copy a ready-made plan',
           trailing: Icon(Icons.library_books_outlined, color: p.textDim),
           onTap: _handleStarterPlans,
         ),
-        SizedBox(height: MediaQuery.textScalerOf(context).scale(16) / 2),
-        SGButton.solid(
-          label: 'Create blank block',
-          fullWidth: true,
+        gap,
+        SGListItem(
+          title: 'Create blank plan',
+          subtitle: 'Build each day yourself',
+          trailing: Icon(Icons.add, color: p.textDim),
           onTap: () => setState(() => _creating = true),
         ),
-        const SizedBox(height: 8),
-        AiPlanOption(
-          title: 'Programme CSV',
-          subtitle: 'Import a spreadsheet',
-          icon: Icons.upload_file_outlined,
-          onTap: _handleImportCsv,
-        ),
-        const SizedBox(height: 8),
-        AiPlanOption(
-          title: 'Describe a plan',
-          subtitle: 'Review an AI draft before saving',
-          icon: Icons.auto_awesome_outlined,
-          onTap: _handleGenerate,
-        ),
-        const SizedBox(height: 8),
+        gap,
         SGListItem(
           title: 'Import shared plan',
           subtitle: 'Preview a plan file before copying',
           trailing: Icon(Icons.file_open_outlined, color: p.textDim),
           onTap: _handleImportShared,
+        ),
+        gap,
+        AiPlanOption(
+          title: 'Import a plan CSV',
+          subtitle: 'Import a spreadsheet',
+          icon: Icons.upload_file_outlined,
+          onTap: _handleImportCsv,
+        ),
+        gap,
+        AiPlanOption(
+          title: 'Describe a plan',
+          subtitle: 'Review an AI draft before saving',
+          icon: Icons.auto_awesome_outlined,
+          onTap: _handleGenerate,
         ),
       ],
     );
@@ -275,7 +286,6 @@ Future<String?> _showNameDialog(
             Expanded(
               child: SGButton.solid(
                 label: 'Confirm',
-                color: p.accent,
                 fullWidth: true,
                 onTap: () => Navigator.pop(context, controller.text.trim()),
               ),
@@ -370,14 +380,14 @@ class _MesoRow extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
-            SGButton.solid(
+            SGButton.ghost(
               label: 'Delete',
               color: palette.warn,
               fullWidth: true,
               onTap: () async {
                 final confirm = await showSGConfirmation(
                   context,
-                  title: 'Delete Mesocycle?',
+                  title: 'Delete plan?',
                   message: 'Are you sure you want to delete "${meso.name}"?',
                   confirmLabel: 'Delete',
                 );
@@ -399,62 +409,73 @@ class _MesoRow extends StatelessWidget {
       );
     }
 
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: showActions,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
+    final radius = BorderRadius.circular(SGRadius.card);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: isActive,
+        child: Material(
           color: isActive
               ? palette.accent.withValues(alpha: 0.08)
               : palette.chipBg,
-          borderRadius: BorderRadius.circular(SGRadius.card),
-          border: Border.all(
-            color: isActive
-                ? palette.accent.withValues(alpha: 0.3)
-                : palette.border,
-            width: isActive ? 1.5 : 0.5,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isActive ? palette.accent : palette.textFaint,
-              ),
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(
+              color: isActive
+                  ? palette.accent.withValues(alpha: 0.3)
+                  : palette.border,
+              width: isActive ? 1.5 : 0.5,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            onLongPress: showActions,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
                 children: [
-                  Text(
-                    meso.name,
-                    style: SGText.display(
-                      16,
-                      color: palette.text,
-                      weight: FontWeight.w700,
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isActive ? palette.accent : palette.textFaint,
                     ),
                   ),
-                  Text(
-                    '${DateFormat('d MMM yyyy').format(meso.startDate)} · '
-                    '${meso.numWeeks} weeks',
-                    style: SGText.mono(10, color: palette.textFaint),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          meso.name,
+                          style: SGText.display(
+                            16,
+                            color: palette.text,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '${DateFormat('d MMM yyyy').format(meso.startDate)} · '
+                          '${meso.numWeeks} weeks',
+                          style: SGText.mono(11, color: palette.textFaint),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isActive) const SGChip('Active', tone: ChipTone.accent),
+                  IconButton(
+                    tooltip: 'Actions for ${meso.name}',
+                    icon: Icon(Icons.more_vert, color: palette.textDim),
+                    onPressed: showActions,
                   ),
                 ],
               ),
             ),
-            if (isActive) const SGChip('Active', tone: ChipTone.accent),
-            IconButton(
-              tooltip: 'Actions for ${meso.name}',
-              icon: Icon(Icons.more_vert, color: palette.textDim),
-              onPressed: showActions,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -478,12 +499,12 @@ class _CreationForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = 'Block ${mesosCount + 1}';
+    final placeholder = 'Plan ${mesosCount + 1}';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Create a block', style: SGText.display(23, color: palette.text)),
+        Text('Create a plan', style: SGText.display(20, color: palette.text)),
         const SizedBox(height: 4),
         Text(
           'Start with a five-week template. Edit any day or add weeks after creating.',
@@ -495,7 +516,7 @@ class _CreationForm extends StatelessWidget {
           autofocus: true,
           style: SGText.body(15, color: palette.text),
           decoration: InputDecoration(
-            labelText: 'Block name',
+            labelText: 'Plan name',
             hintText: placeholder,
             hintStyle: SGText.body(15, color: palette.textFaint),
           ),
@@ -515,8 +536,7 @@ class _CreationForm extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: SGButton.solid(
-                label: 'Create block',
-                color: palette.accent,
+                label: 'Create plan',
                 fullWidth: true,
                 onTap: () {
                   final v = controller.text.trim();

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/sg_forms.dart';
-import '../theme/tokens.dart';
+import '../theme/sg_atoms.dart';
 
 enum ExperienceLevel { beginner, intermediate, advanced }
 
@@ -23,11 +23,10 @@ class TrainingPreferences extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = SGText.body(13, color: pal(context).textDim);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Experience Level', style: label),
+        const SGSectionLabel('Experience level'),
         const SizedBox(height: 8),
         SGChoiceRow<ExperienceLevel>(
           value: experience,
@@ -39,7 +38,7 @@ class TrainingPreferences extends StatelessWidget {
           onChanged: onExperienceChanged,
         ),
         const SizedBox(height: 24),
-        Text('Goal', style: label),
+        const SGSectionLabel('Goal'),
         const SizedBox(height: 8),
         SGChoiceRow<TrainingGoal>(
           value: goal,

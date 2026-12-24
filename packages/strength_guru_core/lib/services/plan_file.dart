@@ -113,7 +113,7 @@ MesoImportData _decodePlan(Map<String, dynamic> plan) {
     'The plan has no exercises.',
   );
   return MesoImportData(
-    name: _text(plan['name'], _maxNameLength, 'The block name'),
+    name: _text(plan['name'], _maxNameLength, 'The plan name'),
     numWeeks: numWeeks,
     deloadWeeks: {
       for (final week in _list(

@@ -218,7 +218,6 @@ class _BodyWeightScreenState extends ConsumerState<BodyWeightScreen> {
     SizedBox(height: gap),
     SGButton.solid(
       label: 'Turn on body weight',
-      color: pal(context).accent,
       fullWidth: true,
       onTap: _busy ? null : () => _run(_bodyWeight.turnOn),
     ),
@@ -251,7 +250,6 @@ class _BodyWeightScreenState extends ConsumerState<BodyWeightScreen> {
       SizedBox(height: gap),
       SGButton.solid(
         label: _editing == null ? 'Add measurement' : 'Save correction',
-        color: p.accent,
         fullWidth: true,
         onTap: _busy ? null : () => _save(unit),
       ),

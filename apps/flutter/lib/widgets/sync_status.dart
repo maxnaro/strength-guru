@@ -268,7 +268,7 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
 
 String _pendingResourceLabel(Map<String, dynamic> row) {
   final resource = row['resource'] as String? ?? '';
-  if (resource == 'program') return 'Training program';
+  if (resource == 'program') return 'Training plan';
   if (resource.startsWith('session:')) return 'Workout session';
   if (resource.startsWith('set:')) return 'Workout set';
   return resource.isEmpty ? 'Change' : resource;

@@ -25,7 +25,7 @@ class HistoryDaySets extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: MediaQuery.textScalerOf(context).scale(16) / 2,
       children: [
-        Text('Imported sets', style: SGText.display(26, color: p.text)),
+        Text('Imported sets', style: SGText.display(20, color: p.text)),
         for (final MapEntry(key: id, value: sets) in byExercise.entries)
           SGPanel(
             child: Column(
