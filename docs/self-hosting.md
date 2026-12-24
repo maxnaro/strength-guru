@@ -31,7 +31,7 @@ On iPhone, open the private HTTPS URL in Safari and use **Share → Add to Home 
 
 Keep two kinds of backup.
 
-**Each account's training data.** Sign in and choose **Profile → About Strength Guru → Backup**. The file holds that account's plans, exercises, logged sets and settings. It holds no sign-in accounts or invitations, and no body weight entries or appearance settings, which stay on the device. Every account needs its own backup.
+**Each account's training data.** Sign in and choose **Profile → Backup**. The file holds that account's plans, exercises, logged sets and settings. It holds no sign-in accounts or invitations, and no body weight entries or appearance settings, which stay on the device. Every account needs its own backup.
 
 **The whole server.** This covers all accounts and the sign-in registry. Stop the app and archive its volume:
 
@@ -51,7 +51,7 @@ docker compose start app
 
 ## Restore
 
-Choose **Profile → About Strength Guru → Restore**, select the backup file, review the program, session and set counts, then confirm. It replaces the signed-in account's training data only. To move to a new server, sign in there and restore each account's own file. Saved AI jobs are not restored, and queued ones are cancelled.
+Choose **Profile → Restore**, select the backup file, review the program, session and set counts, then confirm. It replaces the signed-in account's training data only. To move to a new server, sign in there and restore each account's own file. Saved AI jobs are not restored, and queued ones are cancelled.
 
 To bring in data from a legacy native app, export a SQLite backup there and restore it the same way. Schema v8 is supported. Older backups must first be opened and re-exported with a legacy version that supports schema v8.
 

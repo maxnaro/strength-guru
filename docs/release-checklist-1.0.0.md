@@ -15,7 +15,7 @@ Phone: ______  OS: ______  Browser: ______  Revision: ______  Date: ______
 | Import a real Hevy or Strong export, then import it again | Totals and a few sets match the source app. The second import adds nothing | |
 | Body weight: turn on, add an entry, open a dip or pull-up exercise with an earlier session | Suggestion and "Why this target?" make sense. Export works | |
 | Reduced motion: turn on the system setting and use the logger and calendar | No slides or growing bars | |
-| Back up from the phone (**Profile → About Strength Guru → Backup**) | A `.sqlite` file is saved | |
+| Back up from the phone (**Profile → Backup**) | A `.sqlite` file is saved | |
 | Update from the previous build, then **Apply app update** | New version loads and earlier data is present | |
 
 A failure in any row blocks the release until it is fixed or recorded under known limitations in the [release notes](release-notes-1.0.0.md).
