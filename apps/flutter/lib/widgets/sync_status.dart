@@ -10,11 +10,18 @@ import '../services/browser_sync.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
-import 'ai_jobs_sheet.dart';
+
+String syncLabel(BrowserSync sync) => sync.conflicts > 0
+    ? '${sync.conflicts} ${sync.conflicts == 1 ? 'conflict' : 'conflicts'}'
+    : sync.pending > 0
+    ? '${sync.pending} pending'
+    : sync.connected
+    ? 'Synced'
+    : 'Offline';
 
 class SyncStatus extends ConsumerWidget {
-  const SyncStatus({super.key, this.compact = false});
-  final bool compact;
+  const SyncStatus({super.key});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(syncClientProvider);
@@ -22,81 +29,44 @@ class SyncStatus extends ConsumerWidget {
     return StreamBuilder<void>(
       stream: sync.events.stream,
       builder: (context, _) {
-        final label = sync.conflicts > 0
-            ? '${sync.conflicts} changes need review'
-            : sync.pending > 0
-            ? '${sync.pending} changes pending sync'
-            : sync.connected
-            ? 'Synced'
-            : 'Offline · saved on this device';
-        if (compact) {
-          final p = pal(context);
-          return Semantics(
-            container: true,
-            button: true,
-            label: label,
-            excludeSemantics: true,
-            child: InkWell(
-              onTap: () => showSyncReview(context, ref),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  border: Border.all(color: p.border),
-                  borderRadius: BorderRadius.circular(SGRadius.card),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.circle,
-                      size: 6,
-                      color: sync.connected && sync.conflicts == 0
-                          ? const Color(0xff91ad86)
-                          : p.accent,
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        sync.conflicts > 0
-                            ? '${sync.conflicts} conflicts'
-                            : sync.pending > 0
-                            ? '${sync.pending} pending'
-                            : sync.connected
-                            ? 'Online'
-                            : 'Offline',
-                        style: SGText.body(
-                          12,
-                          weight: FontWeight.w700,
-                          color: p.textDim,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-        return Material(
-          color: Theme.of(context).colorScheme.surface,
+        final p = pal(context);
+        final label = syncLabel(sync);
+        return Semantics(
+          container: true,
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          onTap: () => showSyncReview(context, ref),
           child: InkWell(
             onTap: () => showSyncReview(context, ref),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(SGRadius.card),
+              ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    sync.connected
-                        ? Icons.cloud_done_outlined
-                        : Icons.cloud_off,
-                    size: 16,
+                    Icons.circle,
+                    size: 6,
+                    color: sync.connected && sync.conflicts == 0
+                        ? p.success
+                        : p.accent,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(label, style: const TextStyle(fontSize: 12)),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: SGText.body(
+                        12,
+                        weight: FontWeight.w700,
+                        color: p.textDim,
+                      ),
+                    ),
                   ),
-                  const Icon(Icons.chevron_right, size: 16),
                 ],
               ),
             ),
@@ -197,20 +167,6 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
               ),
               const SizedBox(height: 12),
               SGButton.ghost(
-                label: 'AI jobs and saved results',
-                color: p.textDim,
-                fullWidth: true,
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  showSGSheet<void>(
-                    parentContext,
-                    maxHeightFraction: .72,
-                    child: const AiJobsSheet(),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              SGButton.ghost(
                 label: 'Recover comparison app data',
                 color: p.textDim,
                 fullWidth: true,
@@ -236,7 +192,7 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    '${_pendingResourceLabel(row)} · ${row['state'] == 'conflict' ? 'Needs review' : 'Pending'}',
+                    '${_pendingResourceLabel(row)} · ${row['state'] == 'conflict' ? 'Conflict' : 'Pending'}',
                     style: SGText.body(
                       15,
                       weight: FontWeight.w700,
@@ -356,7 +312,7 @@ Future<void> showArchivedFlutterRecovery(
                   '${archive.resultCount} saved command results, and '
                   '${archive.jobIds.length} saved jobs. '
                   'Download workout changes to review their stored request details. '
-                  'Recovered jobs appear under AI jobs and saved results.',
+                  'Recovered jobs appear under Saved jobs on Profile.',
                 ),
           actions: [
             SGButton.ghost(

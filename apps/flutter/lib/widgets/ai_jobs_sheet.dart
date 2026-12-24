@@ -39,7 +39,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
         final request = entry.value['request'] as Map<String, dynamic>?;
         final fallback = <String, dynamic>{
           'workflow': entry.key,
-          'kind': request?['kind'] ?? 'AI job',
+          'kind': request?['kind'] ?? 'Job',
           'state': entry.value.containsKey('review')
               ? 'saved review'
               : active == null
@@ -99,12 +99,12 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'AI jobs',
+                    'Saved jobs',
                     style: SGText.display(20, color: p.text),
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Refresh AI jobs',
+                  tooltip: 'Refresh saved jobs',
                   onPressed: _refresh,
                   icon: Icon(Icons.refresh, color: p.textDim),
                 ),
@@ -123,7 +123,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                     );
                   if (jobs.isEmpty)
                     return const SGListMessage(
-                      'Your AI jobs will appear here.',
+                      'Your saved jobs will appear here.',
                     );
                   return ListView.separated(
                     itemCount: jobs.length,
@@ -138,7 +138,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                         onTap: () => _resume(job['workflow'] as String),
                         trailing: active
                             ? IconButton(
-                                tooltip: 'Cancel AI job',
+                                tooltip: 'Cancel job',
                                 icon: Icon(
                                   Icons.cancel_outlined,
                                   color: p.warn,
