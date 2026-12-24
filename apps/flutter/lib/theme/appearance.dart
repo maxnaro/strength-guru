@@ -163,7 +163,7 @@ class _AppearancePanelState extends State<_AppearancePanel> {
                       Flexible(
                         child: Semantics(
                           header: true,
-                          child: Text('Appearance', style: SGText.display(26)),
+                          child: Text('Appearance', style: SGText.display(20)),
                         ),
                       ),
                       IconButton(
@@ -179,15 +179,6 @@ class _AppearancePanelState extends State<_AppearancePanel> {
                   Text('Mode', style: SGText.display(14)),
                   const SizedBox(height: 8),
                   SegmentedButton<ThemeMode>(
-                    style: const ButtonStyle(
-                      shape: WidgetStatePropertyAll(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.all(
-                            Radius.circular(SGRadius.btn),
-                          ),
-                        ),
-                      ),
-                    ),
                     showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
@@ -264,7 +255,6 @@ class _AppearancePanelState extends State<_AppearancePanel> {
                       Expanded(
                         child: SGButton.solid(
                           label: 'Save theme',
-                          color: pal(context).accent,
                           fullWidth: true,
                           onTap: _validHex
                               ? () => Navigator.pop(context, _draft)

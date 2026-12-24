@@ -208,7 +208,6 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
           ),
           SGButton.solid(
             label: 'Accept changes',
-            color: p.accent,
             onTap: _busy || _changes.isEmpty ? null : _accept,
           ),
         ],

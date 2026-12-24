@@ -89,12 +89,7 @@ class PlanAction extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          child: SGButton.solid(
-            label: label,
-            color: pal(context).accent,
-            fullWidth: true,
-            onTap: onTap,
-          ),
+          child: SGButton.solid(label: label, fullWidth: true, onTap: onTap),
         ),
       ),
     ),

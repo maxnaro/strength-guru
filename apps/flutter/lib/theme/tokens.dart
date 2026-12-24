@@ -80,6 +80,14 @@ ThemeData buildTheme(
     borderRadius: BorderRadius.all(Radius.circular(SGRadius.btn)),
   );
   const buttonStyle = ButtonStyle(shape: WidgetStatePropertyAll(shape));
+  final floatingShape = RoundedRectangleBorder(
+    borderRadius: shape.borderRadius,
+    side: BorderSide(color: p.borderStrong, width: 0.5),
+  );
+  final selectedTint = Color.alphaBlend(
+    p.accent.withValues(alpha: 0.16),
+    p.surface,
+  );
   const inputBorder = OutlineInputBorder(
     borderRadius: BorderRadius.all(Radius.circular(SGRadius.card)),
     borderSide: BorderSide.none,
@@ -107,7 +115,56 @@ ThemeData buildTheme(
       },
     ),
     cardTheme: CardThemeData(color: p.surface, shape: shape),
-    dialogTheme: DialogThemeData(backgroundColor: p.surface, shape: shape),
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.surface,
+      shape: shape,
+      titleTextStyle: SGText.display(20, color: p.text),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: p.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shadowColor: Colors.black.withValues(alpha: 0.2),
+      shape: floatingShape,
+      labelTextStyle: WidgetStateProperty.fromMap({
+        WidgetState.disabled: SGText.body(14, color: p.textFaint),
+        WidgetState.any: SGText.body(14, color: p.text),
+      }),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: p.chipBg,
+      selectedColor: selectedTint,
+      surfaceTintColor: Colors.transparent,
+      checkmarkColor: p.accentText,
+      labelStyle: SGText.body(14, color: p.text),
+      side: BorderSide(color: p.border),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SGRadius.btn),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: buttonStyle.shape,
+        side: WidgetStatePropertyAll(BorderSide(color: p.borderStrong)),
+        backgroundColor: WidgetStateProperty.fromMap({
+          WidgetState.selected: selectedTint,
+          WidgetState.any: Colors.transparent,
+        }),
+        foregroundColor: WidgetStatePropertyAll(p.text),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: p.surface,
+      contentTextStyle: SGText.body(14, color: p.text),
+      actionTextColor: p.accentText,
+      closeIconColor: p.textDim,
+      shape: floatingShape,
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: ShapeDecoration(color: p.surface, shape: floatingShape),
+      textStyle: SGText.body(12, color: p.text),
+    ),
     filledButtonTheme: const FilledButtonThemeData(style: buttonStyle),
     outlinedButtonTheme: const OutlinedButtonThemeData(style: buttonStyle),
     textButtonTheme: const TextButtonThemeData(style: buttonStyle),
@@ -128,6 +185,9 @@ ThemeData buildTheme(
         ),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
+      foregroundColor: p.text,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: SGText.display(17, color: p.text),
       elevation: 0,
       scrolledUnderElevation: 0,
       systemOverlayStyle: brightness == Brightness.light
