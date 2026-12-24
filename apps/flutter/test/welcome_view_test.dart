@@ -66,9 +66,9 @@ void main() {
   ) async {
     final db = await openApp(tester);
     expect(find.byType(WelcomeView), findsOneWidget);
-    expect(find.text('Import a programme CSV'), findsOneWidget);
+    expect(find.text('Import a plan CSV'), findsOneWidget);
     expect(find.text('Describe a plan'), findsOneWidget);
-    expect(find.text('Create blank block'), findsOneWidget);
+    expect(find.text('Create blank plan'), findsOneWidget);
 
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
@@ -134,11 +134,11 @@ void main() {
     tester,
   ) async {
     final db = await openApp(tester);
-    await choose(tester, 'Create blank block');
-    await tester.tap(find.text('Create block'));
+    await choose(tester, 'Create blank plan');
+    await tester.tap(find.text('Create plan'));
     await tester.pumpAndSettle();
 
-    expect((await db.getActiveMesocycle())!.name, 'Block 1');
+    expect((await db.getActiveMesocycle())!.name, 'Plan 1');
     expect(find.byType(WelcomeView), findsNothing);
     await close(tester, db);
   });
@@ -193,6 +193,38 @@ void main() {
     expect(find.text(aiUnavailableReason), findsNWidgets(2));
     await choose(tester, 'Describe a plan');
     expect(find.byType(GenerateProgramScreen), findsNothing);
+    await close(tester, db);
+  });
+
+  testWidgets('the switcher closes on the active plan and lists AI last', (
+    tester,
+  ) async {
+    final db = await openApp(tester, prepare: (db) => db.createMeso('Current'));
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Current'));
+    await tester.pumpAndSettle();
+
+    final titles = [
+      'Starter plans',
+      'Create blank plan',
+      'Import shared plan',
+      'Import a plan CSV',
+      'Describe a plan',
+    ];
+    final positions = [
+      for (final title in titles) tester.getTopLeft(find.text(title)).dy,
+    ];
+    expect(positions, [...positions]..sort());
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MesoSwitcher),
+        matching: find.text('Current'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MesoSwitcher), findsNothing);
     await close(tester, db);
   });
 

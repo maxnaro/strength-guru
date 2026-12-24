@@ -52,7 +52,7 @@ class _WelcomeViewState extends State<WelcomeView> {
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-  void _showBlocks(MesoSwitcher switcher) => showSGSheet<void>(
+  void _showPlans(MesoSwitcher switcher) => showSGSheet<void>(
     context,
     isScrollControlled: true,
     maxHeightFraction: 0.75,
@@ -78,7 +78,7 @@ class _WelcomeViewState extends State<WelcomeView> {
     );
     Widget label(String text) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Text(text, style: SGText.body(14, color: p.textDim)),
+      child: SGSectionLabel(text),
     );
     return Center(
       child: SingleChildScrollView(
@@ -89,7 +89,7 @@ class _WelcomeViewState extends State<WelcomeView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Set up your first block',
+                'Set up your first plan',
                 style: SGText.display(26, color: p.text),
               ),
               if (widget.hasHistory) ...[
@@ -98,7 +98,7 @@ class _WelcomeViewState extends State<WelcomeView> {
                   title: 'View imported history',
                   subtitle: 'Your past sets are saved',
                   trailing: Icon(Icons.chevron_right, color: p.textDim),
-                  onTap: () => _showBlocks(const MesoSwitcher()),
+                  onTap: () => _showPlans(const MesoSwitcher()),
                 ),
               ],
               label('Goal'),
@@ -121,14 +121,27 @@ class _WelcomeViewState extends State<WelcomeView> {
               const SizedBox(height: 20),
               SGButton.solid(
                 label: 'Starter plans',
-                color: p.accent,
                 fullWidth: true,
                 onTap: () =>
                     _open(StarterPlansScreen(goal: _goal, daysPerWeek: _days)),
               ),
               label('Or start another way'),
+              SGListItem(
+                title: 'Create blank plan',
+                subtitle: 'Build each day yourself',
+                trailing: Icon(Icons.add, color: p.textDim),
+                onTap: () => _showPlans(const MesoSwitcher(creating: true)),
+              ),
+              gap,
+              SGListItem(
+                title: 'Import training history',
+                subtitle: 'Hevy or Strong export',
+                trailing: Icon(Icons.history, color: p.textDim),
+                onTap: () => _open(const HistoryImportScreen()),
+              ),
+              gap,
               AiPlanOption(
-                title: 'Import a programme CSV',
+                title: 'Import a plan CSV',
                 subtitle: 'Import a spreadsheet',
                 icon: Icons.upload_file_outlined,
                 onTap: _importCsv,
@@ -144,20 +157,6 @@ class _WelcomeViewState extends State<WelcomeView> {
                     trainingDays: _days,
                   ),
                 ),
-              ),
-              gap,
-              SGListItem(
-                title: 'Import training history',
-                subtitle: 'Hevy or Strong export',
-                trailing: Icon(Icons.history, color: p.textDim),
-                onTap: () => _open(const HistoryImportScreen()),
-              ),
-              gap,
-              SGListItem(
-                title: 'Create blank block',
-                subtitle: 'Build each day yourself',
-                trailing: Icon(Icons.add, color: p.textDim),
-                onTap: () => _showBlocks(const MesoSwitcher(creating: true)),
               ),
             ],
           ),

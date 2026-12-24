@@ -26,10 +26,10 @@ test('a new account saves its first set from a starter plan', async ({ page }, t
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await returned;
   await enableFlutterSemantics(page);
-  await expect(page.getByText('Set up your first block')).toBeVisible();
+  await expect(page.getByText('Set up your first plan')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Describe a plan/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: /^Import a programme CSV/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: /^Create blank block/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: /^Import a plan CSV/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Create blank plan/ })).toBeInViewport({ ratio: 1 });
   await testInfo.attach('welcome', { body: await page.screenshot(), contentType: 'image/png' });
 
   await page.getByRole('button', { name: /^Strength\s+goal/ }).click();
