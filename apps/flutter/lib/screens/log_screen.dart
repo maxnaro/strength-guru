@@ -785,7 +785,7 @@ class _DayView extends ConsumerWidget {
                 const Flexible(
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: SyncStatus(compact: true),
+                    child: SyncStatus(),
                   ),
                 ),
             ],

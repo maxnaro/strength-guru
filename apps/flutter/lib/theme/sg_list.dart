@@ -35,6 +35,7 @@ class SGListItem extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.enabled = true,
+    this.destructive = false,
   });
 
   final String title;
@@ -43,6 +44,7 @@ class SGListItem extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool enabled;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +64,11 @@ class SGListItem extends StatelessWidget {
                   title,
                   style: SGText.display(
                     16,
-                    color: enabled ? p.text : p.textDim,
+                    color: !enabled
+                        ? p.textDim
+                        : destructive
+                        ? p.warn
+                        : p.text,
                   ),
                 ),
                 if (subtitle case final detail?)

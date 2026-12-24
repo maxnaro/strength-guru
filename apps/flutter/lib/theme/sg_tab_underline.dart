@@ -6,13 +6,13 @@ class SGTabUnderline extends StatefulWidget {
   const SGTabUnderline({
     super.key,
     required this.index,
-    required this.labels,
+    required this.count,
     required this.color,
     required this.child,
   });
 
   final int index;
-  final List<GlobalKey> labels;
+  final int count;
   final Color color;
   final Widget child;
 
@@ -22,11 +22,10 @@ class SGTabUnderline extends StatefulWidget {
 
 class _SGTabUnderlineState extends State<SGTabUnderline>
     with SingleTickerProviderStateMixin {
-  final _surface = GlobalKey();
   late final _position = AnimationController(
     vsync: this,
     value: widget.index.toDouble(),
-    upperBound: widget.labels.length - 1,
+    upperBound: widget.count - 1,
   );
 
   @override
@@ -63,11 +62,10 @@ class _SGTabUnderlineState extends State<SGTabUnderline>
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
-      key: _surface,
       foregroundPainter: _UnderlinePainter(
         position: _position,
-        surface: _surface,
-        labels: widget.labels,
+        count: widget.count,
+        textDirection: Directionality.of(context),
         color: widget.color,
       ),
       child: widget.child,
@@ -78,42 +76,35 @@ class _SGTabUnderlineState extends State<SGTabUnderline>
 class _UnderlinePainter extends CustomPainter {
   _UnderlinePainter({
     required this.position,
-    required this.surface,
-    required this.labels,
+    required this.count,
+    required this.textDirection,
     required this.color,
   }) : super(repaint: position);
 
   static const _thickness = 3.0;
 
   final Animation<double> position;
-  final GlobalKey surface;
-  final List<GlobalKey> labels;
+  final int count;
+  final TextDirection textDirection;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final value = position.value;
-    final from = _labelRect(value.floor());
-    final to = _labelRect(value.ceil());
-    if (from == null || to == null) return;
-    final label = Rect.lerp(from, to, value - value.floor())!;
+    final width = size.width / count;
+    final start = position.value * width;
+    final left = switch (textDirection) {
+      TextDirection.ltr => start,
+      TextDirection.rtl => size.width - start - width,
+    };
     canvas.drawRect(
-      Rect.fromLTWH(label.left, label.top, label.width, _thickness),
+      Rect.fromLTWH(left, 0, width, _thickness),
       Paint()..color = color,
     );
   }
 
-  Rect? _labelRect(int index) {
-    final label = labels[index].currentContext?.findRenderObject();
-    if (label is! RenderBox || !label.hasSize) return null;
-    final origin = label.localToGlobal(
-      Offset.zero,
-      ancestor: surface.currentContext?.findRenderObject(),
-    );
-    return origin & label.size;
-  }
-
   @override
   bool shouldRepaint(_UnderlinePainter old) =>
-      old.color != color || old.labels != labels;
+      old.color != color ||
+      old.count != count ||
+      old.textDirection != textDirection;
 }

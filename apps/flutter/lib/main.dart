@@ -480,7 +480,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
       _mesoScreen,
       if (index == 2) const _ProgressTab() else const SizedBox.shrink(),
       if (invitations)
-        const InvitationsScreen()
+        InvitationsScreen(onBack: () => selectTab(3))
       else
         AccountProfileScreen(
           signOut: widget.signOut == null
@@ -494,16 +494,6 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
 
     final content = Column(
       children: [
-        if ((!desktop && index == 3) || invitations)
-          Row(
-            children: [
-              if (invitations) BackButton(onPressed: () => selectTab(3)),
-              if (!desktop) ...[
-                const Expanded(child: SyncStatus()),
-                const ThemePicker(),
-              ],
-            ],
-          ),
         Expanded(
           child: SGReveal(
             trigger: index,
