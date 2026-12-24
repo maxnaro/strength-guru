@@ -6,16 +6,19 @@ import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/meso_screen.dart';
-import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/day_program_editor.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
 
 import 'workout_logger_test.dart' show seedWorkout;
 
 void main() {
+  final openedLogs = <DayKey?>[];
+
   Future<AppDatabase> showPlan(WidgetTester tester, double width) async {
+    openedLogs.clear();
     await tester.binding.setSurfaceSize(Size(width, 650));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final db = AppDatabase(NativeDatabase.memory());
@@ -38,29 +41,28 @@ void main() {
             6,
           )).overrideWith((ref) => Stream.value({(1, 2): MuscleGroup.quads})),
         ],
-        child: MaterialApp(home: MesoScreen(onOpenLog: (_) {})),
+        child: MaterialApp(home: MesoScreen(onOpenLog: openedLogs.add)),
       ),
     );
     await tester.pumpAndSettle();
     return db;
   }
 
-  testWidgets('mobile plan includes later weeks in legend and opens report', (
+  testWidgets('mobile plan includes later weeks and pins today\'s session', (
     tester,
   ) async {
     final db = await showPlan(tester, 393);
     expect(find.text('Quads'), findsOneWidget);
+    expect(find.text('Weekly volume'), findsNothing);
     await tester.tap(find.text('Timeline'));
     await tester.pumpAndSettle();
     expect(find.text('Quads'), findsNothing);
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
-    final report = find.text('View block report');
-    expect(report.hitTestable(), findsOneWidget);
-    await tester.pumpAndSettle();
-    await tester.tap(report);
-    await tester.pumpAndSettle();
-    expect(find.byType(BlockReportScreen), findsOneWidget);
+    final session = find.text("Today's session");
+    expect(session.hitTestable(), findsOneWidget);
+    await tester.tap(session);
+    expect(openedLogs, [null]);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await db.close();
@@ -71,6 +73,8 @@ void main() {
   ) async {
     final db = await showPlan(tester, 875);
     expect(find.byType(VerticalDivider), findsOneWidget);
+    expect(find.text('Example'), findsOneWidget);
+    expect(find.text("Today's session"), findsOneWidget);
     final timeline = find.text('Timeline');
     final before = tester.getCenter(timeline);
     final calendar = find.text('Calendar');
@@ -259,7 +263,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('W2 D'), findsOneWidget);
-    expect(find.bySemanticsLabel('Week 2, deload'), findsOneWidget);
+    expect(find.bySemanticsLabel('Week 2 options, deload'), findsOneWidget);
 
     final set = await db.select(db.setEntries).getSingle();
     await db.deleteSetEntry(set.id);
@@ -290,10 +294,119 @@ void main() {
         expect(rect.left, greaterThanOrEqualTo(0));
         expect(rect.right, lessThanOrEqualTo(width));
       }
-      final toggle = tester.getSize(find.bySemanticsLabel('Deload week 1'));
-      expect(toggle.height, greaterThanOrEqualTo(44));
+      final options = tester.getSize(find.bySemanticsLabel('Week 1 options'));
+      expect(options.height, greaterThanOrEqualTo(44));
       expect(tester.takeException(), isNull);
       await disposePlan(tester);
     });
   }
+
+  Future<void> openWeek(WidgetTester tester, String label) async {
+    await tester.tap(find.bySemanticsLabel(label));
+    await tester.pumpAndSettle();
+  }
+
+  for (final view in ['Calendar', 'Timeline']) {
+    testWidgets('$view week label opens the week actions', (tester) async {
+      final db = await showSeededPlan(tester, const Size(393, 850));
+      final meso = await db.select(db.mesocycles).getSingle();
+      await db.setMesoCurrentWeek(meso.id, 0);
+      await tester.tap(find.text(view));
+      await tester.pumpAndSettle();
+      Future<Mesocycle> saved() => db.select(db.mesocycles).getSingle();
+
+      await openWeek(tester, 'Week 1 options');
+      expect(find.text('Set as current week'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await openWeek(tester, 'Week 2 options');
+      await tester.tap(find.text('Mark as deload'));
+      await tester.pumpAndSettle();
+      expect((await saved()).deloadWeeks, '1');
+
+      await openWeek(tester, 'Week 2 options, deload');
+      await tester.tap(find.text('Unmark as deload'));
+      await tester.pumpAndSettle();
+      expect((await saved()).deloadWeeks, '');
+
+      await openWeek(tester, 'Week 2 options');
+      final start = (await saved()).startDate;
+      await tester.tap(find.text('Set as current week'));
+      await tester.pumpAndSettle();
+      expect((await saved()).startDate, isNot(start));
+
+      await openWeek(tester, 'Week 1 options');
+      await tester.tap(find.text('Delete week'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete week 1?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect((await saved()).numWeeks, 2);
+
+      await openWeek(tester, 'Week 1 options');
+      await tester.tap(find.text('Delete week'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete week').last);
+      await tester.pumpAndSettle();
+      expect((await saved()).numWeeks, 1);
+
+      await openWeek(tester, 'Week 1 options');
+      expect(find.text('Delete week'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await disposePlan(tester);
+    });
+  }
+
+  testWidgets('day headers stay in view with full titles and 44 px actions', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final db = await showSeededPlan(tester, const Size(320, 1600));
+    final meso = await db.select(db.mesocycles).getSingle();
+    await db.setMesoNumWeeks(meso.id, 6);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+
+    final edit = find.widgetWithText(TextButton, 'Edit').first;
+    final menu = find
+        .ancestor(
+          of: find.byTooltip('Day options').first,
+          matching: find.byType(IconButton),
+        )
+        .first;
+    for (final action in [edit, menu]) {
+      final size = tester.getSize(action);
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(44));
+      expect(tester.getRect(action).right, lessThanOrEqualTo(300));
+    }
+    final title = find.textContaining('Monday').first;
+    final before = (tester.getTopLeft(title), tester.getTopLeft(edit));
+    final cell = find.byType(TimelineCell).first;
+    final cellStart = tester.getTopLeft(cell).dx;
+    await tester.drag(cell, const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(cell).dx, lessThan(cellStart));
+    expect((tester.getTopLeft(title), tester.getTopLeft(edit)), before);
+
+    expect(tester.takeException(), isNull);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly review'), findsNothing);
+    expect(find.text('Swap day'), findsOneWidget);
+    expect(find.text('Duplicate to…'), findsOneWidget);
+    expect(find.text('Clear day'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.binding.setSurfaceSize(const Size(393, 1600));
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(find.byType(DayProgramEditor), findsOneWidget);
+    await disposePlan(tester);
+  });
 }

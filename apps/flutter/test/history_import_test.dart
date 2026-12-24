@@ -200,8 +200,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('+ Add week'), findsNothing);
-    expect(find.text('Set week'), findsNothing);
-    expect(find.text('View block report'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Week 1 options').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as deload'), findsOneWidget);
+    expect(find.text('Set as current week'), findsNothing);
+    expect(find.text('Delete week'), findsNothing);
     await tester.pumpWidget(
       ProviderScope(
         key: UniqueKey(),
