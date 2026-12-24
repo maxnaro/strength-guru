@@ -6,7 +6,7 @@ import 'tokens.dart';
 
 const _destinations = ['Workout', 'Plan', 'Progress', 'Profile'];
 
-class SGTabBar extends StatefulWidget {
+class SGTabBar extends StatelessWidget {
   const SGTabBar({
     super.key,
     required this.currentIndex,
@@ -15,13 +15,6 @@ class SGTabBar extends StatefulWidget {
 
   final int currentIndex;
   final ValueChanged<int> onTabChanged;
-
-  @override
-  State<SGTabBar> createState() => _SGTabBarState();
-}
-
-class _SGTabBarState extends State<SGTabBar> {
-  final _labels = [for (final _ in _destinations) GlobalKey()];
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +33,8 @@ class _SGTabBarState extends State<SGTabBar> {
                 border: Border(top: BorderSide(color: p.border)),
               ),
               child: SGTabUnderline(
-                index: widget.currentIndex,
-                labels: _labels,
+                index: currentIndex,
+                count: _destinations.length,
                 color: p.text,
                 child: Row(
                   children: [
@@ -49,9 +42,8 @@ class _SGTabBarState extends State<SGTabBar> {
                       Expanded(
                         child: _NavigationItem(
                           name: name,
-                          selected: widget.currentIndex == index,
-                          onTap: () => widget.onTabChanged(index),
-                          labelKey: _labels[index],
+                          selected: currentIndex == index,
+                          onTap: () => onTabChanged(index),
                         ),
                       ),
                   ],
@@ -124,7 +116,7 @@ class SGNavigationRail extends StatelessWidget {
             SliverFillRemaining(
               hasScrollBody: false,
               child: Align(
-                alignment: Alignment.bottomCenter,
+                alignment: AlignmentDirectional.bottomStart,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   child: footer,
@@ -143,14 +135,12 @@ class _NavigationItem extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.rail = false,
-    this.labelKey,
   });
 
   final String name;
   final bool selected;
   final VoidCallback onTap;
   final bool rail;
-  final Key? labelKey;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +179,6 @@ class _NavigationItem extends StatelessWidget {
                 : Center(
                     heightFactor: 1,
                     child: Padding(
-                      key: labelKey,
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: FittedBox(fit: BoxFit.scaleDown, child: label),
                     ),

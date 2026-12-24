@@ -164,7 +164,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   await (await workoutField(page, 'Reps')).fill('9');
   await (await workoutField(page, 'RIR')).fill('1');
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
-  await expect(page.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
+  await expect(page.getByRole('button', { name: /^\d+ pending$/ })).toBeAttached();
   await page.getByRole('button', { name: savedSet }).click();
   await (await workoutField(page, 'Reps')).fill('12');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -174,7 +174,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   const reopened = await context.newPage();
   await reopened.goto(workout, { waitUntil: 'domcontentloaded' });
   await enableFlutterSemantics(reopened);
-  await expect(reopened.getByRole('button', { name: /changes? pending sync/ })).toBeAttached();
+  await expect(reopened.getByRole('button', { name: /^\d+ pending$/ })).toBeAttached();
   await expect(reopened.getByRole('button', { name: savedSet })).toHaveAccessibleName(/Queued/);
   expect(await entries()).toHaveLength(initialIds.size);
 

@@ -62,9 +62,9 @@ class BackupService {
     if (!ref.context.mounted) return false;
     final confirmed = await showSGConfirmation(
       ref.context,
-      title: 'Restore data?',
+      title: 'Replace all training data?',
       message:
-          'This replaces all current workout data with the selected backup.',
+          'Restoring deletes your current training data and replaces it with the backup.',
       confirmLabel: 'Restore',
     );
     if (confirmed != true) return false;

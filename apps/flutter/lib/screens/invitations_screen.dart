@@ -9,7 +9,9 @@ import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 
 class InvitationsScreen extends ConsumerStatefulWidget {
-  const InvitationsScreen({super.key});
+  const InvitationsScreen({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<InvitationsScreen> createState() => _InvitationsScreenState();
@@ -96,7 +98,7 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
   Widget build(BuildContext context) {
     final p = pal(context);
     return Scaffold(
-      appBar: sgAppBar(context, 'Invitations'),
+      appBar: sgAppBar(context, 'Invitations', onBack: widget.onBack),
       body: !ref.watch(accountOwnerProvider)
           ? const SGListMessage('Only the account owner can invite people.')
           : SingleChildScrollView(
