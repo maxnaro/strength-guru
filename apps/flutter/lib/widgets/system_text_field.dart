@@ -48,7 +48,9 @@ class _SystemTextFieldState extends State<SystemTextField> {
   bool focused = false;
   late final editor = PlatformEditor(
     onFocus: (value) {
-      if (mounted) setState(() => focused = value);
+      if (!mounted) return;
+      if (value) _releaseOtherFocus();
+      setState(() => focused = value);
     },
     onChange: (text) {
       if (!mounted || widget.controller.text == text) return;
@@ -70,6 +72,13 @@ class _SystemTextFieldState extends State<SystemTextField> {
     },
     onSubmit: (text) => widget.onSubmitted?.call(text),
   );
+
+  void _releaseOtherFocus() {
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary != widget.focusNode && primary is! FocusScopeNode) {
+      primary?.unfocus();
+    }
+  }
 
   @override
   void dispose() {
