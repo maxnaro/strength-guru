@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:strength_guru_core/sync/client.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 
+import '../models/workout_route.dart';
 import '../platform/account_browser.dart';
 import '../platform/lifecycle.dart';
 import '../platform/workout_location.dart';
@@ -276,7 +277,10 @@ class AccountSession extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final url = Uri.base;
+      final current = workoutLocation();
+      final url = restoredWorkoutLocation()
+          ? WorkoutRoute(current).reopenDestination ?? current
+          : current;
       final returnTo = kIsWeb && !isInvitation
           ? url.path +
                 (url.hasQuery && !url.queryParameters.containsKey('authError')

@@ -433,9 +433,9 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     final route = WorkoutRoute(workoutLocation());
     final redirect =
         route.retiredDestination ?? (restored ? route.reopenDestination : null);
-    if (redirect == null) return route;
-    writeWorkoutLocation(redirect, replace: true);
-    return WorkoutRoute(redirect);
+    final location = redirect ?? route.uri;
+    writeWorkoutLocation(location, replace: true);
+    return WorkoutRoute(location);
   }
 
   Uri _tabLocation(int index) => index == 0

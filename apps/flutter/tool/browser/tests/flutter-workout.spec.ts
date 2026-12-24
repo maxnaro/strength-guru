@@ -25,7 +25,36 @@ test('reopens on today while explicit session links still work', async ({ page }
   await page.goto(link);
   await enableFlutterSemantics(page);
   await expect(page.getByRole('button', { name: /WEEK 1 · Tuesday/ })).toBeVisible();
+
+  await page.reload();
+  await enableFlutterSemantics(page);
+  await expect(page).toHaveURL('/');
 });
+
+for (const opened of ['selected in the app', 'opened from a link'] as const) {
+  test(`signing in again handles a day ${opened}`, async ({ page, context }) => {
+    await page.goto('/log?week=0&day=0');
+    await enableFlutterSemantics(page);
+    await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
+    await page.getByRole('button', { name: /^Tue,/ }).click();
+    await expect(page).toHaveURL(/w=0&d=1/);
+    const link = page.url();
+    if (opened === 'opened from a link') await page.goto('/plan');
+
+    await context.clearCookies();
+    await page.evaluate(() => localStorage.removeItem('strength-guru-account-session'));
+    if (opened === 'opened from a link') await page.goto(link);
+    else await page.reload();
+    await enableFlutterSemantics(page);
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    await enableFlutterSemantics(page);
+    await expect(page.getByRole('button', { name: /^WEEK \d+ · / }).first()).toBeAttached();
+    await expect(page).toHaveURL(opened === 'opened from a link' ? link : '/');
+  });
+}
 
 test('rejects fractional reps without syncing a set', async ({ page, request }) => {
   const initial = await (await request.get('/api/v1/sync')).json();

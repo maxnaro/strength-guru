@@ -12,6 +12,7 @@ const beforeRequestTimeout = 10_000;
 const workout = (page: Page) => page.getByRole('button', { name: /WEEK 1 · Monday/ });
 
 async function openWorkout(page: Page, timeout?: number) {
+  await page.goto('about:blank');
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
   await expect(workout(page)).toBeVisible({ timeout });
