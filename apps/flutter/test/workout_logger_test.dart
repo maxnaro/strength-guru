@@ -15,7 +15,6 @@ import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/theme/sg_celebration.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
-import 'package:strength_guru/widgets/set_row_inactive.dart';
 
 Future<DayKey> seedWorkout(AppDatabase db) async {
   final plan = await db.importMesoFromPlan(
@@ -309,11 +308,7 @@ void main() {
     Future<void> tap(Finder finder) => tapVisible(tester, finder);
     Future<void> openSet(int index) async {
       await tap(find.byTooltip('Exercise actions for DB press'));
-      await tap(
-        find.byWidgetPredicate(
-          (widget) => widget is SetRowInactive && widget.setIndex == index,
-        ),
-      );
+      await tap(find.textContaining('Go to set ${index + 1} ·'));
     }
 
     await tester.enterText(field('kg per hand'), '30');

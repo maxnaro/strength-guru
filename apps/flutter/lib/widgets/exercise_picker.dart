@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,10 +10,20 @@ import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
-import '../theme/sg_list.dart';
+import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import 'guide_sheet.dart';
 import 'brand_mark.dart';
+
+Future<void> showExercisePickerSheet(
+  BuildContext context,
+  ExercisePicker picker,
+) => showSGSheet<void>(
+  context,
+  maxHeightFraction: 0.8,
+  childIsSliver: true,
+  child: picker,
+);
 
 class ExercisePicker extends ConsumerStatefulWidget {
   final MuscleGroup defaultGroup;
@@ -75,160 +87,217 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
 
   @override
   Widget build(BuildContext context) {
-    final p = pal(context);
     final exercisesAsync = ref.watch(allExercisesProvider);
+    final name = _nameCtrl.text.trim();
+    final query = name.toLowerCase();
+    final canAdd =
+        query.isNotEmpty &&
+        exercisesAsync.hasValue &&
+        !exercisesAsync.requireValue.any((e) => e.name.toLowerCase() == query);
 
-    final query = _nameCtrl.text.trim().toLowerCase();
-    final allExercises = exercisesAsync.value ?? [];
-    final isDuplicate = allExercises.any((e) => e.name.toLowerCase() == query);
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(child: _controls(context, canAdd ? name : null)),
+        exercisesAsync.when(
+          data: (list) => SliverList.list(children: _results(context, list)),
+          loading: () =>
+              const SliverToBoxAdapter(child: Center(child: LoadingMark())),
+          error: (error, _) => SliverToBoxAdapter(child: Text('Error: $error')),
+        ),
+      ],
+    );
+  }
 
-    final recommendations = query.isEmpty && _pickedGroup == widget.defaultGroup
-        ? widget.alternatives
-        : const <ExerciseAlternative>[];
-    final recommendedIds = recommendations
-        .map((item) => item.exercise.id)
-        .toSet();
-
+  Widget _controls(BuildContext context, String? newName) {
+    final p = pal(context);
+    final gap = MediaQuery.textScalerOf(context).scale(16) / 2;
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (recommendations.isNotEmpty) ...[
-          Text(
-            'Suggested alternatives',
-            style: SGText.body(15, weight: FontWeight.w600, color: p.text),
+        SGTextInput(
+          controller: _nameCtrl,
+          label: 'Search or add',
+          hint: 'Exercise name',
+        ),
+        SizedBox(height: gap),
+        _GroupChips(
+          selected: _pickedGroup,
+          onSelected: (group) => setState(() => _pickedGroup = group),
+        ),
+        if (newName != null) ...[
+          SizedBox(height: gap),
+          SGButton.soft(
+            label: 'Add "$newName" to ${_pickedGroup.label}',
+            leadingIcon: Icon(Icons.add, size: 18, color: p.text),
+            color: p.text,
+            fullWidth: true,
+            onTap: _adding ? null : _handleAddCustom,
           ),
-          ...recommendations.map(
-            (item) => _ExerciseRow(
-              item.exercise,
-              reason: item.reason,
-              showLastDone: widget.showLastDone,
-              onTap: () => widget.onSelected(item.exercise),
-            ),
-          ),
-          const SizedBox(height: 16),
         ],
-        SGPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        if (_addError case final error?) ...[
+          SizedBox(height: gap),
+          Text(error, style: SGText.body(13, color: p.warn)),
+        ],
+        SizedBox(height: gap * 2),
+      ],
+    );
+  }
+
+  List<Widget> _results(BuildContext context, List<Exercise> exercises) {
+    final p = pal(context);
+    final name = _nameCtrl.text.trim();
+    final words = name.toLowerCase().split(RegExp(r'\s+'));
+    final recommendations = name.isEmpty && _pickedGroup == widget.defaultGroup
+        ? widget.alternatives
+        : const <ExerciseAlternative>[];
+    final hiddenIds = {
+      ...widget.excludeIds,
+      for (final item in recommendations) item.exercise.id,
+    };
+    final matches = exercises.where((exercise) {
+      final candidate = exercise.name.toLowerCase();
+      return !hiddenIds.contains(exercise.id) &&
+          words.every(candidate.contains);
+    });
+    final sameGroup = matches.where((e) => e.group == _pickedGroup.name);
+    final otherGroups = name.isEmpty
+        ? const <Exercise>[]
+        : matches.where((e) => e.group != _pickedGroup.name);
+
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: SGText.mono(10, color: p.textFaint)),
+      ),
+    );
+
+    return [
+      if (recommendations.isNotEmpty) ...[
+        heading('SUGGESTED ALTERNATIVES'),
+        for (final item in recommendations)
+          _row(item.exercise, reason: item.reason),
+      ],
+      if (sameGroup.isNotEmpty) ...[
+        heading('${_pickedGroup.label.toUpperCase()} EXERCISES'),
+        for (final exercise in sameGroup) _row(exercise),
+      ],
+      if (otherGroups.isNotEmpty) ...[
+        heading('OTHER GROUPS'),
+        for (final exercise in otherGroups) _row(exercise, showGroup: true),
+      ],
+      if (name.isNotEmpty && sameGroup.isEmpty && otherGroups.isEmpty)
+        Text(
+          'No exercises match "$name".',
+          style: SGText.body(14, color: p.textDim),
+        ),
+    ];
+  }
+
+  Widget _row(Exercise exercise, {String? reason, bool showGroup = false}) =>
+      _ExerciseRow(
+        exercise,
+        key: ValueKey(exercise.id),
+        reason: reason,
+        showGroup: showGroup,
+        showLastDone: widget.showLastDone,
+        onTap: () => widget.onSelected(exercise),
+      );
+}
+
+class _GroupChips extends StatefulWidget {
+  const _GroupChips({required this.selected, required this.onSelected});
+
+  final MuscleGroup selected;
+  final ValueChanged<MuscleGroup> onSelected;
+
+  @override
+  State<_GroupChips> createState() => _GroupChipsState();
+}
+
+class _GroupChipsState extends State<_GroupChips> {
+  final _chipKeys = {
+    for (final group in MuscleGroup.values) group: GlobalKey(),
+  };
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _showSelected();
+  }
+
+  @override
+  void didUpdateWidget(_GroupChips oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) _showSelected();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _showSelected() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _chipKeys[widget.selected]?.currentContext;
+      final renderObject = chip?.findRenderObject();
+      if (!mounted || chip == null || renderObject == null) return;
+      Scrollable.of(chip).position.ensureVisible(
+        renderObject,
+        alignment: 0.5,
+        duration: SGMotion.of(context, SGMotion.scroll),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(
+        context,
+      ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            spacing: 8,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: SGTextInput(
-                      controller: _nameCtrl,
-                      label: 'Search or add',
-                      hint: 'Exercise name',
+              for (final group in MuscleGroup.values)
+                if (group != MuscleGroup.rest)
+                  ChoiceChip(
+                    key: _chipKeys[group],
+                    label: Text(group.label),
+                    selected: widget.selected == group,
+                    onSelected: (_) => widget.onSelected(group),
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    visualDensity: VisualDensity.standard,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(SGRadius.btn),
+                    ),
+                    backgroundColor: p.chipBg,
+                    selectedColor: group.color,
+                    showCheckmark: true,
+                    checkmarkColor: contrastForeground(group.color),
+                    labelStyle: SGText.body(
+                      13,
+                      weight: FontWeight.w600,
+                      color: widget.selected == group
+                          ? contrastForeground(group.color)
+                          : p.textDim,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  SGButton.soft(
-                    label: 'Add',
-                    color: (_nameCtrl.text.isNotEmpty && !isDuplicate)
-                        ? null
-                        : p.textFaint,
-                    onTap: (!_adding && query.isNotEmpty && !isDuplicate)
-                        ? _handleAddCustom
-                        : null,
-                  ),
-                ],
-              ),
-              if (_addError != null) ...[
-                const SizedBox(height: 8),
-                Text(_addError!, style: SGText.body(13, color: p.warn)),
-              ],
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final group in MuscleGroup.values)
-                    if (group != MuscleGroup.rest)
-                      ChoiceChip(
-                        label: Text(group.label),
-                        selected: _pickedGroup == group,
-                        onSelected: (_) => setState(() => _pickedGroup = group),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        visualDensity: VisualDensity.standard,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(SGRadius.btn),
-                        ),
-                        backgroundColor: p.chipBg,
-                        selectedColor: group.color,
-                        showCheckmark: true,
-                        checkmarkColor: contrastForeground(group.color),
-                        labelStyle: SGText.body(
-                          13,
-                          weight: FontWeight.w600,
-                          color: _pickedGroup == group
-                              ? contrastForeground(group.color)
-                              : p.textDim,
-                        ),
-                      ),
-                ],
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
-
-        exercisesAsync.when(
-          data: (list) {
-            final filtered = list
-                .where(
-                  (e) =>
-                      !widget.excludeIds.contains(e.id) &&
-                      !recommendedIds.contains(e.id),
-                )
-                .where((e) => e.name.toLowerCase().contains(query))
-                .toList();
-
-            final sameGroup = filtered
-                .where((e) => e.group == _pickedGroup.name)
-                .toList();
-            final otherGroup = filtered
-                .where((e) => e.group != _pickedGroup.name)
-                .toList();
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (sameGroup.isNotEmpty) ...[
-                  Text(
-                    '${_pickedGroup.label.toUpperCase()} EXERCISES',
-                    style: SGText.mono(10, color: p.textFaint),
-                  ),
-                  const SizedBox(height: 12),
-                  ...sameGroup.map(
-                    (e) => _ExerciseRow(
-                      e,
-                      showLastDone: widget.showLastDone,
-                      onTap: () => widget.onSelected(e),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (query.isNotEmpty && otherGroup.isNotEmpty) ...[
-                  if (sameGroup.isNotEmpty) const SizedBox(height: 8),
-                  Text(
-                    'OTHER GROUPS',
-                    style: SGText.mono(10, color: p.textFaint),
-                  ),
-                  const SizedBox(height: 12),
-                  ...otherGroup.map(
-                    (e) => _ExerciseRow(
-                      e,
-                      showLastDone: widget.showLastDone,
-                      onTap: () => widget.onSelected(e),
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
-          loading: () => const Center(child: LoadingMark()),
-          error: (err, _) => Text('Error: $err'),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -239,11 +308,14 @@ class _ExerciseRow extends ConsumerWidget {
   final String? reason;
 
   final bool showLastDone;
+  final bool showGroup;
 
   const _ExerciseRow(
     this.exercise, {
+    super.key,
     required this.onTap,
     required this.showLastDone,
+    required this.showGroup,
     this.reason,
   });
 
@@ -291,11 +363,13 @@ class _ExerciseRow extends ConsumerWidget {
               onPressed: () => GuideSheet.show(context, exercise.name),
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             ),
-            const SizedBox(width: 8),
-            Text(
-              group.label.toUpperCase(),
-              style: SGText.mono(10, color: p.textFaint),
-            ),
+            if (showGroup) ...[
+              const SizedBox(width: 8),
+              Text(
+                group.label.toUpperCase(),
+                style: SGText.mono(10, color: p.textFaint),
+              ),
+            ],
           ],
         ),
       ),

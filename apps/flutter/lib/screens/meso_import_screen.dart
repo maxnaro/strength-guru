@@ -1082,10 +1082,9 @@ class _ImportTimelineRow extends StatelessWidget {
       child: Row(
         children: [
           GestureDetector(
-            onTap: () => showSGSheet(
+            onTap: () => showExercisePickerSheet(
               context,
-              maxHeightFraction: 0.8,
-              child: ExercisePicker(
+              ExercisePicker(
                 defaultGroup: group,
                 onSelected: (picked) {
                   ex.name = picked.name;

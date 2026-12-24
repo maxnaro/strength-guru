@@ -8,7 +8,6 @@ import '../services/athlete_profile.dart';
 import '../services/exercise_alternatives.dart';
 import '../theme/groups.dart';
 import '../theme/tokens.dart';
-import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import 'exercise_picker.dart';
 
@@ -43,7 +42,6 @@ class SwapMenu extends ConsumerStatefulWidget {
   final DayKey dayKey;
   final Mesocycle meso;
   final ValueChanged<String> onSwapped;
-  final VoidCallback onCancel;
 
   const SwapMenu({
     super.key,
@@ -52,7 +50,6 @@ class SwapMenu extends ConsumerStatefulWidget {
     required this.dayKey,
     required this.meso,
     required this.onSwapped,
-    required this.onCancel,
   });
 
   @override
@@ -66,7 +63,6 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final p = pal(context);
     final currentGroup = MuscleGroupX.fromString(widget.currentExercise.group);
 
     final exercises = ref.watch(allExercisesProvider).value ?? const [];
@@ -83,15 +79,36 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
             plannedIds: plan.map((item) => item.exerciseId).toSet(),
           );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Swap ${widget.currentExercise.name}',
-          style: SGText.display(20, color: p.text),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(child: _header(context)),
+        ExercisePicker(
+          defaultGroup: currentGroup,
+          excludeIds: {widget.currentExercise.id},
+          showLastDone: true,
+          alternatives: alternatives,
+          onSelected: _handleSwap,
         ),
-        const Text('Sets already logged stay as they are.'),
+      ],
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final p = pal(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Swap ${widget.currentExercise.name}',
+            style: SGText.display(20, color: p.text),
+          ),
+        ),
+        Text(
+          'Sets already logged stay as they are.',
+          style: SGText.body(14, color: p.textDim),
+        ),
         if (_error case final error?)
           Text(error, style: SGText.body(13, color: p.warn)),
         const SizedBox(height: 12),
@@ -104,19 +121,6 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
           onChanged: (scope) => setState(() => _scope = scope),
         ),
         const SizedBox(height: 16),
-        ExercisePicker(
-          defaultGroup: currentGroup,
-          excludeIds: {widget.currentExercise.id},
-          showLastDone: true,
-          alternatives: alternatives,
-          onSelected: _handleSwap,
-        ),
-        const SizedBox(height: 16),
-        SGButton.ghost(
-          label: 'Cancel',
-          fullWidth: true,
-          onTap: _swapping ? null : widget.onCancel,
-        ),
       ],
     );
   }

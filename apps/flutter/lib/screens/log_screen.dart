@@ -25,7 +25,6 @@ import '../widgets/day_program_editor.dart';
 import '../widgets/meso_switcher.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
-import '../widgets/set_row_inactive.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/welcome_view.dart';
@@ -500,32 +499,38 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     return Scaffold(
       appBar: sgAppBar(
         context,
-        panel == 'guide' ? 'Exercise guide' : 'Swap exercise',
+        panel == 'guide' ? 'Exercise guide' : '',
         onBack: close,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
-        children: [
-          if (item == null)
-            if (plan.isLoading)
-              const Center(child: LoadingMark())
-            else
-              const ListTile(title: Text('Exercise not found.'))
-          else if (panel == 'guide')
-            GuideSheet(key: ValueKey(item.slot.id), exerciseName: item.name)
-          else
-            SwapMenu(
-              key: ValueKey(item.slot.id),
-              currentExercise: item.exercise,
-              slotId: item.slot.id,
-              dayKey: day,
-              meso: meso,
-              onCancel: close,
-              onSwapped: (slot) => widget.onNavigate(
-                WorkoutRoute.session(day, slot: slot, set: 0),
-                replace: true,
-              ),
-            ),
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
+            sliver: item == null
+                ? SliverToBoxAdapter(
+                    child: plan.isLoading
+                        ? const Center(child: LoadingMark())
+                        : const ListTile(title: Text('Exercise not found.')),
+                  )
+                : panel == 'guide'
+                ? SliverToBoxAdapter(
+                    child: GuideSheet(
+                      key: ValueKey(item.slot.id),
+                      exerciseName: item.name,
+                    ),
+                  )
+                : SwapMenu(
+                    key: ValueKey(item.slot.id),
+                    currentExercise: item.exercise,
+                    slotId: item.slot.id,
+                    dayKey: day,
+                    meso: meso,
+                    onSwapped: (slot) => widget.onNavigate(
+                      WorkoutRoute.session(day, slot: slot, set: 0),
+                      replace: true,
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -1593,10 +1598,10 @@ class _ExerciseCard extends ConsumerWidget {
                   if (i != index && !completed.containsKey(i))
                     PopupMenuItem(
                       value: () => onActivate(i),
-                      child: SetRowInactive(
-                        setIndex: i,
-                        targetReps: _targetAt(target?.reps, i, 10),
-                        targetRir: _targetAt(target?.rir, i, 2),
+                      child: Text(
+                        'Go to set ${i + 1} · '
+                        '${_targetAt(target?.reps, i, 10)} reps, '
+                        'RIR ${_targetAt(target?.rir, i, 2)}',
                       ),
                     ),
                 PopupMenuItem(value: onAddSet, child: const Text('Add set')),
