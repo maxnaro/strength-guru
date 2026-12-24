@@ -75,9 +75,9 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
                             style: SGText.display(19, color: p.text),
                           ),
                           Text(
-                            sync?.connected == true
-                                ? 'Server connected'
-                                : 'Saved on this device',
+                            sync == null
+                                ? 'Saved on this device'
+                                : 'Private training account',
                             style: SGText.body(14, color: p.textDim),
                           ),
                         ],

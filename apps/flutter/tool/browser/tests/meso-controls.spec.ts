@@ -26,3 +26,20 @@ test('asks before deleting a week and keeps it when cancelled', async ({ page, r
   await expect(monday).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete week', exact: true })).toHaveCount(0);
 });
+
+test('opens week actions from the week label', async ({ page, request, baseURL }) => {
+  await reseed(request, baseURL!);
+  await page.goto('/plan');
+  await enableFlutterSemantics(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+  await button('Week 1 options').click();
+  await button('Mark as deload').click();
+  await expect(button('Week 1 options, deload')).toBeVisible();
+
+  await button('Week 1 options, deload').click();
+  await button('Delete week').click();
+  await expect(page.getByText('Delete week 1?')).toBeAttached();
+  await button('Cancel').click();
+  await expect(button('Week 1 options, deload')).toBeVisible();
+});
