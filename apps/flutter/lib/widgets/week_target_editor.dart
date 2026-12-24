@@ -114,10 +114,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
           children: [
             SGGroupDot(widget.group, size: 8),
             const SizedBox(width: 6),
-            Text(
-              'WEEK ${widget.weekIdx + 1}',
-              style: SGText.mono(11, color: p.textDim),
-            ),
+            SGSectionLabel('Week ${widget.weekIdx + 1}'),
           ],
         ),
         const SizedBox(height: 6),
@@ -147,10 +144,7 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
                       children: [
                         SizedBox(
                           width: 44,
-                          child: Text(
-                            'SET ${i + 1}',
-                            style: SGText.mono(10, color: p.textFaint),
-                          ),
+                          child: SGSectionLabel('Set ${i + 1}'),
                         ),
                         Expanded(
                           child: SGStepper(

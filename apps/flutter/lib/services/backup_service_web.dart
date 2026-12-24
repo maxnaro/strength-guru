@@ -46,7 +46,7 @@ class BackupService {
       ref.context,
       title: 'Restore this backup?',
       message:
-          '${counts['mesocycles']} programs, ${counts['session_logs']} sessions and ${counts['set_entries']} sets. This replaces the server training data. A recovery snapshot will be saved first.',
+          '${counts['mesocycles']} plans, ${counts['session_logs']} sessions and ${counts['set_entries']} sets. This replaces the server training data. A recovery snapshot will be saved first.',
       confirmLabel: 'Restore',
     );
     if (confirmed != true) return false;

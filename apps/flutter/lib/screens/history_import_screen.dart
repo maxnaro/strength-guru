@@ -217,8 +217,8 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
     return [
       SGListMessage(
         added > 0
-            ? 'Imported $added new sets. Find them in the history blocks under '
-                  'Your blocks and in the block reports.'
+            ? 'Imported $added new sets. Find them in the history plans under '
+                  'Your plans and in the plan reports.'
             : differing.isEmpty && held.isEmpty
             ? 'Nothing new to import. Every set in this file is already here.'
             : 'No sets were imported.',
@@ -282,7 +282,7 @@ class _HistoryImportScreenState extends ConsumerState<HistoryImportScreen> {
     final errors = plan?.errors ?? parsed.errors;
     Widget heading(String label) => Padding(
       padding: EdgeInsets.only(top: gap * 2, bottom: gap),
-      child: Text(label, style: SGText.mono(10, color: p.textFaint, ls: 1.2)),
+      child: SGSectionLabel(label),
     );
     Widget line(String text) =>
         Text(text, style: SGText.body(14, color: p.text));
@@ -456,6 +456,7 @@ class _MatchSheetState extends State<_MatchSheet> {
         Text(widget.title, style: SGText.display(20, color: p.text)),
         SizedBox(height: gap),
         DropdownButton<String>(
+          borderRadius: BorderRadius.circular(SGRadius.btn),
           value: _group,
           isExpanded: true,
           items: [

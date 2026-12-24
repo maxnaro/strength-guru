@@ -84,7 +84,7 @@ Future<FatigueGuidance> fatigueGuidance(
         ),
   ];
   final note = next >= meso.numWeeks
-      ? 'This is the last week of the block.'
+      ? 'This is the last week of the plan.'
       : deloads.contains(next)
       ? 'Week ${next + 1} is already a planned deload.'
       : nextStarted

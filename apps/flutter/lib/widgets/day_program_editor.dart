@@ -71,12 +71,11 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
+        SGSectionLabel(
           DateFormat.EEEE().dateSymbols.WEEKDAYS[(widget.dayIdx + 1) % 7],
-          style: SGText.mono(11, color: p.textDim),
         ),
         const SizedBox(height: 4),
-        Text('Edit training day', style: SGText.display(23, color: p.text)),
+        Text('Edit training day', style: SGText.display(20, color: p.text)),
         const SizedBox(height: 16),
         SGTextInput(
           controller: _labelController,
@@ -165,7 +164,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
         context,
         title: 'Overwrite Overrides?',
         message:
-            'This day has custom swaps in weeks ${clobberedWeeks.join(', ')}. Saving this program will overwrite them. Continue?',
+            'This day has custom swaps in weeks ${clobberedWeeks.join(', ')}. Saving this day will overwrite them. Continue?',
         confirmLabel: 'Overwrite',
       );
       if (proceed != true) return;

@@ -66,12 +66,12 @@ void main() {
     await tester.pump();
     expect(find.text('15 planned sessions'), findsOneWidget);
 
-    final generate = find.widgetWithText(SGButton, 'Generate Program');
+    final generate = find.widgetWithText(SGButton, 'Generate plan');
     await tester.ensureVisible(generate);
     await tester.pumpAndSettle();
     await tester.tap(generate);
     await tester.pumpAndSettle();
-    final error = find.text('Describe your program to continue.');
+    final error = find.text('Describe your plan to continue.');
     expect(error, findsOneWidget);
     final description = find.byType(TextField).first;
     expect(tester.widget<TextField>(description).focusNode!.hasFocus, isTrue);

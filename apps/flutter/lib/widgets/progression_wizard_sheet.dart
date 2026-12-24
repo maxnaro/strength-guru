@@ -208,10 +208,7 @@ class _ExerciseProgressionSheetState
           children: [
             SGGroupDot(widget.group, size: 8),
             const SizedBox(width: 6),
-            Text(
-              'PROGRESSION ARC',
-              style: SGText.mono(11, color: p.textDim, ls: 1.0),
-            ),
+            const SGSectionLabel('Progression arc'),
           ],
         ),
         const SizedBox(height: 6),
@@ -321,10 +318,7 @@ class _SetRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                'SET ${index + 1}',
-                style: SGText.mono(10, color: palette.textFaint),
-              ),
+              SGSectionLabel('Set ${index + 1}'),
               const Spacer(),
               if (canDelete)
                 GestureDetector(
@@ -335,7 +329,7 @@ class _SetRow extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          Text('START  W1', style: SGText.mono(9, color: palette.textFaint)),
+          const SGSectionLabel('Start · W1'),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -368,10 +362,7 @@ class _SetRow extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          Text(
-            'FINISH  W$lastActiveWeek',
-            style: SGText.mono(9, color: palette.textFaint),
-          ),
+          SGSectionLabel('Finish · W$lastActiveWeek'),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -453,11 +444,11 @@ class _ProgressionPreview extends StatelessWidget {
                   children: [
                     Text(
                       'W${w + 1}',
-                      style: SGText.mono(9, color: palette.textFaint),
+                      style: SGText.mono(11, color: palette.textFaint),
                     ),
                     if (isDeload) ...[
                       const SizedBox(width: 4),
-                      Text('DL', style: SGText.mono(8, color: palette.warn)),
+                      Text('DL', style: SGText.mono(11, color: palette.warn)),
                     ],
                   ],
                 ),
@@ -517,7 +508,7 @@ class _WeekSetChip extends StatelessWidget {
       children: [
         Text(
           'S${setIdx + 1} ',
-          style: SGText.mono(8, color: palette.textFaint),
+          style: SGText.mono(11, color: palette.textFaint),
         ),
         Text(
           '$reps@$rir',

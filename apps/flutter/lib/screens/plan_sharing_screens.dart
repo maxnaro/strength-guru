@@ -42,7 +42,7 @@ class _SharePlanScreenState extends ConsumerState<SharePlanScreen> {
       await ref.read(planFileSharerProvider)(encodePlanFile(data));
     } on PlanFileException catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text('This block cannot be shared. $error')),
+        SnackBar(content: Text('This plan cannot be shared. $error')),
       );
     } catch (error) {
       messenger.showSnackBar(
@@ -68,7 +68,7 @@ class _SharePlanScreenState extends ConsumerState<SharePlanScreen> {
             ? _preview(export)
             : snapshot.hasError
             ? SGListMessage(
-                'Could not read the block: ${snapshot.error}',
+                'Could not read the plan: ${snapshot.error}',
                 error: true,
               )
             : Center(child: LoadingMark()),
@@ -87,10 +87,10 @@ class _SharePlanScreenState extends ConsumerState<SharePlanScreen> {
     final body = SGText.body(14, color: p.textDim);
     return PlanPage(
       children: [
-        SGTextInput(controller: _name, label: 'Block name', hint: 'Block name'),
+        SGTextInput(controller: _name, label: 'Plan name', hint: 'Plan name'),
         const SizedBox(height: 8),
         Text(
-          'Check the names before sharing. The block name, day labels and '
+          'Check the names before sharing. The plan name, day labels and '
           'custom exercise names are your own text.',
           style: body,
         ),
@@ -101,7 +101,7 @@ class _SharePlanScreenState extends ConsumerState<SharePlanScreen> {
           ),
         const PlanHeading('Included'),
         Text(
-          'Block name, day labels, exercise names and muscle groups, the '
+          'Plan name, day labels, exercise names and muscle groups, the '
           'schedule of every week, sets with their rep and RIR targets '
           '(the progression) and deload weeks.',
           style: body,
@@ -180,7 +180,7 @@ class _ImportPlanScreenState extends ConsumerState<ImportPlanScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Importing adds an independent copy that becomes your active '
-                  'block. Your other blocks stay unchanged. Exercises you '
+                  'plan. Your other plans stay unchanged. Exercises you '
                   'already have keep their own muscle group.',
                   style: body,
                 ),

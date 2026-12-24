@@ -90,7 +90,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Check set counts by muscle group before changing your block.',
+                'Check set counts by muscle group before changing your plan.',
                 style: SGText.body(14, color: p.textDim),
               ),
               const SizedBox(height: 24),
@@ -121,8 +121,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SGButton.solid(
-            label: 'Check this block',
-            color: p.text,
+            label: 'Check this plan',
             fullWidth: true,
             onTap: _loading ? null : _runValidation,
           ),
@@ -234,7 +233,7 @@ class _ResultsView extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Volume looks optimal across the mesocycle!',
+                'Volume looks optimal across the plan!',
                 style: SGText.body(
                   14,
                   color: p.success,

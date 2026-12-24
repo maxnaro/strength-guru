@@ -112,7 +112,7 @@ void main() {
     await tapText(tester, 'Import shared plan');
 
     expect(find.text('From a friend'), findsOneWidget);
-    expect(find.textContaining('becomes your active block'), findsOneWidget);
+    expect(find.textContaining('becomes your active plan'), findsOneWidget);
     expect(find.text('Deload: week 5'), findsOneWidget);
     expect((await db.getActiveMesocycle())!.name, 'Mine');
 

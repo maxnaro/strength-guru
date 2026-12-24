@@ -83,8 +83,8 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       _errorMessage = null;
       _rawLlmResponse = null;
       _loadingLabel = widget.resumeWorkflow
-          ? 'Resuming program…'
-          : 'Generating program…';
+          ? 'Resuming plan…'
+          : 'Generating plan…';
       _reasoning = '';
     });
     try {
@@ -328,7 +328,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     final data = _data;
     if (data == null) return;
     data.name = _nameController.text.trim().isEmpty
-        ? 'Imported Block'
+        ? 'Imported plan'
         : _nameController.text.trim();
     for (int i = 0; i < data.days.length; i++) {
       data.days[i].dayIdx = i;
@@ -361,8 +361,8 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
   }
 
   String get _title {
-    if (widget.resumeWorkflow) return 'Resume Program';
-    return widget.csvContent != null ? 'Import Plan' : 'Generate Program';
+    if (widget.resumeWorkflow) return 'Resume plan';
+    return widget.csvContent != null ? 'Import plan' : 'Generate plan';
   }
 
   @override
@@ -380,10 +380,10 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           title: _saveFailed
               ? 'Save failed'
               : widget.resumeWorkflow
-              ? 'Resumed program failed'
+              ? 'Resumed plan failed'
               : widget.csvContent != null
               ? 'CSV import failed'
-              : 'Program generation failed',
+              : 'Plan generation failed',
           message: _errorMessage ?? 'Unknown error',
           rawResponse: _rawLlmResponse,
           palette: p,
@@ -571,10 +571,7 @@ class _ErrorView extends StatelessWidget {
                   ),
                   if (rawResponse != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      'Model output',
-                      style: SGText.mono(10, color: palette.textFaint),
-                    ),
+                    const SGSectionLabel('Model output'),
                     const SizedBox(height: 4),
                     Container(
                       width: double.infinity,
@@ -596,7 +593,6 @@ class _ErrorView extends StatelessWidget {
                   const Spacer(),
                   SGButton.solid(
                     label: 'Retry',
-                    color: palette.accent,
                     fullWidth: true,
                     onTap: onRetry,
                   ),
@@ -813,8 +809,7 @@ class _ReviewViewState extends State<_ReviewView> {
             MediaQuery.of(context).padding.bottom + 20,
           ),
           child: SGButton.solid(
-            label: 'Save Reviewed Plan',
-            color: p.accent,
+            label: 'Save reviewed plan',
             fullWidth: true,
             onTap: onImport,
           ),
@@ -867,7 +862,7 @@ class _ImportTimelineView extends StatelessWidget {
                     alignment: Alignment.center,
                     child: Text(
                       'W${w + 1}',
-                      style: SGText.mono(9, color: p.textDim),
+                      style: SGText.mono(11, color: p.textDim),
                     ),
                   ),
                 ),

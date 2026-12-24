@@ -130,7 +130,7 @@ class _VolumeSourcesState extends State<_VolumeSources> {
             Expanded(
               child: Text(
                 '${widget.group.label} sets',
-                style: SGText.display(22, color: p.text),
+                style: SGText.display(20, color: p.text),
               ),
             ),
             IconButton(

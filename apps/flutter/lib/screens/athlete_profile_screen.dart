@@ -95,13 +95,13 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
   Widget build(BuildContext context) {
     final p = pal(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Athlete profile')),
+      appBar: sgAppBar(context, 'Athlete profile'),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
             Text(
-              'These optional fields carry over to future programs.',
+              'These optional fields carry over to future plans.',
               style: SGText.body(14, color: p.textDim),
             ),
             const SizedBox(height: 16),
@@ -129,7 +129,6 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen> {
             const SizedBox(height: 24),
             SGButton.solid(
               label: _saving ? 'Saving…' : 'Save profile',
-              color: p.accent,
               fullWidth: true,
               onTap: _saving ? null : _save,
             ),
