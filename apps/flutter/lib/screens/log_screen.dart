@@ -25,7 +25,6 @@ import '../widgets/day_program_editor.dart';
 import '../widgets/meso_switcher.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
-import '../widgets/set_row_inactive.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/welcome_view.dart';
@@ -1599,10 +1598,10 @@ class _ExerciseCard extends ConsumerWidget {
                   if (i != index && !completed.containsKey(i))
                     PopupMenuItem(
                       value: () => onActivate(i),
-                      child: SetRowInactive(
-                        setIndex: i,
-                        targetReps: _targetAt(target?.reps, i, 10),
-                        targetRir: _targetAt(target?.rir, i, 2),
+                      child: Text(
+                        'Go to set ${i + 1} · '
+                        '${_targetAt(target?.reps, i, 10)} reps, '
+                        'RIR ${_targetAt(target?.rir, i, 2)}',
                       ),
                     ),
                 PopupMenuItem(value: onAddSet, child: const Text('Add set')),
