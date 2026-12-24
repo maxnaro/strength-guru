@@ -10,7 +10,6 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../providers.dart';
-import '../seed/seeder.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_motion.dart';
@@ -21,7 +20,6 @@ import '../widgets/meso_edit_sheet.dart';
 import '../widgets/meso_switcher.dart';
 import '../widgets/day_program_editor.dart';
 import '../widgets/exercise_picker.dart';
-import '../widgets/about_sheet.dart';
 import '../widgets/timeline_cell.dart';
 import '../widgets/progression_wizard_sheet.dart';
 import '../widgets/volume_validation_sheet.dart';
@@ -164,17 +162,6 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                         context,
                         child: VolumeValidationSheet(meso: meso),
                       ),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    IconButton(
-                      tooltip: 'About Strength Guru',
-                      icon: Icon(
-                        Icons.info_outline,
-                        size: 18,
-                        color: p.textFaint,
-                      ),
-                      onPressed: () =>
-                          showSGSheet(context, child: const AboutSheet()),
                       visualDensity: VisualDensity.compact,
                     ),
                   ],
@@ -1469,56 +1456,14 @@ class _SettingsRow extends ConsumerWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        TextButton.icon(
-          onPressed: () => _reseed(context, ref),
-          icon: Icon(Icons.refresh, size: 16, color: p.textFaint),
-          label: Text('Re-seed', style: SGText.body(13, color: p.textFaint)),
-        ),
         if (!isHistoryBlock(meso.id))
           TextButton.icon(
             onPressed: () => _setWeek(context, ref),
             icon: Icon(Icons.calendar_today, size: 16, color: p.textFaint),
             label: Text('Set week', style: SGText.body(13, color: p.textFaint)),
           ),
-        TextButton.icon(
-          onPressed: () => _wipe(context, ref),
-          icon: Icon(Icons.delete_outline, size: 16, color: p.accent),
-          label: Text('Wipe data', style: SGText.body(13, color: p.accent)),
-        ),
       ],
     );
-  }
-
-  Future<void> _reseed(BuildContext context, WidgetRef ref) async {
-    final confirm = await showSGConfirmation(
-      context,
-      title: 'Re-seed?',
-      message: 'Wipes all data and recreates the starter mesocycle.',
-      confirmLabel: 'Re-seed',
-    );
-    if (confirm != true) return;
-    final db = ref.read(dbProvider);
-    if (db.hasDispatcher) {
-      await db.dispatch<void>('forceReseed', {});
-    } else {
-      await Seeder.forceReseed(db);
-    }
-    if (!context.mounted) return;
-    ref.invalidate(activeMesoProvider);
-    ref.invalidate(allMesosProvider);
-  }
-
-  Future<void> _wipe(BuildContext context, WidgetRef ref) async {
-    final confirm = await showSGConfirmation(
-      context,
-      title: 'Wipe all data?',
-      message: 'Permanently deletes everything. Cannot undo.',
-      confirmLabel: 'Wipe',
-    );
-    if (confirm != true) return;
-    await ref.read(dbProvider).wipeAllData();
-    ref.invalidate(activeMesoProvider);
-    ref.invalidate(allMesosProvider);
   }
 
   Future<void> _setWeek(BuildContext context, WidgetRef ref) async {

@@ -44,9 +44,9 @@ class BackupService {
     final counts = preview['counts'] as Map;
     final confirmed = await showSGConfirmation(
       ref.context,
-      title: 'Restore this backup?',
+      title: 'Replace all training data?',
       message:
-          '${counts['mesocycles']} programs, ${counts['session_logs']} sessions and ${counts['set_entries']} sets. This replaces the server training data. A recovery snapshot will be saved first.',
+          'Restoring deletes this account\'s current training data and replaces it with the backup: ${counts['mesocycles']} plans, ${counts['session_logs']} sessions and ${counts['set_entries']} sets. A recovery snapshot is saved first.',
       confirmLabel: 'Restore',
     );
     if (confirmed != true) return false;
