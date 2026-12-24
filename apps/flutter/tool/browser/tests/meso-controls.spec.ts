@@ -31,7 +31,7 @@ test('opens week actions from the week label', async ({ page, request, baseURL }
   await reseed(request, baseURL!);
   await page.goto('/plan');
   await enableFlutterSemantics(page);
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
 
   await button('Week 1 options').click();
   await button('Mark as deload').click();
