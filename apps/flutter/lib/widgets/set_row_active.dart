@@ -477,9 +477,9 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
         textAlign: stacked ? TextAlign.end : TextAlign.start,
         style: SGText.body(22, weight: FontWeight.w800, color: p.text),
         decoration: InputDecoration(
-          constraints: BoxConstraints(minHeight: stacked ? 62 : 49),
+          constraints: BoxConstraints(minHeight: stacked ? 48 : 49),
           isDense: true,
-          filled: true,
+          filled: !stacked,
           fillColor: p.inputBg,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 8,
@@ -501,13 +501,16 @@ class _SetRowActiveState extends ConsumerState<SetRowActive> {
           border: Border.all(color: p.border),
           borderRadius: BorderRadius.circular(SGRadius.card),
         ),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(start: 12),
-          child: Row(
-            children: [
-              Expanded(child: caption),
-              Expanded(child: input),
-            ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 62),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: Row(
+              children: [
+                Expanded(child: caption),
+                Expanded(child: input),
+              ],
+            ),
           ),
         ),
       );
