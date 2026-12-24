@@ -34,28 +34,18 @@ void main() {
     ),
   );
 
-  Rect under(WidgetTester tester, int index) {
-    final fitted = find.ancestor(
+  Rect tab(WidgetTester tester, int index) {
+    final item = find.ancestor(
       of: find.text(names[index]),
-      matching: find.byType(FittedBox),
+      matching: find.byType(InkWell),
     );
-    final label = tester.renderObject<RenderBox>(
-      find.ancestor(of: fitted, matching: find.byType(Padding)).first,
-    );
-    final origin = label.localToGlobal(
-      Offset.zero,
-      ancestor: tester.renderObject(underline),
-    );
-    return Rect.fromLTWH(origin.dx, origin.dy, label.size.width, 3);
+    final origin = tester.getTopLeft(item) - tester.getTopLeft(underline);
+    return Rect.fromLTWH(origin.dx, 0, tester.getSize(item).width, 3);
   }
 
   Rect between(WidgetTester tester, double position) {
-    final rect = Rect.lerp(
-      under(tester, position.floor()),
-      under(tester, position.ceil()),
-      position - position.floor(),
-    )!;
-    return Rect.fromLTWH(rect.left, rect.top, rect.width, 3);
+    final width = tab(tester, 0).width;
+    return Rect.fromLTWH(position * width, 0, width, 3);
   }
 
   PaintPattern paintsUnderline(Rect rect) => paints
@@ -70,17 +60,19 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('rests under the selected label without animating', (
-    tester,
-  ) async {
+  testWidgets('spans the selected tab without animating', (tester) async {
     usePhone(tester);
     await show(tester, 2);
+    final barWidth = tester.getSize(underline).width;
+    for (var index = 0; index < names.length; index++) {
+      expect(tab(tester, index).width, barWidth / names.length);
+    }
     expect(tester.binding.transientCallbackCount, 0);
-    expect(underline, paintsUnderline(under(tester, 2)));
+    expect(underline, paintsUnderline(tab(tester, 2)));
     tester.view.physicalSize = const Size(600, 852);
     await tester.pump();
-    expect(under(tester, 2).top, 0);
-    expect(underline, paintsUnderline(under(tester, 2)));
+    expect(tab(tester, 2).top, 0);
+    expect(underline, paintsUnderline(tab(tester, 2)));
   });
 
   testWidgets('glides to the next tab and continues when interrupted', (
@@ -93,15 +85,15 @@ void main() {
     await tester.pump(halfGlide);
     final position = 3 * Curves.easeOutCubic.transform(.5);
     final midway = between(tester, position);
-    expect(midway.left, greaterThan(under(tester, 0).left));
-    expect(midway.left, lessThan(under(tester, 3).left));
+    expect(midway.left, greaterThan(tab(tester, 0).left));
+    expect(midway.left, lessThan(tab(tester, 3).left));
     expect(underline, paintsUnderline(midway));
     await show(tester, 1);
     expect(underline, paintsUnderline(midway));
     await tester.pump();
     expect(underline, paintsUnderline(midway));
     await tester.pumpAndSettle();
-    expect(underline, paintsUnderline(under(tester, 1)));
+    expect(underline, paintsUnderline(tab(tester, 1)));
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
@@ -110,12 +102,12 @@ void main() {
     await show(tester, 0, reduced: true);
     await show(tester, 3, reduced: true);
     expect(tester.binding.transientCallbackCount, 0);
-    expect(underline, paintsUnderline(under(tester, 3)));
+    expect(underline, paintsUnderline(tab(tester, 3)));
     await tester.pumpAndSettle();
     await show(tester, 1, reduced: true);
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pump();
-    expect(underline, paintsUnderline(under(tester, 1)));
+    expect(underline, paintsUnderline(tab(tester, 1)));
   });
 
   testWidgets('turning on reduced motion finishes a glide', (tester) async {
@@ -126,23 +118,24 @@ void main() {
     await tester.pump(halfGlide);
     await show(tester, 3, reduced: true);
     expect(tester.binding.transientCallbackCount, 0);
-    expect(underline, paintsUnderline(under(tester, 3)));
+    expect(underline, paintsUnderline(tab(tester, 3)));
   });
 
-  testWidgets('follows the labels through direction, size and text scale', (
+  testWidgets('follows the tabs through direction, size and text scale', (
     tester,
   ) async {
     usePhone(tester);
     await show(tester, 0, direction: TextDirection.rtl);
-    expect(underline, paintsUnderline(under(tester, 0)));
-    expect(under(tester, 0).left, greaterThan(393 / 2));
+    expect(underline, paintsUnderline(tab(tester, 0)));
+    expect(
+      tab(tester, 0).left,
+      greaterThan(tester.getSize(underline).width / 2),
+    );
     tester.view.physicalSize = const Size(600, 852);
     await tester.pump();
-    expect(underline, paintsUnderline(under(tester, 0)));
-    final narrow = under(tester, 0).width;
+    expect(underline, paintsUnderline(tab(tester, 0)));
     await show(tester, 0, direction: TextDirection.rtl, textScale: 1.6);
     await tester.pumpAndSettle();
-    expect(under(tester, 0).width, greaterThan(narrow));
-    expect(underline, paintsUnderline(under(tester, 0)));
+    expect(underline, paintsUnderline(tab(tester, 0)));
   });
 }
