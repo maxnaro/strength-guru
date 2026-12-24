@@ -138,10 +138,9 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
   }
 
   void _showPicker() {
-    showSGSheet(
+    showExercisePickerSheet(
       context,
-      maxHeightFraction: 0.8,
-      child: ExercisePicker(
+      ExercisePicker(
         defaultGroup: MuscleGroup.values[widget.dayIdx % 6],
         excludeIds: const {},
         onSelected: (ex) {
