@@ -7,6 +7,7 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../services/exercise_alternatives.dart';
+import '../services/exercise_search.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
@@ -146,7 +147,6 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
   List<Widget> _results(BuildContext context, List<Exercise> exercises) {
     final p = pal(context);
     final name = _nameCtrl.text.trim();
-    final words = name.toLowerCase().split(RegExp(r'\s+'));
     final recommendations = name.isEmpty && _pickedGroup == widget.defaultGroup
         ? widget.alternatives
         : const <ExerciseAlternative>[];
@@ -154,11 +154,11 @@ class _ExercisePickerState extends ConsumerState<ExercisePicker> {
       ...widget.excludeIds,
       for (final item in recommendations) item.exercise.id,
     };
-    final matches = exercises.where((exercise) {
-      final candidate = exercise.name.toLowerCase();
-      return !hiddenIds.contains(exercise.id) &&
-          words.every(candidate.contains);
-    });
+    final matches = exercises.where(
+      (exercise) =>
+          !hiddenIds.contains(exercise.id) &&
+          matchesExerciseSearch(exercise.name, name),
+    );
     final sameGroup = matches.where((e) => e.group == _pickedGroup.name);
     final otherGroups = name.isEmpty
         ? const <Exercise>[]

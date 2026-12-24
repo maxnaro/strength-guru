@@ -28,6 +28,7 @@ import '../widgets/set_row_done.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/welcome_view.dart';
+import 'exercise_progress_screen.dart';
 
 final _setDraftsProvider = Provider(
   (_) => <DayKey, Map<(String, int), SetInput>>{},
@@ -1593,6 +1594,10 @@ class _ExerciseCard extends ConsumerWidget {
                 PopupMenuItem(
                   value: onSwap,
                   child: Text('Swap ${exercise.name}'),
+                ),
+                PopupMenuItem(
+                  value: () => openExerciseProgress(context, exercise),
+                  child: const Text('View progress'),
                 ),
                 for (final i in indexes)
                   if (i != index && !completed.containsKey(i))

@@ -9,6 +9,7 @@ import '../db/default_exercises.dart';
 import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../providers.dart';
+import '../services/exercise_search.dart';
 import '../services/history_import.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
@@ -445,9 +446,8 @@ class _MatchSheetState extends State<_MatchSheet> {
   Widget build(BuildContext context) {
     final p = pal(context);
     final gap = MediaQuery.textScalerOf(context).scale(16) / 2;
-    final query = _search.text.trim().toLowerCase();
     final matches = widget.library
-        .where((exercise) => exercise.name.toLowerCase().contains(query))
+        .where((exercise) => matchesExerciseSearch(exercise.name, _search.text))
         .take(_visibleLibraryMatches);
     return Column(
       mainAxisSize: MainAxisSize.min,
