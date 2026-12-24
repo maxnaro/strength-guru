@@ -280,6 +280,8 @@ class SGCue {
   final bool settles;
   final bool highlights;
   bool _played = false;
+
+  void discard() => _played = true;
 }
 
 class SGCueMotion extends StatefulWidget {
