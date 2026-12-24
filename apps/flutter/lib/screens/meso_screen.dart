@@ -1122,10 +1122,9 @@ class _TimelineView extends ConsumerWidget {
     ExerciseSlotWithExercise item,
     int dayIdx,
   ) {
-    showSGSheet(
+    showExercisePickerSheet(
       context,
-      maxHeightFraction: 0.8,
-      child: ExercisePicker(
+      ExercisePicker(
         defaultGroup: group,
         excludeIds: const {},
         onSelected: (newEx) async {

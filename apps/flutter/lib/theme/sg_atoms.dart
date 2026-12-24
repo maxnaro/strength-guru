@@ -647,7 +647,9 @@ Future<T?> showSGSheet<T>(
   bool isScrollControlled = true,
   double? maxHeightFraction,
   double horizontalPadding = 20,
+  bool childIsSliver = false,
 }) {
+  assert(!childIsSliver || maxHeightFraction != null);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled || maxHeightFraction != null,
@@ -668,6 +670,7 @@ Future<T?> showSGSheet<T>(
           palette: p,
           shape: shape,
           modalCtx: ctx,
+          childIsSliver: childIsSliver,
           child: child,
         );
       }
@@ -718,6 +721,7 @@ class _SGDraggableSheet extends StatefulWidget {
   final RoundedRectangleBorder shape;
   final BuildContext modalCtx;
   final Widget child;
+  final bool childIsSliver;
 
   const _SGDraggableSheet({
     required this.fraction,
@@ -725,6 +729,7 @@ class _SGDraggableSheet extends StatefulWidget {
     required this.shape,
     required this.modalCtx,
     required this.child,
+    required this.childIsSliver,
   });
 
   @override
@@ -795,7 +800,9 @@ class _SGDraggableSheetState extends State<_SGDraggableSheet> {
                 20,
                 MediaQuery.of(context).viewInsets.bottom + 38,
               ),
-              sliver: SliverToBoxAdapter(child: widget.child),
+              sliver: widget.childIsSliver
+                  ? widget.child
+                  : SliverToBoxAdapter(child: widget.child),
             ),
           ],
         ),
