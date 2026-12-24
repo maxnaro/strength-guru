@@ -20,6 +20,7 @@ test('desktop presents the workout, plan and report alongside their companion vi
   await button('Plan').click();
   await expect(button(/^Week 1, Monday,/)).toBeVisible();
   await expect(button('Edit day plan').first()).toBeVisible();
-  await button('View block report').first().click();
+  await expect(button("Today's session")).toHaveCount(1);
+  await button('Progress').click();
   await expect(page.getByText(/Adherence/i).first()).toBeVisible();
 });
