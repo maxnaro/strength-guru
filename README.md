@@ -62,7 +62,7 @@ Coming from **Hevy** or **Strong**? [Import your CSV export](docs/self-hosting.m
 
 - **Weekly review** compares planned and logged sets, then suggests changes for next week. Accept, edit or dismiss each one.
 - **Fatigue and plateau signals** come from your logged performance. When your lifts keep falling, the review can propose a deload, which you preview first and can undo until you log a set in that week.
-- **Block reports** cover adherence, working sets, and estimated 1RM, load and reps for each exercise. Records compare lifts across every block.
+- **Plan reports** cover adherence, working sets, and estimated 1RM, load and reps for each exercise. Records compare lifts across every plan.
 - **The formulas are public.** [Training metrics](docs/training-metrics.md) explains how sets are counted and what triggers each signal.
 
 ## Your server, your data

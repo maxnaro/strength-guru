@@ -159,6 +159,7 @@ test('mobile frame gaps while logging and reviewing', async ({ page, browserName
   report('switch tab', tabs);
 
   await page.getByRole('button', { name: 'Progress', exact: true }).click();
+  await page.getByRole('button', { name: 'Weekly volume', exact: true }).click();
   await page.getByRole('button', { name: /^Week 1\b/ }).waitFor();
   await page.waitForTimeout(1500);
   const weeks: number[][] = [];

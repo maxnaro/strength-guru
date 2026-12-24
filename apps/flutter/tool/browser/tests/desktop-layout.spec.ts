@@ -22,5 +22,12 @@ test('desktop presents the workout, plan and report alongside their companion vi
   await expect(button('Edit day plan').first()).toBeVisible();
   await expect(button("Today's session")).toHaveCount(1);
   await button('Progress').click();
+  await button('Weekly volume').click();
+  await page.mouse.move(700, 500);
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 600);
+    return button('Plan report').isVisible();
+  }).toBe(true);
+  await button('Plan report').click();
   await expect(page.getByText(/Adherence/i).first()).toBeVisible();
 });

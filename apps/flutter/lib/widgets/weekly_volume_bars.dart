@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../services/weekly_review.dart';
@@ -19,6 +21,10 @@ class WeeklyVolumeBars extends StatelessWidget {
     final p = pal(context);
     final groups = review.byGroup.entries.toList()
       ..sort((a, b) => b.value.planned.compareTo(a.value.planned));
+    final countStyle = SGText.mono(15, color: p.text);
+    final countWidth = _widestText(context, [
+      for (final entry in groups) _count(entry.value),
+    ], countStyle);
 
     return SGBarMotion(
       growth: growth,
@@ -65,9 +71,14 @@ class WeeklyVolumeBars extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Text(
-                        '${entry.value.completed} / ${entry.value.planned}',
-                        style: SGText.mono(15, color: p.text),
+                      SizedBox(
+                        width: countWidth,
+                        child: Text(
+                          _count(entry.value),
+                          textAlign: TextAlign.end,
+                          softWrap: false,
+                          style: countStyle,
+                        ),
                       ),
                       Icon(Icons.chevron_right, size: 18, color: p.textDim),
                     ],
@@ -78,6 +89,31 @@ class WeeklyVolumeBars extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _count(({int planned, int completed}) sets) =>
+      '${sets.completed} / ${sets.planned}';
+
+  double _widestText(
+    BuildContext context,
+    List<String> texts,
+    TextStyle style,
+  ) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    var widest = 0.0;
+    for (final text in texts) {
+      painter.text = TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      );
+      painter.layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    return widest.ceilToDouble();
   }
 
   void _showSets(BuildContext context, MuscleGroup group) {

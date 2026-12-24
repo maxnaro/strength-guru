@@ -282,7 +282,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('block report shows the hand-computed figures', (tester) async {
+  testWidgets('plan report shows the hand-computed figures', (tester) async {
     await show(tester, BlockReportScreen(meso: await block()));
     expect(find.text('5 of 10'), findsOneWidget);
     expect(find.text('83%'), findsOneWidget);
@@ -299,9 +299,13 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.tap(find.text('Bench press'));
+    await tester.pumpAndSettle();
     expect(find.text('126.7 kg'), findsOneWidget);
     expect(find.text('129.8 kg'), findsOneWidget);
     expect(find.text('101.3 kg'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Counting rules'));
     await tester.pumpAndSettle();
     for (final rule in [
@@ -310,14 +314,14 @@ void main() {
       'Working sets',
       'Reps and RIR',
       'Estimated 1RM, load and reps',
-      'Records across blocks',
+      'Records across plans',
     ]) {
       expect(find.text(rule), findsWidgets);
     }
     await close(tester);
   });
 
-  testWidgets('open block report follows later set changes', (tester) async {
+  testWidgets('open plan report follows later set changes', (tester) async {
     await show(tester, BlockReportScreen(meso: await block()));
     await log(1, 3, 'push', 0, null, 9, 1);
     await tester.pumpAndSettle();

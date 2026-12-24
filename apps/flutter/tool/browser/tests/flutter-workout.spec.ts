@@ -259,3 +259,14 @@ test('switching exercises preserves empty and incomplete fields', async ({ page 
   await expect(await workoutField(page, 'Reps')).toHaveValue('');
   await expect(await workoutField(page, 'RIR')).toHaveValue('1.');
 });
+
+test('types spaces into a text field after buttons were tapped', async ({ page }) => {
+  await page.goto('/log?week=0&day=0');
+  await enableFlutterSemantics(page);
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Progress', exact: true }).click();
+  const search = page.getByRole('textbox', { name: 'Search exercises' });
+  await search.click();
+  await page.keyboard.type('press shoulder');
+  await expect(search).toHaveValue('press shoulder');
+});

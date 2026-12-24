@@ -1,6 +1,6 @@
 # Training metrics
 
-How Strength Guru calculates the figures in Weekly review and Block report. The **Counting rules** button on either screen shows the same rules in the app.
+How Strength Guru calculates the figures in Weekly review and Plan report. The **Counting rules** button on either screen shows the same rules in the app.
 
 ## Weeks, days and schedules
 
