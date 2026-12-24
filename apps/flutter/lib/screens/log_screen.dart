@@ -605,10 +605,8 @@ class _DayView extends ConsumerWidget {
     final items = planAsync.value ?? [];
     final targets = targetsAsync.value ?? {};
 
-    final entriesAsync = sessionLog == null
-        ? null
-        : ref.watch(setsForLogProvider(sessionLog.id));
-    final entriesList = entriesAsync?.value ?? <SetEntry>[];
+    final entriesAsync = ref.watch(setsForDayProvider(dayKey));
+    final entriesList = entriesAsync.value ?? <SetEntry>[];
 
     final entriesBySlot = <String, List<SetEntry>>{};
     for (final e in entriesList) {
@@ -616,7 +614,7 @@ class _DayView extends ConsumerWidget {
       (entriesBySlot[key] ??= []).add(e);
     }
 
-    final results = [planAsync, targetsAsync, sessionAsync, ?entriesAsync];
+    final results = [planAsync, targetsAsync, sessionAsync, entriesAsync];
     if (results.any((result) => result.isLoading && !result.hasValue)) {
       return const Center(child: LoadingMark());
     }
