@@ -25,6 +25,7 @@ export async function writeDraft(key: string, value: any) {
     else tx.objectStore("drafts").put(structuredClone(value), key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("Could not save the draft."));
   });
 }
 

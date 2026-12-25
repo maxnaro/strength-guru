@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/share_file.dart';
 import '../services/body_weight.dart';
+import '../services/rest_timer.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/sg_list.dart';
@@ -39,6 +40,7 @@ Future<void> signOutForgettingBodyWeight(
   Future<void> Function() signOut,
 ) async {
   final store = ref.read(bodyWeightStoreProvider);
+  final restTimer = ref.read(restTimerProvider.notifier);
   final stored = await store.read().then<BodyWeightLog?>(
     (log) => log,
     onError: (_) => null,
@@ -55,7 +57,7 @@ Future<void> signOutForgettingBodyWeight(
     if (confirmed != true) return;
   }
   try {
-    await store.write(BodyWeightLog());
+    await Future.wait([store.write(BodyWeightLog()), restTimer.clear()]);
   } finally {
     await signOut();
   }

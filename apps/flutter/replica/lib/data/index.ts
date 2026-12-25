@@ -109,6 +109,8 @@ const sameValue = (a: unknown, b: unknown) =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
+const isPlanIndependentSetting = (key: string) =>
+  key.startsWith("rest_") || key.startsWith("exercise_kind:");
 function resource(type: string, p: Row, tables: Tables): string {
   if (type === "getOrCreateSessionLog")
     return `session:${p.mesoId}:${p.weekIdx}:${p.dayIdx}`;
@@ -120,6 +122,8 @@ function resource(type: string, p: Row, tables: Tables): string {
       ? `set:${r.session_id}:${r.slot_id}:${r.set_index}`
       : p.resource || `deleted:${p.id}`;
   }
+  if (type === "setSetting" && isPlanIndependentSetting(p.key))
+    return `setting:${p.key}`;
   return "program";
 }
 function overlay(tables: Tables, q: Queued): any {
@@ -242,6 +246,17 @@ function receipts(r: Replica): Conflict[] {
       result: r.results![id],
     };
   });
+}
+function settingStillHas(r: Replica, { key, value }: Row): boolean {
+  return r.tables.settings.some(
+    (row) => row.key === key && row.value === value,
+  );
+}
+function removeResult(r: Replica, id: string) {
+  delete r.results?.[id];
+  delete r.resultSignatures?.[id];
+  delete r.resultEpochs?.[id];
+  delete r.resultBodies?.[id];
 }
 function applyPage(r: Replica, page: Row) {
   if (page.snapshot) {
@@ -658,7 +673,7 @@ export class Training {
             next.body.expectedRevision === q.body.expectedRevision
           )
             next.body.expectedRevision = response.revision;
-        if (q.resource === "program") {
+        if (!logging.has(q.body.type)) {
           r.results = { ...(r.results || {}), [q.id]: response.result };
           r.resultSignatures = {
             ...(r.resultSignatures || {}),
@@ -847,20 +862,31 @@ export class Training {
         ) ||
         r.outbox.find(
           (q) =>
-            q.resource === "program" &&
+            !logging.has(q.body.type) &&
             actionSignature(q.body.type, q.body.payload) === signature,
         )?.id
       );
     };
+    const isSavedSetting = (r: Replica, id: string) =>
+      type === "setSetting" &&
+      Object.prototype.hasOwnProperty.call(r.results || {}, id);
     // Find outstanding work before syncing: background sync may have already
     // accepted it, but its result still belongs to this original action.
-    let id = await this.lock(async () => find(await this.read()));
+    let id = await this.lock(async () => {
+      const r = await this.read();
+      const existing = find(r);
+      return existing && isSavedSetting(r, existing) ? undefined : existing;
+    });
     if (!id) {
       await this.sync();
       id = await this.lock(async () => {
         const r = await this.read();
         const existing = find(r);
-        if (existing) return existing;
+        if (existing) {
+          if (!isSavedSetting(r, existing) || settingStillHas(r, payload))
+            return existing;
+          removeResult(r, existing);
+        }
         if (r.restorePending)
           throw new Error(
             "A restore is awaiting confirmation. Reconnect before making changes.",
@@ -875,16 +901,17 @@ export class Training {
           );
         if (!r.epoch)
           throw new Error("Connect once to download your training data.");
+        const res = resource(type, payload, r.tables);
         const body: CommandBody = {
           operationId: crypto.randomUUID(),
           epoch: r.epoch,
           type,
           payload,
-          expectedRevision: r.revisions.program || 0,
+          expectedRevision: r.revisions[res] || 0,
         };
         r.outbox.push({
           id: body.operationId,
-          resource: "program",
+          resource: res,
           body,
           state: "pending",
           sent: false,
@@ -916,10 +943,7 @@ export class Training {
           "This result belongs to a different server dataset. Export or discard it before repeating the action.",
         );
       const value = r.results![id!];
-      delete r.results![id!];
-      delete r.resultSignatures?.[id!];
-      delete r.resultEpochs?.[id!];
-      delete r.resultBodies?.[id!];
+      removeResult(r, id!);
       await this.changed(r);
       return value;
     });
@@ -1025,10 +1049,7 @@ export class Training {
       if (!q) {
         await this.lock(async () => {
           const r = await this.read();
-          delete r.results?.[id];
-          delete r.resultSignatures?.[id];
-          delete r.resultEpochs?.[id];
-          delete r.resultBodies?.[id];
+          removeResult(r, id);
           await this.changed(r);
         });
         return;

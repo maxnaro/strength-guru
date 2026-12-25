@@ -489,6 +489,178 @@ describe("durable online commands", () => {
     expect(count).toBe(2);
   });
 
+  function settingServer(tables: Record<string, any[]>) {
+    const revisions: Record<string, number> = {
+      program: 7,
+      "setting:rest_sound": 3,
+    };
+    const posted: any[] = [];
+    const accepted = new Map<string, unknown>();
+    const store = (key: string, value: string) => {
+      const resource = /^(rest_|exercise_kind:)/.test(key)
+        ? `setting:${key}`
+        : "program";
+      revisions[resource] = (revisions[resource] || 0) + 1;
+      tables.settings = [
+        ...tables.settings.filter((row) => row.key !== key),
+        { key, value },
+      ];
+      return { result: null, resource, revision: revisions[resource] };
+    };
+    const server = { posted, loseAcknowledgement: false, store };
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch: "dataset",
+          cursor: 0,
+          snapshot: tables,
+          revisions: Object.entries(revisions).map(([resource, revision]) => ({
+            resource,
+            revision,
+          })),
+        });
+      const body = JSON.parse(String(options?.body));
+      posted.push(body);
+      const { key, value } = body.payload;
+      const resource = /^(rest_|exercise_kind:)/.test(key)
+        ? `setting:${key}`
+        : "program";
+      if (!accepted.has(body.operationId)) {
+        if (body.expectedRevision !== (revisions[resource] || 0))
+          return Response.json(
+            { code: "conflict", message: "conflict" },
+            { status: 409 },
+          );
+        accepted.set(body.operationId, store(key, value));
+      }
+      if (server.loseAcknowledgement) {
+        server.loseAcknowledgement = false;
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json(accepted.get(body.operationId));
+    });
+    return server;
+  }
+
+  it("sends rest settings and exercise kinds with their own revision", async () => {
+    const { tables } = offlineWorkout();
+    const { posted } = settingServer(tables);
+    const { training } = await import("./index");
+    await training.initialize();
+    await training.sync();
+    for (const key of [
+      "rest_sound",
+      "rest_sound",
+      "exercise_kind:squat",
+      "target_guidance",
+      "restful",
+    ])
+      await expect(
+        training.command("setSetting", { key, value: "on" }),
+      ).resolves.toBeNull();
+    expect(
+      posted.map(({ payload, expectedRevision }) => [
+        payload.key,
+        expectedRevision,
+      ]),
+    ).toEqual([
+      ["rest_sound", 3],
+      ["rest_sound", 4],
+      ["exercise_kind:squat", 0],
+      ["target_guidance", 7],
+      ["restful", 8],
+    ]);
+    expect(JSON.parse(await training.exportPending())).toEqual([]);
+  });
+
+  it("confirms a rest setting after its acknowledgement was lost", async () => {
+    const { tables } = offlineWorkout();
+    const server = settingServer(tables);
+    const { training } = await import("./index");
+    await training.initialize();
+    await training.sync();
+    server.loseAcknowledgement = true;
+    const setting = { key: "rest_sound", value: "on" };
+    await expect(training.command("setSetting", setting)).rejects.toThrow(
+      "acknowledgement lost",
+    );
+    await expect(
+      training.command("setSetting", setting),
+    ).resolves.toBeNull();
+    expect(server.posted).toHaveLength(2);
+    expect(server.posted[1]).toEqual(server.posted[0]);
+    expect(JSON.parse(await training.exportPending())).toEqual([]);
+  });
+
+  describe.each(["rest_sound", "target_guidance"])(
+    "a saved result for %s",
+    (key) => {
+      async function lostReply() {
+        const { tables } = offlineWorkout();
+        const server = settingServer(tables);
+        const { training } = await import("./index");
+        const set = (value: string) =>
+          training.command("setSetting", { key, value });
+        const pending = async () =>
+          JSON.parse(await training.exportPending()).map(
+            (row: any) => row.body.payload,
+          );
+        await training.initialize();
+        await training.sync();
+        server.loseAcknowledgement = true;
+        await expect(set("on")).rejects.toThrow("acknowledgement lost");
+        return { tables, server, training, set, pending };
+      }
+
+      it("is replaced once the setting has changed", async () => {
+        const { tables, server, set, pending } = await lostReply();
+        await set("off");
+        expect(await pending()).toEqual([{ key, value: "on" }]);
+        await set("on");
+        expect(tables.settings).toEqual([{ key, value: "on" }]);
+        expect(server.posted.map((body) => body.payload.value)).toEqual([
+          "on",
+          "on",
+          "off",
+          "on",
+        ]);
+        expect(await pending()).toEqual([]);
+      });
+
+      it("is replaced when another device changed the setting", async () => {
+        const { tables, server, training, set, pending } = await lostReply();
+        await training.sync();
+        server.store(key, "off");
+        await set("on");
+        expect(tables.settings).toEqual([{ key, value: "on" }]);
+        expect(server.posted).toHaveLength(3);
+        expect(await pending()).toEqual([]);
+      });
+
+      it("confirms a repeated call while the setting is unchanged", async () => {
+        const { server, training, set, pending } = await lostReply();
+        await training.sync();
+        await set("on");
+        expect(server.posted).toHaveLength(2);
+        expect(server.posted[1]).toEqual(server.posted[0]);
+        expect(await pending()).toEqual([]);
+      });
+
+      it("stays when a different setting is sent", async () => {
+        const { server, training, set, pending } = await lostReply();
+        await training.sync();
+        server.store(key, "off");
+        await training.command("setSetting", {
+          key: "exercise_kind:squat",
+          value: "compound",
+        });
+        expect(await pending()).toEqual([{ key, value: "on" }]);
+        await set("on");
+        expect(await pending()).toEqual([]);
+      });
+    },
+  );
+
   it("clears a definite restore rejection and permits local logging", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("indexedDB", fakeStorage());

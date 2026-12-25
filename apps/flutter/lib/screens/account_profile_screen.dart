@@ -13,6 +13,7 @@ import '../widgets/ai_jobs_sheet.dart';
 import '../widgets/sync_status.dart';
 import '../widgets/training_data_actions.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/rest_settings_section.dart';
 import 'body_weight_screen.dart';
 import 'history_import_screen.dart';
 
@@ -131,6 +132,9 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 24),
+              _heading('REST TIMER', p.textFaint),
+              RestSettingsSection(rowGap: rowGap),
               const SizedBox(height: 24),
               _heading('DATA', p.textFaint),
               SGListItem(

@@ -234,6 +234,55 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   ]);
 });
 
+test('keeps an adjusted rest through an offline reload and syncs the set once', async ({ page, context, request, baseURL }) => {
+  const entries = async (): Promise<{ id: string }[]> =>
+    (await (await request.get('/api/v1/sync')).json()).snapshot.set_entries;
+  const initialIds = new Set((await entries()).map(entry => entry.id));
+  const savedSet = page.getByRole('button', { name: /^Set 1 saved.*27\.5 kg × 9 · 1 RIR/ });
+  const timeLeft = page.getByText(/^Rest time left/)
+    .or(page.getByRole('group', { name: /^Rest time left/ })).first();
+  const secondsLeft = async () => {
+    const label = await timeLeft.getAttribute('aria-label') ?? await timeLeft.textContent();
+    const [, minutes, seconds] = label!.match(/(\d+):(\d\d)/)!;
+    return Number(minutes) * 60 + Number(seconds);
+  };
+
+  await page.goto('/?w=0&d=0');
+  await enableFlutterSemantics(page);
+  await expect(page.getByRole('button', { name: 'Synced', exact: true })).toBeAttached();
+  await expect.poll(() => page.evaluate(() =>
+    navigator.serviceWorker.controller?.scriptURL,
+  )).toBe(new URL('/sw.js', baseURL).href);
+  await context.setOffline(true);
+  await (await workoutField(page, 'Weight (kg)')).fill('27.5');
+  await (await workoutField(page, 'Reps')).fill('9');
+  await (await workoutField(page, 'RIR')).fill('1');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect(timeLeft).toBeAttached();
+  const before = await secondsLeft();
+  await page.getByRole('button', { name: 'Add 15 seconds of rest', exact: true }).click();
+  await expect.poll(secondsLeft).toBeGreaterThan(before);
+  const adjusted = await secondsLeft();
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await enableFlutterSemantics(page);
+  await page.goto('/?w=0&d=0', { waitUntil: 'domcontentloaded' });
+  await enableFlutterSemantics(page);
+  await expect(timeLeft).toBeAttached();
+  const restored = await secondsLeft();
+  expect(restored).toBeGreaterThan(0);
+  expect(restored).toBeLessThanOrEqual(adjusted);
+  await expect(savedSet).toHaveCount(1);
+
+  await context.setOffline(false);
+  await expect(page.getByRole('button', { name: 'Synced', exact: true })).toBeAttached();
+  await expect(savedSet).toHaveCount(1);
+  const added = (await entries()).filter(entry => !initialIds.has(entry.id));
+  expect(added).toEqual([
+    expect.objectContaining({ set_index: 0, weight: 27.5, reps: 9, rir: 1 }),
+  ]);
+});
+
 test('compares the matching set from the previous session while prefilling the prescription', async ({ page }) => {
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);
@@ -244,7 +293,7 @@ test('compares the matching set from the previous session while prefilling the p
     await log(set).click();
     await expect(log(set + 1)).toBeVisible();
     if (set === 1) {
-      await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeAttached();
+      await expect(page.getByRole('button', { name: 'Skip rest', exact: true })).toBeAttached();
       await page.waitForTimeout(duplicateSaveGuardMs);
     }
   }
