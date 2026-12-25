@@ -204,6 +204,16 @@ class PhoneHarness {
     );
   }
 
+  Future<void> deleteSet(String exercise, int set) async {
+    final slotId = await slotOf(exercise);
+    final entry =
+        await (db.select(db.setEntries)
+              ..where((row) => row.slotId.equals(slotId))
+              ..where((row) => row.setIndex.equals(set)))
+            .getSingle();
+    await db.deleteSetEntry(entry.id);
+  }
+
   Future<void> settle() async {
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -341,6 +351,7 @@ void main() {
     ('in a complete workout', 'Cable Chest Flyes', exercises.keys.toList()),
   ]) {
     final sets = exercises[exercise]!;
+    final complete = finished.length == exercises.length;
 
     Future<PhoneHarness> openFinished(WidgetTester tester) async {
       final harness = PhoneHarness(tester);
@@ -371,14 +382,43 @@ void main() {
 
       await harness.tap(button('Add set'));
       await harness.log(sets + 1);
-      expect(button('Swap Dips'), findsOneWidget);
       expect(
         button('$exercise, ${sets + 1} of ${sets + 1} sets, Complete'),
         findsOneWidget,
       );
-      await harness.choose(exercise);
+      if (!complete) {
+        expect(button('Swap Dips'), findsOneWidget);
+        await harness.choose(exercise);
+      }
       expectFinished(tester);
       expect(savedSet(sets + 1), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('an added set of an exercise $name keeps its form', (
+      tester,
+    ) async {
+      final harness = await openFinished(tester);
+      await harness.tap(button('Add set'));
+      await tester.enterText(field('Reps'), '7');
+      await harness.deleteSet(exercise, 0);
+      await harness.settle();
+      expect(savedSet(1), findsNothing);
+      expect(find.text('Set ${sets + 1} of ${sets + 1}'), findsOneWidget);
+      expect(tester.widget<TextField>(field('Reps')).controller!.text, '7');
+      await harness.close();
+    });
+
+    testWidgets('an exercise $name with an added set takes one more', (
+      tester,
+    ) async {
+      final harness = PhoneHarness(tester);
+      await harness.open(finished: finished);
+      await harness.logSet(harness.day, exercise, sets);
+      await harness.settle();
+      await harness.choose(exercise);
+      await harness.tap(button('Add set'));
+      expect(find.text('Set ${sets + 2} of ${sets + 2}'), findsOneWidget);
       await harness.close();
     });
 
@@ -414,7 +454,7 @@ void main() {
       expect(find.text('Set $sets of $sets'), findsOneWidget);
       expect(button('Swap $exercise'), findsOneWidget);
       await harness.log(sets);
-      expect(button('Swap Dips'), findsOneWidget);
+      expect(button(complete ? 'Swap $exercise' : 'Swap Dips'), findsOneWidget);
       await harness.close();
     });
 

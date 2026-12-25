@@ -100,6 +100,8 @@ class WorkoutDay {
       entriesBySlot[selectedSlotId] ?? const [];
   int get selectedSetCount => setCounts[selectedSlotId]!;
 
+  int get setsBeyondPlan => selectedSetCount - _plannedSets(selectedSlotId);
+
   int get loggedSets => progress.where((set) => set.done).length;
 
   bool get complete => firstOpenSet == null;
