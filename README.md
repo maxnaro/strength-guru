@@ -32,13 +32,13 @@
 
 <img align="right" src="docs/screenshots/workflow.gif" width="28%" alt="Opening a planned session from the calendar, logging a set, and returning to see the day checked off">
 
-Open today's session and the next set is waiting, with its target reps, its reps in reserve (RIR) and what you lifted last time. Adjust the numbers, tap **Log set**, and the rest timer starts.
+Open today's session and the next set is waiting, with its target reps, its reps in reserve (RIR) and what you lifted last time. Adjust the numbers, tap **Log set**, and the rest timer starts. On a phone, the fields, the rest timer and the day arrows sit at the bottom of the screen, and **Log set** stays in the same place from set to set.
 
 - **Works offline.** Sets save on your device and sync when you reconnect. Open the app online once first; offline access then lasts until your seven-day session expires.
 - **Type a set the way you'd say it.** Long-press **Log set** and enter `80 kg for 8 at 2 RIR`. You check the fields before anything is saved.
 - **Loads based on your own sets.** Suggestions use your recent sets and the planned reps and RIR. After a deload, they go back to the last set you did before it.
 - **Dips and pull-ups that add up.** Enter your body weight, if you like, and suggested loads account for it. Measurements stay on that device.
-- **Rack taken?** **Swap exercise** offers up to three alternatives.
+- **Rack taken?** **Swap** offers up to three alternatives.
 
 <br clear="right">
 
