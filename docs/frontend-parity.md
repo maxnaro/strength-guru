@@ -11,7 +11,7 @@ The static DOM frontend preserves the existing `/api/v1` service and the server'
 | Estimated 1RM | 108 Epley/Brzycki boundary fixtures (the rep calculator UI was removed; the fixtures still back e1RM) | Chart and history figures match logged sets |
 | Program editing, swaps, targets and deloads | Dart command tests; browser label/target-forward/progression persistence | Exercise/day reorder, duplicate exercises, all swap scopes, target-forward overwrite confirmation |
 | Mesocycle lifecycle | Browser create/rename/duplicate/activate/delete plus Dart command tests | Length and current-week changes |
-| New plan: describe, import and review (AI jobs resume inside New plan) | Server job tests; fixed AI output through browser review and real import command with acknowledgement loss | GPU generation, CSV import, advisory fixes, day/exercise review edits, saved-job resume and cancellation |
+| New plan: describe, import and review (AI jobs resume inside New plan) | Server job tests; fixed AI output through browser review and real import command with acknowledgement loss; completion notices after leaving and reloading | GPU generation, CSV import, advisory fixes, day/exercise review edits, saved-job resume and cancellation |
 | Backups and restore | Server backup tests; browser download/inspect/restore and retained pending export | Recovery snapshot on deployment |
 | Accessibility | Automated WCAG A/AA audits across five screens in both themes; keyboard dialog dismissal | VoiceOver labels, focus return, zoom, touch targets and contrast in both themes |
 | Service worker updates | Same `/sw.js` URL, explicit activation, asset-cache isolation | Install previous release, update online, keep pending operations, apply explicitly, reopen offline |
