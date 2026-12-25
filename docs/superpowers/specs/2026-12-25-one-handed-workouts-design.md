@@ -21,7 +21,7 @@ Make a normal workout comfortable with one hand on a phone. Today, swiping to ch
 - Every common workout action except choosing an exercise out of order is in the bottom half of the screen.
 - **Log set** stays in the same place between sets.
 - Changing day is visible without instructions.
-- Rest fits the lift, can be adjusted while it runs, and survives a restart.
+- Rest fits the lift and survives a restart.
 
 ## Non-goals
 
@@ -65,14 +65,14 @@ The row keeps the same height whatever it holds, so the list above never moves.
 | One | Set number, weight, reps, RIR and **Edit** |
 | Two or more | One compact cell per set, such as `✓ 32 × 12` |
 
-- Tapping the row or a cell loads that set into the logging area. The button becomes **Save set 2**, and **Cancel** and **Delete** replace **Swap** and **+ Set**. Delete still asks for confirmation.
+- Tapping the row or a cell loads that set into the logging area. The button becomes **Save set 2**, and **Cancel** and **Delete** appear beside the menu. Delete still asks for confirmation.
 - When the cells do not fit, the row scrolls sideways and starts at the newest set. That gesture does not change the day.
 - A set waiting to sync, or in conflict, is marked in its cell with an icon and a screen reader label.
 
 ### Logging area
 
-- **Rest row.** While resting: time left, **−15**, **+15** and **Skip**. Otherwise: the type and rest time, such as `Compound · 3:00 rest after this set`. The row keeps its height in both states, and also when the timer is off.
-- **Set row.** Set number and exercise name, **Swap**, **+ Set** and the menu. The menu holds the exercise guide, progress, going to another set, removing an extra set, and the compound or accessory choice.
+- **Rest row.** While resting: time left and **Skip**. Otherwise: the type and rest time, such as `Compound · 3:00 rest after this set`. The row keeps its height in both states, and also when the timer is off.
+- **Set row.** Set number, exercise name and the menu. The menu holds **Add set**, **Swap**, the exercise guide, progress, going to another set, removing an extra set, and the compound or accessory choice.
 - **Fields.** Weight, reps and RIR. Dumbbell loads still say "per hand".
 - **Log set.** Long-press still opens typed entry. The menu gains **Type a set**, so typed entry no longer depends on a long-press.
 - When the keyboard opens, the logging area sits directly above it. The day control, tabs and saved sets are hidden until it closes.
@@ -90,7 +90,7 @@ The row keeps the same height whatever it holds, so the list above never moves.
 
 ### Other states
 
-- **Workout complete.** The title changes as today. The logging area shows `All sets done` with **+ Set**.
+- **Workout complete.** The title changes as today. The logging area shows `All sets done`, and the menu still offers **Add set**.
 - **Rest day.** Keeps **Next training day**, placed above the day control.
 - **Imported history.** Read-only, with the day control and no logging area.
 
@@ -102,7 +102,7 @@ The row keeps the same height whatever it holds, so the list above never moves.
 
 ## Plan screen
 
-Below 900 px, **Plans**, **Check volume** and **Today's session** sit in a fixed row above the tabs while the calendar or timeline scrolls. The two controls at the top right are removed. Weekly review stays under Progress. With large text the row wraps to two lines, with **Today's session** on its own line.
+Unchanged. Moving its actions above the tabs was built and then dropped in review.
 
 ## Rest
 
@@ -126,7 +126,7 @@ Changing a rest setting or tag must not raise the plan revision that queued sets
 ### Running timer
 
 - Saving a new set starts rest. Editing a set does not, and neither does the last set of the workout.
-- **−15** and **+15** change the time left. Reaching zero ends the rest. They, and **Skip**, work offline.
+- Reaching zero ends the rest, and so does **Skip**. Both work offline.
 - One timer runs at a time. A new set replaces it.
 - The timer stays visible when the exercise changes. On another day it is hidden but keeps running.
 - The end time is stored on the device for the signed-in account. After a restart the timer shows the correct time left, or nothing if rest has ended. Signing out deletes it.
@@ -153,10 +153,10 @@ On Workout, every pop-up message appears above the logging area. This includes t
 Automated, in the existing Flutter and browser suites:
 
 - **Log set** has the same position before and after the first, second and last set of an exercise.
-- At 393 × 852, the rest controls, **Swap**, **+ Set**, the fields, **Log set** and the day control are all in the bottom half.
+- At 393 × 852, **Skip**, the exercise menu, the fields, **Log set** and the day control are all in the bottom half.
 - At 320 × 640 and at 200% text there is no overflow and every action can be reached.
-- Rest uses the right time for each type, adjusts, skips, stays off when switched off, and survives a reload.
-- Logging, adjusting rest and restarting work offline, and the set syncs once.
+- Rest uses the right time for each type, skips, stays off when switched off, and survives a reload.
+- Logging, skipping rest and restarting work offline, and the set syncs once.
 - A set queued offline on one device still syncs after another device changes a rest setting or tag.
 - A pop-up message never overlaps the logging area.
 - Screens at 900 px and wider keep their layout.
