@@ -8,11 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../db/database.dart';
+import '../db/default_exercises.dart';
 import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
 import '../services/body_weight_load.dart';
+import '../services/rest_settings.dart';
+import '../services/rest_timer.dart';
 import '../theme/groups.dart';
 import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
@@ -23,6 +26,8 @@ import '../widgets/guide_sheet.dart';
 import '../widgets/history_day_sets.dart';
 import '../widgets/day_program_editor.dart';
 import '../widgets/meso_switcher.dart';
+import '../widgets/rest_row.dart';
+import '../widgets/rest_settings_section.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
 import '../widgets/swap_menu.dart';
@@ -69,9 +74,6 @@ extension on _SavedSet {
   }
 }
 
-const _restDuration = Duration(minutes: 2);
-final _restDeadlinesProvider = Provider((_) => <DayKey, DateTime>{});
-
 class LogScreen extends ConsumerStatefulWidget {
   const LogScreen({super.key, required this.route, required this.onNavigate});
 
@@ -110,6 +112,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     required int setIndex,
     required bool editing,
     required int? nextSetIndex,
+    required ExerciseKind kind,
+    required bool finishesWorkout,
     double? weight,
     int? reps,
     int? rir,
@@ -148,23 +152,19 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
-      _savedSet = (
-        day: effective,
-        slotId: slotId,
-        setIndex: setIndex,
-        cue: SGCue(),
-        check: SGCue(),
+      setState(
+        () => _savedSet = (
+          day: effective,
+          slotId: slotId,
+          setIndex: setIndex,
+          cue: SGCue(),
+          check: SGCue(),
+        ),
       );
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
-      if (!editing) {
-        setState(() {
-          ref.read(_restDeadlinesProvider)[effective] = DateTime.now().add(
-            _restDuration,
-          );
-        });
-      }
+      if (!editing) _startRest(effective, kind, finishesWorkout);
       if (identical(widget.route, startedOn) &&
           widget.route.set == (slotId: slotId, setIndex: setIndex)) {
         widget.onNavigate(
@@ -183,6 +183,17 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     } finally {
       _saving = false;
     }
+  }
+
+  void _startRest(DayKey day, ExerciseKind kind, bool finishesWorkout) {
+    final settings =
+        ref.read(restSettingsProvider).value ?? readRestSettings(const {});
+    final timer = ref.read(restTimerProvider.notifier);
+    unawaited(
+      finishesWorkout || !settings.enabled
+          ? timer.clear()
+          : timer.start(day, restSecondsFor(settings, kind)),
+    );
   }
 
   void _selectDay(DayKey day, Uri location) {
@@ -437,12 +448,19 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                       fallback: false,
                     ),
                     savedSet: _savedSet?.day == pageKey ? _savedSet : null,
-                    restDeadline: ref.read(_restDeadlinesProvider)[pageKey],
-                    onSkipRest: () => setState(
-                      () => ref.read(_restDeadlinesProvider).remove(pageKey),
-                    ),
-                    onLogSet: (exId, slotId, si, editing, next, w, r, ri) =>
-                        _logSet(
+                    onLogSet:
+                        (
+                          exId,
+                          slotId,
+                          si,
+                          editing,
+                          next,
+                          kind,
+                          finishesWorkout,
+                          w,
+                          r,
+                          ri,
+                        ) => _logSet(
                           effective: pageKey,
                           sessionId: ref
                               .read(sessionLogProvider(pageKey))
@@ -453,6 +471,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                           setIndex: si,
                           editing: editing,
                           nextSetIndex: next,
+                          kind: kind,
+                          finishesWorkout: finishesWorkout,
                           weight: w,
                           reps: r,
                           rir: ri,
@@ -550,8 +570,6 @@ class _DayView extends ConsumerWidget {
   final Map<(String, int), SetInput> drafts;
   final VoidCallback nextTrainingDay;
   final _SavedSet? savedSet;
-  final DateTime? restDeadline;
-  final VoidCallback onSkipRest;
 
   final Future<void> Function(
     String exId,
@@ -559,6 +577,8 @@ class _DayView extends ConsumerWidget {
     int setIndex,
     bool editing,
     int? nextSetIndex,
+    ExerciseKind kind,
+    bool finishesWorkout,
     double? weight,
     int reps,
     int rir,
@@ -582,8 +602,6 @@ class _DayView extends ConsumerWidget {
     required this.drafts,
     required this.nextTrainingDay,
     required this.savedSet,
-    required this.restDeadline,
-    required this.onSkipRest,
     required this.onLogSet,
     required this.onActivate,
     required this.onAddSet,
@@ -695,6 +713,8 @@ class _DayView extends ConsumerWidget {
       for (final item in items)
         for (var i = 0; i < setCounts[item.slot.id]!; i++)
           (
+            slotId: item.slot.id,
+            setIndex: i,
             color: MuscleGroupX.fromString(item.group).color,
             done:
                 entriesBySlot[item.slot.id]?.any(
@@ -705,6 +725,14 @@ class _DayView extends ConsumerWidget {
     ];
     final logged = progress.where((set) => set.done).length;
     final complete = implicitActive == null;
+    final kind =
+        ref.watch(exerciseKindProvider(selected.exercise)).value ??
+        defaultExerciseKind(selected.exercise.name);
+    bool finishesWorkout(int setIndex) => progress.every(
+      (set) =>
+          set.done ||
+          (set.slotId == selected.slot.id && set.setIndex == setIndex),
+    );
 
     final title =
         ref
@@ -802,19 +830,15 @@ class _DayView extends ConsumerWidget {
             extraSets: extraSetsBySlotId[selected.slot.id] ?? 0,
             sessionId: sessionLog?.id,
             day: dayKey,
-            rest: restDeadline == null
-                ? null
-                : _RestTimer(
-                    key: ValueKey(restDeadline),
-                    deadline: restDeadline!,
-                    onSkip: onSkipRest,
-                  ),
+            kind: kind,
             onLogSet: (si, editing, next, w, r, ri) => onLogSet(
               selected.exerciseId,
               selected.slot.id,
               si,
               editing,
               next,
+              kind,
+              finishesWorkout(si),
               w,
               r,
               ri,
@@ -1320,6 +1344,10 @@ int _targetAt(List<int>? values, int index, int fallback) =>
     ? values[index]
     : values.last;
 
+String _prescription(WeekTarget? target, int index) =>
+    '${_targetAt(target?.reps, index, 10)} reps at '
+    '${_targetAt(target?.rir, index, 2)} RIR';
+
 class _SessionMetric extends StatelessWidget {
   const _SessionMetric({required this.label, required this.value});
   final String label;
@@ -1390,7 +1418,7 @@ class _ExerciseChoice extends StatelessWidget {
           ].join(' · ');
     final prescription = next == null
         ? 'Complete'
-        : '${_targetAt(target?.reps, next, 10)} reps at ${_targetAt(target?.rir, next, 2)} RIR';
+        : _prescription(target, next);
     final draftLabel = done.contains(index) ? 'Unsaved edit' : 'Draft';
     final subtitle = summary == null
         ? (outline ? prescription : null)
@@ -1448,7 +1476,7 @@ class _ExerciseCard extends ConsumerWidget {
   final int extraSets;
   final String? sessionId;
   final DayKey day;
-  final Widget? rest;
+  final ExerciseKind kind;
   final Future<void> Function(int, bool, int?, double?, int, int) onLogSet;
   final ValueChanged<int?> onActivate;
   final VoidCallback onAddSet;
@@ -1471,7 +1499,7 @@ class _ExerciseCard extends ConsumerWidget {
     required this.extraSets,
     required this.sessionId,
     required this.day,
-    required this.rest,
+    required this.kind,
     required this.onLogSet,
     required this.onActivate,
     required this.onAddSet,
@@ -1500,6 +1528,10 @@ class _ExerciseCard extends ConsumerWidget {
       (i) => i != index && !completed.containsKey(i),
     );
     final baseNumSets = target?.reps.length ?? 3;
+    final resting = ref.watch(
+      restTimerProvider.select((timer) => timer.value?.day == day),
+    );
+    final otherKind = ExerciseKind.values.firstWhere((other) => other != kind);
     final editor = index == null
         ? _WorkoutSurface(
             child: Padding(
@@ -1616,13 +1648,32 @@ class _ExerciseCard extends ConsumerWidget {
                     value: onRemoveSet,
                     child: const Text('Remove extra set'),
                   ),
+                PopupMenuItem(
+                  enabled: !ref.read(restSettingSavingProvider),
+                  value: () => saveRestSetting(
+                    context,
+                    ref,
+                    (db) => setExerciseKind(db, exercise, otherKind),
+                  ),
+                  child: Text('Rest as ${otherKind.name}'),
+                ),
               ],
             ),
           ],
         ),
         const SizedBox(height: 12),
         SetRowTransition(animate: false, highlight: null, child: editor),
-        ?rest,
+        if (index != null || resting)
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: RestRow(
+              day: day,
+              kind: kind,
+              idleTarget: index == null
+                  ? ''
+                  : 'Target · ${_prescription(target, index)}',
+            ),
+          ),
         for (final i in indexes.reversed)
           if (completed[i] case final entry? when i != index)
             Padding(
@@ -1696,89 +1747,6 @@ class _WorkoutSurface extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: child,
-    );
-  }
-}
-
-class _RestTimer extends StatefulWidget {
-  const _RestTimer({super.key, required this.deadline, required this.onSkip});
-
-  final DateTime deadline;
-  final VoidCallback onSkip;
-
-  @override
-  State<_RestTimer> createState() => _RestTimerState();
-}
-
-class _RestTimerState extends State<_RestTimer> {
-  Timer? _ticker;
-  SGCue? _cue;
-  int get _seconds =>
-      (widget.deadline.difference(DateTime.now()).inMilliseconds / 1000).ceil();
-
-  @override
-  void initState() {
-    super.initState();
-    if (_seconds >= _restDuration.inSeconds) _cue = SGCue(highlights: false);
-    if (_seconds > 0) {
-      _ticker = Timer.periodic(const Duration(seconds: 1), (ticker) {
-        if (_seconds <= 0) {
-          ticker.cancel();
-          _cue = SGCue(settles: false);
-        }
-        setState(() {});
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final remaining = max(0, _seconds);
-
-    final p = pal(context);
-    final time =
-        '${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}';
-    return Padding(
-      padding: const EdgeInsets.only(top: 7),
-      child: SGCueMotion(
-        cue: _cue,
-        child: _WorkoutSurface(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 12, right: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        remaining == 0 ? 'REST COMPLETE' : 'REST TIMER',
-                        style: _eyebrow(p.accentText),
-                      ),
-                    ),
-                    Text(time, style: SGText.display(17, color: p.text)),
-                    TextButton(
-                      onPressed: widget.onSkip,
-                      child: Text(remaining == 0 ? 'Done' : 'Skip'),
-                    ),
-                  ],
-                ),
-              ),
-              LinearProgressIndicator(
-                value: (remaining / _restDuration.inSeconds).clamp(0.0, 1.0),
-                minHeight: 2,
-                color: p.accent,
-                backgroundColor: p.railBg,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

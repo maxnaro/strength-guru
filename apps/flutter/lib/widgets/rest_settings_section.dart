@@ -1,25 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
 import '../services/rest_settings.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_list.dart';
 
-final _restSettingSavingProvider = NotifierProvider<_RestSettingSaving, bool>(
-  _RestSettingSaving.new,
+final restSettingSavingProvider = NotifierProvider<RestSettingSaving, bool>(
+  RestSettingSaving.new,
 );
 
-class _RestSettingSaving extends Notifier<bool> {
+class RestSettingSaving extends Notifier<bool> {
   @override
   bool build() => false;
 
-  Future<bool> save(String key, String value) async {
+  Future<bool> save(Future<void> Function(AppDatabase) write) async {
     final db = ref.read(dbProvider);
     state = true;
     try {
-      await db.setSetting(key, value);
+      await write(db);
       return true;
     } catch (_) {
       return false;
@@ -27,6 +28,19 @@ class _RestSettingSaving extends Notifier<bool> {
       state = false;
     }
   }
+}
+
+Future<void> saveRestSetting(
+  BuildContext context,
+  WidgetRef ref,
+  Future<void> Function(AppDatabase) write,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final saved = await ref.read(restSettingSavingProvider.notifier).save(write);
+  if (saved) return;
+  messenger.showSnackBar(
+    const SnackBar(content: Text('Could not save the rest timer setting.')),
+  );
 }
 
 class RestSettingsSection extends ConsumerWidget {
@@ -37,7 +51,7 @@ class RestSettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stored = ref.watch(restSettingsProvider).value;
-    final saving = ref.watch(_restSettingSavingProvider);
+    final saving = ref.watch(restSettingSavingProvider);
     final settings = stored ?? readRestSettings(const {});
     final canChange = stored != null && !saving;
 
@@ -77,16 +91,7 @@ class RestSettingsSection extends ConsumerWidget {
     WidgetRef ref,
     String key,
     String value,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final saved = await ref
-        .read(_restSettingSavingProvider.notifier)
-        .save(key, value);
-    if (saved) return;
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Could not save the rest timer setting.')),
-    );
-  }
+  ) => saveRestSetting(context, ref, (db) => db.setSetting(key, value));
 }
 
 class _RestTimerSwitch extends StatelessWidget {

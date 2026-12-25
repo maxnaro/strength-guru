@@ -15,6 +15,7 @@ import 'package:strength_guru/screens/body_weight_screen.dart';
 import 'package:strength_guru/services/body_weight.dart';
 import 'package:strength_guru/services/body_weight_native.dart';
 import 'package:strength_guru/services/guidance_dismissal.dart';
+import 'package:strength_guru/services/rest_timer.dart';
 import 'package:strength_guru/services/llm_service.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
@@ -182,12 +183,10 @@ void main() {
         overrides: [
           dbProvider.overrideWithValue(db),
           bodyWeightStoreProvider.overrideWithValue(store),
-          suggestedSetProvider(
-            const PrevSetKey('dips', 0),
-          ).overrideWith((ref) => Stream.value(previous)),
-          exerciseHistoryProvider(
-            const PrevSetKey('dips', 0),
-          ).overrideWith((ref) => Stream.value(const [])),
+          suggestedSetProvider(const PrevSetKey('dips', 0))
+              .overrideWith((ref) => Stream.value(previous)),
+          exerciseHistoryProvider(const PrevSetKey('dips', 0))
+              .overrideWith((ref) => Stream.value(const [])),
           guidanceDismissalStoreProvider.overrideWithValue(
             GuidanceDismissalStore(
               readValue: () async => null,
@@ -262,9 +261,8 @@ void main() {
         child: MaterialApp(
           theme: buildTheme(Brightness.dark),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
           home: BodyWeightScreen(share: share ?? (_, _, _) async {}),
@@ -402,7 +400,15 @@ void main() {
     var signedOut = false;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [bodyWeightStoreProvider.overrideWithValue(store)],
+        overrides: [
+          bodyWeightStoreProvider.overrideWithValue(store),
+          restTimerStoreProvider.overrideWithValue(
+            RestTimerStore(
+              readValue: () async => null,
+              writeValue: (_) async {},
+            ),
+          ),
+        ],
         child: MaterialApp(
           home: Consumer(
             builder: (context, ref, _) => TextButton(
@@ -431,4 +437,50 @@ void main() {
     expect(signedOut, isTrue);
     expect((await store.read()).enabled, isFalse);
   });
+
+  for (final broken in [false, true]) {
+    testWidgets('signing out clears the rest timer (broken: $broken)', (
+      tester,
+    ) async {
+      Object? rest = RestTimer(
+        day: const DayKey('plan', 0, 0),
+        endsAt: DateTime.now().add(const Duration(minutes: 3)),
+        totalSeconds: 180,
+      ).toJson();
+      var signedOut = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            bodyWeightStoreProvider.overrideWithValue(memoryStore()),
+            restTimerStoreProvider.overrideWithValue(
+              RestTimerStore(
+                readValue: () async => rest,
+                writeValue: (value) async {
+                  if (broken) throw StateError('closed');
+                  rest = value;
+                },
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => signOutForgettingBodyWeight(
+                  context,
+                  ref,
+                  () async => signedOut = true,
+                ),
+                child: const Text('Leave'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      expect(signedOut, isTrue);
+      if (!broken) expect(rest, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }
