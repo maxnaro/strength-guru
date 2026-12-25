@@ -236,7 +236,7 @@ test('syncs an offline set once after the workout closes and reopens', async ({ 
   ]);
 });
 
-test('keeps an adjusted rest through an offline reload and syncs the set once', async ({ page, context, request, baseURL }) => {
+test('keeps a running rest through an offline reload and syncs the set once', async ({ page, context, request, baseURL }) => {
   const entries = async (): Promise<{ id: string }[]> =>
     (await (await request.get('/api/v1/sync')).json()).snapshot.set_entries;
   const initialIds = new Set((await entries()).map(entry => entry.id));
