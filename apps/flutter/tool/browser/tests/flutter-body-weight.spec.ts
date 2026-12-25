@@ -69,7 +69,7 @@ test('keeps body weight in this browser, per account, until sign-out', async ({ 
   await expect(otherPage.getByRole('button', { name: 'Turn on body weight', exact: true })).toBeVisible();
   await other.close();
 
-  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1400 });
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1800 });
   await page.goto('/profile');
   await enableFlutterSemantics(page);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
