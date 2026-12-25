@@ -24,6 +24,9 @@ class ProtocolException implements Exception {
   String toString() => message;
 }
 
+bool isPlanIndependentSetting(String key) =>
+    key.startsWith('rest_') || key.startsWith('exercise_kind:');
+
 Future<String> commandResource(
   AppDatabase db,
   String type,
@@ -40,6 +43,8 @@ Future<String> commandResource(
     if (row == null) return p['resource'] as String? ?? 'deleted:${p['id']}';
     return 'set:${row.sessionId}:${row.slotId}:${row.setIndex}';
   }
+  if (type == 'setSetting' && isPlanIndependentSetting(p['key'] as String))
+    return 'setting:${p['key']}';
   return 'program';
 }
 

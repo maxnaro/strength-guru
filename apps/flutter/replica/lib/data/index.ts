@@ -109,6 +109,8 @@ const sameValue = (a: unknown, b: unknown) =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
+const isPlanIndependentSetting = (key: string) =>
+  key.startsWith("rest_") || key.startsWith("exercise_kind:");
 function resource(type: string, p: Row, tables: Tables): string {
   if (type === "getOrCreateSessionLog")
     return `session:${p.mesoId}:${p.weekIdx}:${p.dayIdx}`;
@@ -120,6 +122,8 @@ function resource(type: string, p: Row, tables: Tables): string {
       ? `set:${r.session_id}:${r.slot_id}:${r.set_index}`
       : p.resource || `deleted:${p.id}`;
   }
+  if (type === "setSetting" && isPlanIndependentSetting(p.key))
+    return `setting:${p.key}`;
   return "program";
 }
 function overlay(tables: Tables, q: Queued): any {
@@ -658,7 +662,7 @@ export class Training {
             next.body.expectedRevision === q.body.expectedRevision
           )
             next.body.expectedRevision = response.revision;
-        if (q.resource === "program") {
+        if (!logging.has(q.body.type)) {
           r.results = { ...(r.results || {}), [q.id]: response.result };
           r.resultSignatures = {
             ...(r.resultSignatures || {}),
@@ -847,7 +851,7 @@ export class Training {
         ) ||
         r.outbox.find(
           (q) =>
-            q.resource === "program" &&
+            !logging.has(q.body.type) &&
             actionSignature(q.body.type, q.body.payload) === signature,
         )?.id
       );
@@ -875,16 +879,17 @@ export class Training {
           );
         if (!r.epoch)
           throw new Error("Connect once to download your training data.");
+        const res = resource(type, payload, r.tables);
         const body: CommandBody = {
           operationId: crypto.randomUUID(),
           epoch: r.epoch,
           type,
           payload,
-          expectedRevision: r.revisions.program || 0,
+          expectedRevision: r.revisions[res] || 0,
         };
         r.outbox.push({
           id: body.operationId,
-          resource: "program",
+          resource: res,
           body,
           state: "pending",
           sent: false,

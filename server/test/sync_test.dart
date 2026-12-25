@@ -529,4 +529,80 @@ void main() {
     }
     expect(await server.select(server.setEntries).get(), hasLength(1));
   });
+
+  test(
+    'a set queued offline survives a rest setting changed elsewhere',
+    () async {
+      final phone = await device();
+      final desktop = await device();
+      final meso = (await phone.db.getActiveMesocycle())!;
+      final slot = (await phone.db.select(phone.db.exerciseSlots).get()).first;
+      online = false;
+      final session = await phone.db.getOrCreateSessionLog(meso.id, 0, 0);
+      await phone.db.upsertSetEntry(
+        sessionId: session.id,
+        exerciseId: slot.exerciseId,
+        slotId: slot.id,
+        setIndex: 0,
+        weight: 80,
+        reps: 8,
+        rir: 2,
+        done: true,
+      );
+      await phone.synchronize().catchError((Object _) {});
+      online = true;
+      await desktop.db.setSetting('rest_compound_seconds', '240');
+      await desktop.db.setSetting(
+        'exercise_kind:${slot.exerciseId}',
+        'accessory',
+      );
+      await phone.synchronize();
+      expect(phone.conflicts, 0);
+      expect(phone.pending, 0);
+      expect((await server.getSetsForSession(session.id)).single.weight, 80);
+      expect(await phone.db.getSetting('rest_compound_seconds'), '240');
+    },
+  );
+
+  test('rest setting edits from two devices keep the last value', () async {
+    final phone = await device();
+    final desktop = await device();
+    await phone.db.setSetting('rest_compound_seconds', '195');
+    await phone.db.setSetting('rest_compound_seconds', '210');
+    await desktop.db.setSetting('rest_compound_seconds', '240');
+    await phone.synchronize();
+    for (final client in [phone, desktop]) {
+      expect(client.conflicts, 0);
+      expect(client.pending, 0);
+      expect(await client.db.getSetting('rest_compound_seconds'), '240');
+      expect(await revisionFor(client.db, 'setting:rest_compound_seconds'), 3);
+    }
+    expect(await server.getSetting('rest_compound_seconds'), '240');
+    expect(await revisionFor(server, 'program'), 0);
+  });
+
+  test('a rest setting with a lost acknowledgement is applied once', () async {
+    final client = await device();
+    loseAcknowledgement = true;
+    await expectLater(
+      client.db.setSetting('rest_compound_seconds', '240'),
+      throwsA(isA<SocketException>()),
+    );
+    expect(client.pending, 1);
+    await client.synchronize();
+    expect(client.pending, 0);
+    expect(client.conflicts, 0);
+    expect(await client.db.getSetting('rest_compound_seconds'), '240');
+    expect(await revisionFor(server, 'setting:rest_compound_seconds'), 1);
+    await client.db.setSetting('rest_compound_seconds', '180');
+    expect(await server.getSetting('rest_compound_seconds'), '180');
+  });
+
+  test('other settings still use the program revision', () async {
+    final client = await device();
+    await client.db.setSetting('target_guidance', 'off');
+    await client.db.setSetting('restful', 'on');
+    expect(await revisionFor(server, 'program'), 2);
+    expect(await revisionFor(server, 'setting:target_guidance'), 0);
+  });
 }
