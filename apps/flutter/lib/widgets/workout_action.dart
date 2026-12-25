@@ -43,6 +43,7 @@ class _WorkoutActionState extends State<WorkoutAction> {
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
     return Semantics(
+      container: true,
       button: true,
       label: widget.label,
       value: widget.value,
