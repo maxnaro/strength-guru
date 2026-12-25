@@ -266,6 +266,26 @@ void main() {
       await harness.close();
     });
 
+    testWidgets('stops when a set cannot be saved and nothing is resting', (
+      tester,
+    ) async {
+      final harness = await open(tester, sound: true);
+      harness.db.mutationDispatcher = (_, _) async => throw StateError('full');
+      await harness.log(1);
+      expect(find.textContaining('full'), findsOneWidget);
+      expect(presence.count('prepare'), 1);
+      expect(presence.stops, 1);
+
+      harness.db.mutationDispatcher = null;
+      await harness.log(1);
+      harness.db.mutationDispatcher = (_, _) async => throw StateError('full');
+      await harness.log(2);
+      expect(timer(harness), isNotNull);
+      expect(presence.count('prepare'), 3);
+      expect(presence.stops, 1);
+      await harness.close();
+    });
+
     testWidgets('plays on another tab', (tester) async {
       final harness = await open(tester, sound: true);
       await harness.log(1);

@@ -12,6 +12,7 @@ import '../db/default_exercises.dart';
 import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../models/workout_route.dart';
+import '../platform/rest_presence.dart';
 import '../providers.dart';
 import '../services/body_weight_load.dart';
 import '../services/reserved_height.dart';
@@ -207,6 +208,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       if (mounted && typed != null) {
         setState(() => _typedSets[effective] = typed);
       }
+      if (mounted && !editing) _stopUnusedSound();
       rethrow;
     } finally {
       _saving = false;
@@ -231,6 +233,11 @@ class _LogScreenState extends ConsumerState<LogScreen> {
           ? timer.clear()
           : timer.start(day, restSecondsFor(settings, kind)),
     );
+  }
+
+  void _stopUnusedSound() {
+    if (ref.read(restTimerProvider).value != null) return;
+    ref.read(quietRestPresenceProvider).stopSound();
   }
 
   void _selectDay(DayKey day, Uri location) {
