@@ -13,6 +13,7 @@ import 'services/account_session.dart';
 import 'services/api.dart';
 import 'services/browser_sync.dart';
 import 'services/rest_timer.dart';
+import 'services/workout_layout.dart';
 import 'widgets/sync_status.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -470,7 +471,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     ref.listen(workoutRequestProvider, (_, next) {
       if (next != null) _navigate(next);
     });
-    final desktop = MediaQuery.sizeOf(context).width >= 900;
+    final desktop = !isPhoneLayout(context);
     final invitations = _route.uri.path == '/settings/invitations';
     _visited.add(index);
     if (index == 0) _workout = _route;
