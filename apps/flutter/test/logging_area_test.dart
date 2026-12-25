@@ -145,7 +145,7 @@ class AreaHarness {
     onGoToSet: (index) => calls.add('go $index'),
     onChangeKind: (kind) => calls.add('kind ${kind.name}'),
     onCancelEdit: () => calls.add('cancel'),
-    onDeleteSet: () {
+    onDeleteSet: (_) {
       drafts.remove((slotId, setIndex));
       calls.add('delete');
     },

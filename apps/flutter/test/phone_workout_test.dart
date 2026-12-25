@@ -20,6 +20,7 @@ import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/theme/sg_navigation.dart';
 import 'package:strength_guru/widgets/day_control.dart';
 import 'package:strength_guru/widgets/logging_area.dart';
+import 'package:strength_guru/widgets/phone_rest_day.dart';
 import 'package:strength_guru/widgets/saved_sets_row.dart';
 import 'package:strength_guru/widgets/sync_status.dart';
 import 'package:strength_guru/widgets/workout_exercise_list.dart';
@@ -274,6 +275,12 @@ void main() {
     final logButton = tester.getRect(button('Log set 1'));
     final row = harness.exerciseRow;
     expect(tester.getRect(find.text('0 / 18')).right, closeTo(373, 1));
+    final savedSets = tester.getRect(find.byType(SavedSetsRow));
+    expect(
+      savedSets.top - tester.getRect(find.byType(WorkoutExerciseList)).bottom,
+      8,
+    );
+    expect(tester.getRect(find.byType(LoggingArea)).top - savedSets.bottom, 8);
     expectNothingCutOff(tester);
     for (var set = 1; set <= 4; set++) {
       expect(tester.getRect(button('Log set $set')), logButton);
@@ -426,6 +433,81 @@ void main() {
       await harness.close();
     });
   }
+
+  testWidgets('a set removed by sync can still be confirmed for deletion', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open();
+    await harness.log(1);
+    await harness.tap(savedSet(1));
+    await harness.tap(button('Delete saved set 1'));
+    await harness.db.delete(harness.db.setEntries).go();
+    await harness.settle();
+    await harness.tap(find.text('Delete set'));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Set 1 of 4'), findsOneWidget);
+    await harness.close();
+  });
+
+  testWidgets('an imported day mentions sync only when it matters', (
+    tester,
+  ) async {
+    final sync = FakeSync();
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(() => unawaited(db.close()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          syncClientProvider.overrideWithValue(sync),
+        ],
+        child: AppShell(
+          home: Scaffold(
+            body: PhoneRestDay(
+              history: [
+                SetEntry(
+                  id: 'set',
+                  sessionId: 'session',
+                  exerciseId: 'press',
+                  setIndex: 0,
+                  weight: 40,
+                  reps: 9,
+                  rir: 1,
+                  loggedAt: DateTime(2026, 12, 20),
+                  done: true,
+                ),
+              ],
+              onNextTrainingDay: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Imported sets'), findsOneWidget);
+    final status = find.descendant(
+      of: find.byType(SyncStatus),
+      matching: find.byType(InkWell),
+    );
+    expect(status, findsNothing);
+    for (final (connected, pending, conflicts, label) in [
+      (false, 0, 0, 'Offline'),
+      (true, 2, 0, '2 pending'),
+      (true, 0, 1, '1 conflict'),
+    ]) {
+      sync
+        ..connected = connected
+        ..pending = pending
+        ..conflicts = conflicts
+        ..events.add(null);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   testWidgets('the arrows, the picker and a swipe change the day', (
     tester,
@@ -614,9 +696,8 @@ void main() {
       for (final control in [
         button('Take 15 seconds off rest'),
         button('Skip rest'),
-        button('Set 1, 10 kilograms, 12 reps, 2 RIR. Edit.'),
+        button('Set 1, 12 reps, 2 RIR. Edit.'),
       ]) {
-        if (control.evaluate().isEmpty) continue;
         await tester.ensureVisible(control);
         await harness.settle();
         expect(control.hitTestable(), findsOneWidget, reason: '$control');

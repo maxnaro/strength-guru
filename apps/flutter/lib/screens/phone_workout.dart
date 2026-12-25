@@ -142,7 +142,7 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
         if (!widget.keyboardOpen)
           Padding(
             key: const ValueKey('saved sets'),
-            padding: sides + EdgeInsets.only(top: gap),
+            padding: sides + EdgeInsets.symmetric(vertical: gap),
             child: _savedSets(),
           ),
         _logging(target, showTarget: !full),
@@ -241,7 +241,7 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
       onGoToSet: (setIndex) => _actions.onSelect(slotId, setIndex),
       onChangeKind: _actions.onChangeKind,
       onCancelEdit: _actions.onCancelEdit,
-      onDeleteSet: () => _actions.onDeleteSet(widget.request!.initialEntry!),
+      onDeleteSet: _actions.onDeleteSet,
     );
   }
 

@@ -14,7 +14,7 @@ const headerExtent = 86.0;
 const targetCardsExtent = 62.0;
 const dayControlExtent = 48.0;
 
-const _savedSetsExtent = savedSetsGap + workoutRowExtent;
+const _savedSetsExtent = 2 * savedSetsGap + workoutRowExtent;
 
 bool isPhoneWorkout(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 900;
