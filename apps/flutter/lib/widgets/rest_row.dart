@@ -98,6 +98,25 @@ class RestRow extends ConsumerWidget {
   }
 }
 
+List<({String text, String label, VoidCallback onTap})> _restActions(
+  WidgetRef ref,
+) {
+  final controller = ref.read(restTimerProvider.notifier);
+  return [
+    (
+      text: '−15',
+      label: 'Take 15 seconds off rest',
+      onTap: () => controller.adjust(-restStepSeconds),
+    ),
+    (
+      text: '+15',
+      label: 'Add 15 seconds of rest',
+      onTap: () => controller.adjust(restStepSeconds),
+    ),
+    (text: 'Skip', label: 'Skip rest', onTap: controller.clear),
+  ];
+}
+
 class _RunningRest extends ConsumerWidget {
   const _RunningRest(this.timer);
 
@@ -106,7 +125,6 @@ class _RunningRest extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final left = timer.secondsLeft(ref.watch(restClockProvider)());
-    final controller = ref.read(restTimerProvider.notifier);
     return Column(
       children: [
         Expanded(
@@ -115,21 +133,12 @@ class _RunningRest extends ConsumerWidget {
             child: Row(
               children: [
                 Expanded(child: _TimeLeft(formatRest(left))),
-                _RestAction(
-                  text: '−15',
-                  label: 'Take 15 seconds off rest',
-                  onTap: () => controller.adjust(-restStepSeconds),
-                ),
-                _RestAction(
-                  text: '+15',
-                  label: 'Add 15 seconds of rest',
-                  onTap: () => controller.adjust(restStepSeconds),
-                ),
-                _RestAction(
-                  text: 'Skip',
-                  label: 'Skip rest',
-                  onTap: controller.clear,
-                ),
+                for (final action in _restActions(ref))
+                  _RestAction(
+                    text: action.text,
+                    label: action.label,
+                    onTap: action.onTap,
+                  ),
               ],
             ),
           ),
@@ -149,28 +158,18 @@ class _RunningStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final left = timer.secondsLeft(ref.watch(restClockProvider)());
-    final controller = ref.read(restTimerProvider.notifier);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: inset),
       child: Row(
         spacing: 5,
         children: [
           Expanded(child: _TimeLeft(formatRest(left), caption: 'REST')),
-          WorkoutTextAction(
-            text: '−15',
-            label: 'Take 15 seconds off rest',
-            onTap: () => controller.adjust(-restStepSeconds),
-          ),
-          WorkoutTextAction(
-            text: '+15',
-            label: 'Add 15 seconds of rest',
-            onTap: () => controller.adjust(restStepSeconds),
-          ),
-          WorkoutTextAction(
-            text: 'Skip',
-            label: 'Skip rest',
-            onTap: controller.clear,
-          ),
+          for (final action in _restActions(ref))
+            WorkoutTextAction(
+              text: action.text,
+              label: action.label,
+              onTap: action.onTap,
+            ),
         ],
       ),
     );
