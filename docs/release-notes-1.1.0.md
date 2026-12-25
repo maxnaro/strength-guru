@@ -17,6 +17,20 @@ This list compares against 1.0.0.
 
 Rest times and exercise kinds sync with your account and need a connection to change. The running timer stays on the device.
 
+### One-handed workouts on phones
+
+Below 900 px wide, the workout screen now puts the controls you use between sets within reach of your thumb. Wider screens keep their layout.
+
+- **Log set**, the weight, reps and RIR fields and the rest timer stay at the bottom of the screen. **Log set** keeps its place from set to set, and the exercises are listed above it.
+- **Changed:** the day is now chosen just above the tabs. The arrows move one day, and tapping the day opens the picker.
+- **Swap** and **+ Set** take one tap. Before, both were in the exercise menu.
+- Saved sets are in one row under the exercise list. Tap one to edit it.
+- **Changed:** to delete a saved set, open it and tap **Delete**. It still asks first.
+- After you log a set added to a finished workout, that exercise stays selected.
+- Messages appear above the logging controls, so they do not cover **Log set** or the rest timer.
+
+In landscape or with very large text, the whole workout scrolls instead.
+
 ### Estimated 1RM
 
 - **Changed:** estimated 1RM now counts reps in reserve: load × (1 + (reps + RIR) ÷ 30). Past figures and records recalculate, and sets without RIR keep their previous estimate.
