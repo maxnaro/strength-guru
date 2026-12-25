@@ -55,16 +55,22 @@ class SavedSetsRow extends StatelessWidget {
       height:
           workoutRowExtent *
           workoutLayoutScale(MediaQuery.textScalerOf(context)),
-      child: switch (saved) {
-        [] => const _NoSets(),
-        [final entry] => _set(entry, (sync) => _wideContent(entry, sync)),
-        [final first, ...] => _SetCells(
-          key: ValueKey((first.sessionId, first.slotId)),
-          entries: saved,
-          cellBuilder: (entry) =>
-              _set(entry, (sync) => _cellContent(entry, sync)),
-        ),
-      },
+      child: KeyedSubtree(
+        key: ValueKey((
+          saved.firstOrNull?.sessionId,
+          saved.firstOrNull?.slotId,
+        )),
+        child: switch (saved) {
+          [] => const _NoSets(),
+          [final entry] => _set(entry, (sync) => _wideContent(entry, sync)),
+          _ => _SetCells(
+            entries: saved,
+            editingIndex: editingIndex,
+            cellBuilder: (entry) =>
+                _set(entry, (sync) => _cellContent(entry, sync)),
+          ),
+        },
+      ),
     );
   }
 
@@ -288,12 +294,13 @@ class _SyncMark extends StatelessWidget {
 
 class _SetCells extends StatefulWidget {
   const _SetCells({
-    super.key,
     required this.entries,
+    required this.editingIndex,
     required this.cellBuilder,
   });
 
   final List<SetEntry> entries;
+  final int? editingIndex;
   final Widget Function(SetEntry entry) cellBuilder;
 
   @override
@@ -302,21 +309,29 @@ class _SetCells extends StatefulWidget {
 
 class _SetCellsState extends State<_SetCells> {
   static const _gap = 8.0;
+  static const _olderSlice = 20.0;
 
   final _controller = ScrollController();
   double _cellWidth = 0;
+  int _wholeCells = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _revealSet(widget.editingIndex, animate: false);
+  }
 
   @override
   void didUpdateWidget(_SetCells oldWidget) {
     super.didUpdateWidget(oldWidget);
     final before = {for (final entry in oldWidget.entries) entry.setIndex};
-    final added = widget.entries.lastIndexWhere(
+    final added = widget.entries.lastWhereOrNull(
       (entry) => !before.contains(entry.setIndex),
     );
-    if (added < 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _reveal(widget.entries.length - 1 - added);
-    });
+    final edited = widget.editingIndex == oldWidget.editingIndex
+        ? null
+        : widget.editingIndex;
+    _revealSet(added?.setIndex ?? edited, animate: true);
   }
 
   @override
@@ -325,14 +340,30 @@ class _SetCellsState extends State<_SetCells> {
     super.dispose();
   }
 
-  void _reveal(int cellsAfter) {
+  void _revealSet(int? setIndex, {required bool animate}) {
+    final position = widget.entries.indexWhere(
+      (entry) => entry.setIndex == setIndex,
+    );
+    if (position < 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _reveal(widget.entries.length - 1 - position, animate: animate);
+    });
+  }
+
+  void _reveal(int cellsAfter, {required bool animate}) {
     final position = _controller.position;
-    final offset = (cellsAfter * (_cellWidth + _gap)).clamp(
+    final step = _cellWidth + _gap;
+    final nearest = position.pixels.clamp(
+      (cellsAfter + 1 - _wholeCells) * step,
+      cellsAfter * step,
+    );
+    final offset = nearest.clamp(
       position.minScrollExtent,
       position.maxScrollExtent,
     );
     if (offset == position.pixels) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!animate || MediaQuery.disableAnimationsOf(context)) {
       position.jumpTo(offset);
     } else {
       position.animateTo(
@@ -357,13 +388,16 @@ class _SetCellsState extends State<_SetCells> {
       final count = widget.entries.length;
       final share = (bounds.maxWidth - _gap * (count - 1)) / count;
       final content = _contentWidth(context);
-      _cellWidth = max(share, content);
+      final fits = share >= content;
+      final beforeSlice = bounds.maxWidth - _olderSlice;
+      _wholeCells = fits ? count : max(1, beforeSlice ~/ (content + _gap));
+      _cellWidth = fits ? share : beforeSlice / _wholeCells - _gap;
       return SingleChildScrollView(
         controller: _controller,
         scrollDirection: Axis.horizontal,
         reverse: true,
         primary: false,
-        clipBehavior: share >= content ? Clip.none : Clip.hardEdge,
+        clipBehavior: fits ? Clip.none : Clip.hardEdge,
         physics: const AlwaysScrollableScrollPhysics(
           parent: ClampingScrollPhysics(),
         ),

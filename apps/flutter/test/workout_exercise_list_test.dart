@@ -202,6 +202,54 @@ void main() {
     expect(harness.offset, scrolled);
   });
 
+  testWidgets('follows the exercise when another takes its place', (
+    tester,
+  ) async {
+    final harness = ListHarness(tester);
+    await harness.show();
+    await tester.drag(find.text('Exercise 2'), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(harness.offset, greaterThan(0));
+    harness
+      ..items = [exercise(20), ...harness.items.skip(1)]
+      ..selected = 20;
+    await harness.show();
+    await tester.pumpAndSettle();
+    harness.expectVisible('Exercise 21');
+  });
+
+  testWidgets('returns to the current exercise for sets but not for drafts', (
+    tester,
+  ) async {
+    final harness = ListHarness(tester);
+    Future<void> scrollAway() async {
+      await tester.drag(
+        find.byType(WorkoutExerciseList),
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      expect(harness.offset, greaterThan(0));
+    }
+
+    await harness.show();
+    await scrollAway();
+    final scrolled = harness.offset;
+    harness.drafts[('slot-0', 0)] = (weight: '30', reps: '', rir: '');
+    await harness.show();
+    await tester.pumpAndSettle();
+    expect(harness.offset, scrolled);
+
+    for (final saved in [1, 2, 1]) {
+      harness.entries = {
+        'slot-0': [for (var i = 0; i < saved; i++) savedSet(0, i)],
+      };
+      await harness.show();
+      await tester.pumpAndSettle();
+      harness.expectVisible('Exercise 1');
+      await scrollAway();
+    }
+  });
+
   testWidgets('takes only the height its exercises need', (tester) async {
     final harness = ListHarness(tester)
       ..items = [exercise(0), exercise(1)]
