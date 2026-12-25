@@ -5,16 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
+import 'package:strength_guru/db/default_exercises.dart';
 import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
 import 'package:strength_guru/services/guidance_dismissal.dart';
+import 'package:strength_guru/services/rest_settings.dart';
+import 'package:strength_guru/services/rest_timer.dart';
 import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/theme/sg_celebration.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/widgets/brand_mark.dart';
+import 'package:strength_guru/widgets/rest_row.dart';
+import 'package:strength_guru/widgets/rest_settings_section.dart';
 import 'package:strength_guru/widgets/set_row_done.dart';
 
 Future<DayKey> seedWorkout(AppDatabase db) async {
@@ -47,9 +52,8 @@ Future<DayKey> seedWorkout(AppDatabase db) async {
   );
   final previous = await db.getOrCreateSessionLog(plan.id, 0, 0);
   final day = await db.getDayOverride(plan.id, 0, 0);
-  final press = (await db.getSlotsByIds([
-    day!.exerciseIdsCsv.split(',').first,
-  ])).single;
+  final press = (await db.getSlotsByIds([day!.exerciseIdsCsv.split(',').first]))
+      .single;
   await db.upsertSetEntry(
     sessionId: previous.id,
     exerciseId: press.exerciseId,
@@ -63,6 +67,14 @@ Future<DayKey> seedWorkout(AppDatabase db) async {
   return DayKey(plan.id, 1, 0);
 }
 
+RestTimerStore memoryRestStore() {
+  Object? stored;
+  return RestTimerStore(
+    readValue: () async => stored,
+    writeValue: (value) async => stored = value,
+  );
+}
+
 Future<WorkoutRoute Function()> pumpLogger(
   WidgetTester tester,
   AppDatabase db,
@@ -71,7 +83,10 @@ Future<WorkoutRoute Function()> pumpLogger(
   var route = WorkoutRoute(WorkoutRoute.session(day));
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [dbProvider.overrideWithValue(db)],
+      overrides: [
+        dbProvider.overrideWithValue(db),
+        restTimerStoreProvider.overrideWithValue(memoryRestStore()),
+      ],
       child: AppShell(
         home: StatefulBuilder(
           builder: (context, setState) => LogScreen(
@@ -155,6 +170,7 @@ void main() {
       ProviderScope(
         overrides: [
           dbProvider.overrideWithValue(db),
+          restTimerStoreProvider.overrideWithValue(memoryRestStore()),
           guidanceDismissalStoreProvider.overrideWithValue(
             GuidanceDismissalStore(
               readValue: () async => dismissed,
@@ -244,7 +260,7 @@ void main() {
     expect(target, findsOneWidget);
 
     await tap(find.text('Log set 1'));
-    expect(find.text('REST TIMER'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
     final completed = find.byType(SetRowDone);
     final saved = tester.widget<SetRowDone>(completed).entry;
     expect((saved.weight, saved.reps, saved.rir), (27.5, 9, 1));
@@ -275,7 +291,7 @@ void main() {
     final session = await db.getSessionLog(day.mesoId, day.weekIdx, day.dayIdx);
     expect(await db.getSetsForSession(session!.id), [saved]);
     await tap(find.text('Skip'));
-    expect(find.text('REST TIMER'), findsNothing);
+    expect(find.text('Skip'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -683,6 +699,7 @@ void main() {
     Uri start, {
     void Function(ValueNotifier<({Uri uri, bool visible})>)? onSaved,
     Future<void> Function()? delivery,
+    RestTimerStore? restStore,
   }) async {
     final view = ValueNotifier((uri: start, visible: true));
     addTearDown(view.dispose);
@@ -690,6 +707,10 @@ void main() {
       ProviderScope(
         overrides: [
           dbProvider.overrideWithValue(db),
+          restTimerStoreProvider.overrideWithValue(
+            restStore ?? memoryRestStore(),
+          ),
+          restClockProvider.overrideWithValue(tester.binding.clock.now),
           if (delivery != null)
             setsForLogProvider.overrideWith(
               (ref, id) => db.watchSetsForSession(id).asyncMap((sets) async {
@@ -820,5 +841,311 @@ void main() {
     expect(titleOpacity(tester), 1);
     expect(rippleScales(tester), [1, 1, 1, 1]);
     await disposeLogger(tester);
+  });
+
+  group('rest', () {
+    late AppDatabase db;
+    late DayKey day;
+    late Exercise press;
+    late Object? storedRest;
+    late ValueNotifier<({Uri uri, bool visible})> view;
+
+    Future<void> openWorkout(
+      WidgetTester tester, {
+      Size size = const Size(393, 1100),
+      RestTimerStore? store,
+    }) async {
+      await tester.binding.setSurfaceSize(size);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      view = await pumpSwitchable(
+        tester,
+        db,
+        WorkoutRoute.session(day),
+        restStore:
+            store ??
+            RestTimerStore(
+              readValue: () async => storedRest,
+              writeValue: (value) async => storedRest = value,
+            ),
+      );
+    }
+
+    setUp(() async {
+      storedRest = null;
+      db = AppDatabase(NativeDatabase.memory());
+      addTearDown(() => unawaited(db.close()));
+      day = await seedWorkout(db);
+      press = (await db.select(db.exercises).get()).firstWhere(
+        (exercise) => exercise.name == 'DB press',
+      );
+      await setExerciseKind(db, press, ExerciseKind.compound);
+    });
+
+    Future<void> logSet(WidgetTester tester, int set) async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 420)),
+      );
+      final button = find.bySemanticsLabel('Log set $set');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> chooseKind(WidgetTester tester, String label) async {
+      await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
+      await tapVisible(tester, find.text(label));
+    }
+
+    const compoundIdle = 'Compound · 3:00 rest after this set';
+    const accessoryIdle = 'Accessory · 1:30 rest after this set';
+
+    for (final size in const [Size(393, 1100), Size(1280, 800)]) {
+      testWidgets('each kind of set starts its own rest at $size', (
+        tester,
+      ) async {
+        await openWorkout(tester, size: size);
+        expect(find.text(compoundIdle), findsOneWidget);
+        expect(tester.getSize(find.byType(RestRow)).height, 52);
+
+        await logSet(tester, 1);
+        for (final text in ['3:00', '−15', '+15', 'Skip']) {
+          expect(find.text(text), findsOneWidget, reason: text);
+        }
+        expect(find.text(compoundIdle), findsNothing);
+        expect(tester.getSize(find.byType(RestRow)).height, 52);
+
+        await logSet(tester, 2);
+        await logSet(tester, 1);
+        expect(find.text('1:30'), findsOneWidget);
+        await disposeLogger(tester);
+      });
+    }
+
+    testWidgets('a running rest is adjusted, skipped and ends', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openWorkout(tester);
+      await logSet(tester, 1);
+      await tester.tap(find.bySemanticsLabel('Add 15 seconds of rest'));
+      await tester.pump();
+      expect(find.text('3:15'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('3:10'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Take 15 seconds off rest'));
+      await tester.pump();
+      expect(find.text('2:55'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Rest time left')),
+        isSemantics(label: 'Rest time left', value: '2:55'),
+      );
+
+      expect(tester.takeAnnouncements(), isEmpty);
+      await tester.pump(const Duration(seconds: 176));
+      expect(find.text(compoundIdle), findsOneWidget);
+      expect(tester.takeAnnouncements().map((said) => said.message), [
+        'Rest over',
+      ]);
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.takeAnnouncements(), isEmpty);
+
+      await logSet(tester, 2);
+      await tester.tap(find.bySemanticsLabel('Skip rest'));
+      await tester.pump();
+      expect(find.text('Skip'), findsNothing);
+      expect(storedRest, isNull);
+      semantics.dispose();
+      await disposeLogger(tester);
+    });
+
+    testWidgets('a reopened workout continues the rest', (tester) async {
+      await openWorkout(tester);
+      await logSet(tester, 1);
+      await disposeLogger(tester);
+      await tester.pump(const Duration(seconds: 60));
+      await openWorkout(tester);
+      expect(find.textContaining(RegExp(r'^1:5\d$|^2:00$')), findsOneWidget);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('editing a saved set leaves the rest alone', (tester) async {
+      await openWorkout(tester);
+      await logSet(tester, 1);
+      final running = '$storedRest';
+      await tapVisible(tester, find.byType(SetRowDone));
+      await tester.enterText(field('Reps'), '7');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 420)),
+      );
+      await tapVisible(tester, find.text('Save changes'));
+      expect('$storedRest', running);
+      expect(find.text('Skip'), findsOneWidget);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('the last set of the workout starts no rest', (tester) async {
+      await logSets(db, day, 3);
+      await openWorkout(tester);
+      await logSet(tester, 2);
+      await tester.pumpAndSettle();
+      expect(find.text('Workout complete'), findsOneWidget);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.byType(RestRow), findsNothing);
+      expect(storedRest, isNull);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('the last planned set still rests when others are open', (
+      tester,
+    ) async {
+      await logSets(db, day, 3, fromLast: true);
+      await openWorkout(tester);
+      await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
+      await tapVisible(tester, find.text('Add set'));
+      await logSet(tester, 1);
+      expect(find.text('Skip'), findsOneWidget);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('with the timer off the row shows the target', (tester) async {
+      await db.setSetting(restTimerKey, 'off');
+      await openWorkout(tester);
+      expect(find.text('Target · 11 reps at 2 RIR'), findsOneWidget);
+      expect(tester.getSize(find.byType(RestRow)).height, 52);
+      await logSet(tester, 1);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text('Target · 10 reps at 2 RIR'), findsOneWidget);
+      expect(storedRest, isNull);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('changing a setting leaves the running rest alone', (
+      tester,
+    ) async {
+      await openWorkout(tester);
+      await logSet(tester, 1);
+      await db.setSetting(restCompoundSecondsKey, '60');
+      await db.setSetting(restTimerKey, 'off');
+      await tester.pumpAndSettle();
+      expect(find.text('Skip'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^2:5\d$|^3:00$')), findsOneWidget);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('another day hides the rest until the return', (tester) async {
+      await openWorkout(tester);
+      await logSet(tester, 1);
+      view.value = (
+        uri: WorkoutRoute.session(DayKey(day.mesoId, 0, 0)),
+        visible: true,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('WEEK 1 · Monday'), findsOneWidget);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text(compoundIdle), findsOneWidget);
+      view.value = (uri: WorkoutRoute.session(day), visible: true);
+      await tester.pumpAndSettle();
+      expect(find.text('Skip'), findsOneWidget);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('the exercise menu changes the kind', (tester) async {
+      await openWorkout(tester);
+      await chooseKind(tester, 'Rest as accessory');
+      expect(find.text(accessoryIdle), findsOneWidget);
+      expect(await db.getSetting(exerciseKindKey(press.id)), 'accessory');
+      await chooseKind(tester, 'Rest as compound');
+      expect(find.text(compoundIdle), findsOneWidget);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('the kind waits for another rest setting to save', (
+      tester,
+    ) async {
+      await openWorkout(tester);
+      final saving = Completer<void>();
+      final saved = ProviderScope.containerOf(
+        tester.element(find.byType(RestRow)),
+      ).read(restSettingSavingProvider.notifier).save((_) => saving.future);
+      await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
+      final item = find.ancestor(
+        of: find.text('Rest as accessory'),
+        matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      );
+      expect(tester.widget<PopupMenuItem>(item).enabled, isFalse);
+      saving.complete();
+      expect(await saved, isTrue);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('a kind that cannot be saved is reported', (tester) async {
+      await db.customStatement(
+        'CREATE TRIGGER refuse BEFORE UPDATE ON settings '
+        "BEGIN SELECT RAISE(ABORT, 'offline'); END",
+      );
+      await openWorkout(tester);
+      await chooseKind(tester, 'Rest as accessory');
+      expect(
+        find.text('Could not change the rest type. Check your connection.'),
+        findsOneWidget,
+      );
+      expect(find.text(compoundIdle), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await disposeLogger(tester);
+    });
+
+    testWidgets('a set is saved while rest storage hangs or fails', (
+      tester,
+    ) async {
+      await openWorkout(
+        tester,
+        store: RestTimerStore(
+          readValue: () => Completer<Object?>().future,
+          writeValue: (_) async => throw StateError('closed'),
+        ),
+      );
+      await logSet(tester, 1);
+      expect(find.byType(SetRowDone), findsOneWidget);
+      expect(find.text('Skip'), findsOneWidget);
+      await logSet(tester, 2);
+      expect(find.text('DB row'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await disposeLogger(tester);
+    });
+
+    testWidgets('the rest row fits a small phone at 200% text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openWorkout(tester, size: const Size(320, 640));
+      await tester.scrollUntilVisible(
+        find.byType(RestRow),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(tester.getSize(find.byType(RestRow)).height, 104);
+      await logSet(tester, 1);
+      await tester.ensureVisible(find.byType(RestRow));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(RestRow)).height, 104);
+      for (final label in [
+        'Take 15 seconds off rest',
+        'Add 15 seconds of rest',
+        'Skip rest',
+      ]) {
+        final size = tester.getSize(find.bySemanticsLabel(label));
+        expect(size.shortestSide, greaterThanOrEqualTo(44), reason: label);
+      }
+      expect(tester.takeException(), isNull);
+      await disposeLogger(tester);
+    });
   });
 }

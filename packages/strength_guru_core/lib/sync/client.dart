@@ -197,18 +197,19 @@ class SyncClient {
         'pending_changes',
         'Sync or resolve pending workout changes before editing programs.',
       );
+    final resource = await commandResource(db, type, payload);
     final body = {
       'operationId': const Uuid().v4(),
       'epoch': await readMeta(db, 'epoch'),
       'type': type,
       'payload': payload,
-      'expectedRevision': await revisionFor(db, 'program'),
+      'expectedRevision': await revisionFor(db, resource),
     };
     _assertActive();
     // Persist online commands too: a lost acknowledgement must not repeat an edit.
     await db.customStatement(
       'INSERT INTO sg_outbox (id, resource, body) VALUES (?, ?, ?)',
-      [body['operationId'], 'program', jsonEncode(body)],
+      [body['operationId'], resource, jsonEncode(body)],
     );
     await refreshStatus();
     await synchronize();
@@ -282,7 +283,7 @@ class SyncClient {
             await db.customStatement('DELETE FROM sg_outbox WHERE id = ?', [
               row.read<String>('id'),
             ]);
-            if (row.read<String>('resource') == 'program')
+            if (!loggingCommands.contains(body['type']))
               await writeMeta(
                 db,
                 'result:${body['operationId']}',
