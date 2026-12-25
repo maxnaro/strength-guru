@@ -16,6 +16,7 @@ import '../providers.dart';
 import '../services/body_weight_load.dart';
 import '../services/rest_settings.dart';
 import '../services/rest_timer.dart';
+import '../services/workout_layout.dart';
 import '../theme/groups.dart';
 import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
@@ -666,7 +667,7 @@ class _DayView extends ConsumerWidget {
         ? explicit
         : implicitActive;
 
-    final inset = MediaQuery.sizeOf(context).width <= 350 ? 12.0 : 20.0;
+    final inset = workoutInset(MediaQuery.sizeOf(context).width);
     final padding = EdgeInsets.fromLTRB(
       inset,
       topPad + inset,
