@@ -10,7 +10,7 @@ Make a normal workout comfortable with one hand on a phone. Today, swiping to ch
 
 - The only visible day control is the small `WEEK 1 · Monday` label at the top left. Swiping moves one day.
 - **Swap** and **Add set** are in the exercise menu at the upper right. **Log set** is mid-screen and scrolls with the page.
-- The plan switcher and weekly review are icons at the top right of Plan.
+- The plan switcher and the training volume check are at the top right of Plan. Weekly review is under Progress.
 - Rest is a fixed two minutes, held in memory. Closing the app loses it.
 - Exercises have a name and a muscle group. Nothing marks a compound or an accessory.
 - Only logging, editing and deleting sets work offline. Settings, swaps and plan edits need a connection.
@@ -102,7 +102,7 @@ The row keeps the same height whatever it holds, so the list above never moves.
 
 ## Plan screen
 
-Below 900 px, **Plans**, **Weekly review** and **Today's session** sit in a fixed row above the tabs while the calendar or timeline scrolls. The two icons at the top right are removed. With large text the row wraps to two lines, with **Today's session** on its own line.
+Below 900 px, **Plans**, **Check volume** and **Today's session** sit in a fixed row above the tabs while the calendar or timeline scrolls. The two controls at the top right are removed. Weekly review stays under Progress. With large text the row wraps to two lines, with **Today's session** on its own line.
 
 ## Rest
 
