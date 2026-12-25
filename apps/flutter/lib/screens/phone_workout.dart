@@ -263,7 +263,7 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
     );
   }
 
-  void _select(String slotId, int setIndex) {
+  void _select(String slotId, int? setIndex) {
     _actions.onSelect(slotId, setIndex);
     if (_layout == WorkoutLayout.scrolling) {
       _revealAfterLayout(() => _loggingArea.currentContext, alignment: 0);

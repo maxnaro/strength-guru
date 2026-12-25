@@ -19,7 +19,7 @@ class WorkoutActions {
     required this.onChangeKind,
   });
 
-  final void Function(String slotId, int setIndex) onSelect;
+  final void Function(String slotId, int? setIndex) onSelect;
   final ValueChanged<SetInput> onDraft;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
   final VoidCallback onAddSet;
