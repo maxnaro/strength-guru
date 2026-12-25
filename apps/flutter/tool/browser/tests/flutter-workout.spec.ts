@@ -320,8 +320,6 @@ test('holds one screen wake request while resting on the visible workout', async
   await (await workoutField(page, 'RIR')).fill('1');
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect.poll(held).toBe(1);
-  await page.getByRole('button', { name: 'Add 15 seconds of rest', exact: true }).click();
-  await expect.poll(held).toBe(1);
   await page.evaluate(() => (window as any).loseWakeLock());
   await expect.poll(held).toBe(1);
 

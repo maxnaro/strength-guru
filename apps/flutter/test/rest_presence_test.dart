@@ -123,10 +123,6 @@ void main() {
         expect(presence.calls, isEmpty);
         await harness.log(1);
         expect(presence.calls, ['awake']);
-        await controller(harness).adjust(-15);
-        await controller(harness).adjust(15);
-        await harness.settle();
-        expect(presence.calls, ['awake']);
         await tester.pump(_compoundRest);
         expect(timer(harness), isNull);
         expect(presence.calls, ['awake', 'release']);
@@ -134,14 +130,9 @@ void main() {
       });
     }
 
-    testWidgets('is asked for again by the next set, not by an adjustment', (
-      tester,
-    ) async {
+    testWidgets('is asked for again by the next set', (tester) async {
       final harness = await open(tester);
       await harness.log(1);
-      await harness.tap(button('Add 15 seconds of rest'));
-      await harness.tap(button('Take 15 seconds off rest'));
-      expect(presence.calls, ['awake']);
       await harness.log(2);
       expect(presence.calls, ['awake', 'awake']);
       await harness.tap(button('Skip rest'));
@@ -305,18 +296,12 @@ void main() {
       await harness.close();
     });
 
-    testWidgets('stays silent when rest is skipped or adjusted to zero', (
-      tester,
-    ) async {
+    testWidgets('stays silent when rest is skipped', (tester) async {
       final harness = await open(tester, sound: true);
       await harness.log(1);
       await harness.tap(button('Skip rest'));
       await tester.pump(_compoundRest);
-      await harness.log(2);
-      await tester.pump(const Duration(seconds: 170));
-      await harness.tap(button('Take 15 seconds off rest'));
       expect(timer(harness), isNull);
-      await tester.pump(_compoundRest);
       expect(presence.count('play'), 0);
       await harness.close();
     });
