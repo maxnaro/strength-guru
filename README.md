@@ -18,7 +18,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/self-hosting.md">Self-hosting guide</a> ·
   <a href="docs/training-metrics.md">Training metrics</a> ·
-  <a href="docs/release-notes-1.0.0.md">1.0.0 release notes (draft)</a> ·
+  <a href="docs/release-notes-1.0.0.md">1.0.0 release notes</a> ·
   <a href="https://github.com/sponsors/maxnaro">Sponsor</a>
 </p>
 
@@ -104,6 +104,6 @@ Strength Guru is free, and sponsorship does not unlock features. If it helps you
 
 ## Project status
 
-Version 1.0.0 is in preparation. The web app is tested automatically in Chromium, Firefox and WebKit, but not yet verified on physical phones. See the [draft release notes](docs/release-notes-1.0.0.md) for new features, upgrade steps and known limitations.
+Version 1.0.0 is the first release. The web app is tested automatically in Chromium, Firefox and WebKit, but not yet verified on physical phones. See the [release notes](docs/release-notes-1.0.0.md) for new features, upgrade steps and known limitations.
 
 Strength Guru is free software under the [GNU GPL v3.0](LICENSE).
