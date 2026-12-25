@@ -112,9 +112,7 @@ class LoggingArea extends ConsumerWidget {
       scrolling: scrolling,
       actions: [
         if (request.initialEntry case final saved?)
-          ..._editActions(context, form, saved)
-        else
-          ..._planActions,
+          ..._editActions(context, form, saved),
         _menu(ref, form),
       ],
     ),
@@ -130,25 +128,10 @@ class LoggingArea extends ConsumerWidget {
         title: 'All sets done',
         exerciseName: exerciseName,
         scrolling: scrolling,
-        actions: [..._planActions, _menu(ref, null)],
+        actions: [_menu(ref, null)],
       ),
     );
   }
-
-  List<Widget> get _planActions => [
-    WorkoutTextAction(
-      text: 'Swap',
-      label: 'Swap $exerciseName',
-      onTap: onSwap,
-      compact: !scrolling,
-    ),
-    WorkoutTextAction(
-      text: '+ Set',
-      label: 'Add set',
-      onTap: onAddSet,
-      compact: !scrolling,
-    ),
-  ];
 
   List<Widget> _editActions(
     BuildContext context,
@@ -196,6 +179,10 @@ class LoggingArea extends ConsumerWidget {
         icon: const Icon(Icons.more_vert, size: 20),
         onSelected: (action) => action(),
         itemBuilder: (_) => [
+          if (request?.initialEntry == null) ...[
+            item('Add set', onAddSet),
+            item('Swap $exerciseName', onSwap),
+          ],
           if (form != null) item('Type a set', form.describeSet),
           if (onShowGuidance case final onShowGuidance?)
             item('Why this target?', onShowGuidance),
@@ -292,9 +279,9 @@ class _SetRow extends StatelessWidget {
   );
 }
 
-TextStyle _errorStyle(BuildContext context) => DefaultTextStyle.of(context)
-    .style
-    .merge(SGText.body(12, color: pal(context).warn).copyWith(height: 1.25));
+TextStyle _errorStyle(BuildContext context) => DefaultTextStyle.of(
+  context,
+).style.merge(SGText.body(12, color: pal(context).warn).copyWith(height: 1.25));
 
 class _FittedError extends StatelessWidget {
   const _FittedError({required this.title, required this.error});

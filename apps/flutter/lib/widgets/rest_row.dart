@@ -98,25 +98,6 @@ class RestRow extends ConsumerWidget {
   }
 }
 
-List<({String text, String label, VoidCallback onTap})> _restActions(
-  WidgetRef ref,
-) {
-  final controller = ref.read(restTimerProvider.notifier);
-  return [
-    (
-      text: '−15',
-      label: 'Take 15 seconds off rest',
-      onTap: () => controller.adjust(-restStepSeconds),
-    ),
-    (
-      text: '+15',
-      label: 'Add 15 seconds of rest',
-      onTap: () => controller.adjust(restStepSeconds),
-    ),
-    (text: 'Skip', label: 'Skip rest', onTap: controller.clear),
-  ];
-}
-
 class _RunningRest extends ConsumerWidget {
   const _RunningRest(this.timer);
 
@@ -133,12 +114,7 @@ class _RunningRest extends ConsumerWidget {
             child: Row(
               children: [
                 Expanded(child: _TimeLeft(formatRest(left))),
-                for (final action in _restActions(ref))
-                  _RestAction(
-                    text: action.text,
-                    label: action.label,
-                    onTap: action.onTap,
-                  ),
+                const _SkipRest(),
               ],
             ),
           ),
@@ -164,12 +140,11 @@ class _RunningStrip extends ConsumerWidget {
         spacing: 5,
         children: [
           Expanded(child: _TimeLeft(formatRest(left), caption: 'REST')),
-          for (final action in _restActions(ref))
-            WorkoutTextAction(
-              text: action.text,
-              label: action.label,
-              onTap: action.onTap,
-            ),
+          WorkoutTextAction(
+            text: 'Skip',
+            label: 'Skip rest',
+            onTap: ref.read(restTimerProvider.notifier).clear,
+          ),
         ],
       ),
     );
@@ -237,32 +212,22 @@ class _TimeLeft extends StatelessWidget {
   );
 }
 
-class _RestAction extends StatelessWidget {
-  const _RestAction({
-    required this.text,
-    required this.label,
-    required this.onTap,
-  });
-
-  final String text;
-  final String label;
-  final VoidCallback onTap;
+class _SkipRest extends ConsumerWidget {
+  const _SkipRest();
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: WorkoutAction(
-      label: label,
-      color: Colors.transparent,
-      onTap: onTap,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          text,
-          style: SGText.body(
-            14,
-            weight: FontWeight.w700,
-            color: pal(context).accentText,
-          ),
+  Widget build(BuildContext context, WidgetRef ref) => WorkoutAction(
+    label: 'Skip rest',
+    color: Colors.transparent,
+    onTap: ref.read(restTimerProvider.notifier).clear,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Text(
+        'Skip',
+        style: SGText.body(
+          14,
+          weight: FontWeight.w700,
+          color: pal(context).accentText,
         ),
       ),
     ),

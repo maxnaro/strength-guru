@@ -171,9 +171,9 @@ class AreaHarness {
     await settle();
   }
 
-  RestTimerController get rest =>
-      ProviderScope.containerOf(tester.element(find.byType(LoggingArea)))
-          .read(restTimerProvider.notifier);
+  RestTimerController get rest => ProviderScope.containerOf(
+    tester.element(find.byType(LoggingArea)),
+  ).read(restTimerProvider.notifier);
 
   double get height => tester.getSize(find.byType(LoggingArea)).height;
 
@@ -359,18 +359,17 @@ void main() {
     }
   }
 
-  testWidgets('the set row offers swap, another set and the menu', (
-    tester,
-  ) async {
+  testWidgets('the menu holds the exercise actions', (tester) async {
     final harness = AreaHarness(tester);
     await harness.show();
     expect(find.text('Set 1 of 4'), findsOneWidget);
     expect(find.text(longName), findsOneWidget);
-    await harness.tap(find.text('Swap'));
-    await harness.tap(find.text('+ Set'));
+    expect(find.text('Add set'), findsNothing);
     await harness.openMenu();
     expect(find.text('Remove extra set'), findsNothing);
     for (final label in [
+      'Add set',
+      'Swap $longName',
       'Exercise guide',
       'View progress',
       'Go to set 3 · 10 reps at 1 RIR',
@@ -392,8 +391,8 @@ void main() {
     await harness.openMenu();
     await harness.tap(find.text('Remove extra set'));
     expect(harness.calls, [
-      'swap',
       'add',
+      'swap',
       'guide',
       'progress',
       'go 2',
@@ -410,8 +409,11 @@ void main() {
       ..saved = savedSet(1);
     await harness.show();
     expect(find.text('Edit set 2'), findsOneWidget);
-    expect(find.text('Swap'), findsNothing);
-    expect(find.text('+ Set'), findsNothing);
+    await harness.openMenu();
+    expect(find.text('Swap $longName'), findsNothing);
+    expect(find.text('Add set'), findsNothing);
+    await harness.tap(find.text('Exercise guide'));
+    harness.calls.clear();
     await harness.tap(find.text('Save set 2'));
     await harness.tap(find.text('Cancel'));
     expect(harness.calls, ['log 40.0 9 1', 'cancel']);
@@ -436,7 +438,8 @@ void main() {
     await harness.show();
     expect(find.text('All sets done'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    await harness.tap(find.text('+ Set'));
+    await harness.openMenu();
+    await harness.tap(find.text('Add set'));
     expect(harness.calls, ['add']);
     await harness.openMenu();
     expect(find.text('Type a set'), findsNothing);
@@ -568,11 +571,7 @@ void main() {
       await harness.show();
       await harness.startRest();
       expectLarge([
-        find.bySemanticsLabel('Take 15 seconds off rest'),
-        find.bySemanticsLabel('Add 15 seconds of rest'),
         find.bySemanticsLabel('Skip rest'),
-        find.bySemanticsLabel('Swap $longName'),
-        find.bySemanticsLabel('Add set'),
         find.byTooltip('Exercise actions for $longName'),
         field('Reps'),
         find.bySemanticsLabel('Log set 1'),

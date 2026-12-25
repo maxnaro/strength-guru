@@ -241,6 +241,11 @@ class PhoneHarness {
     await settle();
   }
 
+  Future<void> chooseAction(String exercise, String action) async {
+    await tap(exerciseMenu(exercise));
+    await tap(find.text(action));
+  }
+
   Future<void> log(int set) => save('Log set $set');
 
   Future<void> save(String label) async {
@@ -275,5 +280,7 @@ Future<void> loadManrope() => (FontLoader(
 )..addFont(rootBundle.load('assets/fonts/Manrope.ttf'))).load();
 
 Finder button(String label) => find.bySemanticsLabel(label);
+Finder exerciseMenu(String exercise) =>
+    find.byTooltip('Exercise actions for $exercise');
 Finder savedSet(int number) => find.bySemanticsLabel(RegExp('^Set $number, '));
 Finder field(String label) => find.byKey(ValueKey(label));

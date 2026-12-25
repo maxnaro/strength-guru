@@ -92,7 +92,7 @@ void main() {
     expect(message(tester).bottom, topOf(tester, DayControl) - 10);
     await harness.tap(find.byTooltip('Previous day'));
     expect(message(tester).bottom, topOf(tester, RestRow) - 10);
-    await harness.tap(button('Swap Dips'));
+    await harness.chooseAction('Dips', 'Swap Dips');
     expect(find.byType(DayControl), findsNothing);
     expect(message(tester).bottom, topOf(tester, SGTabBar) - 10);
     await harness.close();

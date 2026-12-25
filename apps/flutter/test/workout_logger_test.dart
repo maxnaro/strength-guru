@@ -560,7 +560,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    await tapVisible(tester, find.bySemanticsLabel('Add set'));
+    await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
+    await tapVisible(tester, find.text('Add set'));
     await logAndCatchDrawing(1);
     expect(drawnCheck(tester, 1), inExclusiveRange(0, 14));
     await tester.pumpAndSettle();
@@ -902,7 +903,7 @@ void main() {
         expect(tester.getSize(find.byType(RestRow)).height, 52);
 
         await logSet(tester, 1);
-        for (final text in ['3:00', '−15', '+15', 'Skip']) {
+        for (final text in ['3:00', 'Skip']) {
           expect(find.text(text), findsOneWidget, reason: text);
         }
         expect(find.text(compoundIdle), findsNothing);
@@ -915,17 +916,13 @@ void main() {
       });
     }
 
-    testWidgets('a running rest is adjusted, skipped and ends', (tester) async {
+    testWidgets('a running rest counts down, ends and is skipped', (
+      tester,
+    ) async {
       final semantics = tester.ensureSemantics();
       await openWorkout(tester);
       await logSet(tester, 1);
-      await tester.tap(find.bySemanticsLabel('Add 15 seconds of rest'));
-      await tester.pump();
-      expect(find.text('3:15'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
-      expect(find.text('3:10'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Take 15 seconds off rest'));
-      await tester.pump();
       expect(find.text('2:55'), findsOneWidget);
       expect(
         tester.getSemantics(find.bySemanticsLabel('Rest time left')),
@@ -992,7 +989,8 @@ void main() {
     ) async {
       await logSets(db, day, 3, fromLast: true);
       await openWorkout(tester);
-      await tapVisible(tester, find.bySemanticsLabel('Add set'));
+      await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
+      await tapVisible(tester, find.text('Add set'));
       await logSet(tester, 1);
       expect(find.text('Skip'), findsOneWidget);
       await disposeLogger(tester);
@@ -1099,7 +1097,7 @@ void main() {
       expect(savedSets(), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
       await logSet(tester, 2);
-      expect(find.bySemanticsLabel('Swap DB row'), findsOneWidget);
+      expect(find.byTooltip('Exercise actions for DB row'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await disposeLogger(tester);
     });
@@ -1115,14 +1113,8 @@ void main() {
       await tester.ensureVisible(find.byType(RestRow));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byType(RestRow)).height, 104);
-      for (final label in [
-        'Take 15 seconds off rest',
-        'Add 15 seconds of rest',
-        'Skip rest',
-      ]) {
-        final size = tester.getSize(find.bySemanticsLabel(label));
-        expect(size.shortestSide, greaterThanOrEqualTo(44), reason: label);
-      }
+      final skip = tester.getSize(find.bySemanticsLabel('Skip rest'));
+      expect(skip.shortestSide, greaterThanOrEqualTo(44));
       expect(tester.takeException(), isNull);
       await disposeLogger(tester);
     });

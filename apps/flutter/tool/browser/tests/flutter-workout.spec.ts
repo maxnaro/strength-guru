@@ -262,9 +262,6 @@ test('keeps an adjusted rest through an offline reload and syncs the set once', 
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect(timeLeft).toBeAttached();
   const before = await secondsLeft();
-  await page.getByRole('button', { name: 'Add 15 seconds of rest', exact: true }).click();
-  await expect.poll(secondsLeft).toBeGreaterThan(before);
-  const adjusted = await secondsLeft();
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await enableFlutterSemantics(page);
@@ -273,7 +270,7 @@ test('keeps an adjusted rest through an offline reload and syncs the set once', 
   await expect(timeLeft).toBeAttached();
   const restored = await secondsLeft();
   expect(restored).toBeGreaterThan(0);
-  expect(restored).toBeLessThanOrEqual(adjusted);
+  expect(restored).toBeLessThanOrEqual(before);
   await expect(savedSet).toHaveCount(1);
 
   await context.setOffline(false);
