@@ -206,7 +206,10 @@ The runner starts Dart with a seeded temporary training directory, disposable
 OIDC provider and disabled inference. Set `DART_BIN` if Dart is outside
 `PATH`, `TEST_PORT` to change the default port 18765, or `TEST_WEB_ROOT` to
 serve a different Flutter build. CI shares one Flutter build across Chromium,
-Firefox and WebKit, and retains browser results.
+Firefox and WebKit, splits each browser's tests into three shards, and retains
+browser results. It installs the Flutter release pinned in the `Dockerfile`
+directly on the runner. The Docker image itself is built only when publishing
+from `main`.
 
 ### Updates and local data
 

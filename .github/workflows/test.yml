@@ -13,22 +13,40 @@ concurrency:
 jobs:
   flutter-build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
+    env:
+      REPLICA_BRIDGE: ${{ github.workspace }}/apps/flutter/build/replica/replica-bridge.js
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-flutter
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: apps/flutter/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-brotli
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:replica -- "$PWD/build/replica"
       - name: Build Flutter web assets
-        run: |
-          docker build --target flutter-build -t strength-guru-flutter:ci .
-          container=$(docker create strength-guru-flutter:ci)
-          trap 'docker rm "$container"' EXIT
-          mkdir -p apps/flutter/build/web
-          docker cp "$container:/source/apps/flutter/build/web/." apps/flutter/build/web
-      - name: Run Flutter tests
-        run: docker run --rm --entrypoint flutter strength-guru-flutter:ci test --no-pub
+        run: ./tool/build_web.sh
       - uses: actions/upload-artifact@v7
         with:
           name: strength-guru-web
           path: apps/flutter/build/web
           if-no-files-found: error
+  flutter-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-flutter
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --no-pub
   browser:
     needs: flutter-build
     runs-on: ubuntu-latest
@@ -36,6 +54,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: apps/flutter
@@ -59,24 +78,25 @@ jobs:
           path: apps/flutter/build/web
       - run: npm ci
       - run: npx playwright install --with-deps "$TEST_BROWSER"
-      - run: npm run test:browser
+      - run: npm run test:browser -- --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: strength-guru-browser-results-${{ matrix.browser }}
+          name: strength-guru-browser-results-${{ matrix.browser }}-${{ matrix.shard }}
           path: |
             apps/flutter/test-results
             apps/flutter/playwright-report
   frontend:
-    needs: [flutter-build, browser]
+    needs: [flutter-build, flutter-test, browser]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Require Flutter build and browser checks
+      - name: Require Flutter build, tests and browser checks
         env:
           BUILD_RESULT: ${{ needs.flutter-build.result }}
+          TEST_RESULT: ${{ needs.flutter-test.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
-        run: test "$BUILD_RESULT" = success && test "$BROWSER_RESULT" = success
+        run: test "$BUILD_RESULT" = success && test "$TEST_RESULT" = success && test "$BROWSER_RESULT" = success
   api:
     runs-on: ubuntu-latest
     steps:
