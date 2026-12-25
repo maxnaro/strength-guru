@@ -8,11 +8,12 @@ const restRowExtent = 52.0;
 const setRowExtent = 58.0;
 const setFieldsExtent = 78.0;
 const logButtonExtent = 60.0;
+const workoutRowExtent = 44.0;
+const savedSetsGap = 8.0;
 
 const _headerExtent = 86.0;
 const _targetCardsExtent = 62.0;
-const _savedSetsExtent = 52.0;
-const _exerciseRowExtent = 44.0;
+const _savedSetsExtent = savedSetsGap + workoutRowExtent;
 
 double workoutLayoutScale(TextScaler scaler) => max(1, scaler.scale(16) / 16);
 
@@ -31,7 +32,7 @@ WorkoutLayout chooseWorkoutLayout({
   final aboveLogging = height - loggingAreaExtent(scaler);
   final savedSets = keyboardOpen ? 0 : _savedSetsExtent;
   final list = aboveLogging - (_headerExtent + savedSets) * scale;
-  final row = _exerciseRowExtent * scale;
+  final row = workoutRowExtent * scale;
   if (list - _targetCardsExtent * scale >= 3 * row) return WorkoutLayout.full;
   if (list >= 2 * row) return WorkoutLayout.compact;
   if (keyboardOpen && aboveLogging >= 0) return WorkoutLayout.loggingOnly;

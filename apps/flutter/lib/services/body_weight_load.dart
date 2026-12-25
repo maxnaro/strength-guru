@@ -22,6 +22,11 @@ const fullBodyWeightExercises = {
 bool isFullBodyWeight(String exerciseName) =>
     fullBodyWeightExercises.contains(exerciseName);
 
+bool isPerHand(String exerciseName) => RegExp(
+  r'\b(?:dumbbells?|db)\b',
+  caseSensitive: false,
+).hasMatch(exerciseName);
+
 class BodyWeightEstimate {
   const BodyWeightEstimate({
     required this.load,

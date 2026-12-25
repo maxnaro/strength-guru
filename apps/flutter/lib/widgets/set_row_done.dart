@@ -3,6 +3,16 @@ import 'package:flutter/material.dart';
 import '../db/database.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
+import 'set_target.dart';
+
+String savedSetSummary(SetEntry entry, {required bool perHand}) {
+  final weight = entry.weight;
+  final reps = entry.reps ?? '—';
+  final rir = entry.rir ?? '—';
+  return weight == null
+      ? '$reps reps · $rir RIR'
+      : '${formatWeight(weight)} ${perHand ? 'kg/hand' : 'kg'} × $reps · $rir RIR';
+}
 
 class SetRowDone extends StatelessWidget {
   final int setIndex;
@@ -29,12 +39,6 @@ class SetRowDone extends StatelessWidget {
     final p = pal(context);
     final rir = entry.rir;
     final belowTarget = rir != null && rir < targetRir;
-
-    final weight = entry.weight;
-    final reps = entry.reps ?? '—';
-    final summary = weight == null
-        ? '$reps reps · ${rir ?? '—'} RIR'
-        : '${_fmt(weight)} ${perHand ? 'kg/hand' : 'kg'} × $reps · ${rir ?? '—'} RIR';
 
     return Semantics(
       label: 'Set ${setIndex + 1} saved',
@@ -65,7 +69,7 @@ class SetRowDone extends StatelessWidget {
                           ),
                         ),
                         TextSpan(
-                          text: summary,
+                          text: savedSetSummary(entry, perHand: perHand),
                           style: belowTarget ? TextStyle(color: p.warn) : null,
                         ),
                         if (syncLabel != null)
@@ -92,10 +96,5 @@ class SetRowDone extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static String _fmt(double v) {
-    if (v == v.truncateToDouble()) return v.toInt().toString();
-    return v.toString();
   }
 }

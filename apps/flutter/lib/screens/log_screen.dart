@@ -29,30 +29,34 @@ import '../widgets/day_program_editor.dart';
 import '../widgets/meso_switcher.dart';
 import '../widgets/rest_row.dart';
 import '../widgets/rest_settings_section.dart';
+import '../widgets/saved_sets_row.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/welcome_view.dart';
+import '../widgets/workout_exercise_list.dart';
 import 'exercise_progress_screen.dart';
 
 final _setDraftsProvider = Provider(
   (_) => <DayKey, Map<(String, int), SetInput>>{},
 );
 
-final _pendingSetResources = StreamProvider.autoDispose<Map<String, String>>((
+final _pendingSetResources = StreamProvider.autoDispose<Map<String, SetSync>>((
   ref,
 ) async* {
   final sync = ref.watch(syncClientProvider);
   if (sync == null) return;
-  Future<Map<String, String>> readQueue() async {
+  Future<Map<String, SetSync>> readQueue() async {
     if (sync.pending == 0 && sync.conflicts == 0) return {};
     final rows = await sync.pendingRows();
     return {
       for (final row in rows)
         if (row['resource'] case final String resource
             when resource.startsWith('set:'))
-          resource: row['state'] == 'conflict' ? 'Needs review' : 'Queued',
+          resource: row['state'] == 'conflict'
+              ? SetSync.conflict
+              : SetSync.queued,
     };
   }
 
@@ -1333,11 +1337,6 @@ int _setCount(WeekTarget? target, int extras, List<SetEntry> entries) =>
       (count, entry) => max(count, entry.setIndex + 1),
     );
 
-bool _isPerHand(Exercise exercise) => RegExp(
-  r'\b(?:dumbbells?|db)\b',
-  caseSensitive: false,
-).hasMatch(exercise.name);
-
 int _targetAt(List<int>? values, int index, int fallback) =>
     values == null || values.isEmpty
     ? fallback
@@ -1394,38 +1393,18 @@ class _ExerciseChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final done = entries
-        .where((entry) => entry.done)
-        .map((entry) => entry.setIndex)
-        .toSet();
-    final available = List.generate(
-      count,
-      (i) => i,
-    ).where((i) => !done.contains(i));
-    final draftIndex = drafts.keys
-        .where((key) => key.$1 == item.slot.id && key.$2 < count)
-        .lastOrNull
-        ?.$2;
-    final next = available.firstOrNull;
-    final index = draftIndex ?? next ?? 0;
-    final draft = drafts[(item.slot.id, index)];
-    final summary = draft == null
-        ? null
-        : [
-            if (draft.weight.isNotEmpty)
-              '${draft.weight} ${_isPerHand(item.exercise) ? 'kg/hand' : 'kg'}',
-            if (draft.reps.isNotEmpty) '${draft.reps} reps',
-            if (draft.rir.isNotEmpty) '${draft.rir} RIR',
-          ].join(' · ');
+    final progress = ExerciseProgress(
+      item: item,
+      entries: entries,
+      setCount: count,
+      drafts: drafts,
+    );
+    final draft = progress.draft;
+    final next = progress.nextOpenSet;
     final prescription = next == null
-        ? 'Complete'
+        ? ExerciseProgress.completeLabel
         : _prescription(target, next);
-    final draftLabel = done.contains(index) ? 'Unsaved edit' : 'Draft';
-    final subtitle = summary == null
-        ? (outline ? prescription : null)
-        : summary.isEmpty
-        ? draftLabel
-        : '$draftLabel · $summary';
+    final subtitle = draft ?? (outline ? prescription : null);
     return ListTile(
       dense: true,
       minTileHeight: 44,
@@ -1443,23 +1422,20 @@ class _ExerciseChoice extends StatelessWidget {
               subtitle,
               style: SGText.body(
                 12,
-                color: summary == null ? p.textDim : p.accentText,
+                color: draft == null ? p.textDim : p.accentText,
               ),
             ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${done.length} / $count',
-            style: SGText.body(12, color: p.textDim),
-          ),
+          Text(progress.tally, style: SGText.body(12, color: p.textDim)),
           const SizedBox(width: 4),
           Icon(Icons.chevron_right, size: 18, color: p.textDim),
         ],
       ),
       onTap: () {
         if (!outline) _showEditor(context);
-        onSelect(index);
+        onSelect(progress.resumeSet);
       },
     );
   }
@@ -1515,7 +1491,7 @@ class _ExerciseCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
     final exercise = item.exercise;
-    final perHand = _isPerHand(exercise);
+    final perHand = isPerHand(exercise.name);
     final completed = {
       for (final entry in entries)
         if (entry.done) entry.setIndex: entry,
@@ -1693,8 +1669,7 @@ class _ExerciseCard extends ConsumerWidget {
                           checkCue: savedSet?.setIndex == i
                               ? savedSet!.check
                               : null,
-                          syncLabel:
-                              pending?['set:${entry.sessionId}:${entry.slotId}:$i'],
+                          syncLabel: pending?[savedSetResource(entry)]?.label,
                           targetRir: _targetAt(target?.rir, i, 2),
                           perHand: perHand,
                           onTap: () {
