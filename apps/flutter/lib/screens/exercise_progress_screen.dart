@@ -321,7 +321,7 @@ class _ExerciseProgressScreenState
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Text(
-            'Epley estimate = load × (1 + reps ÷ 30)',
+            'Epley estimate = load × (1 + (reps + RIR) ÷ 30)',
             style: SGText.body(13, color: p.textDim),
           ),
         ),
@@ -336,7 +336,7 @@ class _ExerciseProgressScreenState
             child: SGListItem(
               title: 'Week ${i + 1}',
               subtitle:
-                  '${set.weight == null ? "" : "${NumberFormat("0.##").format(set.weight)} kg × "}${set.reps ?? "—"} reps',
+                  '${set.weight == null ? "" : "${NumberFormat("0.##").format(set.weight)} kg × "}${set.reps ?? "—"} reps${set.rir == null ? "" : " · ${set.rir} RIR"}',
               trailing: Text('${NumberFormat("0.#").format(values[i])}$unit'),
             ),
           ),

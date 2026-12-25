@@ -68,6 +68,36 @@ void main() {
     expect(score(sets, deloads: {3})?.target, isNull);
   });
 
+  test('falling RIR at the same load and reps counts as a decline', () {
+    final sets = [
+      ...exposure(0, 8, 3),
+      ...exposure(1, 8, 2),
+      ...exposure(2, 8, 1),
+    ];
+    expect(declinedTwice(sets, 2, {}), isTrue);
+    expect(score(sets), isNull);
+  });
+
+  test('a compared set without RIR falls back to reps alone', () {
+    final sets = [
+      ...exposure(0, 8, 3),
+      ...exposure(1, 8, 2),
+      exposure(2, 8, 1).first,
+      exposure(2, 8, null).last,
+    ];
+    expect(declinedTwice(sets, 2, {}), isFalse);
+    expect(score(sets)?.signal, ReviewSignal.plateau);
+  });
+
+  test('missing RIR outside the compared weeks is irrelevant', () {
+    final sets = [
+      ...exposure(0, 8, null),
+      ...exposure(1, 7, 5),
+      ...exposure(2, 7, 0),
+    ];
+    expect(score(sets)?.signal, ReviewSignal.fatigue);
+  });
+
   test('surplus RIR at target reps progresses the following week', () {
     expect(score(exposure(2, 8, 3))?.signal, ReviewSignal.progression);
     expect(score(exposure(2, 8, 3))?.reps, [10, 10]);

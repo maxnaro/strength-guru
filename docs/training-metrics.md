@@ -40,7 +40,7 @@ Each average uses only the sets that have both the logged value and a target, so
 
 ## Estimated 1RM, load and reps
 
-- **Estimated 1RM** is load × (1 + reps ÷ 30), known as the Epley estimate. It needs a positive load and positive reps.
+- **Estimated 1RM** is load × (1 + (reps + RIR) ÷ 30), the Epley estimate with reps in reserve counted as reps. It needs a positive load and positive reps. A missing RIR counts as 0.
 - **Load** is the heaviest positive load.
 - **Reps** is the highest rep count, including sets without a load.
 
@@ -57,6 +57,8 @@ Deload weeks are marked D. Their planned and completed sets, sessions, averages 
 ## Training signals
 
 Weekly review looks at completed, scheduled exercises with at least two sets with reps in the selected week. Performance is the best estimated 1RM for loaded sets of up to 12 reps, or the most reps without load.
+
+RIR counts toward these estimates only when every set in the compared weeks has it. Otherwise the comparison uses load and reps alone, so a gap in logging does not look like a change in strength. The same load and reps with less in reserve is a fall in performance. The plateau check during a workout follows the same rule across its three sessions.
 
 - **Possible fatigue**: performance fell more than 3% from the previous week, and at least two sets missed the rep target with 0 or 1 RIR.
 - **Possible plateau**: performance stayed within 2% across three consecutive weeks.

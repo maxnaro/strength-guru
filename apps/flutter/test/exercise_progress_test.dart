@@ -38,6 +38,7 @@ void main() {
     int set = 0,
     double? weight,
     int reps = 10,
+    int? rir,
     bool done = true,
   }) async {
     final slot = '$plan-$exercise';
@@ -59,6 +60,7 @@ void main() {
       setIndex: set,
       weight: weight,
       reps: reps,
+      rir: rir,
       done: done,
       loggedAt: at,
     );
@@ -145,6 +147,26 @@ void main() {
     await tester.enterText(find.byType(TextField), 'squat');
     await tester.pumpAndSettle();
     expect(find.text('No exercises match "squat".'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the estimate counts reps in reserve and shows them', (
+    tester,
+  ) async {
+    await log('Current', 'bench', DateTime(2025, 1, 1), weight: 90, rir: 2);
+    await show(tester);
+    expect(
+      find.text('Est. 1RM 126 kg · ${date(DateTime(2025, 1, 1))}'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Bench press'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Epley estimate = load × (1 + (reps + RIR) ÷ 30)'),
+      findsOneWidget,
+    );
+    expect(find.text('90 kg × 10 reps · 2 RIR'), findsOneWidget);
+    expect(find.text('126 kg'), findsOneWidget);
     await close(tester);
   });
 

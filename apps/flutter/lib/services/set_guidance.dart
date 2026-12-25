@@ -39,13 +39,17 @@ bool _plateaued(List<LoggedSet> history) {
   if (sessions.length < 3) return false;
   final weighted = sessions.first.any((set) => (set.weight ?? 0) > 0);
   final metric = weighted ? TrendMetric.estimate : TrendMetric.reps;
+  final useRir = sessions.every((sets) => sets.every((set) => set.rir != null));
   final bests = <double>[];
   for (final sets in sessions) {
     if (sets.any((set) => ((set.weight ?? 0) > 0) != weighted) ||
         weighted && sets.any((set) => (set.reps ?? 0) > 12)) {
       return false;
     }
-    final best = sets.map(metric.value).nonNulls.maxOrNull;
+    final best = sets
+        .map((set) => metric.value(set, useRir: useRir))
+        .nonNulls
+        .maxOrNull;
     if (best == null || best <= 0) return false;
     bests.add(best);
   }

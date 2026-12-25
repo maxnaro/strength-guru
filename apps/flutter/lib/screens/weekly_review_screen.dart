@@ -529,7 +529,8 @@ const _weeklyRules = [
   (
     'Training signals',
     'At least two sets in a week are compared by estimated 1RM up to 12 reps, '
-        'or by reps without load. Fatigue: down more than 3% with two missed '
+        'or by reps without load. RIR is left out when any compared set lacks '
+        'it. Fatigue: down more than 3% with two missed '
         'targets at 0–1 RIR. Plateau: within 2% for three weeks. Progression: '
         'every target met with more RIR than planned. Deload weeks are skipped.',
   ),
@@ -566,8 +567,8 @@ const _blockRules = [
   (
     'Estimated 1RM, load and reps',
     'The best completed set of each week. Estimated 1RM is load × '
-        '(1 + reps ÷ 30) and needs a positive load and reps. Load is the '
-        'heaviest logged load.',
+        '(1 + (reps + RIR) ÷ 30) and needs a positive load and reps. A '
+        'missing RIR counts as 0. Load is the heaviest logged load.',
   ),
   (
     'Records across plans',

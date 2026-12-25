@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
+import 'package:strength_guru_core/util/rep_calc.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
@@ -50,13 +51,19 @@ enum TrendMetric {
   const TrendMetric(this.label);
   final String label;
 
-  double? value(SetEntry set) {
+  double? value(SetEntry set, {bool useRir = true}) {
     final weight = set.weight;
     final reps = set.reps;
     if (this == TrendMetric.reps) return reps?.toDouble();
     if (weight == null || weight <= 0) return null;
     if (this == load) return weight;
-    return reps == null || reps <= 0 ? null : weight * (30 + reps) / 30;
+    if (reps == null || reps <= 0) return null;
+    return estimate1Rm(
+      weight,
+      reps,
+      useRir ? set.rir ?? 0 : 0,
+      RepFormula.epley,
+    );
   }
 
   SetEntry? best(WeeklyReview week, String exerciseId) {
@@ -127,12 +134,28 @@ class WeeklyReview {
 bool _isWeighted(List<ReviewSet> sets) =>
     sets.every((set) => (set.weight ?? 0) > 0);
 
+List<double?> _bestPerformances(
+  List<ReviewSet> sets,
+  List<int> weeks,
+  bool weighted,
+  Set<int> deloads,
+) {
+  final useRir = sets
+      .where((set) => weeks.contains(set.week))
+      .every((set) => set.rir != null);
+  return [
+    for (final week in weeks)
+      _bestPerformance(sets, week, weighted, deloads, useRir: useRir),
+  ];
+}
+
 double? _bestPerformance(
   List<ReviewSet> sets,
   int week,
   bool weighted,
-  Set<int> deloads,
-) {
+  Set<int> deloads, {
+  required bool useRir,
+}) {
   if (deloads.contains(week)) return null;
   final entries = sets.where((set) => set.week == week).toList();
   if (entries.length < 2 ||
@@ -142,17 +165,26 @@ double? _bestPerformance(
   }
   return entries
       .map(
-        (set) =>
-            weighted ? set.weight! * (1 + set.reps / 30) : set.reps.toDouble(),
+        (set) => weighted
+            ? estimate1Rm(
+                set.weight!,
+                set.reps,
+                useRir ? set.rir! : 0,
+                RepFormula.epley,
+              )
+            : set.reps.toDouble(),
       )
       .reduce(math.max);
 }
 
 bool declinedTwice(List<ReviewSet> sets, int week, Set<int> deloads) {
   final weighted = _isWeighted(sets.where((set) => set.week == week).toList());
-  final earlier = _bestPerformance(sets, week - 2, weighted, deloads);
-  final previous = _bestPerformance(sets, week - 1, weighted, deloads);
-  final now = _bestPerformance(sets, week, weighted, deloads);
+  final [earlier, previous, now] = _bestPerformances(
+    sets,
+    [week - 2, week - 1, week],
+    weighted,
+    deloads,
+  );
   return earlier != null &&
       previous != null &&
       now != null &&
@@ -178,13 +210,13 @@ ReviewRecommendation? reviewExercise({
   final latest = sets.where((set) => set.week == week).toList();
   if (latest.length < 2) return null;
   final weighted = _isWeighted(latest);
-  double? best(int week) => _bestPerformance(sets, week, weighted, deloads);
+  List<double?> bests(List<int> weeks) =>
+      _bestPerformances(sets, weeks, weighted, deloads);
 
   int? at(List<int> values, int index) =>
       values.isEmpty ? null : values[math.min(index, values.length - 1)];
-  final previous = best(week - 1);
-  final earlier = best(week - 2);
-  final now = best(week);
+  final [previous, now] = bests([week - 1, week]);
+  final threeWeeks = bests([week - 2, week - 1, week]).nonNulls.toList();
   final hardMisses = latest.where((set) {
     final target = current == null ? null : at(current.reps, set.index);
     return target != null && set.reps < target && (set.rir ?? 99) <= 1;
@@ -194,11 +226,7 @@ ReviewRecommendation? reviewExercise({
       previous != null &&
       now != null &&
       now < previous * 0.97;
-  final plateau =
-      earlier != null &&
-      previous != null &&
-      now != null &&
-      isPlateau([earlier, previous, now]);
+  final plateau = threeWeeks.length == 3 && isPlateau(threeWeeks);
   final progression =
       current != null &&
       current.reps.isNotEmpty &&
