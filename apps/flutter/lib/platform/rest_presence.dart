@@ -10,6 +10,7 @@ abstract class RestPresence {
   Future<void> release();
   void prepareSound();
   void playEnd();
+  void stopSound();
 }
 
 final restPresenceProvider = Provider<RestPresence>(
@@ -36,23 +37,41 @@ class _QuietRestPresence implements RestPresence {
 
   @override
   void playEnd() => _quietly(_presence.playEnd);
+
+  @override
+  void stopSound() => _quietly(_presence.stopSound);
 }
 
 class WakeHold<Lock extends Object> {
-  WakeHold({required this.request, required this.release});
+  WakeHold({
+    required this.request,
+    required this.release,
+    required this.onReleased,
+  });
 
   final Future<Lock> Function() request;
   final Future<void> Function(Lock) release;
+  final void Function(Lock, void Function() released) onReleased;
   Lock? _held;
   int _turn = 0;
+  int? _requestedTurn;
 
   Future<void> hold() async {
+    if (_held != null || _requestedTurn == _turn) return;
     final turn = ++_turn;
-    await _quietly(() async {
-      final lock = await request();
-      final unwanted = turn == _turn ? _held : lock;
-      if (turn == _turn) _held = lock;
-      if (unwanted != null) await release(unwanted);
+    _requestedTurn = turn;
+    await _quietly(() => _request(turn));
+    if (_requestedTurn == turn) _requestedTurn = null;
+  }
+
+  Future<void> _request(int turn) async {
+    final lock = await request();
+    if (turn != _turn) return release(lock);
+    _held = lock;
+    onReleased(lock, () {
+      if (!identical(_held, lock)) return;
+      _held = null;
+      unawaited(hold());
     });
   }
 
@@ -61,6 +80,45 @@ class WakeHold<Lock extends Object> {
     final held = _held;
     _held = null;
     if (held != null) await _quietly(() => release(held));
+  }
+}
+
+class EndTone {
+  EndTone({required this.resume, required this.play, required this.suspend});
+
+  static const length = Duration(milliseconds: 1500);
+
+  final Future<void> Function() resume;
+  final void Function() play;
+  final Future<void> Function() suspend;
+
+  bool _expected = false;
+  int _playing = 0;
+
+  Future<void> prepare() async {
+    _expected = true;
+    await _quietly(resume);
+  }
+
+  Future<void> playOnce() async {
+    _expected = false;
+    _playing++;
+    await _quietly(() async {
+      await resume();
+      play();
+      await Future<void>.delayed(length);
+    });
+    _playing--;
+    await _suspendWhenIdle();
+  }
+
+  Future<void> stop() async {
+    _expected = false;
+    await _suspendWhenIdle();
+  }
+
+  Future<void> _suspendWhenIdle() async {
+    if (!_expected && _playing == 0) await _quietly(suspend);
   }
 }
 

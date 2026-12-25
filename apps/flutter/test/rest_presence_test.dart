@@ -14,6 +14,7 @@ const _wide = Size(1200, 900);
 
 class _FakePresence implements RestPresence {
   final calls = <String>[];
+  int stops = 0;
 
   bool get awake =>
       calls.lastWhere(
@@ -35,6 +36,9 @@ class _FakePresence implements RestPresence {
 
   @override
   void playEnd() => calls.add('play');
+
+  @override
+  void stopSound() => stops++;
 }
 
 class _BrokenPresence implements RestPresence {
@@ -56,6 +60,9 @@ class _BrokenPresence implements RestPresence {
 
   @override
   void playEnd() => _fail();
+
+  @override
+  void stopSound() => _fail();
 }
 
 void main() {
@@ -126,6 +133,21 @@ void main() {
         await harness.close();
       });
     }
+
+    testWidgets('is asked for again by the next set, not by an adjustment', (
+      tester,
+    ) async {
+      final harness = await open(tester);
+      await harness.log(1);
+      await harness.tap(button('Add 15 seconds of rest'));
+      await harness.tap(button('Take 15 seconds off rest'));
+      expect(presence.calls, ['awake']);
+      await harness.log(2);
+      expect(presence.calls, ['awake', 'awake']);
+      await harness.tap(button('Skip rest'));
+      expect(presence.calls, ['awake', 'awake', 'release']);
+      await harness.close();
+    });
 
     testWidgets('is released when rest is skipped or the workout closes', (
       tester,
@@ -227,6 +249,22 @@ void main() {
         await harness.close();
       });
     }
+
+    testWidgets('stops when rest is skipped or ends while hidden', (
+      tester,
+    ) async {
+      final harness = await open(tester, sound: true);
+      await harness.log(1);
+      expect(presence.stops, 0);
+      await harness.tap(button('Skip rest'));
+      expect(presence.stops, 1);
+      await harness.log(2);
+      hide(tester);
+      await tester.pump(_compoundRest);
+      expect(presence.stops, 2);
+      show(tester);
+      await harness.close();
+    });
 
     testWidgets('plays on another tab', (tester) async {
       final harness = await open(tester, sound: true);
@@ -343,7 +381,7 @@ void main() {
     await tester.pump(_compoundRest);
     await harness.settle();
     expect(timer(harness), isNull);
-    expect(broken.calls, 4);
+    expect(broken.calls, 5);
     expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
     await harness.close();
@@ -352,17 +390,20 @@ void main() {
   group('wake hold', () {
     late List<Completer<String>> requests;
     late List<String> released;
+    late Map<String, void Function()> browserReleases;
     late WakeHold<String> hold;
 
     setUp(() {
       requests = [];
       released = [];
+      browserReleases = {};
       hold = WakeHold(
         request: () {
           requests.add(Completer());
           return requests.last.future;
         },
         release: (lock) async => released.add(lock),
+        onReleased: (lock, released) => browserReleases[lock] = released,
       );
     });
 
@@ -403,9 +444,94 @@ void main() {
       final failing = WakeHold<String>(
         request: () async => 'lock',
         release: (_) => throw StateError('gone'),
+        onReleased: (_, _) {},
       );
       await failing.hold();
       await failing.drop();
+    });
+
+    test('holding again keeps the lock or the request it has', () async {
+      final held = hold.hold();
+      await hold.hold();
+      expect(requests, hasLength(1));
+      requests.single.complete('first');
+      await held;
+      await hold.hold();
+      expect(requests, hasLength(1));
+      expect(released, isEmpty);
+    });
+
+    test('asks once for each lock the browser releases', () async {
+      final held = hold.hold();
+      requests[0].complete('first');
+      await held;
+      browserReleases['first']!();
+      browserReleases['first']!();
+      expect(requests, hasLength(2));
+      requests[1].complete('second');
+      await pumpEventQueue();
+      browserReleases['second']!();
+      expect(requests, hasLength(3));
+      requests[2].completeError(StateError('refused'));
+      await pumpEventQueue();
+      expect(requests, hasLength(3));
+      await hold.drop();
+      expect(released, isEmpty);
+    });
+
+    test('does not ask after its own release', () async {
+      final held = hold.hold();
+      requests.single.complete('first');
+      await held;
+      await hold.drop();
+      browserReleases['first']!();
+      expect(requests, hasLength(1));
+    });
+  });
+
+  group('end tone', () {
+    late List<String> calls;
+    late EndTone tone;
+
+    setUp(() {
+      calls = [];
+      tone = EndTone(
+        resume: () async => calls.add('resume'),
+        play: () => calls.add('play'),
+        suspend: () async => calls.add('suspend'),
+      );
+    });
+
+    testWidgets('suspends after the whole tone', (tester) async {
+      unawaited(tone.prepare());
+      unawaited(tone.playOnce());
+      unawaited(tone.stop());
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls, ['resume', 'resume', 'play']);
+      await tester.pump(EndTone.length);
+      expect(calls, ['resume', 'resume', 'play', 'suspend']);
+    });
+
+    testWidgets('stays ready when the next set is logged during the tone', (
+      tester,
+    ) async {
+      unawaited(tone.playOnce());
+      await tester.pump(const Duration(milliseconds: 100));
+      unawaited(tone.prepare());
+      await tester.pump(EndTone.length);
+      expect(calls, ['resume', 'play', 'resume']);
+      unawaited(tone.stop());
+      expect(calls.last, 'suspend');
+    });
+
+    testWidgets('a refused resume plays nothing and suspends', (tester) async {
+      final refused = EndTone(
+        resume: () async => throw StateError('refused'),
+        play: () => calls.add('play'),
+        suspend: () async => calls.add('suspend'),
+      );
+      await refused.playOnce();
+      expect(calls, ['suspend']);
     });
   });
 }

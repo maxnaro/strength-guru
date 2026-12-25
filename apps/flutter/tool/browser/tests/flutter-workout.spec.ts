@@ -284,13 +284,22 @@ test('keeps a running rest through an offline reload and syncs the set once', as
 
 test('holds one screen wake request while resting on the visible workout', async ({ page }) => {
   await page.addInitScript(() => {
-    const held = new Set<object>();
-    Object.assign(window, { heldWakeLocks: () => held.size });
+    type Lock = { onrelease?: () => void; release: () => Promise<void> };
+    const held = new Set<Lock>();
+    let newest: Lock | undefined;
+    Object.assign(window, {
+      heldWakeLocks: () => held.size,
+      loseWakeLock: () => {
+        held.clear();
+        newest?.onrelease?.();
+      },
+    });
     Object.defineProperty(navigator, 'wakeLock', {
       value: {
         request: async () => {
-          const lock = { release: async () => { held.delete(lock); } };
+          const lock: Lock = { release: async () => { held.delete(lock); } };
           held.add(lock);
+          newest = lock;
           return lock;
         },
       },
@@ -312,6 +321,8 @@ test('holds one screen wake request while resting on the visible workout', async
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
   await expect.poll(held).toBe(1);
   await page.getByRole('button', { name: 'Add 15 seconds of rest', exact: true }).click();
+  await expect.poll(held).toBe(1);
+  await page.evaluate(() => (window as any).loseWakeLock());
   await expect.poll(held).toBe(1);
 
   await setVisibility('hidden');

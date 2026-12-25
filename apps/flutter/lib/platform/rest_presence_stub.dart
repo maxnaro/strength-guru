@@ -16,4 +16,7 @@ class _NoRestPresence implements RestPresence {
 
   @override
   void playEnd() {}
+
+  @override
+  void stopSound() {}
 }

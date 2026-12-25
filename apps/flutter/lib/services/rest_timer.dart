@@ -98,7 +98,10 @@ final restClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 class RestTimerController extends AsyncNotifier<RestTimer?> {
   Timer? _nextSecond;
   bool _changedWhileLoading = false;
+  int _restsStarted = 0;
   Future<void> _lastWrite = Future.value();
+
+  int get restsStarted => _restsStarted;
 
   DateTime get _now => ref.read(restClockProvider)();
 
@@ -117,13 +120,16 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     return stored;
   }
 
-  Future<void> start(DayKey day, int seconds) => _replace(
-    RestTimer(
-      day: day,
-      endsAt: _now.add(Duration(seconds: seconds)),
-      totalSeconds: seconds,
-    ),
-  );
+  Future<void> start(DayKey day, int seconds) {
+    _restsStarted++;
+    return _replace(
+      RestTimer(
+        day: day,
+        endsAt: _now.add(Duration(seconds: seconds)),
+        totalSeconds: seconds,
+      ),
+    );
+  }
 
   Future<void> clear() => _replace(null);
 
@@ -156,6 +162,7 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
 
   void _show(RestTimer? timer) {
     _changedWhileLoading = true;
+    if (timer == null) ref.read(quietRestPresenceProvider).stopSound();
     state = AsyncData(timer);
     _countDown(timer);
   }
@@ -211,6 +218,7 @@ final restEndSoundProvider = Provider<RestPresence?>((ref) {
 
 class RestPresenceKeeper extends Notifier<void> {
   bool _awake = false;
+  int _restsSeen = 0;
 
   @override
   void build() {
@@ -224,15 +232,21 @@ class RestPresenceKeeper extends Notifier<void> {
     update();
   }
 
-  void _update(RestPresence presence) => _setAwake(
-    presence,
-    ref.read(appVisibleProvider) &&
-        ref.read(tabIndexProvider) == 0 &&
-        ref.read(restTimerProvider).value != null,
-  );
+  void _update(RestPresence presence) {
+    final rests = ref.read(restTimerProvider.notifier).restsStarted;
+    final newRest = rests != _restsSeen;
+    _restsSeen = rests;
+    _setAwake(
+      presence,
+      ref.read(appVisibleProvider) &&
+          ref.read(tabIndexProvider) == 0 &&
+          ref.read(restTimerProvider).value != null,
+      askAgain: newRest,
+    );
+  }
 
-  void _setAwake(RestPresence presence, bool awake) {
-    if (awake == _awake) return;
+  void _setAwake(RestPresence presence, bool awake, {bool askAgain = false}) {
+    if (awake == _awake && !(awake && askAgain)) return;
     _awake = awake;
     unawaited(awake ? presence.keepAwake() : presence.release());
   }

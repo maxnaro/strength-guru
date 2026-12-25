@@ -3,6 +3,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import 'lifecycle.dart';
 import 'rest_presence.dart';
 
 RestPresence createRestPresence() => _BrowserRestPresence();
@@ -14,8 +15,18 @@ const _silence = 0.0001;
 
 class _BrowserRestPresence implements RestPresence {
   final _screen = WakeHold<web.WakeLockSentinel>(
-    request: () => web.window.navigator.wakeLock.request('screen').toDart,
+    request: () async {
+      if (appHidden()) throw StateError('The page is hidden.');
+      return web.window.navigator.wakeLock.request('screen').toDart;
+    },
     release: (lock) => lock.release().toDart,
+    onReleased: (lock, released) =>
+        lock.onrelease = ((web.Event _) => released()).toJS,
+  );
+  late final _tone = EndTone(
+    resume: _resumeAudio,
+    play: _playNotes,
+    suspend: () async => _audio?.suspend().toDart,
   );
   web.AudioContext? _audio;
 
@@ -26,23 +37,20 @@ class _BrowserRestPresence implements RestPresence {
   Future<void> release() => _screen.drop();
 
   @override
-  void prepareSound() => unawaited(_quietly(_runningAudio));
+  void prepareSound() => unawaited(_tone.prepare());
 
   @override
-  void playEnd() => unawaited(
-    _quietly(() async {
-      final audio = await _runningAudio();
-      _playNote(audio, frequency: 660, delay: 0);
-      _playNote(audio, frequency: 880, delay: 0.18);
-    }),
-  );
+  void playEnd() => unawaited(_tone.playOnce());
 
-  Future<web.AudioContext> _runningAudio() async {
-    final audio = _audio ??= web.AudioContext();
-    if (audio.state != 'running') {
-      await audio.resume().toDart.timeout(_resumeLimit);
-    }
-    return audio;
+  @override
+  void stopSound() => unawaited(_tone.stop());
+
+  Future<void> _resumeAudio() =>
+      (_audio ??= web.AudioContext()).resume().toDart.timeout(_resumeLimit);
+
+  void _playNotes() {
+    _playNote(_audio!, frequency: 660, delay: 0);
+    _playNote(_audio!, frequency: 880, delay: 0.18);
   }
 
   void _playNote(
@@ -62,13 +70,5 @@ class _BrowserRestPresence implements RestPresence {
     note
       ..start(start)
       ..stop(start + _noteSeconds);
-  }
-
-  Future<void> _quietly(Future<void> Function() act) async {
-    try {
-      await act();
-    } catch (_) {
-      return;
-    }
   }
 }

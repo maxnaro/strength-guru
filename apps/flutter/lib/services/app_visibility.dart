@@ -8,7 +8,7 @@ class AppVisibility extends Notifier<bool> {
   bool build() {
     final listener = AppLifecycleListener(onStateChange: (_) => _update());
     ref.onDispose(listener.dispose);
-    ref.onDispose(watchConnectivity(_update));
+    ref.onDispose(watchOnlineOrVisible(_update));
     return _isVisible;
   }
 
