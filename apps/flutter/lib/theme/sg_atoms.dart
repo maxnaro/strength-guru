@@ -554,6 +554,22 @@ class _SGStepperState extends State<SGStepper> {
     }
   }
 
+  String _valueText(num value) =>
+      widget.value == null ? '—' : (widget.format ?? _format)(value);
+
+  Widget _readOnlyValue(num value, Widget child) => Semantics(
+    container: true,
+    label: widget.label,
+    value: _valueText(value),
+    liveRegion: true,
+    child: ExcludeSemantics(child: child),
+  );
+
+  Widget _caption(SGPalette p, String label) => ExcludeSemantics(
+    excluding: !widget.directInput,
+    child: Text(label, style: SGText.mono(10, color: p.textDim)),
+  );
+
   Widget _editableValue(BuildContext context, Widget child) => Semantics(
     button: true,
     label: 'Edit ${widget.label ?? "value"}',
@@ -571,7 +587,7 @@ class _SGStepperState extends State<SGStepper> {
       alignment: Alignment.center,
       child: SGRollingNumber(
         value: widget.value,
-        text: widget.value == null ? '—' : (widget.format ?? _format)(value),
+        text: _valueText(value),
         style: SGText.display(22, color: p.text, ls: -0.2),
         rolls: _rolls,
       ),
@@ -593,7 +609,7 @@ class _SGStepperState extends State<SGStepper> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.label != null) ...[
-            Text(widget.label!, style: SGText.mono(10, color: p.textDim)),
+            _caption(p, widget.label!),
             const SizedBox(height: 4),
           ],
           Row(
@@ -612,7 +628,7 @@ class _SGStepperState extends State<SGStepper> {
               Expanded(
                 child: widget.directInput
                     ? _editableValue(context, _value(p, value))
-                    : _value(p, value),
+                    : _readOnlyValue(value, _value(p, value)),
               ),
               _StepBtn(
                 icon: Icons.add,

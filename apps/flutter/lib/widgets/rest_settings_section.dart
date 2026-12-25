@@ -41,45 +41,22 @@ class RestSettingsSection extends ConsumerWidget {
     final settings = stored ?? readRestSettings(const {});
     final canChange = stored != null && !saving;
 
-    Future<void> save(String key, String value) async {
-      final messenger = ScaffoldMessenger.of(context);
-      final saved = await ref
-          .read(_restSettingSavingProvider.notifier)
-          .save(key, value);
-      if (saved) return;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Could not save the rest timer setting.')),
-      );
-    }
-
-    Widget restTime(String label, String key, int seconds) => SGStepper(
+    Widget restTime(String label, String key, int seconds) => _RestTimeStepper(
       label: label,
-      value: seconds,
-      min: minRestSeconds,
-      max: maxRestSeconds,
-      step: restStepSeconds,
-      format: (value) => formatRest(value.toInt()),
-      directInput: false,
+      seconds: seconds,
       enabled: canChange && settings.enabled,
-      onChanged: (value) => save(key, '${value.toInt()}'),
+      onChanged: (next) => _save(context, ref, key, '$next'),
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: rowGap,
       children: [
-        SGListItem(
-          title: 'Rest timer',
-          subtitle: 'Count down after each saved set',
-          trailing: Semantics(
-            label: 'Rest timer',
-            child: Switch(
-              value: settings.enabled,
-              onChanged: canChange
-                  ? (value) => save(restTimerKey, value ? 'on' : 'off')
-                  : null,
-            ),
-          ),
+        _RestTimerSwitch(
+          value: settings.enabled,
+          onChanged: canChange
+              ? (on) => _save(context, ref, restTimerKey, on ? 'on' : 'off')
+              : null,
         ),
         restTime(
           'Compound rest',
@@ -94,4 +71,64 @@ class RestSettingsSection extends ConsumerWidget {
       ],
     );
   }
+
+  Future<void> _save(
+    BuildContext context,
+    WidgetRef ref,
+    String key,
+    String value,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await ref
+        .read(_restSettingSavingProvider.notifier)
+        .save(key, value);
+    if (saved) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Could not save the rest timer setting.')),
+    );
+  }
+}
+
+class _RestTimerSwitch extends StatelessWidget {
+  const _RestTimerSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SGListItem(
+    title: 'Rest timer',
+    subtitle: 'Count down after each saved set',
+    trailing: Semantics(
+      label: 'Rest timer',
+      child: Switch(value: value, onChanged: onChanged),
+    ),
+  );
+}
+
+class _RestTimeStepper extends StatelessWidget {
+  const _RestTimeStepper({
+    required this.label,
+    required this.seconds,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String label;
+  final int seconds;
+  final bool enabled;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SGStepper(
+    label: label,
+    value: seconds,
+    min: minRestSeconds,
+    max: maxRestSeconds,
+    step: restStepSeconds,
+    format: (value) => formatRest(value.toInt()),
+    directInput: false,
+    enabled: enabled,
+    onChanged: (value) => onChanged(value.toInt()),
+  );
 }

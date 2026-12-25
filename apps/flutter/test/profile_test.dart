@@ -195,6 +195,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Workout setting · Pending'), findsNWidgets(2));
   });
+
   Finder stepButton(String label) => find.byWidgetPredicate(
     (widget) => widget is WorkoutAction && widget.label == label,
   );
@@ -241,6 +242,25 @@ void main() {
     await tester.tap(find.text('3:15'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('each rest time is announced with its name', (tester) async {
+    await openProfile(tester);
+
+    void announces(String label, String value) => expect(
+      tester.getSemantics(find.bySemanticsLabel(label)),
+      isSemantics(label: label, value: value, isLiveRegion: true),
+    );
+
+    announces('Compound rest', '3:00');
+    announces('Accessory rest', '1:30');
+    expect(find.bySemanticsLabel(RegExp(r'\d:\d\d')), findsNothing);
+
+    await press(tester, 'Increase Compound rest');
+    announces('Compound rest', '3:15');
+    await press(tester, 'Decrease Accessory rest');
+    announces('Accessory rest', '1:15');
     await close(tester);
   });
 
