@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
@@ -20,7 +21,8 @@ import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/widgets/brand_mark.dart';
 import 'package:strength_guru/widgets/rest_row.dart';
 import 'package:strength_guru/widgets/rest_settings_section.dart';
-import 'package:strength_guru/widgets/set_row_done.dart';
+import 'package:strength_guru/widgets/saved_sets_row.dart';
+import 'package:strength_guru/widgets/workout_action.dart';
 
 Future<DayKey> seedWorkout(AppDatabase db) async {
   final plan = await db.importMesoFromPlan(
@@ -135,14 +137,58 @@ Future<void> logSets(
   }
 }
 
+void useScreen(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 Finder field(String label) => find.byKey(ValueKey(label));
+
+Finder savedSets() => find.descendant(
+  of: find.byType(SavedSetsRow),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is WorkoutAction && widget.label.startsWith('Set '),
+  ),
+);
+
+Finder savedSet(int number) => find.byWidgetPredicate(
+  (widget) =>
+      widget is WorkoutAction && widget.label.startsWith('Set $number, '),
+);
+
+double drawnCheck(WidgetTester tester, int number) => tester
+    .widget<ClipRect>(
+      find.descendant(of: savedSet(number), matching: find.byType(ClipRect)),
+    )
+    .clipper!
+    .getClip(const Size.square(14))
+    .width;
+
+double settleOffset(WidgetTester tester, int number) => tester
+    .widget<Transform>(
+      find
+          .descendant(
+            of: find.ancestor(
+              of: savedSet(number),
+              matching: find.byType(SGCueMotion),
+            ),
+            matching: find.byType(Transform),
+          )
+          .first,
+    )
+    .transform
+    .getTranslation()
+    .y;
 
 String value(WidgetTester tester, String label) =>
     tester.widget<TextField>(field(label)).controller!.text;
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
-  await tester.pumpAndSettle();
+  if (finder.hitTestable().evaluate().isEmpty) {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+  }
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -153,11 +199,16 @@ Future<void> disposeLogger(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(() async {
+    final manrope = FontLoader('Manrope')
+      ..addFont(rootBundle.load('assets/fonts/Manrope.ttf'));
+    await manrope.load();
+  });
+
   testWidgets('dismissing guidance and logging leave the week target alone', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -197,12 +248,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap('TARGET');
     await tap('Dismiss');
     expect(dismissed.single, startsWith('${day.mesoId}:1:0:'));
     expect(await targets(), planned);
     await tap('DB row');
     await tap('DB press');
+    await tap('TARGET');
     expect(find.text('Show suggestion'), findsOneWidget);
+    Navigator.pop(tester.element(find.text('Show suggestion')));
+    await tester.pumpAndSettle();
     await tap('Log set 1');
     expect(await targets(), planned);
     await tap('Skip');
@@ -213,8 +268,7 @@ void main() {
   testWidgets('the first set of a workout keeps the workout on screen', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -227,7 +281,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       loadingFrames += find.byType(LoadingMark).evaluate().length;
     }
-    final savedRows = find.byType(SetRowDone).evaluate().length;
+    final savedRows = savedSets().evaluate().length;
     await disposeLogger(tester);
     expect(savedRows, 1);
     expect(loadingFrames, 0);
@@ -235,8 +289,7 @@ void main() {
 
   testWidgets('switching exercises restores the draft and cancelling an edit '
       'preserves the logged set and target', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -253,7 +306,6 @@ void main() {
     expect(value(tester, 'kg per hand'), isEmpty);
     expect(find.text('Draft · 27.5 kg/hand · 9 reps · 1 RIR'), findsOneWidget);
     await tap(find.text('DB press'));
-    expect(find.text('DRAFT RESTORED'), findsOneWidget);
     expect(value(tester, 'kg per hand'), '27.5');
     expect(value(tester, 'Reps'), '9');
     expect(value(tester, 'RIR'), '1');
@@ -261,8 +313,11 @@ void main() {
 
     await tap(find.text('Log set 1'));
     expect(find.text('Skip'), findsOneWidget);
-    final completed = find.byType(SetRowDone);
-    final saved = tester.widget<SetRowDone>(completed).entry;
+    final session = await db.getSessionLog(day.mesoId, day.weekIdx, day.dayIdx);
+    Future<SetEntry> stored() async =>
+        (await db.getSetsForSession(session!.id)).single;
+    final completed = savedSet(1);
+    final saved = await stored();
     expect((saved.weight, saved.reps, saved.rir), (27.5, 9, 1));
     expect(saved.done, isTrue);
     await tap(completed);
@@ -273,23 +328,21 @@ void main() {
     expect(find.text('Unsaved edit · 27.5 kg/hand · 7 reps · 1 RIR'), findsOne);
     await tap(find.text('DB press'));
     expect(find.text('Edit set 1'), findsOneWidget);
-    expect(find.text('DRAFT RESTORED'), findsOneWidget);
     expect(value(tester, 'Reps'), '7');
     expect(find.text('SAVED'), findsOneWidget);
     expect(find.text('27.5 kg per hand × 9 · 1 RIR'), findsOneWidget);
     expect(target, findsOneWidget);
     await tap(find.text('Cancel'));
-    expect(tester.widget<SetRowDone>(completed).entry, saved);
+    expect(find.text('27.5 kg/hand × 9 · 1 RIR'), findsOneWidget);
+    expect(await stored(), saved);
     await tap(find.text('DB row'));
     expect(find.textContaining('Unsaved edit'), findsNothing);
     await tap(find.text('DB press'));
     expect(find.text('Log set 2'), findsOneWidget);
     await tap(completed);
-    expect(find.text('DRAFT RESTORED'), findsNothing);
     expect(value(tester, 'Reps'), '9');
     await tap(find.text('Cancel'));
-    final session = await db.getSessionLog(day.mesoId, day.weekIdx, day.dayIdx);
-    expect(await db.getSetsForSession(session!.id), [saved]);
+    expect(await stored(), saved);
     await tap(find.text('Skip'));
     expect(find.text('Skip'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -299,8 +352,7 @@ void main() {
   testWidgets('saving or deleting a set discards its unfinished edit', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -310,15 +362,17 @@ void main() {
     await tester.enterText(field('kg per hand'), '30');
     await tester.pumpAndSettle();
     await tap(find.text('Log set 1'));
-    await tap(find.byType(SetRowDone));
+    await tap(savedSet(1));
     await tester.enterText(field('Reps'), '7');
     await tester.pumpAndSettle();
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 450)),
     );
-    await tap(find.text('Save changes'));
-    await tap(find.byType(SetRowDone));
-    expect(find.text('DRAFT RESTORED'), findsNothing);
+    await tap(find.text('Save set 1'));
+    await tap(find.text('DB row'));
+    expect(find.textContaining('Unsaved edit'), findsNothing);
+    await tap(find.text('DB press'));
+    await tap(savedSet(1));
     expect(value(tester, 'Reps'), '7');
 
     await tester.enterText(field('Reps'), '5');
@@ -326,7 +380,7 @@ void main() {
     await tap(find.text('DB row'));
     await tap(find.text('DB press'));
     await tap(find.text('Cancel'));
-    await tap(find.byType(SetRowDone));
+    await tap(savedSet(1));
     await tester.enterText(field('Reps'), '4');
     await tester.pumpAndSettle();
     await tap(find.text('DB row'));
@@ -339,8 +393,7 @@ void main() {
   });
 
   testWidgets('deleting an edited set discards its draft', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -354,30 +407,32 @@ void main() {
     await tester.enterText(field('kg per hand'), '30');
     await tester.pumpAndSettle();
     await tap(find.text('Log set 1'));
-    await tap(find.byType(SetRowDone));
+    await tap(savedSet(1));
     await tester.enterText(field('Reps'), '7');
     await tester.pumpAndSettle();
     await openSet(1);
-    await tap(find.byTooltip('Delete saved set 1'));
+    await tap(savedSet(1));
+    expect(value(tester, 'Reps'), '7');
+    await tap(find.text('Delete'));
     await tap(find.text('Delete set'));
+    expect(value(tester, 'Reps'), '11');
+    await openSet(1);
     await openSet(0);
     expect(value(tester, 'Reps'), '11');
-    expect(find.text('DRAFT RESTORED'), findsNothing);
     await disposeLogger(tester);
   });
 
   testWidgets('deload weeks are named in the header and week picker', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 852));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
     await db.toggleDeloadWeek(day.mesoId, day.weekIdx);
     await pumpLogger(tester, db, day);
 
-    final header = find.text('WEEK 2 · Monday · Deload');
+    final header = find.text('Mon · Week 2 · Deload');
     expect(header, findsOneWidget);
     await tapVisible(tester, header);
     expect(find.text('WEEK 2 D'), findsOneWidget);
@@ -389,14 +444,13 @@ void main() {
   testWidgets('day chips are at least 44 px at a 320 px viewport', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 568));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(320, 568));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
     final route = await pumpLogger(tester, db, day);
 
-    await tapVisible(tester, find.textContaining('WEEK 2 · Monday'));
+    await tapVisible(tester, find.text('Mon · Week 2'));
     for (final name in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
       final size = tester.getSize(find.bySemanticsLabel(RegExp('^$name, ')));
       expect(size.width, greaterThanOrEqualTo(44), reason: name);
@@ -415,9 +469,9 @@ void main() {
   testWidgets('stacked set fields do not paint over their borders', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(320, 700);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useScreen(tester, const Size(320, 700));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -436,8 +490,7 @@ void main() {
     testWidgets('the workout screen has no theme toggle at $size', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(size);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      useScreen(tester, size);
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final day = await seedWorkout(db);
@@ -454,8 +507,7 @@ void main() {
     testWidgets('the next set logs while the last one settles ($reduced)', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(393, 1100));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      useScreen(tester, const Size(393, 1100));
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           FakeAccessibilityFeatures(disableAnimations: reduced);
       addTearDown(
@@ -469,26 +521,12 @@ void main() {
           .where((set) => set.done && set.sessionId.isNotEmpty)
           .length;
       final before = await saved();
-      final settling = find.ancestor(
-        of: find.byType(SetRowDone),
-        matching: find.byType(SGCueMotion),
-      );
-      double offset() => tester
-          .widget<Transform>(
-            find
-                .descendant(of: settling, matching: find.byType(Transform))
-                .first,
-          )
-          .transform
-          .getTranslation()
-          .y;
-
       await tester.tap(find.bySemanticsLabel('Log set 1'));
-      for (var i = 0; i < 20 && settling.evaluate().isEmpty; i++) {
+      for (var i = 0; i < 20 && savedSet(1).evaluate().isEmpty; i++) {
         await tester.pump();
       }
       await tester.pump();
-      expect(offset(), reduced ? 0 : lessThan(0));
+      expect(settleOffset(tester, 1), reduced ? 0 : lessThan(0));
 
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 420)),
@@ -509,52 +547,33 @@ void main() {
   }
 
   testWidgets('saving a set draws the check on that row only', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
     await pumpLogger(tester, db, day);
-    double drawn(int set) {
-      final row = find.byWidgetPredicate(
-        (widget) => widget is SetRowDone && widget.setIndex == set - 1,
-      );
-      return tester
-          .widget<ClipRect>(
-            find.descendant(of: row, matching: find.byType(ClipRect)),
-          )
-          .clipper!
-          .getClip(const Size.square(14))
-          .width;
-    }
-
     Future<void> logAndCatchDrawing(int set) async {
       await tester.tap(find.bySemanticsLabel('Log set $set'));
-      for (
-        var i = 0;
-        i < 20 && find.byType(SetRowDone).evaluate().length < set;
-        i++
-      ) {
+      for (var i = 0; i < 20 && savedSets().evaluate().length < set; i++) {
         await tester.pump();
       }
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
-    await tapVisible(tester, find.text('Add set'));
+    await tapVisible(tester, find.bySemanticsLabel('Add set'));
     await logAndCatchDrawing(1);
-    expect(drawn(1), inExclusiveRange(0, 14));
+    expect(drawnCheck(tester, 1), inExclusiveRange(0, 14));
     await tester.pumpAndSettle();
-    expect(drawn(1), 14);
+    expect(drawnCheck(tester, 1), 14);
 
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 420)),
     );
     await logAndCatchDrawing(2);
-    expect(drawn(2), inExclusiveRange(0, 14));
-    expect(drawn(1), 14);
+    expect(drawnCheck(tester, 2), inExclusiveRange(0, 14));
+    expect(drawnCheck(tester, 1), 14);
     await tester.pumpAndSettle();
-    expect(drawn(2), 14);
+    expect(drawnCheck(tester, 2), 14);
     expect(tester.binding.hasScheduledFrame, isFalse);
     await disposeLogger(tester);
   });
@@ -586,11 +605,7 @@ void main() {
     testWidgets('saving the last set marks the workout once at $size', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(size);
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      useScreen(tester, size);
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final day = await seedWorkout(db);
@@ -622,57 +637,36 @@ void main() {
   testWidgets('the set that finishes a workout in view draws its check once', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
     await logSets(db, day, 3, fromLast: true);
     await pumpLogger(tester, db, day);
-    final row = find.byWidgetPredicate(
-      (widget) => widget is SetRowDone && widget.setIndex == 0,
-    );
-    double drawn() => tester
-        .widget<ClipRect>(
-          find.descendant(of: row, matching: find.byType(ClipRect)),
-        )
-        .clipper!
-        .getClip(const Size.square(14))
-        .width;
-
     await tester.enterText(field('kg per hand'), '30');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.bySemanticsLabel('Log set 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Log set 1'));
-    for (var i = 0; i < 20 && row.evaluate().isEmpty; i++) {
+    for (var i = 0; i < 20 && savedSet(1).evaluate().isEmpty; i++) {
       await tester.pump();
     }
     await tester.pump(const Duration(milliseconds: 100));
-    expect(drawn(), inExclusiveRange(0, 14));
+    expect(drawnCheck(tester, 1), inExclusiveRange(0, 14));
     await tester.pumpAndSettle();
     expect(find.text('Workout complete'), findsOneWidget);
-    expect(drawn(), 14);
+    expect(drawnCheck(tester, 1), 14);
     expect(tester.binding.hasScheduledFrame, isFalse);
     await disposeLogger(tester);
   });
 
   Future<void> expectRowAtRest(WidgetTester tester, int setIndex) async {
-    final row = find.byWidgetPredicate(
-      (widget) => widget is SetRowDone && widget.setIndex == setIndex,
-    );
-    for (var i = 0; i < 40 && row.evaluate().isEmpty; i++) {
+    final number = setIndex + 1;
+    for (var i = 0; i < 40 && savedSet(number).evaluate().isEmpty; i++) {
       await tester.pump();
     }
-    final check = tester.widget<ClipRect>(
-      find.descendant(of: row, matching: find.byType(ClipRect)),
-    );
-    expect(check.clipper!.getClip(const Size.square(14)).width, 14);
-    final settled = find.ancestor(of: row, matching: find.byType(SGCueMotion));
-    final drop = tester.widget<Transform>(
-      find.descendant(of: settled, matching: find.byType(Transform)).first,
-    );
-    expect(drop.transform.getTranslation().y, 0);
+    expect(drawnCheck(tester, number), 14);
+    expect(settleOffset(tester, number), 0);
     await tester.pump();
     await tester.pump(SGMotion.highlightHold);
     await tester.pump();
@@ -683,8 +677,7 @@ void main() {
     WidgetTester tester,
     int logged,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -748,7 +741,7 @@ void main() {
       final view = await pumpSwitchable(tester, db, WorkoutRoute.session(day));
       await tester.tap(find.bySemanticsLabel('Log set 2'));
       await tester.pumpAndSettle();
-      expect(find.byType(SetRowDone), findsNothing);
+      expect(savedSets(), findsNothing);
       await tapVisible(tester, find.text('Skip'));
       if (detour) {
         for (final other in [DayKey(day.mesoId, 1, 1), day]) {
@@ -779,7 +772,7 @@ void main() {
     delivered = Completer<void>();
     await tester.tap(find.bySemanticsLabel('Log set 1'));
     await tester.pumpAndSettle();
-    expect(find.byType(SetRowDone), findsNothing);
+    expect(savedSets(), findsNothing);
     view.value = (
       uri: WorkoutRoute.session(DayKey(day.mesoId, 1, 1)),
       visible: true,
@@ -804,7 +797,7 @@ void main() {
       db,
       WorkoutRoute.session(day, slot: press, set: 0),
       onSaved: (view) {
-        expect(find.byType(SetRowDone), findsNothing);
+        expect(savedSets(), findsNothing);
         view.value = (uri: view.value.uri, visible: false);
       },
     );
@@ -816,8 +809,7 @@ void main() {
   });
 
   testWidgets('opening a completed workout plays nothing', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(393, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    useScreen(tester, const Size(393, 1100));
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final day = await seedWorkout(db);
@@ -855,11 +847,7 @@ void main() {
       Size size = const Size(393, 1100),
       RestTimerStore? store,
     }) async {
-      await tester.binding.setSurfaceSize(size);
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      useScreen(tester, size);
       view = await pumpSwitchable(
         tester,
         db,
@@ -976,12 +964,12 @@ void main() {
       await openWorkout(tester);
       await logSet(tester, 1);
       final running = '$storedRest';
-      await tapVisible(tester, find.byType(SetRowDone));
+      await tapVisible(tester, savedSet(1));
       await tester.enterText(field('Reps'), '7');
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 420)),
       );
-      await tapVisible(tester, find.text('Save changes'));
+      await tapVisible(tester, find.text('Save set 1'));
       expect('$storedRest', running);
       expect(find.text('Skip'), findsOneWidget);
       await disposeLogger(tester);
@@ -994,7 +982,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Workout complete'), findsOneWidget);
       expect(find.text('Skip'), findsNothing);
-      expect(find.byType(RestRow), findsNothing);
+      expect(find.textContaining('rest after this set'), findsNothing);
       expect(storedRest, isNull);
       await disposeLogger(tester);
     });
@@ -1004,8 +992,7 @@ void main() {
     ) async {
       await logSets(db, day, 3, fromLast: true);
       await openWorkout(tester);
-      await tapVisible(tester, find.byTooltip('Exercise actions for DB press'));
-      await tapVisible(tester, find.text('Add set'));
+      await tapVisible(tester, find.bySemanticsLabel('Add set'));
       await logSet(tester, 1);
       expect(find.text('Skip'), findsOneWidget);
       await disposeLogger(tester);
@@ -1044,7 +1031,7 @@ void main() {
         visible: true,
       );
       await tester.pumpAndSettle();
-      expect(find.text('WEEK 1 · Monday'), findsOneWidget);
+      expect(find.text('Mon · Week 1'), findsOneWidget);
       expect(find.text('Skip'), findsNothing);
       expect(find.text(compoundIdle), findsOneWidget);
       view.value = (uri: WorkoutRoute.session(day), visible: true);
@@ -1109,10 +1096,10 @@ void main() {
         ),
       );
       await logSet(tester, 1);
-      expect(find.byType(SetRowDone), findsOneWidget);
+      expect(savedSets(), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
       await logSet(tester, 2);
-      expect(find.text('DB row'), findsOneWidget);
+      expect(find.bySemanticsLabel('Swap DB row'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await disposeLogger(tester);
     });
@@ -1121,16 +1108,8 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await openWorkout(tester, size: const Size(320, 640));
-      await tester.scrollUntilVisible(
-        find.byType(RestRow),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await tester.ensureVisible(find.byType(RestRow));
+      await tester.pumpAndSettle();
       expect(tester.getSize(find.byType(RestRow)).height, 104);
       await logSet(tester, 1);
       await tester.ensureVisible(find.byType(RestRow));

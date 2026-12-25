@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers.dart';
 import '../services/workout_layout.dart';
 import '../theme/fitted_font_size.dart';
 import '../theme/groups.dart';
@@ -18,6 +19,25 @@ const _caretSpace = 4.0;
 const _widestValue = '0000.0';
 
 typedef SetEntryHeader = Widget Function(SetEntryFormState form);
+
+class SetEntryFormKey extends GlobalKey<SetEntryFormState> {
+  const SetEntryFormKey(this.day, this.slotId, this.setIndex)
+    : super.constructor();
+
+  final DayKey day;
+  final String slotId;
+  final int setIndex;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SetEntryFormKey &&
+      other.day == day &&
+      other.slotId == slotId &&
+      other.setIndex == setIndex;
+
+  @override
+  int get hashCode => Object.hash(day, slotId, setIndex);
+}
 
 class SetEntryForm extends ConsumerStatefulWidget {
   const SetEntryForm({

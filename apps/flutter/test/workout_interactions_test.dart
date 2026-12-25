@@ -9,6 +9,7 @@ import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
+import 'package:strength_guru/widgets/set_target.dart';
 import 'package:strength_guru/widgets/workout_action.dart';
 
 Future<void> showSet(
@@ -30,12 +31,10 @@ Future<void> showSet(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        suggestedSetProvider(
-          const PrevSetKey('dips', 0),
-        ).overrideWith((ref) => Stream.value(previous)),
-        exerciseHistoryProvider(
-          const PrevSetKey('dips', 0),
-        ).overrideWith((ref) => Stream.value(const [])),
+        suggestedSetProvider(const PrevSetKey('dips', 0))
+            .overrideWith((ref) => Stream.value(previous)),
+        exerciseHistoryProvider(const PrevSetKey('dips', 0))
+            .overrideWith((ref) => Stream.value(const [])),
         guidanceDismissalStoreProvider.overrideWithValue(
           store ??
               GuidanceDismissalStore(
@@ -57,18 +56,20 @@ Future<void> showSet(
                 child: SizedBox(
                   width: width,
                   child: SetRowActive(
-                    setIndex: 0,
+                    request: SetTargetRequest(
+                      setIndex: 0,
+                      exerciseId: 'dips',
+                      sessionId: null,
+                      targetReps: targetReps,
+                      targetRir: targetRir,
+                      suggestedWeight: null,
+                      initialEntry: savedEntry,
+                      guidanceKey: guidanceKey,
+                      perHand: perHand,
+                      group: MuscleGroup.chest,
+                    ),
                     setCount: 4,
-                    exerciseId: 'dips',
-                    sessionId: null,
-                    targetReps: targetReps,
-                    targetRir: targetRir,
-                    suggestedWeight: null,
-                    initialEntry: savedEntry,
-                    guidanceKey: guidanceKey,
-                    perHand: perHand,
                     onCancel: cancel,
-                    group: MuscleGroup.chest,
                     onDraft: (_) {},
                     onLogSet: save ?? (_, _, _) async {},
                   ),

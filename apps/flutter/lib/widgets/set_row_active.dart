@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../db/database.dart';
-import '../theme/groups.dart';
 import '../theme/tokens.dart';
 import 'set_entry_form.dart';
 import 'set_target.dart';
@@ -11,45 +9,21 @@ export '../util/set_description.dart' show SetDraft;
 export 'set_target.dart' show SetInput;
 
 class SetRowActive extends ConsumerStatefulWidget {
-  final int setIndex;
+  final GlobalKey<SetEntryFormState>? formKey;
+  final SetTargetRequest request;
   final int setCount;
-  final String exerciseId;
-  final String? sessionId;
-  final int targetReps;
-  final int targetRir;
-  final double? suggestedWeight;
-  final SetEntry? initialEntry;
-  final SetEntry? recentSessionEntry;
   final SetInput? draft;
   final ValueChanged<SetInput> onDraft;
-  final MuscleGroup group;
-  final bool perHand;
-  final bool fullBodyWeight;
-  final bool deload;
-  final bool guidanceEnabled;
-  final String? guidanceKey;
   final VoidCallback? onCancel;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
 
   const SetRowActive({
     super.key,
-    required this.setIndex,
+    this.formKey,
+    required this.request,
     required this.setCount,
-    required this.exerciseId,
-    required this.sessionId,
-    required this.targetReps,
-    required this.targetRir,
-    required this.suggestedWeight,
-    this.initialEntry,
-    this.recentSessionEntry,
     this.draft,
     required this.onDraft,
-    required this.group,
-    this.perHand = false,
-    this.fullBodyWeight = false,
-    this.deload = false,
-    this.guidanceEnabled = true,
-    this.guidanceKey,
     this.onCancel,
     required this.onLogSet,
   });
@@ -59,29 +33,14 @@ class SetRowActive extends ConsumerStatefulWidget {
 }
 
 class _SetRowActiveState extends ConsumerState<SetRowActive> {
-  final _form = GlobalKey<SetEntryFormState>();
+  final _ownForm = GlobalKey<SetEntryFormState>();
   bool _showReason = false;
 
-  SetTargetRequest get _request => SetTargetRequest(
-    setIndex: widget.setIndex,
-    exerciseId: widget.exerciseId,
-    sessionId: widget.sessionId,
-    targetReps: widget.targetReps,
-    targetRir: widget.targetRir,
-    suggestedWeight: widget.suggestedWeight,
-    initialEntry: widget.initialEntry,
-    recentSessionEntry: widget.recentSessionEntry,
-    group: widget.group,
-    perHand: widget.perHand,
-    fullBodyWeight: widget.fullBodyWeight,
-    deload: widget.deload,
-    guidanceEnabled: widget.guidanceEnabled,
-    guidanceKey: widget.guidanceKey,
-  );
+  GlobalKey<SetEntryFormState> get _form => widget.formKey ?? _ownForm;
 
   @override
   Widget build(BuildContext context) {
-    final request = _request;
+    final request = widget.request;
     final target = watchSetTarget(ref, request);
     return Column(
       mainAxisSize: MainAxisSize.min,
