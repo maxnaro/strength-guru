@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/workout_layout.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_motion.dart';
@@ -9,6 +10,8 @@ import '../util/set_description.dart';
 import 'set_target.dart';
 import 'system_text_field.dart';
 import 'workout_action.dart';
+
+typedef SetEntryHeader = Widget Function(SetEntryFormState form);
 
 class SetEntryForm extends ConsumerStatefulWidget {
   const SetEntryForm({
@@ -19,6 +22,8 @@ class SetEntryForm extends ConsumerStatefulWidget {
     required this.onDraft,
     this.onCancel,
     required this.onLogSet,
+    this.header,
+    this.fixedHeight = false,
   });
 
   final SetTargetRequest request;
@@ -27,6 +32,8 @@ class SetEntryForm extends ConsumerStatefulWidget {
   final ValueChanged<SetInput> onDraft;
   final VoidCallback? onCancel;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
+  final SetEntryHeader? header;
+  final bool fixedHeight;
 
   @override
   ConsumerState<SetEntryForm> createState() => SetEntryFormState();
@@ -38,11 +45,28 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
   final _weight = TextEditingController();
   final _reps = TextEditingController();
   final _rir = TextEditingController();
+  final _weightInput = GlobalKey();
+  final _repsInput = GlobalKey();
+  final _rirInput = GlobalKey();
   SetInput? _displayed;
   bool _logging = false;
   String? _error;
 
   SetTargetRequest get _request => widget.request;
+
+  bool get saving => _logging;
+
+  String? get error => _error;
+
+  String get heading => _request.editingSaved
+      ? 'Edit set ${_request.setIndex + 1}'
+      : 'Set ${_request.setIndex + 1} of ${widget.setCount}';
+
+  String get _saveLabel => !_request.editingSaved
+      ? 'Log set ${_request.setIndex + 1}'
+      : widget.header == null
+      ? 'Save changes'
+      : 'Save set ${_request.setIndex + 1}';
 
   @override
   void initState() {
@@ -82,6 +106,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
     final p = pal(context);
     _display(_draft ?? watchSetTarget(ref, _request).prefill);
     final save = _logging ? null : _handleLogSet;
+    if (widget.header case final header?) return _sections(header(this), save);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -98,9 +123,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
               children: [
                 Expanded(
                   child: Text(
-                    _request.editingSaved
-                        ? 'Edit set ${_request.setIndex + 1}'
-                        : 'Set ${_request.setIndex + 1} of ${widget.setCount}',
+                    heading,
                     style: SGText.display(17, ls: -.51, color: p.text),
                   ),
                 ),
@@ -120,29 +143,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
               ],
             ),
             const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, bounds) {
-                final stacked = _stackControls(context, bounds);
-                final fields = [
-                  _field(
-                    label: _request.perHand ? 'kg per hand' : 'Weight (kg)',
-                    controller: _weight,
-                    decimal: true,
-                    stacked: stacked,
-                  ),
-                  _field(label: 'Reps', controller: _reps, stacked: stacked),
-                  _field(label: 'RIR', controller: _rir, stacked: stacked),
-                ];
-                if (stacked) return Column(spacing: 10, children: fields);
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  spacing: 7,
-                  children: [
-                    for (final field in fields) Expanded(child: field),
-                  ],
-                );
-              },
-            ),
+            _fields(),
             const SizedBox(height: 8),
             _saveActions(save),
             if (_error case final error?)
@@ -156,6 +157,71 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
     );
   }
 
+  Widget _sections(Widget header, VoidCallback? save) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      header,
+      _section(
+        setFieldsExtent,
+        gaps: EdgeInsets.only(bottom: widget.fixedHeight ? 0 : 5),
+        child: _fields(),
+      ),
+      _section(
+        logButtonExtent,
+        gaps: const EdgeInsets.only(top: 3, bottom: 8),
+        child: _saveActions(save),
+      ),
+    ],
+  );
+
+  Widget _section(
+    double extent, {
+    required EdgeInsets gaps,
+    required Widget child,
+  }) {
+    final scale = workoutLayoutScale(MediaQuery.textScalerOf(context));
+    return SizedBox(
+      height: widget.fixedHeight ? extent * scale : null,
+      child: Padding(padding: gaps * scale, child: child),
+    );
+  }
+
+  Widget _fields() => LayoutBuilder(
+    builder: (context, bounds) {
+      final stacked = !widget.fixedHeight && _stackControls(context, bounds);
+      final fields = [
+        _field(
+          label: _request.perHand ? 'kg per hand' : 'Weight (kg)',
+          controller: _weight,
+          inputKey: _weightInput,
+          decimal: true,
+          stacked: stacked,
+        ),
+        _field(
+          label: 'Reps',
+          controller: _reps,
+          inputKey: _repsInput,
+          stacked: stacked,
+        ),
+        _field(
+          label: 'RIR',
+          controller: _rir,
+          inputKey: _rirInput,
+          stacked: stacked,
+        ),
+      ];
+      if (stacked) return Column(spacing: 10, children: fields);
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 7,
+        children: [for (final field in fields) Expanded(child: field)],
+      );
+      if (!widget.fixedHeight) return row;
+      return Align(alignment: Alignment.topCenter, child: row);
+    },
+  );
+
   bool _stackControls(BuildContext context, BoxConstraints bounds) =>
       bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(16) >= 20;
 
@@ -165,21 +231,13 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
       constraints: const BoxConstraints(minHeight: 49),
       child: _setTextEntry(
         WorkoutAction(
-          label: _logging
-              ? 'Saving set ${_request.setIndex + 1}'
-              : _request.editingSaved
-              ? 'Save changes'
-              : 'Log set ${_request.setIndex + 1}',
+          label: _logging ? 'Saving set ${_request.setIndex + 1}' : _saveLabel,
           color: p.accent,
           onTap: save,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Text(
-              _logging
-                  ? 'Saving…'
-                  : _request.editingSaved
-                  ? 'Save changes'
-                  : 'Log set ${_request.setIndex + 1}',
+              _logging ? 'Saving…' : _saveLabel,
               textAlign: TextAlign.center,
               style: SGText.body(
                 16,
@@ -229,6 +287,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
   Widget _field({
     required String label,
     required TextEditingController controller,
+    required GlobalKey inputKey,
     required bool stacked,
     bool decimal = false,
   }) {
@@ -248,6 +307,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
       ),
     );
     final input = Semantics(
+      key: inputKey,
       label: label,
       child: TextField(
         key: ValueKey(label),
@@ -300,8 +360,16 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
       );
     }
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [caption, const SizedBox(height: 3), input],
+      children: [
+        if (widget.fixedHeight)
+          FittedBox(fit: BoxFit.scaleDown, child: caption)
+        else
+          caption,
+        const SizedBox(height: 3),
+        input,
+      ],
     );
   }
 
@@ -319,7 +387,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
   }
 
   Future<void> describeSet() async {
-    if (_logging) return;
+    if (_logging || !mounted) return;
     final formKey = GlobalKey<FormState>();
     final description = TextEditingController();
     SetDraft? preview;
@@ -384,6 +452,11 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
       _change();
     }
   }
+
+  void discardDraft() => setState(() {
+    _draft = null;
+    _error = null;
+  });
 
   void showError(String message) => setState(() => _error = message);
 
