@@ -415,6 +415,8 @@ class SGStepper extends StatefulWidget {
   final String? label;
   final Color? accentColor;
   final ValueChanged<num> onChanged;
+  final String Function(num)? format;
+  final bool directInput;
 
   const SGStepper({
     super.key,
@@ -428,6 +430,8 @@ class SGStepper extends StatefulWidget {
     this.validateInput,
     this.onClear,
     this.accentColor,
+    this.format,
+    this.directInput = true,
   });
 
   @override
@@ -550,6 +554,30 @@ class _SGStepperState extends State<SGStepper> {
     }
   }
 
+  Widget _editableValue(BuildContext context, Widget child) => Semantics(
+    button: true,
+    label: 'Edit ${widget.label ?? "value"}',
+    child: GestureDetector(
+      onTap: widget.enabled ? () => _showDirectInput(context) : null,
+      behavior: HitTestBehavior.opaque,
+      child: child,
+    ),
+  );
+
+  Widget _value(SGPalette p, num value) => SizedBox(
+    height: 44,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.center,
+      child: SGRollingNumber(
+        value: widget.value,
+        text: widget.value == null ? '—' : (widget.format ?? _format)(value),
+        style: SGText.display(22, color: p.text, ls: -0.2),
+        rolls: _rolls,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
@@ -582,29 +610,9 @@ class _SGStepperState extends State<SGStepper> {
                 palette: p,
               ),
               Expanded(
-                child: Semantics(
-                  button: true,
-                  label: 'Edit ${widget.label ?? "value"}',
-                  child: GestureDetector(
-                    onTap: widget.enabled
-                        ? () => _showDirectInput(context)
-                        : null,
-                    behavior: HitTestBehavior.opaque,
-                    child: SizedBox(
-                      height: 44,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.center,
-                        child: SGRollingNumber(
-                          value: widget.value,
-                          text: widget.value == null ? '—' : _format(value),
-                          style: SGText.display(22, color: p.text, ls: -0.2),
-                          rolls: _rolls,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                child: widget.directInput
+                    ? _editableValue(context, _value(p, value))
+                    : _value(p, value),
               ),
               _StepBtn(
                 icon: Icons.add,
