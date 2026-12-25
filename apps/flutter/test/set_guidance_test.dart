@@ -191,6 +191,23 @@ void main() {
       expect(SetEvidence.from(history, setIndex: 0).plateau, isTrue);
     });
 
+    test('falling RIR at the same load is not a plateau', () {
+      final history = [
+        for (final (rir, session) in ['c', 'b', 'a'].indexed)
+          regular(logged(session, rir: rir)),
+      ];
+      expect(SetEvidence.from(history, setIndex: 0).plateau, isFalse);
+    });
+
+    test('one session without RIR compares reps alone', () {
+      final history = [
+        regular(logged('c', rir: null)),
+        regular(logged('b', rir: 3)),
+        regular(logged('a', rir: 3)),
+      ];
+      expect(SetEvidence.from(history, setIndex: 0).plateau, isTrue);
+    });
+
     test('missing RIR still allows the estimate', () {
       final history = [
         for (final session in ['c', 'b', 'a'])

@@ -196,11 +196,11 @@ void main() {
           null => null,
         },
     ];
-    expect(best(TrendMetric.estimate, 'bench'), ['126.7', '129.8', '101.3']);
+    expect(best(TrendMetric.estimate, 'bench'), ['133.3', '136.7', '112.0']);
     expect(best(TrendMetric.load, 'bench'), ['100.0', '102.5', '80.0']);
     expect(best(TrendMetric.reps, 'bench'), ['8.0', '12.0', '8.0']);
-    expect(best(TrendMetric.estimate, 'row'), ['80.0', '86.7', '66.7']);
-    expect(best(TrendMetric.estimate, 'neck'), ['15.0', null, '14.0']);
+    expect(best(TrendMetric.estimate, 'row'), ['84.0', '91.0', '73.3']);
+    expect(best(TrendMetric.estimate, 'neck'), ['16.0', null, '14.0']);
     expect(best(TrendMetric.estimate, 'push'), [null, null, null]);
     expect(best(TrendMetric.reps, 'push'), ['12.0', null, '8.0']);
 
@@ -208,13 +208,13 @@ void main() {
     await log(0, 0, 'bench', 0, 97.5, 10, 0, block: 'Older');
     final records = await blockRecords(db, 'bench', TrendMetric.estimate);
     expect(records.map((r) => r.block.id), ['Block', 'Older']);
-    expect(records.map((r) => r.score.toStringAsFixed(1)), ['129.8', '130.0']);
+    expect(records.map((r) => r.score.toStringAsFixed(1)), ['136.7', '130.0']);
   });
 
   test('mathematically equal estimates share the record', () async {
     await addExercise('press', 'Press', 'shoulders');
     await addBlock('Older', DateTime(2024));
-    await log(0, 0, 'press', 0, 100, 3, 0);
+    await log(0, 0, 'press', 0, 100, 1, 2);
     await log(0, 0, 'press', 0, 82.5, 10, 0, block: 'Older');
     final records = await blockRecords(db, 'press', TrendMetric.estimate);
     expect(records.map((r) => r.score), [110, 110]);
@@ -301,9 +301,9 @@ void main() {
     );
     await tester.tap(find.text('Bench press'));
     await tester.pumpAndSettle();
-    expect(find.text('126.7 kg'), findsOneWidget);
-    expect(find.text('129.8 kg'), findsOneWidget);
-    expect(find.text('101.3 kg'), findsOneWidget);
+    expect(find.text('133.3 kg'), findsOneWidget);
+    expect(find.text('136.7 kg'), findsOneWidget);
+    expect(find.text('112 kg'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Counting rules'));

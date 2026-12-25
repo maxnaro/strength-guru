@@ -4,7 +4,7 @@ double estimate1Rm(double weight, int reps, int rir, RepFormula f) {
   final r = reps + rir;
   if (r <= 0) return weight;
   return switch (f) {
-    RepFormula.epley => weight * (1 + r / 30.0),
+    RepFormula.epley => weight * (30 + r) / 30,
     RepFormula.brzycki => r >= 37 ? weight : weight * 36.0 / (37.0 - r),
   };
 }
