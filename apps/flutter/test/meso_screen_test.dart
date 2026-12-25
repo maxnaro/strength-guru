@@ -48,8 +48,10 @@ void main() {
         overrides: [
           dbProvider.overrideWithValue(db),
           activeMesoProvider.overrideWith((ref) => Stream.value(meso)),
-          calendarDayGroupsProvider(('test', 6))
-              .overrideWith((ref) => Stream.value({(1, 2): MuscleGroup.quads})),
+          calendarDayGroupsProvider((
+            'test',
+            6,
+          )).overrideWith((ref) => Stream.value({(1, 2): MuscleGroup.quads})),
         ],
         child: MaterialApp(home: MesoScreen(onOpenLog: openedLogs.add)),
       ),
@@ -98,7 +100,11 @@ void main() {
     await db.close();
   });
 
-  Future<AppDatabase> showSeededPlan(WidgetTester tester, Size size) async {
+  Future<AppDatabase> showSeededPlan(
+    WidgetTester tester,
+    Size size, {
+    bool tabBar = false,
+  }) async {
     sizeScreen(tester, size);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
@@ -106,7 +112,14 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dbProvider.overrideWithValue(db)],
-        child: MaterialApp(home: MesoScreen(onOpenLog: (_) {})),
+        child: MaterialApp(
+          home: Scaffold(
+            body: MesoScreen(onOpenLog: (_) {}),
+            bottomNavigationBar: tabBar
+                ? SGTabBar(currentIndex: 1, onTabChanged: (_) {})
+                : null,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -525,6 +538,91 @@ void main() {
         await disposePlan(tester);
       });
     }
+
+    Finder planScroll() => find.byType(SingleChildScrollView).first;
+
+    Finder inPlanScroll(Finder finder) =>
+        find.descendant(of: planScroll(), matching: finder);
+
+    Future<void> showPlanAboveTabs(
+      WidgetTester tester,
+      Size size,
+      double scale,
+      String view,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await showSeededPlan(tester, size, tabBar: true);
+      await tester.ensureVisible(find.text(view));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(view));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> expectReachable(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      expect(finder.hitTestable(), findsOneWidget);
+    }
+
+    for (final view in ['Calendar', 'Timeline']) {
+      for (final (size, scale) in [
+        (const Size(393, 852), 1.0),
+        (const Size(393, 852), 2.0),
+        (const Size(320, 568), 1.0),
+        (const Size(320, 568), 1.3),
+      ]) {
+        testWidgets('stay fixed at $size with $scale text in $view', (
+          tester,
+        ) async {
+          await showPlanAboveTabs(tester, size, scale, view);
+          for (final label in labels) {
+            expect(inPlanScroll(action(label)), findsNothing);
+            expect(action(label).hitTestable(), findsOneWidget);
+          }
+          expectReadableTargets(tester, size.width);
+          await disposePlan(tester);
+        });
+      }
+
+      for (final (size, scale) in [
+        (const Size(568, 320), 1.0),
+        (const Size(568, 320), 2.0),
+        (const Size(320, 568), 2.0),
+        (const Size(320, 568), 3.1),
+      ]) {
+        testWidgets('follow the plan at $size with $scale text in $view', (
+          tester,
+        ) async {
+          await showPlanAboveTabs(tester, size, scale, view);
+          expect(
+            tester.getSize(planScroll()).height,
+            greaterThanOrEqualTo(200),
+          );
+          await expectReachable(
+            tester,
+            find.bySemanticsLabel('Week 1 options'),
+          );
+          for (final label in labels) {
+            expect(inPlanScroll(action(label)), findsOneWidget);
+            await expectReachable(tester, action(label));
+          }
+          expectReadableTargets(tester, size.width);
+          await disposePlan(tester);
+        });
+      }
+    }
+
+    testWidgets('take a line each rather than breaking a word', (tester) async {
+      await showPlanAboveTabs(tester, const Size(320, 568), 3.1, 'Calendar');
+      final [plans, volume, today] = actionRects(tester);
+      expect(volume.top, greaterThan(plans.bottom));
+      expect(today.top, greaterThan(volume.bottom));
+      for (final rect in [plans, volume, today]) {
+        expect(rect.width, 280);
+      }
+      await disposePlan(tester);
+    });
 
     for (final width in [900.0, 1100.0]) {
       testWidgets('stay in the header on a $width px screen', (tester) async {

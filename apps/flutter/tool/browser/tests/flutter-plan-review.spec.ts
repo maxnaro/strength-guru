@@ -146,6 +146,7 @@ test('a plan left generating announces itself here and after a reload', async ({
     await expect.poll(snapshot).toContain("You can leave. We'll tell you when it's ready.");
     await page.getByRole('button', { name: 'Continue in background', exact: true }).click();
     await expect(page.getByRole('button', { name: planSwitcher }).first()).toBeVisible();
+    await expect.poll(snapshot).toContain('Zercher Focus');
   };
 
   await reseed(request, baseURL!);

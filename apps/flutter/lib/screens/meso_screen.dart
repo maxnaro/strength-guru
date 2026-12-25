@@ -8,6 +8,7 @@ import '../db/database.dart';
 import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../providers.dart';
+import '../services/workout_layout.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_motion.dart';
@@ -38,6 +39,8 @@ class MesoScreen extends ConsumerStatefulWidget {
 
 class _MesoScreenState extends ConsumerState<MesoScreen> {
   static const _screenInsets = EdgeInsets.symmetric(horizontal: 20);
+  static const _minPlanHeight = 200.0;
+  static const _actionsGapAbove = 8.0;
 
   _MesoViz _viz = _MesoViz.calendar;
 
@@ -92,7 +95,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     final weekLabel = currentWeek == null
         ? '${meso.numWeeks} WEEKS'
         : 'WEEK ${currentWeek + 1} OF ${meso.numWeeks}';
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = !isPhoneLayout(context);
     Widget pane([_MesoViz? fixedView]) =>
         _planPane(p, meso, topPad, bottomPad, weekLabel, fixedView, wide);
     return LayoutBuilder(
@@ -196,7 +199,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     bool wide,
   ) {
     final view = fixedView ?? _viz;
-    final scrollView = SingleChildScrollView(
+    Widget scrollView([Widget? trailing]) => SingleChildScrollView(
       primary: fixedView == null ? null : false,
       padding: EdgeInsets.only(bottom: bottomPad),
       child: Column(
@@ -226,30 +229,59 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
             _CalendarView(meso: meso, onOpenLog: widget.onOpenLog)
           else
             _TimelineView(meso: meso),
+          ?trailing,
         ],
       ),
     );
-    if (fixedView == _MesoViz.timeline) return scrollView;
-    return Column(
-      children: [
-        Expanded(child: scrollView),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad),
-          child: wide
-              ? SGButton.solid(
-                  label: "Today's session",
-                  fullWidth: true,
-                  onTap: () => widget.onOpenLog(null),
-                )
-              : _PlanActions(
-                  onPlans: () => _showSwitcher(context),
-                  onCheckVolume: () => _showVolumeCheck(context, meso),
-                  onToday: () => widget.onOpenLog(null),
-                ),
-        ),
-      ],
+    if (fixedView == _MesoViz.timeline) return scrollView();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pinned =
+            wide || _leavesRoomForPlan(context, constraints, bottomPad);
+        final actions = Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            _actionsGapAbove,
+            20,
+            pinned ? bottomPad : 0,
+          ),
+          child: wide ? _todayButton() : _planActions(meso),
+        );
+        return Column(
+          children: [
+            Expanded(child: scrollView(pinned ? null : actions)),
+            if (pinned) actions,
+          ],
+        );
+      },
     );
   }
+
+  bool _leavesRoomForPlan(
+    BuildContext context,
+    BoxConstraints pane,
+    double bottomPad,
+  ) {
+    final actionsHeight = _PlanActions.heightFor(
+      context,
+      pane.maxWidth - _screenInsets.horizontal,
+    );
+    final planHeight =
+        pane.maxHeight - actionsHeight - _actionsGapAbove - bottomPad;
+    return planHeight >= MediaQuery.textScalerOf(context).scale(_minPlanHeight);
+  }
+
+  Widget _todayButton() => SGButton.solid(
+    label: "Today's session",
+    fullWidth: true,
+    onTap: () => widget.onOpenLog(null),
+  );
+
+  Widget _planActions(Mesocycle meso) => _PlanActions(
+    onPlans: () => _showSwitcher(context),
+    onCheckVolume: () => _showVolumeCheck(context, meso),
+    onToday: () => widget.onOpenLog(null),
+  );
 
   void _showVolumeCheck(BuildContext context, Mesocycle meso) {
     showSGSheet(context, child: VolumeValidationSheet(meso: meso));
@@ -264,6 +296,8 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     );
   }
 }
+
+enum _ActionArrangement { oneRow, todayBelow, stacked }
 
 class _PlanActions extends StatelessWidget {
   const _PlanActions({
@@ -286,34 +320,78 @@ class _PlanActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gap = MediaQuery.textScalerOf(context).scale(16) / 2;
+    final gap = _gap(context);
     return LayoutBuilder(
       builder: (context, constraints) =>
-          _oneRowWidth(context, gap) <= constraints.maxWidth
-          ? _oneRow(gap)
-          : _wrapped(gap),
+          switch (_arrangement(context, constraints.maxWidth)) {
+            _ActionArrangement.oneRow => _oneRow(gap),
+            _ActionArrangement.todayBelow => _todayBelow(gap),
+            _ActionArrangement.stacked => _stacked(gap),
+          },
     );
   }
 
-  double _oneRowWidth(BuildContext context, double gap) => [
-    _plansLabel,
-    _volumeLabel,
-    _todayLabel,
-  ].fold(2 * gap, (width, label) => width + _buttonWidth(context, label));
+  static double heightFor(BuildContext context, double width) {
+    final gap = _gap(context);
+    double height(String label, double buttonWidth) =>
+        _buttonSize(context, label, buttonWidth).height;
+    final plansWidth = _buttonSize(context, _plansLabel).width;
+    return switch (_arrangement(context, width)) {
+      _ActionArrangement.oneRow => height(_todayLabel, double.infinity),
+      _ActionArrangement.todayBelow =>
+        max(
+              height(_plansLabel, plansWidth),
+              height(_volumeLabel, width - plansWidth - gap),
+            ) +
+            gap +
+            height(_todayLabel, width),
+      _ActionArrangement.stacked =>
+        height(_plansLabel, width) +
+            height(_volumeLabel, width) +
+            height(_todayLabel, width) +
+            2 * gap,
+    };
+  }
 
-  double _buttonWidth(BuildContext context, String label) {
+  static double _gap(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) / 2;
+
+  static _ActionArrangement _arrangement(BuildContext context, double width) {
+    final gap = _gap(context);
+    double natural(String label) => _buttonSize(context, label).width;
+    final oneRow = [
+      _plansLabel,
+      _volumeLabel,
+      _todayLabel,
+    ].fold(2 * gap, (total, label) => total + natural(label));
+    if (oneRow <= width) return _ActionArrangement.oneRow;
+    final longestVolumeWord = _volumeLabel.split(' ').map(natural).reduce(max);
+    return natural(_plansLabel) + gap + longestVolumeWord <= width
+        ? _ActionArrangement.todayBelow
+        : _ActionArrangement.stacked;
+  }
+
+  static Size _buttonSize(
+    BuildContext context,
+    String label, [
+    double width = double.infinity,
+  ]) {
     final painter = TextPainter(
       text: TextSpan(
         text: label,
-        style: DefaultTextStyle.of(context).style
-            .merge(SGText.body(15, weight: FontWeight.w700)),
+        style: DefaultTextStyle.of(
+          context,
+        ).style.merge(SGText.body(15, weight: FontWeight.w700)),
       ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width.ceilToDouble() + _buttonPadding.horizontal;
+    )..layout(maxWidth: max(0, width - _buttonPadding.horizontal));
+    final size = Size(
+      painter.width.ceilToDouble() + _buttonPadding.horizontal,
+      painter.height + _buttonPadding.vertical,
+    );
     painter.dispose();
-    return width;
+    return size;
   }
 
   Widget _oneRow(double gap) => Row(
@@ -325,7 +403,7 @@ class _PlanActions extends StatelessWidget {
     ],
   );
 
-  Widget _wrapped(double gap) => Column(
+  Widget _todayBelow(double gap) => Column(
     mainAxisSize: MainAxisSize.min,
     spacing: gap,
     children: [
@@ -343,8 +421,24 @@ class _PlanActions extends StatelessWidget {
     ],
   );
 
-  Widget _soft(String label, VoidCallback onTap) =>
-      SGButton.soft(label: label, onTap: onTap, padding: _buttonPadding);
+  Widget _stacked(double gap) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: gap,
+    children: [
+      _soft(_plansLabel, onPlans, fullWidth: true),
+      _soft(_volumeLabel, onCheckVolume, fullWidth: true),
+      _today(),
+    ],
+  );
+
+  Widget _soft(String label, VoidCallback onTap, {bool fullWidth = false}) =>
+      SGButton.soft(
+        label: label,
+        onTap: onTap,
+        padding: _buttonPadding,
+        fullWidth: fullWidth,
+      );
 
   Widget _today() => SGButton.solid(
     label: _todayLabel,
@@ -749,15 +843,17 @@ Future<bool> _confirmDeleteWeek(BuildContext context, int weekIdx) async {
   final confirmed = await showSGConfirmation(
     context,
     title: 'Delete week ${weekIdx + 1}?',
-    message: 'This removes the week from this plan, including its planned targets and logged session data.',
+    message:
+        'This removes the week from this plan, including its planned targets and logged session data.',
     confirmLabel: 'Delete week',
   );
   return confirmed == true;
 }
 
 void _showDeleteWeekError(BuildContext context, Object error) {
-  ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text('Could not delete week: $error')));
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text('Could not delete week: $error')));
 }
 
 Future<void> _showWeekActions(
@@ -1531,7 +1627,8 @@ class _DayActionMenu extends ConsumerWidget {
       final confirm = await showSGConfirmation(
         context,
         title: 'Clear day?',
-        message: 'Exercises and targets for this day will be removed across all weeks.',
+        message:
+            'Exercises and targets for this day will be removed across all weeks.',
         confirmLabel: 'Clear',
       );
       if (confirm == true) {

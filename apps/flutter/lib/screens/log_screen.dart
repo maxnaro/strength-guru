@@ -504,7 +504,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                 },
               ),
             ),
-            if (isPhoneWorkout(context) && !keyboardOpen)
+            if (isPhoneLayout(context) && !keyboardOpen)
               HeightReservation(
                 provider: dayControlHeightProvider,
                 height:
@@ -654,7 +654,7 @@ class _DayView extends ConsumerWidget {
     }
     final sessionLog = sessionAsync.value;
     final entries = entriesAsync.value ?? const <SetEntry>[];
-    final phone = isPhoneWorkout(context);
+    final phone = isPhoneLayout(context);
     final workout = WorkoutDay(
       items: planAsync.value ?? const [],
       targets: targetsAsync.value ?? const {},
