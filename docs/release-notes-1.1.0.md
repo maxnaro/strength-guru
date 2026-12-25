@@ -26,10 +26,10 @@ Below 900 px wide, the workout screen now puts the controls you use between sets
 - **Swap** and **+ Set** take one tap. Before, both were in the exercise menu.
 - Saved sets are in one row under the exercise list. Tap one to edit it.
 - **Changed:** to delete a saved set, open it and tap **Delete**. It still asks first.
-- After you log a set added to a finished workout, that exercise stays selected.
-- Messages appear above the logging controls, so they do not cover **Log set** or the rest timer.
+- After you log the last open set of a workout, that exercise stays selected, so you can add another set to it.
+- Messages appear above the logging controls. On a very small phone with the keyboard open, they can cover the fields, but not **Log set** or the rest timer.
 
-In landscape or with very large text, the whole workout scrolls instead.
+In landscape or with very large text, the whole workout scrolls instead. Scroll to the end to keep **Log set** and the rest timer clear of messages.
 
 ### Estimated 1RM
 
