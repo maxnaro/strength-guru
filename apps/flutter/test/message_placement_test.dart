@@ -8,14 +8,17 @@ import 'package:strength_guru/widgets/rest_row.dart';
 import 'phone_harness.dart';
 
 const shortMessage = SnackBar(content: Text('Import ready'));
-final alert = SnackBar(
-  content: const Text('CSV import failed'),
+final notice = SnackBar(
+  content: const Text('Plan fixes ready'),
   persist: false,
   showCloseIcon: true,
   action: SnackBarAction(label: 'Review', onPressed: () {}),
 );
+final messages = {'a message': shortMessage, 'an AI notice': notice};
 
 void main() {
+  setUpAll(loadManrope);
+
   Rect message(WidgetTester tester) => tester.getRect(
     find
         .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
@@ -118,46 +121,86 @@ void main() {
     await harness.close();
   });
 
-  for (final (height, bar) in [
-    (keyboard, shortMessage),
-    (keyboard, alert),
-    (320.0, shortMessage),
-    (320.0, alert),
-  ]) {
-    testWidgets('a $height px keyboard on a small phone keeps '
-        '${bar.action == null ? 'a message' : 'an alert'} clear', (
+  void expectLoggingClear(WidgetTester tester) {
+    final shown = message(tester);
+    expect(shown.top, greaterThanOrEqualTo(0));
+    expect(shown.overlaps(tester.getRect(find.byType(RestRow))), isFalse);
+    expect(shown.overlaps(tester.getRect(button('Log set 1'))), isFalse);
+    expect(tester.takeException(), isNull);
+  }
+
+  for (final MapEntry(key: name, value: bar) in messages.entries) {
+    testWidgets('$name fits above the logging area of a small phone', (
       tester,
     ) async {
       final harness = await open(tester, size: smallPhone);
       await tester.showKeyboard(field('Reps'));
-      await harness.setKeyboard(height);
+      await harness.setKeyboard(keyboard);
       await show(harness, bar);
-      final shown = message(tester);
-      expect(shown.top, greaterThanOrEqualTo(0));
-      expect(shown.overlaps(tester.getRect(find.byType(RestRow))), isFalse);
-      expect(shown.overlaps(tester.getRect(button('Log set 1'))), isFalse);
-      expect(tester.takeException(), isNull);
+      expect(message(tester).bottom, topOf(tester, LoggingArea) - 10);
+      expectLoggingClear(tester);
       await harness.close();
     });
+
+    testWidgets('$name covers only the fields when nothing else is free', (
+      tester,
+    ) async {
+      final harness = await open(tester, size: smallPhone);
+      await tester.showKeyboard(field('Reps'));
+      await harness.setKeyboard(340);
+      await show(harness, bar);
+      expect(message(tester).top, greaterThan(topOf(tester, LoggingArea)));
+      expectLoggingClear(tester);
+      await harness.close();
+    });
+
+    for (final (size, textScale) in [
+      (phone.flipped, 1.0),
+      (phone, 1.5),
+      (phone, 2.0),
+      (smallPhone, 1.3),
+    ]) {
+      testWidgets('$name at the end of a scrolling workout leaves set logging '
+          'clear at $size and $textScale', (tester) async {
+        final harness = await open(tester, size: size, textScale: textScale);
+        await tester.ensureVisible(button('Log set 1'));
+        final position = Scrollable.of(
+          tester.element(find.byType(LoggingArea)),
+          axis: Axis.vertical,
+        ).position;
+        position.jumpTo(position.maxScrollExtent);
+        await harness.settle();
+        final end = position.maxScrollExtent;
+        await show(harness, bar);
+        expect(position.maxScrollExtent, end);
+        expect(message(tester).bottom, lessThan(topOf(tester, DayControl)));
+        expectLoggingClear(tester);
+        await harness.log(1);
+        expect(button('Log set 2'), findsOneWidget);
+        await harness.close();
+      });
+    }
   }
 
-  testWidgets('a message in landscape sits above the day control', (
-    tester,
-  ) async {
-    final harness = await open(tester, size: phone.flipped);
-    await show(harness);
-    expect(message(tester).bottom, topOf(tester, DayControl) - 10);
-    await harness.close();
-  });
-
   testWidgets('a message stays clear at larger text', (tester) async {
-    final harness = await open(tester, textScale: 1.3);
+    final harness = await open(
+      tester,
+      size: const Size(430, 1100),
+      textScale: 1.5,
+    );
     await show(harness);
+    expect(
+      Scrollable.maybeOf(
+        tester.element(find.byType(LoggingArea)),
+        axis: Axis.vertical,
+      ),
+      isNull,
+    );
     expect(
       message(tester).bottom,
       lessThanOrEqualTo(topOf(tester, LoggingArea)),
     );
-    expect(message(tester).top, greaterThanOrEqualTo(0));
+    expectLoggingClear(tester);
     await harness.close();
   });
 

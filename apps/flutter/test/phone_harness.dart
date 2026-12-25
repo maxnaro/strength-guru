@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
@@ -268,6 +269,10 @@ class PhoneHarness {
     await tester.pump(const Duration(seconds: 1));
   }
 }
+
+Future<void> loadManrope() => (FontLoader(
+  'Manrope',
+)..addFont(rootBundle.load('assets/fonts/Manrope.ttf'))).load();
 
 Finder button(String label) => find.bySemanticsLabel(label);
 Finder savedSet(int number) => find.bySemanticsLabel(RegExp('^Set $number, '));
