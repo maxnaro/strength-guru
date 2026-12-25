@@ -7,8 +7,8 @@ import 'package:strength_guru_core/sync/protocol.dart';
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
-import '../services/api.dart';
 import '../services/fatigue_guidance.dart';
+import '../services/weekly_interpretation.dart';
 import '../services/weekly_review.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
@@ -16,6 +16,7 @@ import '../theme/sg_forms.dart';
 import '../theme/sg_list.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
+import '../widgets/ai_alerts.dart';
 import '../widgets/week_chart.dart';
 import '../widgets/week_target_editor.dart';
 import '../widgets/weekly_volume_bars.dart';
@@ -35,8 +36,6 @@ class WeeklyReviewScreen extends ConsumerStatefulWidget {
 class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   late int _week;
   bool _saving = false;
-  bool _interpreting = false;
-  String? _interpretation;
   final _volumeGrowth = SGCue();
 
   @override
@@ -122,37 +121,54 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     }
   }
 
+  WeekKey get _weekKey => WeekKey(widget.meso.id, _week);
+
   Future<void> _interpret(WeeklyReview review) async {
-    setState(() => _interpreting = true);
+    final week = _week;
+    final alerts = ref.read(aiAlertsProvider);
+    final meso = widget.meso;
+    bool watching() =>
+        mounted && _week == week && (ModalRoute.of(context)?.isCurrent ?? true);
+    void announce(String message, String action) {
+      if (alerts.isClosed) return;
+      alerts.add((
+        message: message,
+        action: action,
+        page: (_) => WeeklyReviewScreen(meso: meso, initialWeek: week),
+      ));
+    }
+
     try {
-      final response = await ref
-          .read(apiProvider)
-          .json(
-            'POST',
-            'ai/weekly-review',
-            body: {
-              'summary': [
-                '${review.sets} completed sets and ${review.plannedSets} planned sets across ${review.sessions} logged sessions.',
-                for (final item in review.byGroup.entries)
-                  '${item.key.label}: ${item.value.completed} completed of ${item.value.planned} planned sets.',
-                for (final item in review.recommendations.take(12))
-                  '${item.name}: ${item.signal.label}. ${item.reason}',
-              ].join('\n'),
-            },
+      await ref
+          .read(weeklyInterpretationProvider.notifier)
+          .request(
+            _weekKey,
+            [
+              '${review.sets} completed sets and ${review.plannedSets} planned sets across ${review.sessions} logged sessions.',
+              for (final item in review.byGroup.entries)
+                '${item.key.label}: ${item.value.completed} completed of ${item.value.planned} planned sets.',
+              for (final item in review.recommendations.take(12))
+                '${item.name}: ${item.signal.label}. ${item.reason}',
+            ].join('\n'),
           );
-      if (mounted) {
-        setState(() => _interpretation = response['interpretation'] as String);
+      if (!watching()) {
+        announce('Week ${week + 1} interpretation ready', 'Review');
       }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('AI interpretation is unavailable. Try again later.'),
+    } catch (error) {
+      if (!watching()) {
+        announce('Week ${week + 1} interpretation failed', 'View');
+        return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is ProtocolException && error.code == 'ai_busy'
+                ? error.message
+                : 'AI interpretation is unavailable. Try again later.',
           ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _interpreting = false);
+        ),
+      );
     }
   }
 
@@ -165,6 +181,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
             ?.where((meso) => meso.id == widget.meso.id)
             .firstOrNull ??
         widget.meso;
+    final interpretations = ref.watch(weeklyInterpretationProvider);
     final palette = pal(context);
     final canPop = Navigator.canPop(context);
     final deloadWeeks = meso.deloadWeeks.split(',').map(int.tryParse).nonNulls;
@@ -195,7 +212,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                   week: _week,
                   numWeeks: meso.numWeeks,
                   deloadWeeks: deloadWeeks.toSet(),
-                  onWeekChanged: _saving || _interpreting ? null : _selectWeek,
+                  onWeekChanged: _saving ? null : _selectWeek,
                 ),
                 const SizedBox(height: 16),
                 if (snapshot.connectionState == ConnectionState.waiting)
@@ -246,13 +263,16 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                   if (review.sets > 0) ...[
                     const SizedBox(height: 12),
                     SGButton.soft(
-                      label: _interpreting
+                      label: interpretations.waiting == _weekKey
                           ? 'Getting interpretation…'
                           : 'Send review summary for AI interpretation',
-                      onTap: _interpreting ? null : () => _interpret(review),
+                      onTap: interpretations.waiting != null
+                          ? null
+                          : () => _interpret(review),
                     ),
                   ],
-                  if (_interpretation case final interpretation?)
+                  if (interpretations.answers[_weekKey]
+                      case final interpretation?)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: Text(interpretation),
@@ -278,10 +298,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
 
   void _selectWeek(int week) {
     if (week == _week) return;
-    setState(() {
-      _week = week;
-      _interpretation = null;
-    });
+    setState(() => _week = week);
   }
 
   Widget _volumeSummary(WeeklyReview review) {
