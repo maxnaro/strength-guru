@@ -1,0 +1,22 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+final loggingAreaHeightProvider = NotifierProvider<LoggingAreaHeight, double>(
+  LoggingAreaHeight.new,
+);
+
+class LoggingAreaHeight extends Notifier<double> {
+  Object? _owner;
+
+  @override
+  double build() => 0;
+
+  void reserve(Object owner, double height) {
+    if (!ref.mounted) return;
+    _owner = owner;
+    state = height;
+  }
+
+  void release(Object owner) {
+    if (ref.mounted && identical(_owner, owner)) state = 0;
+  }
+}

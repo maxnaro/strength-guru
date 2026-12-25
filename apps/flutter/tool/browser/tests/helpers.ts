@@ -21,3 +21,21 @@ export async function enableFlutterSemantics(page: Page) {
     await placeholder.evaluate(element => (element as HTMLElement).click());
   }
 }
+
+const weekdays = { Mon: 'Monday', Tue: 'Tuesday' };
+
+export const anyDay = /^WEEK \d+ · |^[A-Z][a-z]{2} · Week \d+/;
+
+export const dayName = (day: keyof typeof weekdays, week: number) =>
+  new RegExp(`^WEEK ${week} · ${weekdays[day]}|^${day} · Week ${week}(?!\\d)`);
+
+export const firstSavedSet = /^Set 1 saved|^Set 1, /;
+
+export async function expectSynced(page: Page) {
+  if (page.viewportSize()!.width >= 900) {
+    await expect(page.getByRole('button', { name: 'Synced', exact: true })).toBeAttached();
+    return;
+  }
+  await expect(page.getByRole('button', { name: anyDay }).first()).toBeAttached();
+  await expect(page.getByRole('button', { name: /^(Offline|\d+ pending|\d+ conflicts?)$/ })).toHaveCount(0);
+}

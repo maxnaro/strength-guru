@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/default_exercises.dart';
 import '../providers.dart';
+import '../services/workout_day.dart';
 import '../services/workout_layout.dart';
 import '../theme/fitted_font_size.dart';
 import '../theme/sg_atoms.dart';
@@ -12,8 +13,6 @@ import 'rest_settings_section.dart';
 import 'set_entry_form.dart';
 import 'set_target.dart';
 import 'workout_action.dart';
-
-typedef OpenSet = ({int setIndex, String target});
 
 class LoggingArea extends ConsumerWidget {
   const LoggingArea({
@@ -33,6 +32,7 @@ class LoggingArea extends ConsumerWidget {
     required this.onSwap,
     required this.onAddSet,
     this.onRemoveSet,
+    this.onShowGuidance,
     required this.onGuide,
     required this.onViewProgress,
     required this.onGoToSet,
@@ -56,6 +56,7 @@ class LoggingArea extends ConsumerWidget {
   final VoidCallback onSwap;
   final VoidCallback onAddSet;
   final VoidCallback? onRemoveSet;
+  final VoidCallback? onShowGuidance;
   final VoidCallback onGuide;
   final VoidCallback onViewProgress;
   final ValueChanged<int> onGoToSet;
@@ -102,7 +103,7 @@ class LoggingArea extends ConsumerWidget {
     WidgetRef ref,
     SetTargetRequest request,
   ) => SetEntryForm(
-    key: ValueKey((day, slotId, request.setIndex)),
+    key: SetEntryFormKey(day, slotId, request.setIndex),
     request: request,
     setCount: setCount,
     draft: draft,
@@ -207,6 +208,8 @@ class LoggingArea extends ConsumerWidget {
         onSelected: (action) => action(),
         itemBuilder: (_) => [
           if (form != null) item('Type a set', form.describeSet),
+          if (onShowGuidance case final onShowGuidance?)
+            item('Why this target?', onShowGuidance),
           item('Exercise guide', onGuide),
           item('View progress', onViewProgress),
           for (final open in openSets)

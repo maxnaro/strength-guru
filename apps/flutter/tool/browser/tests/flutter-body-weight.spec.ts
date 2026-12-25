@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { signIn, test } from './fixtures';
-import { enableFlutterSemantics, reseed } from './helpers';
+import { enableFlutterSemantics, firstSavedSet, reseed } from './helpers';
 
 const measurement = '83.75';
 
@@ -47,7 +47,7 @@ test('keeps body weight in this browser, per account, until sign-out', async ({ 
   await fill(page, 'Reps', '8');
   await fill(page, 'RIR', '2');
   await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: firstSavedSet })).toBeVisible();
   await expect.poll(async () =>
     (await (await request.get('/api/v1/sync')).json()).snapshot.set_entries.length,
   ).toBe(1);

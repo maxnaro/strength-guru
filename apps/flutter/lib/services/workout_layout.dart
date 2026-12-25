@@ -1,6 +1,6 @@
 import 'dart:math' show max;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 
 enum WorkoutLayout { full, compact, loggingOnly, scrolling }
 
@@ -10,10 +10,14 @@ const setFieldsExtent = 78.0;
 const logButtonExtent = 60.0;
 const workoutRowExtent = 44.0;
 const savedSetsGap = 8.0;
+const headerExtent = 86.0;
+const targetCardsExtent = 62.0;
+const dayControlExtent = 48.0;
 
-const _headerExtent = 86.0;
-const _targetCardsExtent = 62.0;
 const _savedSetsExtent = savedSetsGap + workoutRowExtent;
+
+bool isPhoneWorkout(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 900;
 
 double workoutLayoutScale(TextScaler scaler) => max(1, scaler.scale(16) / 16);
 
@@ -31,9 +35,9 @@ WorkoutLayout chooseWorkoutLayout({
   final scale = workoutLayoutScale(scaler);
   final aboveLogging = height - loggingAreaExtent(scaler);
   final savedSets = keyboardOpen ? 0 : _savedSetsExtent;
-  final list = aboveLogging - (_headerExtent + savedSets) * scale;
+  final list = aboveLogging - (headerExtent + savedSets) * scale;
   final row = workoutRowExtent * scale;
-  if (list - _targetCardsExtent * scale >= 3 * row) return WorkoutLayout.full;
+  if (list - targetCardsExtent * scale >= 3 * row) return WorkoutLayout.full;
   if (list >= 2 * row) return WorkoutLayout.compact;
   if (keyboardOpen && aboveLogging >= 0) return WorkoutLayout.loggingOnly;
   return WorkoutLayout.scrolling;

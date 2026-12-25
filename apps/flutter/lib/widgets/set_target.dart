@@ -6,6 +6,7 @@ import '../providers.dart';
 import '../services/body_weight_load.dart';
 import '../services/guidance_dismissal.dart';
 import '../services/set_guidance.dart';
+import '../theme/fitted_font_size.dart';
 import '../theme/groups.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
@@ -150,45 +151,52 @@ class SetTargetCards extends StatelessWidget {
     super.key,
     required this.request,
     required this.target,
+    this.fixedHeight = false,
+    this.onShowGuidance,
   });
 
   final SetTargetRequest request;
   final SetTargetView target;
+  final bool fixedHeight;
+  final VoidCallback? onShowGuidance;
 
   @override
   Widget build(BuildContext context) {
     final previous = target.previous;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _SetComparison(
-              label: 'Target',
-              readout: _readout(
-                target.weight,
-                request.targetReps,
-                request.targetRir,
-              ),
-              tint: request.group.color,
+    final cards = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _SetComparison(
+            label: 'Target',
+            readout: _readout(
+              target.weight,
+              request.targetReps,
+              request.targetRir,
             ),
+            tint: request.group.color,
+            fixedHeight: fixedHeight,
+            suggested: target.guidance != null,
+            onShowGuidance: onShowGuidance,
           ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: _SetComparison(
-              label: request.editingSaved ? 'Saved' : 'Last session',
-              readout: previous == null
-                  ? 'No entry'
-                  : _readout(previous.weight, previous.reps, previous.rir),
-              semanticLabel: !request.editingSaved && previous != null
-                  ? 'Last: ${previous.weight == null ? "—" : "${formatWeight(previous.weight!)} $_weightUnit"} x '
-                        '${previous.reps ?? "—"} · RIR ${previous.rir ?? "—"}'
-                  : null,
-            ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: _SetComparison(
+            label: request.editingSaved ? 'Saved' : 'Last session',
+            readout: previous == null
+                ? 'No entry'
+                : _readout(previous.weight, previous.reps, previous.rir),
+            semanticLabel: !request.editingSaved && previous != null
+                ? 'Last: ${previous.weight == null ? "—" : "${formatWeight(previous.weight!)} $_weightUnit"} x '
+                      '${previous.reps ?? "—"} · RIR ${previous.rir ?? "—"}'
+                : null,
+            fixedHeight: fixedHeight,
           ),
-        ],
-      ),
+        ),
+      ],
     );
+    return fixedHeight ? cards : IntrinsicHeight(child: cards);
   }
 
   String get _weightUnit => request.perHand ? 'kg per hand' : 'kg';
@@ -293,14 +301,22 @@ class SetGuidance extends ConsumerWidget {
     ),
   );
 
-  Future<void> _dismiss(WidgetRef ref, bool dismissed) async {
-    try {
-      await ref
-          .read(dismissedGuidanceProvider.notifier)
-          .setDismissed(guidanceKey!, dismissed);
-    } catch (error) {
-      onError('$error');
-    }
+  Future<void> _dismiss(WidgetRef ref, bool dismissed) =>
+      setGuidanceDismissed(ref, guidanceKey!, dismissed, onError);
+}
+
+Future<void> setGuidanceDismissed(
+  WidgetRef ref,
+  String key,
+  bool dismissed,
+  ValueChanged<String> onError,
+) async {
+  try {
+    await ref
+        .read(dismissedGuidanceProvider.notifier)
+        .setDismissed(key, dismissed);
+  } catch (error) {
+    onError('$error');
   }
 }
 
@@ -310,21 +326,57 @@ class _SetComparison extends StatelessWidget {
     required this.readout,
     this.tint,
     this.semanticLabel,
+    this.fixedHeight = false,
+    this.suggested = false,
+    this.onShowGuidance,
   });
 
   final String label;
   final String readout;
   final Color? tint;
   final String? semanticLabel;
+  final bool fixedHeight;
+  final bool suggested;
+  final VoidCallback? onShowGuidance;
 
   @override
   Widget build(BuildContext context) {
+    final onShowGuidance = this.onShowGuidance;
+    if (onShowGuidance == null) return _card(context);
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${label.toUpperCase()} $readout',
+      hint: 'Why this target?',
+      excludeSemantics: true,
+      onTap: onShowGuidance,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onShowGuidance,
+        child: _card(context),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context) {
     final p = pal(context);
+    final caption = Text(
+      label.toUpperCase(),
+      style: SGText.mono(
+        12,
+        weight: FontWeight.w800,
+        ls: 1.44,
+        color: tint == null ? p.textDim : p.readableGroupColor(tint!),
+      ),
+    );
     return Semantics(
       label: semanticLabel,
       excludeSemantics: semanticLabel != null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: fixedHeight ? 5 : 9,
+        ),
         decoration: BoxDecoration(
           color: p.surface,
           borderRadius: BorderRadius.circular(SGRadius.card),
@@ -335,17 +387,30 @@ class _SetComparison extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label.toUpperCase(),
-              style: SGText.mono(
-                12,
-                weight: FontWeight.w800,
-                ls: 1.44,
-                color: tint == null ? p.textDim : p.readableGroupColor(tint!),
+            if (onShowGuidance == null)
+              caption
+            else
+              Row(
+                children: [
+                  Expanded(child: caption),
+                  Icon(
+                    Icons.lightbulb_outline,
+                    size: 14,
+                    color: suggested ? p.accentText : p.textDim,
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(readout, style: SGText.display(14, ls: -.28, color: p.text)),
+            SizedBox(height: fixedHeight ? 1 : 4),
+            if (fixedHeight)
+              Expanded(
+                child: FittedText(
+                  readout,
+                  maxLines: 2,
+                  style: SGText.display(14, ls: -.28, lh: 1.2, color: p.text),
+                ),
+              )
+            else
+              Text(readout, style: SGText.display(14, ls: -.28, color: p.text)),
           ],
         ),
       ),

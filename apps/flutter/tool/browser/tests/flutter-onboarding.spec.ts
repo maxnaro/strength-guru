@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enableFlutterSemantics } from './helpers';
+import { enableFlutterSemantics, firstSavedSet } from './helpers';
 
 const timeLimitMs = 120_000;
 
@@ -54,7 +54,7 @@ test('a new account saves its first set from a starter plan', async ({ page }, t
   await expect.poll(async () => (await savedSets()).length).toBe(1);
   const elapsedMs = Date.now() - started;
 
-  await expect(page.getByRole('button', { name: /^Set 1 saved/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: firstSavedSet })).toBeVisible();
   expect(await savedSets()).toMatchObject([{ weight: 40, reps: 5, rir: 2 }]);
   const seconds = (elapsedMs / 1000).toFixed(1);
   const measurement = `${seconds} s from opening the app to the first set on the server, automated in ${testInfo.project.name}, not a person on a phone`;

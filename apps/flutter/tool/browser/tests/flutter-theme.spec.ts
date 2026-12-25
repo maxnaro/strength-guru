@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-import { enableFlutterSemantics, reseed } from './helpers';
+import { dayName, enableFlutterSemantics, reseed } from './helpers';
 
 test('browser chrome follows the saved theme and changes in system mode', async ({ page, request, baseURL }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -55,7 +55,7 @@ test('profile saves a palette across reloads and preserves the workout on tab ch
 
   await button('Workout').click();
   await expect(page).toHaveURL(/\/log\?week=0&day=0$/);
-  await expect(page.getByRole('button', { name: /WEEK 1 · Monday/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: dayName('Mon', 1) })).toBeVisible();
   await page.reload();
   await enableFlutterSemantics(page);
   await expect(chrome).toHaveAttribute('content', '#221a0f');
