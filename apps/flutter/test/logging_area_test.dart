@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +52,8 @@ class AreaHarness {
   int setIndex = 0;
   SetEntry? saved;
   Object? logError;
+  Completer<void>? saving;
+  DayKey shownDay = day;
 
   Future<void> show() async {
     tester.view.physicalSize = Size(width, 1400);
@@ -104,7 +109,7 @@ class AreaHarness {
   }
 
   LoggingArea area() => LoggingArea(
-    day: day,
+    day: shownDay,
     kind: ExerciseKind.compound,
     slotId: slotId,
     exerciseName: name,
@@ -130,6 +135,7 @@ class AreaHarness {
     onLogSet: (weight, reps, rir) async {
       if (logError case final error?) throw error;
       calls.add('log $weight $reps $rir');
+      await saving?.future;
     },
     onSwap: () => calls.add('swap'),
     onAddSet: () => calls.add('add'),
@@ -178,6 +184,112 @@ class AreaHarness {
 Finder field(String label) => find.byKey(ValueKey(label));
 
 void main() {
+  for (final width in [320.0, 393.0]) {
+    for (final scale in [1.0, 1.3, 1.5, 2.0]) {
+      testWidgets('errors and weights are readable at $width px and $scale', (
+        tester,
+      ) async {
+        final harness = AreaHarness(tester)
+          ..width = width
+          ..scale = scale;
+        await harness.show();
+        for (final weight in ['102.5', '1002.5']) {
+          await tester.enterText(field('Weight (kg)'), weight);
+          await tester.pump();
+          final value = tester.state<EditableTextState>(
+            find.descendant(
+              of: field('Weight (kg)'),
+              matching: find.byType(EditableText),
+            ),
+          );
+          expect(
+            value.renderEditable.maxScrollExtent,
+            0,
+            reason: '$weight has hidden width',
+          );
+        }
+        await tester.enterText(field('Weight (kg)'), '100');
+        await tester.enterText(field('Reps'), '');
+        await harness.tap(find.bySemanticsLabel('Log set 1'));
+        final error = tester.renderObject<RenderParagraph>(
+          find.text(repsError),
+        );
+        expect(error.didExceedMaxLines, isFalse);
+        expect(
+          harness.height,
+          moreOrLessEquals(loggingAreaExtent(TextScaler.linear(scale))),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('a very long error stays inside the set row', (tester) async {
+    final harness = AreaHarness(tester)
+      ..width = 320
+      ..logError = 'The set could not be saved. ' * 12;
+    await harness.show();
+    await harness.tap(find.bySemanticsLabel('Log set 1'));
+    expect(find.textContaining('could not be saved'), findsOneWidget);
+    expect(harness.height, 248);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one save runs at a time and locks what it depends on', (
+    tester,
+  ) async {
+    final harness = AreaHarness(tester)
+      ..setIndex = 1
+      ..saved = savedSet(1)
+      ..saving = Completer<void>();
+    await harness.show();
+    final save = tester.getCenter(find.text('Save set 2'));
+    await tester.tapAt(save);
+    await tester.tapAt(save);
+    await tester.pump();
+    await tester.tapAt(save);
+    for (final label in ['Cancel', 'Delete']) {
+      await tester.tap(find.text(label));
+    }
+    await harness.settle();
+    expect(harness.calls, ['log 40.0 9 1']);
+    expect(find.text('Delete saved set 2?'), findsNothing);
+    for (final label in ['Weight (kg)', 'Reps', 'RIR']) {
+      expect(tester.widget<TextField>(field(label)).enabled, isFalse);
+    }
+
+    harness.saving!.complete();
+    await harness.settle();
+    expect(tester.widget<TextField>(field('Reps')).enabled, isTrue);
+    await harness.tap(find.text('Cancel'));
+    expect(harness.calls.last, 'cancel');
+  });
+
+  testWidgets('editing shows the target instead of the rest to come', (
+    tester,
+  ) async {
+    final harness = AreaHarness(tester)
+      ..setIndex = 1
+      ..saved = savedSet(1);
+    await harness.show();
+    expect(find.text('Target · 12 reps at 2 RIR'), findsOneWidget);
+    expect(find.textContaining('rest after this set'), findsNothing);
+    await harness.startRest();
+    expect(find.text('3:00'), findsOneWidget);
+    await harness.rest.clear();
+  });
+
+  testWidgets('the fields name their set to screen readers', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final harness = AreaHarness(tester);
+    await harness.show();
+    expect(find.bySemanticsLabel('Set 1 of 4 fields'), findsOneWidget);
+    for (final label in ['Weight (kg)', 'Reps', 'RIR']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
+    semantics.dispose();
+  });
+
   setUpAll(() async {
     final manrope = FontLoader('Manrope')
       ..addFont(rootBundle.load('assets/fonts/Manrope.ttf'));
@@ -365,6 +477,11 @@ void main() {
     harness.slotId = 'slot';
     await harness.show();
     expect(harness.input('Reps'), '5');
+    harness
+      ..drafts.clear()
+      ..shownDay = const DayKey('plan', 1, 0);
+    await harness.show();
+    expect(harness.input('Reps'), '12');
   });
 
   testWidgets('a change of layout keeps the focused field and its text', (
@@ -433,37 +550,41 @@ void main() {
     }
   }
 
-  testWidgets('every control is large enough to touch at 320 px', (
-    tester,
-  ) async {
-    final harness = AreaHarness(tester)..width = 320;
-    void expectLarge(Iterable<Finder> controls) {
-      for (final control in controls) {
-        final size = tester.getSize(control);
-        expect(size.width, greaterThanOrEqualTo(44), reason: '$control');
-        expect(size.height, greaterThanOrEqualTo(44), reason: '$control');
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets('every control is large enough to touch at $scale', (
+      tester,
+    ) async {
+      final harness = AreaHarness(tester)
+        ..width = 320
+        ..scale = scale;
+      void expectLarge(Iterable<Finder> controls) {
+        for (final control in controls) {
+          final size = tester.getSize(control);
+          expect(size.width, greaterThanOrEqualTo(44), reason: '$control');
+          expect(size.height, greaterThanOrEqualTo(44), reason: '$control');
+        }
       }
-    }
 
-    await harness.show();
-    await harness.startRest();
-    expectLarge([
-      find.bySemanticsLabel('Take 15 seconds off rest'),
-      find.bySemanticsLabel('Add 15 seconds of rest'),
-      find.bySemanticsLabel('Skip rest'),
-      find.bySemanticsLabel('Swap $longName'),
-      find.bySemanticsLabel('Add set'),
-      find.byTooltip('Exercise actions for $longName'),
-      field('Reps'),
-      find.bySemanticsLabel('Log set 1'),
-    ]);
-    await harness.rest.clear();
-    harness.saved = savedSet(0);
-    await harness.show();
-    expectLarge([
-      find.bySemanticsLabel('Cancel'),
-      find.bySemanticsLabel('Delete saved set 1'),
-      find.bySemanticsLabel('Save set 1'),
-    ]);
-  });
+      await harness.show();
+      await harness.startRest();
+      expectLarge([
+        find.bySemanticsLabel('Take 15 seconds off rest'),
+        find.bySemanticsLabel('Add 15 seconds of rest'),
+        find.bySemanticsLabel('Skip rest'),
+        find.bySemanticsLabel('Swap $longName'),
+        find.bySemanticsLabel('Add set'),
+        find.byTooltip('Exercise actions for $longName'),
+        field('Reps'),
+        find.bySemanticsLabel('Log set 1'),
+      ]);
+      await harness.rest.clear();
+      harness.saved = savedSet(0);
+      await harness.show();
+      expectLarge([
+        find.bySemanticsLabel('Cancel'),
+        find.bySemanticsLabel('Delete saved set 1'),
+        find.bySemanticsLabel('Save set 1'),
+      ]);
+    });
+  }
 }

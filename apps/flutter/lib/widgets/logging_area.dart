@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/default_exercises.dart';
 import '../providers.dart';
 import '../services/workout_layout.dart';
+import '../theme/fitted_font_size.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
 import 'rest_row.dart';
@@ -75,7 +76,7 @@ class LoggingArea extends ConsumerWidget {
             day: day,
             kind: kind,
             idleTarget: _idleTarget,
-            showTarget: showTarget || request == null,
+            showTarget: showTarget || (request?.editingSaved ?? true),
             stripInset: inset,
           ),
           Padding(
@@ -101,7 +102,7 @@ class LoggingArea extends ConsumerWidget {
     WidgetRef ref,
     SetTargetRequest request,
   ) => SetEntryForm(
-    key: ValueKey((slotId, request.setIndex)),
+    key: ValueKey((day, slotId, request.setIndex)),
     request: request,
     setCount: setCount,
     draft: draft,
@@ -235,8 +236,6 @@ class _SetRow extends StatelessWidget {
     required this.actions,
   });
 
-  static const _titledErrorWidth = 360.0;
-
   final String title;
   final String exerciseName;
   final String? error;
@@ -253,30 +252,26 @@ class _SetRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: pal(context).border)),
       ),
-      child: scrolling ? _wrapping() : _singleLine(context, scale),
+      child: scrolling ? _wrapping(context) : _singleLine(),
     );
   }
 
-  Widget _singleLine(BuildContext context, double scale) {
-    final roomForTitle =
-        MediaQuery.sizeOf(context).width / scale >= _titledErrorWidth;
-    return Row(
-      spacing: 5,
-      children: [
-        Expanded(
-          child: _SetTitle(
-            title: error == null || roomForTitle ? title : null,
-            exerciseName: exerciseName,
-            error: error,
-            errorLines: roomForTitle ? 2 : 3,
-          ),
-        ),
-        ...actions,
-      ],
-    );
-  }
+  Widget _singleLine() => Row(
+    spacing: 5,
+    children: [
+      Expanded(
+        child: switch (error) {
+          final error? => _FittedError(title: title, error: error),
+          null => _SetTitle(title: title, detail: _name),
+        },
+      ),
+      ...actions,
+    ],
+  );
 
-  Widget _wrapping() => Padding(
+  Widget get _name => _ExerciseName(exerciseName);
+
+  Widget _wrapping(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: SizedBox(
       width: double.infinity,
@@ -286,7 +281,13 @@ class _SetRow extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          _SetTitle(title: title, exerciseName: exerciseName, error: error),
+          _SetTitle(
+            title: title,
+            detail: switch (error) {
+              final error? => _SetError(error, style: _errorStyle(context)),
+              null => _name,
+            },
+          ),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 5,
@@ -299,52 +300,103 @@ class _SetRow extends StatelessWidget {
   );
 }
 
-class _SetTitle extends StatelessWidget {
-  const _SetTitle({
-    required this.title,
-    required this.exerciseName,
-    required this.error,
-    this.errorLines,
-  });
+TextStyle _errorStyle(BuildContext context) => DefaultTextStyle.of(context)
+    .style
+    .merge(SGText.body(12, color: pal(context).warn).copyWith(height: 1.25));
 
-  final String? title;
-  final String exerciseName;
-  final String? error;
-  final int? errorLines;
+class _FittedError extends StatelessWidget {
+  const _FittedError({required this.title, required this.error});
+
+  static const _titleExtent = 25.0;
+
+  final String title;
+  final String error;
 
   @override
-  Widget build(BuildContext context) {
-    final p = pal(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title case final title?)
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              title,
-              style: SGText.display(17, ls: -.51, color: p.text),
-            ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final row = bounds.biggest;
+      final belowTitle = Size(
+        row.width,
+        row.height - _titleExtent * workoutLayoutScale(scaler),
+      );
+      final style = _errorStyle(context);
+      if (textFits(context, error, style, belowTitle)) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: _SetTitle(
+            title: title,
+            detail: _SetError(error, style: style),
           ),
-        if (error case final error?)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              error,
-              maxLines: errorLines,
-              overflow: errorLines == null ? null : TextOverflow.ellipsis,
-              style: SGText.body(12, color: p.warn).copyWith(height: 1.25),
-            ),
-          )
-        else
-          Text(
-            exerciseName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: SGText.body(12, color: p.textDim),
-          ),
-      ],
-    );
-  }
+        );
+      }
+      final fitted = fitTextStyle(context, error, style, row);
+      final lineHeight = scaler.scale(fitted.fontSize!) * fitted.height!;
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _SetError(
+          error,
+          style: fitted,
+          maxLines: row.height ~/ lineHeight,
+        ),
+      );
+    },
+  );
+}
+
+class _SetError extends StatelessWidget {
+  const _SetError(this.error, {required this.style, this.maxLines});
+
+  final String error;
+  final TextStyle style;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      error,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: style,
+    ),
+  );
+}
+
+class _ExerciseName extends StatelessWidget {
+  const _ExerciseName(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    name,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: SGText.body(12, color: pal(context).textDim),
+  );
+}
+
+class _SetTitle extends StatelessWidget {
+  const _SetTitle({required this.title, required this.detail});
+
+  final String title;
+  final Widget detail;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          title,
+          style: SGText.display(17, ls: -.51, color: pal(context).text),
+        ),
+      ),
+      detail,
+    ],
+  );
 }

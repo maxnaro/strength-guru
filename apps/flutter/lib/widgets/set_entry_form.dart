@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/workout_layout.dart';
+import '../theme/fitted_font_size.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_motion.dart';
@@ -10,6 +11,11 @@ import '../util/set_description.dart';
 import 'set_target.dart';
 import 'system_text_field.dart';
 import 'workout_action.dart';
+
+const _fieldGap = 7.0;
+const _fieldPadding = 8.0;
+const _caretSpace = 4.0;
+const _widestValue = '0000.0';
 
 typedef SetEntryHeader = Widget Function(SetEntryFormState form);
 
@@ -165,7 +171,12 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
       _section(
         setFieldsExtent,
         gaps: EdgeInsets.only(bottom: widget.fixedHeight ? 0 : 5),
-        child: _fields(),
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: '$heading fields',
+          child: _fields(),
+        ),
       ),
       _section(
         logButtonExtent,
@@ -190,6 +201,9 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
   Widget _fields() => LayoutBuilder(
     builder: (context, bounds) {
       final stacked = !widget.fixedHeight && _stackControls(context, bounds);
+      final valueStyle = widget.fixedHeight
+          ? _fittedValueStyle(context, (bounds.maxWidth - 2 * _fieldGap) / 3)
+          : _valueStyle;
       final fields = [
         _field(
           label: _request.perHand ? 'kg per hand' : 'Weight (kg)',
@@ -197,30 +211,45 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
           inputKey: _weightInput,
           decimal: true,
           stacked: stacked,
+          valueStyle: valueStyle,
         ),
         _field(
           label: 'Reps',
           controller: _reps,
           inputKey: _repsInput,
           stacked: stacked,
+          valueStyle: valueStyle,
         ),
         _field(
           label: 'RIR',
           controller: _rir,
           inputKey: _rirInput,
           stacked: stacked,
+          valueStyle: valueStyle,
         ),
       ];
       if (stacked) return Column(spacing: 10, children: fields);
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: 7,
+        spacing: _fieldGap,
         children: [for (final field in fields) Expanded(child: field)],
       );
       if (!widget.fixedHeight) return row;
       return Align(alignment: Alignment.topCenter, child: row);
     },
   );
+
+  TextStyle get _valueStyle =>
+      SGText.body(22, weight: FontWeight.w800, color: pal(context).text);
+
+  TextStyle _fittedValueStyle(BuildContext context, double fieldWidth) =>
+      fitTextStyle(
+        context,
+        _widestValue,
+        Theme.of(context).textTheme.bodyLarge!.merge(_valueStyle),
+        Size(fieldWidth - 2 * _fieldPadding - _caretSpace, double.infinity),
+        maxLines: 1,
+      );
 
   bool _stackControls(BuildContext context, BoxConstraints bounds) =>
       bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(16) >= 20;
@@ -289,6 +318,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
     required TextEditingController controller,
     required GlobalKey inputKey,
     required bool stacked,
+    required TextStyle valueStyle,
     bool decimal = false,
   }) {
     final p = pal(context);
@@ -319,14 +349,14 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
             : TextInputAction.next,
         onChanged: (_) => _change(),
         textAlign: stacked ? TextAlign.end : TextAlign.start,
-        style: SGText.body(22, weight: FontWeight.w800, color: p.text),
+        style: valueStyle,
         decoration: InputDecoration(
           constraints: BoxConstraints(minHeight: stacked ? 48 : 49),
           isDense: true,
           filled: !stacked,
           fillColor: p.inputBg,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 8,
+            horizontal: _fieldPadding,
             vertical: 10,
           ),
           border: stacked ? InputBorder.none : border,
