@@ -12,6 +12,8 @@ class MessageClearance extends ConsumerWidget {
 
   static const _margin = EdgeInsets.fromLTRB(15, 5, 15, 10);
 
+  static const _actionShareBeforeWrapping = .4;
+
   final bool enabled;
   final Widget child;
 
@@ -25,6 +27,7 @@ class MessageClearance extends ConsumerWidget {
       data: enabled && height > 0
           ? theme.copyWith(
               insetPadding: _margin + EdgeInsets.only(bottom: height),
+              actionOverflowThreshold: _actionShareBeforeWrapping,
             )
           : theme,
       child: child,

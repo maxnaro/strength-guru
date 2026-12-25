@@ -14,6 +14,8 @@ const headerExtent = 86.0;
 const targetCardsExtent = 62.0;
 const dayControlExtent = 48.0;
 
+const _messageFrame = 43.0;
+const _messageLine = 19.5;
 const _savedSetsExtent = 2 * savedSetsGap + workoutRowExtent;
 
 bool isPhoneWorkout(BuildContext context) =>
@@ -35,11 +37,18 @@ double? messageClearance({
   if (layout == WorkoutLayout.scrolling) return null;
   final scale = workoutLayoutScale(scaler);
   final loggingArea = loggingAreaExtent(scaler);
-  final besideFields = (setRowExtent + setFieldsExtent) * scale;
-  return height - loggingArea < besideFields
+  return height - loggingArea < _messageExtent(scale, lines: 2)
       ? logButtonExtent * scale
       : loggingArea;
 }
+
+double scrollingMessageRoom(TextScaler scaler) {
+  final scale = workoutLayoutScale(scaler);
+  return _messageExtent(scale, lines: 4) + dayControlExtent * (scale - 1);
+}
+
+double _messageExtent(double scale, {required int lines}) =>
+    _messageFrame + lines * _messageLine * scale;
 
 WorkoutLayout chooseWorkoutLayout({
   required double height,

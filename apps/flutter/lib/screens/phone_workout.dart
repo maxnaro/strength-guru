@@ -166,6 +166,9 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
             ),
           ),
           _logging(target, scrolling: true),
+          SizedBox(
+            height: scrollingMessageRoom(MediaQuery.textScalerOf(context)),
+          ),
         ],
       ),
     );

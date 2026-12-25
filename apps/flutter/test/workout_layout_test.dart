@@ -39,6 +39,19 @@ void main() {
     expect(choose(587, scale: .8), WorkoutLayout.compact);
   });
 
+  test('messages go above the logging area when two lines fit', () {
+    double? clearance(double height, [double scale = 1]) => messageClearance(
+      layout: choose(height, keyboardOpen: true, scale: scale),
+      height: height,
+      scaler: TextScaler.linear(scale),
+    );
+    expect(clearance(330), 248);
+    expect(clearance(329), 60);
+    expect(clearance(247), isNull);
+    expect(clearance(617, 2), 496);
+    expect(clearance(616, 2), 120);
+  });
+
   test('the logging area grows with the text', () {
     expect(loggingAreaExtent(TextScaler.noScaling), 248);
     expect(loggingAreaExtent(const TextScaler.linear(.8)), 248);
