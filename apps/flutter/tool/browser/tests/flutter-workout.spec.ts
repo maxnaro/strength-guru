@@ -284,14 +284,14 @@ test('keeps a running rest through an offline reload and syncs the set once', as
 
 test('holds one screen wake request while resting on the visible workout', async ({ page }) => {
   await page.addInitScript(() => {
-    type Lock = { onrelease?: () => void; release: () => Promise<void> };
+    type Lock = { onrelease?: (event: Event) => void; release: () => Promise<void> };
     const held = new Set<Lock>();
     let newest: Lock | undefined;
     Object.assign(window, {
       heldWakeLocks: () => held.size,
       loseWakeLock: () => {
         held.clear();
-        newest?.onrelease?.();
+        newest?.onrelease?.(new Event('release'));
       },
     });
     Object.defineProperty(navigator, 'wakeLock', {
