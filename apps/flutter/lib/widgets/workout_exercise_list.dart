@@ -82,7 +82,13 @@ class WorkoutExerciseList extends StatefulWidget {
   State<WorkoutExerciseList> createState() => _WorkoutExerciseListState();
 }
 
-typedef _Viewport = ({double row, double height, int selected});
+typedef _Viewport = ({
+  double row,
+  double height,
+  int selected,
+  String? slotId,
+  int savedSets,
+});
 
 class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
   ScrollController? _controller;
@@ -102,7 +108,13 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
     return LayoutBuilder(
       builder: (context, bounds) {
         final height = min(bounds.maxHeight, row * widget.items.length);
-        _follow((row: row, height: height, selected: _selectedIndex));
+        _follow((
+          row: row,
+          height: height,
+          selected: _selectedIndex,
+          slotId: widget.selectedSlotId,
+          savedSets: _savedSets,
+        ));
         return SizedBox(
           height: height,
           child: Material(
@@ -129,6 +141,11 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
 
   int get _selectedIndex =>
       widget.items.indexWhere((item) => item.slot.id == widget.selectedSlotId);
+
+  int get _savedSets => Object.hashAll([
+    for (final entries in widget.entriesBySlot.values)
+      ...entries.where((entry) => entry.done),
+  ]);
 
   Widget _row(int index) {
     final item = widget.items[index];
@@ -159,7 +176,9 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
       );
       return;
     }
-    final moves = viewport.selected != shown.selected;
+    final moves =
+        viewport.slotId != shown.slotId ||
+        viewport.savedSets != shown.savedSets;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reveal(viewport, animate: moves);
     });

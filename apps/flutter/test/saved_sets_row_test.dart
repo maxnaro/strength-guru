@@ -372,4 +372,143 @@ void main() {
     await harness.show();
     expect(tester.hasRunningAnimations, isFalse);
   });
+
+  for (final width in [320.0, 360.0, 393.0, 430.0, 600.0, 852.0]) {
+    for (final scale in [1.0, 1.3, 1.5, 2.0]) {
+      testWidgets('hints at older sets at $width px and $scale', (
+        tester,
+      ) async {
+        final harness = RowHarness(tester)
+          ..width = width
+          ..scale = scale;
+        var scrolled = 0;
+        for (var count = 2; count <= 20; count++) {
+          harness.entries = [
+            for (var i = 0; i < count; i++) savedSet(i, weight: 102.5),
+          ];
+          await harness.show();
+          if (harness.shows(0)) continue;
+          scrolled++;
+          expect(harness.shows(count - 1), isTrue);
+          final slices = [
+            for (var i = 0; i < count; i++)
+              if (harness.cell(i).left < harness.rect.left - .01)
+                harness.cell(i).right - harness.rect.left,
+          ];
+          expect(slices.last, greaterThanOrEqualTo(12), reason: '$count sets');
+          await tester.pumpWidget(const SizedBox());
+        }
+        expect(scrolled, greaterThan(0));
+      });
+    }
+  }
+
+  for (final reduced in [false, true]) {
+    testWidgets('shows the set being edited (reduced motion: $reduced)', (
+      tester,
+    ) async {
+      final harness = RowHarness(tester)
+        ..reduced = reduced
+        ..entries = sets(8);
+      await harness.show();
+      final resting = harness.cell(7);
+      harness.editingIndex = 7;
+      await harness.show();
+      await tester.pumpAndSettle();
+      expect(harness.cell(7), resting);
+
+      harness.editingIndex = 0;
+      await harness.show();
+      await tester.pump();
+      expect(tester.hasRunningAnimations, !reduced);
+      await tester.pumpAndSettle();
+      expect(harness.shows(0), isTrue);
+
+      harness.editingIndex = 7;
+      await harness.show();
+      await tester.pumpAndSettle();
+      expect(harness.shows(7), isTrue);
+    });
+  }
+
+  testWidgets('opens on the set being edited without animating', (
+    tester,
+  ) async {
+    final harness = RowHarness(tester)
+      ..entries = sets(8)
+      ..editingIndex = 0;
+    await harness.show();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(harness.shows(0), isTrue);
+  });
+
+  double drop(WidgetTester tester, Finder cell) => tester
+      .widget<Transform>(
+        find
+            .descendant(
+              of: find.ancestor(of: cell, matching: find.byType(SGCueMotion)),
+              matching: find.byType(Transform),
+            )
+            .first,
+      )
+      .transform
+      .getTranslation()
+      .y;
+
+  testWidgets('a highlight stays with its own exercise', (tester) async {
+    final harness = RowHarness(tester);
+    await harness.show();
+    harness
+      ..entries = sets(1)
+      ..savedSet = (setIndex: 0, cue: SGCue(), check: SGCue());
+    await harness.show();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(drop(tester, harness.cellFinder(0)), lessThan(0));
+
+    harness
+      ..entries = [savedSet(0, slotId: 'next')]
+      ..savedSet = null;
+    await harness.show();
+    expect(drop(tester, harness.cellFinder(0)), 0);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpAndSettle();
+  });
+
+  for (final count in [1, 3]) {
+    testWidgets('only the saved one of $count settles, and only once', (
+      tester,
+    ) async {
+      final harness = RowHarness(tester)..entries = sets(count - 1);
+      await harness.show();
+      final cue = (setIndex: count - 1, cue: SGCue(), check: SGCue());
+      harness
+        ..entries = sets(count)
+        ..savedSet = cue;
+      await harness.show();
+      await tester.pump(const Duration(milliseconds: 40));
+      for (var i = 0; i < count; i++) {
+        expect(
+          drop(tester, harness.cellFinder(i)),
+          i == count - 1 ? lessThan(0) : 0,
+        );
+      }
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      harness
+        ..entries = [for (var i = 0; i < count; i++) savedSet(i, slotId: 'b')]
+        ..savedSet = null;
+      await harness.show();
+      harness
+        ..entries = sets(count)
+        ..savedSet = cue;
+      await harness.show();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.hasRunningAnimations, isFalse);
+      for (var i = 0; i < count; i++) {
+        expect(drop(tester, harness.cellFinder(i)), 0);
+      }
+    });
+  }
 }
