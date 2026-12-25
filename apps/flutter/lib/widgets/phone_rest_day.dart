@@ -29,18 +29,24 @@ class PhoneRestDay extends StatelessWidget {
           ),
           sliver: history.isEmpty
               ? SliverFillRemaining(hasScrollBody: false, child: _rest(context))
-              : SliverToBoxAdapter(child: HistoryDaySets(entries: history)),
+              : SliverToBoxAdapter(
+                  child: HistoryDaySets(
+                    entries: history,
+                    header: _title(context, HistoryDaySets.title),
+                  ),
+                ),
         ),
       ],
     ),
   );
 
+  Widget _title(BuildContext context, String title) =>
+      PhoneTitleRow(title: Text(title, style: PhoneTitleRow.style(context)));
+
   Widget _rest(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PhoneTitleRow(
-        title: Text('Rest day', style: PhoneTitleRow.style(context)),
-      ),
+      _title(context, 'Rest day'),
       const Spacer(),
       SGButton.soft(
         label: 'Next training day',

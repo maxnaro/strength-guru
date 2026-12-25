@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../db/database.dart';
 import '../db/default_exercises.dart';
 import '../providers.dart';
 import '../services/workout_day.dart';
 import '../services/workout_layout.dart';
 import '../theme/fitted_font_size.dart';
-import '../theme/sg_atoms.dart';
 import '../theme/tokens.dart';
+import 'delete_set_confirmation.dart';
 import 'rest_row.dart';
 import 'rest_settings_section.dart';
 import 'set_entry_form.dart';
@@ -62,7 +63,7 @@ class LoggingArea extends ConsumerWidget {
   final ValueChanged<int> onGoToSet;
   final ValueChanged<ExerciseKind> onChangeKind;
   final VoidCallback onCancelEdit;
-  final VoidCallback onDeleteSet;
+  final ValueChanged<SetEntry> onDeleteSet;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,7 +77,7 @@ class LoggingArea extends ConsumerWidget {
           RestRow(
             day: day,
             kind: kind,
-            idleTarget: _idleTarget,
+            idleTarget: request?.targetLine ?? '',
             showTarget: showTarget || (request?.editingSaved ?? true),
             stripInset: inset,
           ),
@@ -91,12 +92,6 @@ class LoggingArea extends ConsumerWidget {
       ),
     );
   }
-
-  String get _idleTarget => switch (request) {
-    final request? =>
-      'Target · ${request.targetReps} reps at ${request.targetRir} RIR',
-    null => '',
-  };
 
   Widget _entry(
     BuildContext context,
@@ -116,8 +111,8 @@ class LoggingArea extends ConsumerWidget {
       error: form.error,
       scrolling: scrolling,
       actions: [
-        if (request.editingSaved)
-          ..._editActions(context, form, request)
+        if (request.initialEntry case final saved?)
+          ..._editActions(context, form, saved)
         else
           ..._planActions,
         _menu(ref, form),
@@ -158,7 +153,7 @@ class LoggingArea extends ConsumerWidget {
   List<Widget> _editActions(
     BuildContext context,
     SetEntryFormState form,
-    SetTargetRequest request,
+    SetEntry saved,
   ) => [
     WorkoutTextAction(
       text: 'Cancel',
@@ -168,27 +163,21 @@ class LoggingArea extends ConsumerWidget {
     ),
     WorkoutTextAction(
       text: 'Delete',
-      label: 'Delete saved set ${request.setIndex + 1}',
-      onTap: form.saving
-          ? null
-          : () => _confirmDelete(context, form, request.setIndex + 1),
+      label: 'Delete saved set ${saved.setIndex + 1}',
+      onTap: form.saving ? null : () => _delete(context, form, saved),
       compact: !scrolling,
     ),
   ];
 
-  Future<void> _confirmDelete(
+  Future<void> _delete(
     BuildContext context,
     SetEntryFormState form,
-    int setNumber,
+    SetEntry saved,
   ) async {
-    final confirmed = await showSGConfirmation(
-      context,
-      title: 'Delete saved set $setNumber?',
-      confirmLabel: 'Delete set',
-    );
-    if (confirmed != true || !form.mounted) return;
+    final confirmed = await confirmSetDeletion(context, saved.setIndex);
+    if (!confirmed || !form.mounted) return;
     form.discardDraft();
-    onDeleteSet();
+    onDeleteSet(saved);
   }
 
   Widget _menu(WidgetRef ref, SetEntryFormState? form) {

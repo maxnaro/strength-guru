@@ -26,6 +26,7 @@ import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
 import '../widgets/history_day_sets.dart';
 import '../widgets/day_control.dart';
+import '../widgets/delete_set_confirmation.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/day_program_editor.dart';
 import '../widgets/keyboard_builder.dart';
@@ -1085,9 +1086,10 @@ void _showEditor(BuildContext context) {
   }
 }
 
-String _prescription(WeekTarget? target, int index) =>
-    '${targetAt(target?.reps, index, 10)} reps at '
-    '${targetAt(target?.rir, index, 2)} RIR';
+String _prescription(WeekTarget? target, int index) => prescription(
+  targetAt(target?.reps, index, 10),
+  targetAt(target?.rir, index, 2),
+);
 
 class _SessionMetric extends StatelessWidget {
   const _SessionMetric({required this.label, required this.value});
@@ -1314,9 +1316,7 @@ class _ExerciseCard extends ConsumerWidget {
             child: RestRow(
               day: day,
               kind: kind,
-              idleTarget: index == null
-                  ? ''
-                  : 'Target · ${_prescription(target, index)}',
+              idleTarget: request?.targetLine ?? '',
             ),
           ),
         for (var i = numSets - 1; i >= 0; i--)
@@ -1352,7 +1352,7 @@ class _ExerciseCard extends ConsumerWidget {
                           size: 17,
                           color: p.textDim,
                         ),
-                        onPressed: () => _confirmDelete(context, entry),
+                        onPressed: () => _delete(context, entry),
                       ),
                     ],
                   ),
@@ -1363,14 +1363,9 @@ class _ExerciseCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, SetEntry entry) async {
-    final confirmed = await showSGConfirmation(
-      context,
-      title: 'Delete saved set ${entry.setIndex + 1}?',
-      confirmLabel: 'Delete set',
-    );
-    if (confirmed != true || !context.mounted) return;
-    actions.onDeleteSet(entry);
+  Future<void> _delete(BuildContext context, SetEntry entry) async {
+    final confirmed = await confirmSetDeletion(context, entry.setIndex);
+    if (confirmed && context.mounted) actions.onDeleteSet(entry);
   }
 }
 

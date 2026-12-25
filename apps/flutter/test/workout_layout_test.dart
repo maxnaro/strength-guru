@@ -22,10 +22,10 @@ void main() {
   });
 
   test('each layout starts at the height its parts need', () {
-    expect(choose(580), WorkoutLayout.full);
-    expect(choose(579), WorkoutLayout.compact);
-    expect(choose(474), WorkoutLayout.compact);
-    expect(choose(473), WorkoutLayout.scrolling);
+    expect(choose(588), WorkoutLayout.full);
+    expect(choose(587), WorkoutLayout.compact);
+    expect(choose(482), WorkoutLayout.compact);
+    expect(choose(481), WorkoutLayout.scrolling);
     expect(choose(422, keyboardOpen: true), WorkoutLayout.compact);
     expect(choose(421, keyboardOpen: true), WorkoutLayout.loggingOnly);
     expect(choose(248, keyboardOpen: true), WorkoutLayout.loggingOnly);
@@ -35,8 +35,8 @@ void main() {
   test('larger text needs more height and smaller text does not', () {
     expect(choose(740, scale: 1.5), WorkoutLayout.compact);
     expect(choose(740, scale: 2), WorkoutLayout.scrolling);
-    expect(choose(580, scale: .8), WorkoutLayout.full);
-    expect(choose(579, scale: .8), WorkoutLayout.compact);
+    expect(choose(588, scale: .8), WorkoutLayout.full);
+    expect(choose(587, scale: .8), WorkoutLayout.compact);
   });
 
   test('the logging area grows with the text', () {

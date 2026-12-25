@@ -9,9 +9,12 @@ import '../theme/tokens.dart';
 import 'set_row_done.dart';
 
 class HistoryDaySets extends ConsumerWidget {
-  const HistoryDaySets({super.key, required this.entries});
+  const HistoryDaySets({super.key, required this.entries, this.header});
+
+  static const title = 'Imported sets';
 
   final List<SetEntry> entries;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,7 +28,7 @@ class HistoryDaySets extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: MediaQuery.textScalerOf(context).scale(16) / 2,
       children: [
-        Text('Imported sets', style: SGText.display(20, color: p.text)),
+        header ?? Text(title, style: SGText.display(20, color: p.text)),
         for (final MapEntry(key: id, value: sets) in byExercise.entries)
           SGPanel(
             child: Column(

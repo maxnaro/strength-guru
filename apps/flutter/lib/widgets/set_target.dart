@@ -22,6 +22,8 @@ typedef SetTargetView = ({
   SetInput prefill,
 });
 
+String prescription(int reps, int rir) => '$reps reps at $rir RIR';
+
 class SetTargetRequest {
   const SetTargetRequest({
     required this.setIndex,
@@ -56,6 +58,8 @@ class SetTargetRequest {
   final String? guidanceKey;
 
   bool get editingSaved => initialEntry != null;
+
+  String get targetLine => 'Target · ${prescription(targetReps, targetRir)}';
 }
 
 SetTargetView watchSetTarget(WidgetRef ref, SetTargetRequest request) {
