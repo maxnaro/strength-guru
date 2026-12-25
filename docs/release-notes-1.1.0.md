@@ -16,3 +16,8 @@ This list compares against 1.0.0.
 - Editing a saved set and logging the last set of a workout do not start a rest.
 
 Rest times and exercise kinds sync with your account and need a connection to change. The running timer stays on the device.
+
+### Estimated 1RM
+
+- **Changed:** estimated 1RM now counts reps in reserve: load × (1 + (reps + RIR) ÷ 30). Past figures and records recalculate, and sets without RIR keep their previous estimate.
+- Fatigue, plateau and deload signals count RIR too. The same load and reps with less in reserve is now a decline. See [training metrics](training-metrics.md#training-signals).
