@@ -12,6 +12,7 @@ import 'models/workout_route.dart';
 import 'services/account_session.dart';
 import 'services/api.dart';
 import 'services/browser_sync.dart';
+import 'services/rest_timer.dart';
 import 'widgets/sync_status.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -403,6 +404,7 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
     super.initState();
     _route = _readRoute(restored: restoredWorkoutLocation());
     _lifecycle = AppLifecycleListener(onResume: _resume);
+    ref.listenManual(restPresenceKeeperProvider, (_, _) {});
     _stopWatching = watchWorkoutLocation(() {
       final route = _readRoute();
       setState(() => _route = route);

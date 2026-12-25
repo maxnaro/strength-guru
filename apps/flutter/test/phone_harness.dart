@@ -11,6 +11,7 @@ import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/main.dart';
 import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/models/workout_route.dart';
+import 'package:strength_guru/platform/rest_presence.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
 import 'package:strength_guru/services/browser_sync.dart';
@@ -77,6 +78,9 @@ class PhoneHarness {
   late WorkoutRoute route;
   late StateSetter _rebuild;
   BrowserSync? sync;
+  RestPresence? presence;
+  Object? storedRest;
+  Duration Function() clockAhead = () => Duration.zero;
   final messenger = GlobalKey<ScaffoldMessengerState>();
 
   Future<void> open({
@@ -117,7 +121,6 @@ class PhoneHarness {
     day = DayKey(plan.id, week, weekday);
     route = WorkoutRoute(WorkoutRoute.session(day));
     var dismissed = <String>[];
-    Object? rest;
     resize(size);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
@@ -127,11 +130,15 @@ class PhoneHarness {
         overrides: [
           dbProvider.overrideWithValue(db),
           syncClientProvider.overrideWithValue(sync),
-          restClockProvider.overrideWithValue(tester.binding.clock.now),
+          if (presence case final presence?)
+            restPresenceProvider.overrideWithValue(presence),
+          restClockProvider.overrideWithValue(
+            () => tester.binding.clock.now().add(clockAhead()),
+          ),
           restTimerStoreProvider.overrideWithValue(
             RestTimerStore(
-              readValue: () async => rest,
-              writeValue: (value) async => rest = value,
+              readValue: () async => storedRest,
+              writeValue: (value) async => storedRest = value,
             ),
           ),
           guidanceDismissalStoreProvider.overrideWithValue(

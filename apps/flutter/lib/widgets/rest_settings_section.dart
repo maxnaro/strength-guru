@@ -65,7 +65,9 @@ class RestSettingsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: rowGap,
       children: [
-        _RestTimerSwitch(
+        _SettingSwitch(
+          title: 'Rest timer',
+          subtitle: 'Count down after each saved set',
           value: settings.enabled,
           onChanged: canChange
               ? (on) => _save(context, ref, restTimerKey, on ? 'on' : 'off')
@@ -80,6 +82,14 @@ class RestSettingsSection extends ConsumerWidget {
           'Accessory rest',
           restAccessorySecondsKey,
           settings.accessorySeconds,
+        ),
+        _SettingSwitch(
+          title: 'End sound',
+          subtitle: 'Play a short tone while the app is open',
+          value: settings.sound,
+          onChanged: canChange && settings.enabled
+              ? (on) => _save(context, ref, restSoundKey, on ? 'on' : 'off')
+              : null,
         ),
       ],
     );
@@ -98,18 +108,25 @@ class RestSettingsSection extends ConsumerWidget {
   );
 }
 
-class _RestTimerSwitch extends StatelessWidget {
-  const _RestTimerSwitch({required this.value, required this.onChanged});
+class _SettingSwitch extends StatelessWidget {
+  const _SettingSwitch({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
 
+  final String title;
+  final String subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => SGListItem(
-    title: 'Rest timer',
-    subtitle: 'Count down after each saved set',
+    title: title,
+    subtitle: subtitle,
     trailing: Semantics(
-      label: 'Rest timer',
+      label: title,
       child: Switch(value: value, onChanged: onChanged),
     ),
   );

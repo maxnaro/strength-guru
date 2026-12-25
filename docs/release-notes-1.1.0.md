@@ -14,6 +14,8 @@ This list compares against 1.0.0.
 - The timer carries on after a reload or restart. Signing out deletes it.
 - Turn the timer off in **Profile → Rest timer**. The workout then shows the set target in its place.
 - Editing a saved set and logging the last set of a workout do not start a rest.
+- The screen stays awake while you rest with Workout open, if your browser supports it. Switching to another tab or app lets it sleep again.
+- To hear a short tone when rest ends, turn on **End sound** in **Profile → Rest timer**. It is off by default and depends on your browser. It plays only while the app is open on screen, so it does not alert you on a locked phone.
 
 Rest times and exercise kinds sync with your account and need a connection to change. The running timer stays on the device.
 

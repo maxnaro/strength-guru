@@ -144,6 +144,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       return;
     }
     _saving = true;
+    if (!editing) ref.read(restEndSoundProvider)?.prepareSound();
     final startedOn = widget.route;
     try {
       final db = ref.read(dbProvider);

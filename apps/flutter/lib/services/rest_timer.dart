@@ -4,8 +4,11 @@ import 'dart:math' show max;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/rest_presence.dart';
 import '../providers.dart';
 import 'api.dart';
+import 'app_visibility.dart';
+import 'rest_settings.dart';
 import 'rest_timer_native.dart'
     if (dart.library.js_interop) 'rest_timer_web.dart';
 
@@ -88,6 +91,7 @@ final restTimerStoreProvider = Provider<RestTimerStore>((ref) {
 });
 
 const _storageLimit = Duration(seconds: 2);
+const _soundLimit = Duration(seconds: 2);
 
 final restClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
@@ -102,6 +106,9 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
   Future<RestTimer?> build() async {
     _changedWhileLoading = false;
     ref.onDispose(() => _nextSecond?.cancel());
+    ref.listen(appVisibleProvider, (_, visible) {
+      if (visible) _dropMissedRest();
+    });
     final stored = await _readStored();
     if (!ref.mounted) return null;
     if (_changedWhileLoading) return state.value;
@@ -125,6 +132,21 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     return _queueWrite((store) => store.write(timer));
   }
 
+  void _dropMissedRest() {
+    final timer = state.value;
+    if (timer != null && timer.secondsLeft(_now) == 0) {
+      unawaited(_expire(timer));
+    }
+  }
+
+  void _finish(RestTimer timer) {
+    final onTime = _now.difference(timer.endsAt) < _soundLimit;
+    if (onTime && ref.read(appVisibleProvider)) {
+      ref.read(restEndSoundProvider)?.playEnd();
+    }
+    unawaited(_expire(timer));
+  }
+
   Future<void> _expire(RestTimer timer) {
     _show(null);
     return _queueWrite((store) async {
@@ -143,7 +165,7 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     if (timer == null) return;
     _nextSecond = Timer(timer.untilNextSecond(_now), () {
       if (timer.secondsLeft(_now) == 0) {
-        unawaited(_expire(timer));
+        _finish(timer);
       } else {
         ref.notifyListeners();
         _countDown(timer);
@@ -180,3 +202,42 @@ final restTimerProvider =
     AsyncNotifierProvider<RestTimerController, RestTimer?>(
       RestTimerController.new,
     );
+
+final restEndSoundProvider = Provider<RestPresence?>((ref) {
+  final settings = ref.watch(restSettingsProvider).value;
+  final audible = settings != null && settings.enabled && settings.sound;
+  return audible ? ref.watch(quietRestPresenceProvider) : null;
+});
+
+class RestPresenceKeeper extends Notifier<void> {
+  bool _awake = false;
+
+  @override
+  void build() {
+    final presence = ref.watch(quietRestPresenceProvider);
+    void update() => _update(presence);
+    ref.listen(restEndSoundProvider, (_, _) {});
+    ref.listen(restTimerProvider, (_, _) => update());
+    ref.listen(appVisibleProvider, (_, _) => update());
+    ref.listen(tabIndexProvider, (_, _) => update());
+    ref.onDispose(() => _setAwake(presence, false));
+    update();
+  }
+
+  void _update(RestPresence presence) => _setAwake(
+    presence,
+    ref.read(appVisibleProvider) &&
+        ref.read(tabIndexProvider) == 0 &&
+        ref.read(restTimerProvider).value != null,
+  );
+
+  void _setAwake(RestPresence presence, bool awake) {
+    if (awake == _awake) return;
+    _awake = awake;
+    unawaited(awake ? presence.keepAwake() : presence.release());
+  }
+}
+
+final restPresenceKeeperProvider = NotifierProvider<RestPresenceKeeper, void>(
+  RestPresenceKeeper.new,
+);
