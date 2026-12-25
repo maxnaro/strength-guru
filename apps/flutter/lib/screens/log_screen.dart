@@ -76,6 +76,8 @@ final _pendingSetResources = StreamProvider.autoDispose<Map<String, SetSync>>((
   yield* sync.events.stream.asyncMap((_) => readQueue());
 });
 
+typedef _TypedSet = ({WorkoutSelection? requested, WorkoutSet set});
+
 typedef _SavedSet = ({
   DayKey day,
   String slotId,
@@ -107,6 +109,7 @@ class LogScreen extends ConsumerStatefulWidget {
 
 class _LogScreenState extends ConsumerState<LogScreen> {
   final _extras = <DayKey, Map<String, int>>{};
+  final _typedSets = <DayKey, _TypedSet>{};
   Map<DayKey, Map<(String, int), SetInput>> get _drafts =>
       ref.read(_setDraftsProvider);
 
@@ -144,6 +147,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       return;
     }
     _saving = true;
+    final typed = editing ? null : _typedSets[effective];
+    if (typed != null) setState(() => _typedSets.remove(effective));
     if (!editing) ref.read(restEndSoundProvider)?.prepareSound();
     final startedOn = widget.route;
     try {
@@ -198,6 +203,11 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       _afterSave
         ..reset()
         ..start();
+    } catch (_) {
+      if (mounted && typed != null) {
+        setState(() => _typedSets[effective] = typed);
+      }
+      rethrow;
     } finally {
       _saving = false;
     }
@@ -449,6 +459,9 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                       userActiveSet: pageKey == effective
                           ? widget.route.set
                           : null,
+                      typedSet: _typedSets[pageKey],
+                      onTypeSet: (typed) =>
+                          setState(() => _typedSets[pageKey] = typed),
                       extraSetsBySlotId: _extras[pageKey] ?? const {},
                       drafts: _drafts.putIfAbsent(pageKey, () => {}),
                       nextTrainingDay: () => _nearestSession(
@@ -587,6 +600,8 @@ class _DayView extends ConsumerWidget {
   final double topPad;
   final VoidCallback chooseDay;
   final WorkoutSelection? userActiveSet;
+  final _TypedSet? typedSet;
+  final ValueChanged<_TypedSet> onTypeSet;
   final Map<String, int> extraSetsBySlotId;
   final Map<(String, int), SetInput> drafts;
   final VoidCallback nextTrainingDay;
@@ -621,6 +636,8 @@ class _DayView extends ConsumerWidget {
     required this.topPad,
     required this.chooseDay,
     required this.userActiveSet,
+    required this.typedSet,
+    required this.onTypeSet,
     required this.extraSetsBySlotId,
     required this.drafts,
     required this.nextTrainingDay,
@@ -632,6 +649,14 @@ class _DayView extends ConsumerWidget {
     required this.onOpenPanel,
     required this.onDeleteSet,
   });
+
+  WorkoutSelection? get _requestedSet => switch (typedSet) {
+    (:final requested, :final set)
+        when requested == userActiveSet &&
+            drafts.containsKey((set.slotId, set.setIndex)) =>
+      set,
+    _ => userActiveSet,
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -661,7 +686,7 @@ class _DayView extends ConsumerWidget {
       targets: targetsAsync.value ?? const {},
       entries: entries,
       extraSets: extraSetsBySlotId,
-      requested: userActiveSet,
+      requested: _requestedSet,
       keepsExercise: phone,
     );
     final WorkoutDay(:items, :targets, :entriesBySlot, :setCounts) = workout;
@@ -985,9 +1010,15 @@ class _DayView extends ConsumerWidget {
     return WorkoutActions(
       onSelect: (slotId, setIndex) =>
           onActivate((slotId: slotId, setIndex: setIndex)),
-      onDraft: (draft) => drafts
-        ..remove((slotId, index))
-        ..[(slotId, index)] = draft,
+      onDraft: (draft) {
+        drafts
+          ..remove((slotId, index))
+          ..[(slotId, index)] = draft;
+        final active = workout.activeSet;
+        if (active != null && active != workout.requested) {
+          onTypeSet((requested: userActiveSet, set: active));
+        }
+      },
       onLogSet: (weight, reps, rir) => onLogSet(
         exercise.id,
         slotId,
