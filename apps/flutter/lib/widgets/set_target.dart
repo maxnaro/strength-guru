@@ -118,7 +118,7 @@ SetTargetView watchSetTarget(WidgetRef ref, SetTargetRequest request) {
 }
 
 SetInput setInput(SetDraft values) => (
-  weight: values.weight == null ? '' : _formatWeight(values.weight!),
+  weight: values.weight == null ? '' : formatWeight(values.weight!),
   reps: '${values.reps}',
   rir: '${values.rir}',
 );
@@ -141,7 +141,7 @@ SetInput _prefill(
   ));
 }
 
-String _formatWeight(double weight) => weight == weight.truncateToDouble()
+String formatWeight(double weight) => weight == weight.truncateToDouble()
     ? weight.toInt().toString()
     : weight.toString();
 
@@ -181,7 +181,7 @@ class SetTargetCards extends StatelessWidget {
                   ? 'No entry'
                   : _readout(previous.weight, previous.reps, previous.rir),
               semanticLabel: !request.editingSaved && previous != null
-                  ? 'Last: ${previous.weight == null ? "—" : "${_formatWeight(previous.weight!)} $_weightUnit"} x '
+                  ? 'Last: ${previous.weight == null ? "—" : "${formatWeight(previous.weight!)} $_weightUnit"} x '
                         '${previous.reps ?? "—"} · RIR ${previous.rir ?? "—"}'
                   : null,
             ),
@@ -194,7 +194,7 @@ class SetTargetCards extends StatelessWidget {
   String get _weightUnit => request.perHand ? 'kg per hand' : 'kg';
 
   String _readout(double? weight, int? reps, int? rir) =>
-      '${weight == null ? '${reps ?? '—'} reps' : '${_formatWeight(weight)} $_weightUnit × ${reps ?? '—'}'} · ${rir ?? '—'} RIR';
+      '${weight == null ? '${reps ?? '—'} reps' : '${formatWeight(weight)} $_weightUnit × ${reps ?? '—'}'} · ${rir ?? '—'} RIR';
 }
 
 class SetGuidance extends ConsumerWidget {

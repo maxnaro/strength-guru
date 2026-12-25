@@ -35,3 +35,46 @@ TextStyle fitTextStyle(
   }
   return fitted;
 }
+
+class FittedText extends StatelessWidget {
+  const FittedText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.maxLines = 1,
+  });
+
+  final String text;
+  final TextStyle style;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => Text(
+      text,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: fitTextStyle(
+        context,
+        text,
+        DefaultTextStyle.of(context).style.merge(style),
+        bounds.biggest,
+        maxLines: maxLines,
+      ),
+    ),
+  );
+}
+
+double textWidth(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
