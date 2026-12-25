@@ -25,6 +25,7 @@ Below 900 px wide, the workout screen now puts the controls you use between sets
 
 - **Log set**, the weight, reps and RIR fields and the rest timer stay at the bottom of the screen. **Log set** keeps its place from set to set, and the exercises are listed above it.
 - **Changed:** the day is now chosen just above the tabs. The arrows move one day, and tapping the day opens the picker.
+- **Type a set** in the exercise menu opens the same text entry as a long press on **Log set**. Enter something like `80 kg for 8 at 2 RIR` and check the fields before you save.
 - Saved sets are in one row under the exercise list. Tap one to edit it.
 - **Changed:** to delete a saved set, open it and tap **Delete**. It still asks first.
 - After you log the last open set of a workout, that exercise stays selected, so you can add another set to it.
