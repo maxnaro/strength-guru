@@ -209,7 +209,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MesoImportScreen(
-          dataProducer: (onProgress, onReasoning) => llm.interpretDescription(
+          dataProducer: (view) => llm.interpretDescription(
             desc,
             weeks,
             apiUrl: url,
@@ -220,21 +220,19 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
             exerciseLibrary: exerciseLibrary,
             priorMeso: priorMeso,
             basisMode: capturedBasisMode,
-            onProgress: onProgress,
-            onReasoning: onReasoning,
+            view: view,
           ),
-          fixProducer: (currentData, advisories, onReasoning) =>
-              llm.fixPlanAdvisories(
-                currentData,
-                advisories,
-                apiUrl: url,
-                experienceLevel: exp,
-                goal: goalStr,
-                sportContext: sport,
-                description: desc,
-                exerciseLibrary: exerciseLibrary,
-                onReasoning: onReasoning,
-              ),
+          fixProducer: (currentData, advisories, view) => llm.fixPlanAdvisories(
+            currentData,
+            advisories,
+            apiUrl: url,
+            experienceLevel: exp,
+            goal: goalStr,
+            sportContext: sport,
+            description: desc,
+            exerciseLibrary: exerciseLibrary,
+            view: view,
+          ),
         ),
       ),
     );

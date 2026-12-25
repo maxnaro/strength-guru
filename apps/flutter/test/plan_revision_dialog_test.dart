@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/models/meso_import_data.dart';
@@ -86,4 +88,27 @@ void main() {
       expect(accepted, [second]);
     },
   );
+
+  testWidgets('can be left while a revision is running', (tester) async {
+    final pending = Completer<MesoImportData>();
+    var left = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: PlanRevisionDialog(
+          original: _plan('Squat'),
+          propose: (_, _) => pending.future,
+          accept: (_) async {},
+          onBackground: () => left++,
+        ),
+      ),
+    );
+    expect(find.text('Continue in background'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Use a leg press');
+    await tester.pump();
+    await tester.tap(find.text('Preview changes'));
+    await tester.pump();
+    await tester.tap(find.text('Continue in background'));
+    expect(left, 1);
+  });
 }

@@ -110,3 +110,62 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   const sync = await (await request.get('/api/v1/sync')).json();
   expect(sync.snapshot.mesocycles.filter((meso: { name: string }) => meso.name === 'Edited Review Plan')).toHaveLength(1);
 });
+
+test('a plan left generating announces itself here and after a reload', async ({ page, request, baseURL }) => {
+  const finished = new Set<string>();
+  let submitted = 0;
+  await page.route('**/api/v1/ai/status', route => route.fulfill({ json: { aiAvailable: true } }));
+  await page.route('**/api/v1/jobs', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fulfill({ json: { id: `background-${++submitted}` } });
+  });
+  await page.route('**/api/v1/jobs/*', async route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    await route.fulfill({
+      json: finished.has(id)
+        ? {
+            id,
+            state: 'complete',
+            progress: 'Complete',
+            result: { name: `Plan ${id}`, numWeeks: 5, days: [{ dayIdx: 0, label: 'Monday', exercises: [] }] },
+          }
+        : { id, state: 'running', progress: 'Working' },
+    });
+  });
+  const snapshot = () => page.locator('flutter-view').ariaSnapshot();
+  const generateAndLeave = async (text: string) => {
+    await page.getByRole('button', { name: 'Zercher Focus', exact: true }).first().click();
+    await page.getByRole('button', { name: /^Describe a plan/ }).click();
+    const description = page.getByRole('textbox', { name: 'Plan description' });
+    await description.click();
+    await expect(description).toBeFocused();
+    await page.keyboard.type(text, { delay: 25 });
+    await page.getByRole('button', { name: 'Generate plan', exact: true }).click();
+    await expect.poll(snapshot).toContain("You can leave. We'll tell you when it's ready.");
+    await page.getByRole('button', { name: 'Continue in background', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Zercher Focus', exact: true }).first()).toBeVisible();
+  };
+
+  await reseed(request, baseURL!);
+  await page.goto('/plan');
+  await enableFlutterSemantics(page);
+  await generateAndLeave('First plan');
+  finished.add('background-1');
+  await expect.poll(snapshot, { timeout: 15_000 }).toContain('Plan ready');
+  await page.screenshot({ path: test.info().outputPath('plan-ready.png') });
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save reviewed plan', exact: true })).toBeVisible();
+
+  await page.goto('/plan');
+  await enableFlutterSemantics(page);
+  await generateAndLeave('Second plan');
+  await page.goto('about:blank');
+  finished.add('background-2');
+  await page.goto('/plan');
+  await enableFlutterSemantics(page);
+  await expect.poll(snapshot, { timeout: 15_000 }).toContain('Plan ready');
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  const planName = page.getByRole('textbox', { name: 'Plan name' }).and(page.locator('[aria-label]'));
+  await planName.click();
+  await expect(planName).toHaveValue('Plan background-2');
+});

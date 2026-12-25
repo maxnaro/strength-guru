@@ -100,7 +100,7 @@ The bundled model is `gemma-4-E4B-it-Q4_K_M.gguf`. It runs with an 8,192-token c
 
 New program jobs validate the weekly schedule and each session before saving the draft. Session requests use compact week targets and try without model thinking first. If session validation fails, the retry enables thinking and explains what needs correction. Server logs include inference stage timings, retry attempts, and token counts when the endpoint provides them.
 
-Generation, CSV interpretation and advisory fixes run as persistent jobs. Reopen jobs and completed results through **Sync → AI jobs and saved results** after navigating away or reopening Safari. Cancellation closes the active inference connection. Completed stages are checkpointed so server restart can resume work.
+Generation, CSV interpretation, advisory fixes and plan revisions run as persistent jobs. You can leave the screen or close the app while they run. The app shows a notice when a job finishes, or the next time you open it on the device that started the job. Find saved jobs and results under **Profile → Saved jobs**. Cancellation closes the active inference connection. Completed stages are checkpointed so server restart can resume work.
 
 Program generation and advisory fixes use a snapshot of the account's exercise catalog. The model receives exercise names and muscle groups and can propose a new exercise when the catalog lacks a suitable match.
 

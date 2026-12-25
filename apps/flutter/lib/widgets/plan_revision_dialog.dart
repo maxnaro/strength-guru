@@ -13,11 +13,17 @@ class PlanRevisionDialog extends StatefulWidget {
     required this.original,
     required this.propose,
     required this.accept,
+    this.saved,
+    this.pending,
+    this.onBackground,
   });
 
   final MesoImportData original;
   final Future<MesoImportData> Function(MesoImportData, String) propose;
   final Future<void> Function(MesoImportData) accept;
+  final SavedRevision? saved;
+  final Future<MesoImportData>? pending;
+  final VoidCallback? onBackground;
 
   @override
   State<PlanRevisionDialog> createState() => _PlanRevisionDialogState();
@@ -35,6 +41,22 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
   bool get _busy => _loading || _accepting;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.saved case final saved?) {
+      _requests.addAll(saved.requests);
+      _request.text = saved.request;
+      if (saved.proposal case final proposal?) _show(proposal);
+    }
+    if (widget.pending case final pending?) _receive(pending);
+  }
+
+  void _show(MesoImportData proposal) {
+    _proposal = proposal;
+    _changes = planRevisionDiff(widget.original, proposal);
+  }
+
+  @override
   void dispose() {
     _request.dispose();
     super.dispose();
@@ -44,22 +66,22 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
     final request = _request.text.trim();
     if (request.isEmpty || _busy) return;
     FocusScope.of(context).unfocus();
+    await _receive(widget.propose(_proposal ?? widget.original, request));
+  }
+
+  Future<void> _receive(Future<MesoImportData> pending) async {
+    final request = _request.text.trim();
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final proposal = await widget.propose(
-        _proposal ?? widget.original,
-        request,
-      );
+      final proposal = await pending;
       if (!mounted) return;
-      final changes = planRevisionDiff(widget.original, proposal);
       _request.clear();
       setState(() {
         _requests.add(request);
-        _proposal = proposal;
-        _changes = changes;
+        _show(proposal);
       });
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
@@ -93,7 +115,10 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
     final p = pal(context);
     final detailStyle = SGText.body(14, color: p.textDim);
     return PopScope(
-      canPop: !_accepting,
+      canPop: !_accepting && (!_loading || widget.onBackground == null),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _loading) widget.onBackground?.call();
+      },
       child: AlertDialog(
         backgroundColor: p.surface,
         title: Text('Revise with AI', style: SGText.display(20, color: p.text)),
@@ -193,10 +218,23 @@ class _PlanRevisionDialogState extends State<PlanRevisionDialog> {
               ),
               if (_busy) LinearProgressIndicator(color: p.accent),
               const SizedBox(height: 8),
-              SGButton.soft(
-                label: 'Preview changes',
-                onTap: _busy || _request.text.trim().isEmpty ? null : _propose,
-              ),
+              if (_loading && widget.onBackground != null) ...[
+                Text(
+                  "You can leave. We'll tell you when it's ready.",
+                  style: detailStyle,
+                ),
+                const SizedBox(height: 8),
+                SGButton.soft(
+                  label: 'Continue in background',
+                  onTap: widget.onBackground,
+                ),
+              ] else
+                SGButton.soft(
+                  label: 'Preview changes',
+                  onTap: _busy || _request.text.trim().isEmpty
+                      ? null
+                      : _propose,
+                ),
             ],
           ),
         ),
