@@ -66,6 +66,15 @@ void main() {
     expect(route.set, isNull);
   });
 
+  test('a link to an exercise without a set survives a panel', () {
+    const day = DayKey('plan', 0, 0);
+    final route = WorkoutRoute(WorkoutRoute.session(day, slot: 'bench'));
+    expect(route.set, (slotId: 'bench', setIndex: null));
+    final panel = WorkoutRoute(route.openPanel('swap', day, 'bench'));
+    expect(panel.panelSlot, 'bench');
+    expect(panel.set, (slotId: 'bench', setIndex: null));
+  });
+
   test('session links round-trip to a session in an inactive plan', () {
     final route = WorkoutRoute(
       WorkoutRoute.session(

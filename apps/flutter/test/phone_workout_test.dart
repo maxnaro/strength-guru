@@ -19,6 +19,7 @@ import 'package:strength_guru/services/rest_timer.dart';
 import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/theme/sg_navigation.dart';
 import 'package:strength_guru/widgets/day_control.dart';
+import 'package:strength_guru/widgets/logging_area.dart';
 import 'package:strength_guru/widgets/saved_sets_row.dart';
 import 'package:strength_guru/widgets/sync_status.dart';
 import 'package:strength_guru/widgets/workout_exercise_list.dart';
@@ -87,6 +88,7 @@ class PhoneHarness {
     int week = 0,
     int weekday = 0,
     bool lastWeekLogged = false,
+    Iterable<String> finished = const [],
   }) async {
     db = AppDatabase(NativeDatabase.memory());
     addTearDown(() => unawaited(db.close()));
@@ -101,6 +103,11 @@ class PhoneHarness {
       ),
     );
     if (lastWeekLogged) await logSet(DayKey(plan.id, 0, 0), 'Dips', 0);
+    for (final exercise in finished) {
+      for (var set = 0; set < exercises[exercise]!; set++) {
+        await logSet(DayKey(plan.id, 0, 0), exercise, set);
+      }
+    }
     day = DayKey(plan.id, week, weekday);
     route = WorkoutRoute(WorkoutRoute.session(day));
     var dismissed = <String>[];
@@ -207,12 +214,21 @@ class PhoneHarness {
     await settle();
   }
 
-  Future<void> log(int set) async {
+  Future<void> log(int set) => save('Log set $set');
+
+  Future<void> save(String label) async {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 420)),
     );
-    await tap(button('Log set $set'));
+    await tap(button(label));
   }
+
+  Future<void> choose(String exercise) => tap(
+    find.descendant(
+      of: find.byType(WorkoutExerciseList),
+      matching: find.text(exercise),
+    ),
+  );
 
   Offset get exerciseRow => tester.getTopLeft(
     find.descendant(
@@ -228,6 +244,7 @@ class PhoneHarness {
 }
 
 Finder button(String label) => find.bySemanticsLabel(label);
+Finder savedSet(int number) => find.bySemanticsLabel(RegExp('^Set $number, '));
 Finder field(String label) => find.byKey(ValueKey(label));
 
 void expectNothingCutOff(WidgetTester tester) {
@@ -311,6 +328,104 @@ void main() {
     expect(button('Swap Dips'), findsOneWidget);
     await harness.close();
   });
+
+  for (final (name, exercise, finished) in [
+    ('mid-workout', 'Barbell Shoulder Press', ['Barbell Shoulder Press']),
+    ('in a complete workout', 'Cable Chest Flyes', exercises.keys.toList()),
+  ]) {
+    final sets = exercises[exercise]!;
+
+    Future<PhoneHarness> openFinished(WidgetTester tester) async {
+      final harness = PhoneHarness(tester);
+      await harness.open(finished: finished);
+      await harness.choose(exercise);
+      return harness;
+    }
+
+    void expectFinished(WidgetTester tester) {
+      expect(find.text('All sets done'), findsOneWidget);
+      expect(button('Swap $exercise'), findsOneWidget);
+      expect(button('Add set'), findsOneWidget);
+      expect(find.byTooltip('Exercise actions for $exercise'), findsOneWidget);
+      expect(savedSet(1), findsOneWidget);
+      expect(tester.getSize(find.byType(LoggingArea)).height, 248);
+      expectNothingCutOff(tester);
+    }
+
+    testWidgets('a finished exercise $name takes another set', (tester) async {
+      final harness = await openFinished(tester);
+      expectFinished(tester);
+      await harness.tap(button('Add set'));
+      expect(find.text('Set ${sets + 1} of ${sets + 1}'), findsOneWidget);
+      expect(button('Swap $exercise'), findsOneWidget);
+      await harness.tap(find.byTooltip('Exercise actions for $exercise'));
+      await harness.tap(find.text('Remove extra set'));
+      expectFinished(tester);
+
+      await harness.tap(button('Add set'));
+      await harness.log(sets + 1);
+      expect(button('Swap Dips'), findsOneWidget);
+      expect(
+        button('$exercise, ${sets + 1} of ${sets + 1} sets, Complete'),
+        findsOneWidget,
+      );
+      await harness.choose(exercise);
+      expectFinished(tester);
+      expect(savedSet(sets + 1), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('a finished exercise $name can be swapped', (tester) async {
+      final harness = await openFinished(tester);
+      await harness.tap(button('Swap $exercise'));
+      expect(harness.route.panel, 'swap');
+      expect(harness.route.panelSlot, await harness.slotOf(exercise));
+      await harness.tap(find.byTooltip('Back'));
+      expect(harness.route.panel, isNull);
+      expectFinished(tester);
+      await harness.close();
+    });
+
+    testWidgets('editing a finished exercise $name stays on it', (
+      tester,
+    ) async {
+      final harness = await openFinished(tester);
+      await harness.tap(savedSet(1));
+      expect(find.text('Edit set 1'), findsOneWidget);
+      await harness.tap(button('Cancel'));
+      expectFinished(tester);
+
+      await harness.tap(savedSet(1));
+      await tester.enterText(field('Reps'), '9');
+      await harness.save('Save set 1');
+      expectFinished(tester);
+      expect(button('Set 1, 32 kilograms, 9 reps, 3 RIR. Edit.'), findsOne);
+
+      await harness.tap(savedSet(sets));
+      await harness.tap(button('Delete saved set $sets'));
+      await harness.tap(find.text('Delete set'));
+      expect(find.text('Set $sets of $sets'), findsOneWidget);
+      expect(button('Swap $exercise'), findsOneWidget);
+      await harness.log(sets);
+      expect(button('Swap Dips'), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('deleting an added set of an exercise $name stays on it', (
+      tester,
+    ) async {
+      final harness = PhoneHarness(tester);
+      await harness.open(finished: finished);
+      await harness.logSet(harness.day, exercise, sets);
+      await harness.settle();
+      await harness.choose(exercise);
+      await harness.tap(savedSet(sets + 1));
+      await harness.tap(button('Delete saved set ${sets + 1}'));
+      await harness.tap(find.text('Delete set'));
+      expectFinished(tester);
+      await harness.close();
+    });
+  }
 
   testWidgets('the arrows, the picker and a swipe change the day', (
     tester,
@@ -628,6 +743,24 @@ void main() {
     );
     await harness.settle();
     expect(height(), 0);
+    await harness.close();
+  });
+
+  testWidgets('a wide layout opens a finished exercise for editing', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open(
+      size: const Size(1100, 900),
+      finished: ['Barbell Shoulder Press'],
+    );
+    for (final leave in ['Cancel', 'Save changes']) {
+      await harness.tap(find.text('Barbell Shoulder Press'));
+      expect(find.text('Edit set 1'), findsOneWidget);
+      await harness.save(leave);
+      expect(find.text('Log set 1'), findsOneWidget);
+      expect(find.text('Dips'), findsNWidgets(2));
+    }
     await harness.close();
   });
 

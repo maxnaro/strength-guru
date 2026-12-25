@@ -129,7 +129,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     required String slotId,
     required int setIndex,
     required bool editing,
-    required int? nextSetIndex,
+    required WorkoutSelection? next,
     required ExerciseKind kind,
     required bool finishesWorkout,
     double? weight,
@@ -184,15 +184,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       _drafts[effective]?.remove((slotId, setIndex));
       if (!editing) _startRest(effective, kind, finishesWorkout);
       if (identical(widget.route, startedOn) &&
-          widget.route.set == (slotId: slotId, setIndex: setIndex)) {
-        widget.onNavigate(
-          WorkoutRoute.session(
-            effective,
-            slot: nextSetIndex == null ? null : slotId,
-            set: nextSetIndex,
-          ),
-          replace: true,
-        );
+          widget.route.set?.slotId == slotId) {
+        _activate(effective, next);
       }
       _lastSavedDay = effective;
       _afterSave
@@ -202,6 +195,15 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       _saving = false;
     }
   }
+
+  void _activate(DayKey day, WorkoutSelection? selection) => widget.onNavigate(
+    WorkoutRoute.session(
+      day,
+      slot: selection?.slotId,
+      set: selection?.setIndex,
+    ),
+    replace: true,
+  );
 
   void _startRest(DayKey day, ExerciseKind kind, bool finishesWorkout) {
     final settings =
@@ -471,21 +473,14 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                             slotId: slotId,
                             setIndex: si,
                             editing: editing,
-                            nextSetIndex: next,
+                            next: next,
                             kind: kind,
                             finishesWorkout: finishesWorkout,
                             weight: w,
                             reps: r,
                             rir: ri,
                           ),
-                      onActivate: (slotId, si) => widget.onNavigate(
-                        WorkoutRoute.session(
-                          pageKey,
-                          slot: si == null ? null : slotId,
-                          set: si,
-                        ),
-                        replace: true,
-                      ),
+                      onActivate: (selection) => _activate(pageKey, selection),
                       onAddSet: (slotId) => setState(() {
                         final extras = _extras.putIfAbsent(pageKey, () => {});
                         extras[slotId] = (extras[slotId] ?? 0) + 1;
@@ -578,7 +573,7 @@ class _DayView extends ConsumerWidget {
   final ValueChanged<DayKey> selectDay;
   final double topPad;
   final VoidCallback chooseDay;
-  final WorkoutSet? userActiveSet;
+  final WorkoutSelection? userActiveSet;
   final Map<String, int> extraSetsBySlotId;
   final Map<(String, int), SetInput> drafts;
   final VoidCallback nextTrainingDay;
@@ -589,7 +584,7 @@ class _DayView extends ConsumerWidget {
     String slotId,
     int setIndex,
     bool editing,
-    int? nextSetIndex,
+    WorkoutSelection? next,
     ExerciseKind kind,
     bool finishesWorkout,
     double? weight,
@@ -597,7 +592,7 @@ class _DayView extends ConsumerWidget {
     int rir,
   )
   onLogSet;
-  final void Function(String slotId, int? setIndex) onActivate;
+  final ValueChanged<WorkoutSelection?> onActivate;
   final void Function(String slotId) onAddSet;
   final void Function(String slotId) onRemoveSet;
   final void Function(String panel, String slotId) onOpenPanel;
@@ -647,15 +642,16 @@ class _DayView extends ConsumerWidget {
     }
     final sessionLog = sessionAsync.value;
     final entries = entriesAsync.value ?? const <SetEntry>[];
+    final phone = isPhoneWorkout(context);
     final workout = WorkoutDay(
       items: planAsync.value ?? const [],
       targets: targetsAsync.value ?? const {},
       entries: entries,
       extraSets: extraSetsBySlotId,
       requested: userActiveSet,
+      keepsExercise: phone,
     );
     final WorkoutDay(:items, :targets, :entriesBySlot, :setCounts) = workout;
-    final phone = isPhoneWorkout(context);
     final deload = isDeloadWeek(meso, dayKey.weekIdx);
 
     final inset = workoutInset(MediaQuery.sizeOf(context).width);
@@ -791,7 +787,8 @@ class _DayView extends ConsumerWidget {
                       entries: entriesBySlot[item.slot.id] ?? const [],
                       count: setCounts[item.slot.id]!,
                       drafts: drafts,
-                      onSelect: (index) => onActivate(item.slot.id, index),
+                      onSelect: (index) =>
+                          onActivate((slotId: item.slot.id, setIndex: index)),
                     ),
                   ],
                 ],
@@ -881,7 +878,8 @@ class _DayView extends ConsumerWidget {
                         drafts: drafts,
                         outline: true,
                         target: targets[item.slot.id],
-                        onSelect: (index) => onActivate(item.slot.id, index),
+                        onSelect: (index) =>
+                            onActivate((slotId: item.slot.id, setIndex: index)),
                       ),
                     ),
                   ),
@@ -965,9 +963,13 @@ class _DayView extends ConsumerWidget {
     final exercise = workout.selected.exercise;
     final slotId = workout.selectedSlotId;
     final index = workout.activeSet?.setIndex ?? 0;
-    final next = workout.otherOpenSets.firstOrNull?.setIndex;
+    final editing = workout.savedSets.containsKey(index);
+    final open = workout.otherOpenSets.firstOrNull?.setIndex;
+    final stays = open != null || (editing && workout.keepsExercise);
+    final next = stays ? (slotId: slotId, setIndex: open) : null;
     return WorkoutActions(
-      onSelect: onActivate,
+      onSelect: (slotId, setIndex) =>
+          onActivate((slotId: slotId, setIndex: setIndex)),
       onDraft: (draft) => drafts
         ..remove((slotId, index))
         ..[(slotId, index)] = draft,
@@ -975,7 +977,7 @@ class _DayView extends ConsumerWidget {
         exercise.id,
         slotId,
         index,
-        workout.savedSets.containsKey(index),
+        editing,
         next,
         kind,
         workout.finishesWorkout(index),
@@ -987,7 +989,7 @@ class _DayView extends ConsumerWidget {
       onRemoveSet: () => onRemoveSet(slotId),
       onCancelEdit: () {
         drafts.remove((slotId, index));
-        onActivate(slotId, next);
+        onActivate(next);
       },
       onDeleteSet: (entry) {
         drafts.remove((slotId, entry.setIndex));

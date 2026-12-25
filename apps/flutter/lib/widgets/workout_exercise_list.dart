@@ -40,7 +40,9 @@ class ExerciseProgress {
       Iterable<int>.generate(setCount)
           .firstWhereOrNull((index) => !_done.contains(index));
 
-  int get resumeSet => _draftSet ?? nextOpenSet ?? 0;
+  int? get openingSet => _draftSet ?? nextOpenSet;
+
+  int get resumeSet => openingSet ?? 0;
 
   int? get _draftSet => drafts.keys
       .where((key) => key.$1 == item.slot.id && key.$2 < setCount)
@@ -76,7 +78,7 @@ class WorkoutExerciseList extends StatefulWidget {
   final Map<String, int> setCounts;
   final Map<(String, int), SetInput> drafts;
   final String? selectedSlotId;
-  final void Function(String slotId, int setIndex) onSelect;
+  final void Function(String slotId, int? setIndex) onSelect;
 
   @override
   State<WorkoutExerciseList> createState() => _WorkoutExerciseListState();
@@ -162,7 +164,7 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
       progress: progress,
       selected: index == selected,
       divided: index > 0 && index != selected && index - 1 != selected,
-      onTap: () => widget.onSelect(slotId, progress.resumeSet),
+      onTap: () => widget.onSelect(slotId, progress.openingSet),
     );
   }
 

@@ -3,6 +3,7 @@ import 'dart:math' show max;
 import 'package:collection/collection.dart';
 
 import '../db/database.dart';
+import '../models/workout_route.dart';
 import '../providers.dart';
 
 typedef WorkoutSet = ({String slotId, int setIndex});
@@ -28,6 +29,7 @@ class WorkoutDay {
     required List<SetEntry> entries,
     required this.extraSets,
     required this.requested,
+    this.keepsExercise = false,
   }) : entriesBySlot = groupBy(
          entries,
          (entry) => entry.slotId ?? entry.exerciseId,
@@ -37,7 +39,8 @@ class WorkoutDay {
   final Map<String, WeekTarget> targets;
   final Map<String, List<SetEntry>> entriesBySlot;
   final Map<String, int> extraSets;
-  final WorkoutSet? requested;
+  final WorkoutSelection? requested;
+  final bool keepsExercise;
 
   late final Map<String, int> setCounts = {
     for (final item in items)
@@ -53,13 +56,15 @@ class WorkoutDay {
         if (!_isDone(item.slot.id, i)) (slotId: item.slot.id, setIndex: i),
   ].firstOrNull;
 
-  late final WorkoutSet? activeSet = switch (requested) {
-    final set? when set.setIndex < (setCounts[set.slotId] ?? 0) => set,
-    _ => firstOpenSet,
+  late final WorkoutSelection? _selection = _select(requested);
+
+  late final WorkoutSet? activeSet = switch (_selection) {
+    (:final slotId, :final setIndex?) => (slotId: slotId, setIndex: setIndex),
+    _ => null,
   };
 
   late final ExerciseSlotWithExercise selected =
-      items.firstWhereOrNull((item) => item.slot.id == activeSet?.slotId) ??
+      items.firstWhereOrNull((item) => item.slot.id == _selection?.slotId) ??
       items.first;
 
   late final List<SetProgress> progress = [
@@ -109,6 +114,20 @@ class WorkoutDay {
     (set) =>
         set.done || (set.slotId == selectedSlotId && set.setIndex == setIndex),
   );
+
+  WorkoutSelection? _select(WorkoutSelection? requested) {
+    if (requested == null) return firstOpenSet;
+    final (:slotId, :setIndex) = requested;
+    final count = setCounts[slotId];
+    if (count == null) return firstOpenSet;
+    if (setIndex != null && setIndex < count) return requested;
+    if (setIndex != null && !keepsExercise) return firstOpenSet;
+    return (slotId: slotId, setIndex: _nextOpenSet(slotId));
+  }
+
+  int? _nextOpenSet(String slotId) =>
+      Iterable<int>.generate(setCounts[slotId]!)
+          .firstWhereOrNull((index) => !_isDone(slotId, index));
 
   int _plannedSets(String slotId) =>
       (targets[slotId]?.reps.length ?? 3) + (extraSets[slotId] ?? 0);

@@ -41,7 +41,7 @@ class ListHarness {
   ListHarness(this.tester);
 
   final WidgetTester tester;
-  final chosen = <(String, int)>[];
+  final chosen = <(String, int?)>[];
   final drafts = <(String, int), SetInput>{};
   Map<String, List<SetEntry>> entries = {};
   List<ExerciseSlotWithExercise> items = [
@@ -258,7 +258,7 @@ void main() {
     expect(harness.list.height, 88);
   });
 
-  testWidgets('a tap resumes the draft, then the first open set', (
+  testWidgets('a tap resumes the draft, then the first open set, then none', (
     tester,
   ) async {
     final harness = ListHarness(tester)
@@ -266,6 +266,7 @@ void main() {
       ..entries = {
         'slot-1': [savedSet(1, 0)],
         'slot-2': [savedSet(2, 0)],
+        'slot-0': [for (var set = 0; set < 3; set++) savedSet(0, set)],
       }
       ..drafts[('slot-1', 0)] = (weight: '27.5', reps: '7', rir: '1');
     await harness.show();
@@ -277,7 +278,13 @@ void main() {
     await tester.tap(find.text('Exercise 3'));
     harness.drafts[('slot-2', 2)] = (weight: '', reps: '', rir: '');
     await tester.tap(find.text('Exercise 3'));
-    expect(harness.chosen, [('slot-1', 0), ('slot-2', 1), ('slot-2', 2)]);
+    await tester.tap(find.text('Exercise 1'));
+    expect(harness.chosen, [
+      ('slot-1', 0),
+      ('slot-2', 1),
+      ('slot-2', 2),
+      ('slot-0', null),
+    ]);
     await harness.show();
     expect(find.text('Draft'), findsOneWidget);
   });
