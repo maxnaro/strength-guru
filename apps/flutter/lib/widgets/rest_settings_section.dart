@@ -33,14 +33,13 @@ class RestSettingSaving extends Notifier<bool> {
 Future<void> saveRestSetting(
   BuildContext context,
   WidgetRef ref,
-  Future<void> Function(AppDatabase) write,
-) async {
+  Future<void> Function(AppDatabase) write, {
+  required String failure,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   final saved = await ref.read(restSettingSavingProvider.notifier).save(write);
   if (saved) return;
-  messenger.showSnackBar(
-    const SnackBar(content: Text('Could not save the rest timer setting.')),
-  );
+  messenger.showSnackBar(SnackBar(content: Text(failure)));
 }
 
 class RestSettingsSection extends ConsumerWidget {
@@ -91,7 +90,12 @@ class RestSettingsSection extends ConsumerWidget {
     WidgetRef ref,
     String key,
     String value,
-  ) => saveRestSetting(context, ref, (db) => db.setSetting(key, value));
+  ) => saveRestSetting(
+    context,
+    ref,
+    (db) => db.setSetting(key, value),
+    failure: 'Could not save the rest timer setting.',
+  );
 }
 
 class _RestTimerSwitch extends StatelessWidget {

@@ -49,6 +49,16 @@ class RestTimer {
   int secondsLeft(DateTime now) =>
       max(0, (endsAt.difference(now).inMilliseconds / 1000).ceil());
 
+  bool isRunning(DateTime now) {
+    final left = secondsLeft(now);
+    return left > 0 && left <= totalSeconds;
+  }
+
+  bool isSameRest(RestTimer? other) =>
+      other != null &&
+      day == other.day &&
+      endsAt.millisecondsSinceEpoch == other.endsAt.millisecondsSinceEpoch;
+
   Duration untilNextSecond(DateTime now) =>
       endsAt.difference(now) - Duration(seconds: secondsLeft(now) - 1);
 }
@@ -77,6 +87,8 @@ final restTimerStoreProvider = Provider<RestTimerStore>((ref) {
   return localRestTimerStore(ref.watch(accountIdProvider));
 });
 
+const _storageLimit = Duration(seconds: 2);
+
 final restClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 class RestTimerController extends AsyncNotifier<RestTimer?> {
@@ -93,7 +105,7 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     final stored = await _readStored();
     if (!ref.mounted) return null;
     if (_changedWhileLoading) return state.value;
-    if (stored == null || stored.secondsLeft(_now) == 0) return null;
+    if (stored == null || !stored.isRunning(_now)) return null;
     _countDown(stored);
     return stored;
   }
@@ -123,10 +135,21 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
   Future<void> clear() => _replace(null);
 
   Future<void> _replace(RestTimer? timer) {
+    _show(timer);
+    return _queueWrite((store) => store.write(timer));
+  }
+
+  Future<void> _expire(RestTimer timer) {
+    _show(null);
+    return _queueWrite((store) async {
+      if (timer.isSameRest(await store.read())) await store.write(null);
+    });
+  }
+
+  void _show(RestTimer? timer) {
     _changedWhileLoading = true;
     state = AsyncData(timer);
     _countDown(timer);
-    return _lastWrite = _writeAfter(_lastWrite, timer);
   }
 
   void _countDown(RestTimer? timer) {
@@ -134,7 +157,7 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     if (timer == null) return;
     _nextSecond = Timer(timer.untilNextSecond(_now), () {
       if (timer.secondsLeft(_now) == 0) {
-        unawaited(clear());
+        unawaited(_expire(timer));
       } else {
         ref.notifyListeners();
         _countDown(timer);
@@ -150,11 +173,17 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     }
   }
 
-  Future<void> _writeAfter(Future<void> previous, RestTimer? timer) async {
+  Future<void> _queueWrite(Future<void> Function(RestTimerStore) write) =>
+      _lastWrite = _writeAfter(_lastWrite, write);
+
+  Future<void> _writeAfter(
+    Future<void> previous,
+    Future<void> Function(RestTimerStore) write,
+  ) async {
     try {
       final store = ref.read(restTimerStoreProvider);
       await previous;
-      await store.write(timer);
+      await write(store).timeout(_storageLimit);
     } catch (_) {
       return;
     }

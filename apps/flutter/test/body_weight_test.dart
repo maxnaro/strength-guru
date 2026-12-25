@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -483,4 +484,38 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('signing out does not wait for a stuck rest timer write', (
+    tester,
+  ) async {
+    var signedOut = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bodyWeightStoreProvider.overrideWithValue(memoryStore()),
+          restTimerStoreProvider.overrideWithValue(
+            RestTimerStore(
+              readValue: () async => null,
+              writeValue: (_) => Completer<void>().future,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => signOutForgettingBodyWeight(
+                context,
+                ref,
+                () async => signedOut = true,
+              ),
+              child: const Text('Leave'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Leave'));
+    await tester.pump(const Duration(seconds: 3));
+    expect(signedOut, isTrue);
+  });
 }

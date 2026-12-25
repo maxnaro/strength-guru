@@ -92,6 +92,12 @@ void main() {
     });
   }
 
+  test('a stored timer with more left than its total reads as none', () async {
+    await controller(open()).start(_monday, 180);
+    now = now.subtract(const Duration(minutes: 5));
+    expect(await open().read(restTimerProvider.future), isNull);
+  });
+
   test(
     'adding time moves the end and grows the total only when needed',
     () async {
@@ -196,6 +202,49 @@ void main() {
     slow.complete();
     await Future.wait([started, cleared]);
     expect(stored, isNull);
+  });
+
+  testWidgets('a write lands after one that never completes', (tester) async {
+    var writes = 0;
+    final container = open(
+      RestTimerStore(
+        readValue: () async => null,
+        writeValue: (value) {
+          if (writes++ == 0) return Completer<void>().future;
+          stored = value;
+          return Future.value();
+        },
+      ),
+    );
+    unawaited(controller(container).start(_monday, 180));
+    unawaited(controller(container).start(_tuesday, 90));
+    await tester.pump(const Duration(seconds: 3));
+    expect(RestTimer.fromJson(stored)?.day, _tuesday);
+    container.dispose();
+  });
+
+  testWidgets('a rest that ends keeps a newer one from another tab', (
+    tester,
+  ) async {
+    final clock = tester.binding.clock;
+    final container = ProviderContainer(
+      overrides: [
+        restTimerStoreProvider.overrideWithValue(memoryStore()),
+        restClockProvider.overrideWithValue(clock.now),
+      ],
+    );
+    unawaited(controller(container).start(_monday, 3));
+    await tester.pump();
+    final newer = RestTimer(
+      day: _tuesday,
+      endsAt: clock.now().add(const Duration(seconds: 90)),
+      totalSeconds: 90,
+    ).toJson();
+    stored = newer;
+    await tester.pump(const Duration(seconds: 5));
+    expect(running(container), isNull);
+    expect(stored, newer);
+    container.dispose();
   });
 
   testWidgets('the timer ends by itself once', (tester) async {

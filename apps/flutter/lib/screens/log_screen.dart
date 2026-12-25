@@ -1654,6 +1654,7 @@ class _ExerciseCard extends ConsumerWidget {
                     context,
                     ref,
                     (db) => setExerciseKind(db, exercise, otherKind),
+                    failure: 'Could not change the rest type. Check your connection.',
                   ),
                   child: Text('Rest as ${otherKind.name}'),
                 ),

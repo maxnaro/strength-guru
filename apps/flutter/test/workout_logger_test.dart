@@ -67,6 +67,14 @@ Future<DayKey> seedWorkout(AppDatabase db) async {
   return DayKey(plan.id, 1, 0);
 }
 
+RestTimerStore memoryRestStore() {
+  Object? stored;
+  return RestTimerStore(
+    readValue: () async => stored,
+    writeValue: (value) async => stored = value,
+  );
+}
+
 Future<WorkoutRoute Function()> pumpLogger(
   WidgetTester tester,
   AppDatabase db,
@@ -75,7 +83,10 @@ Future<WorkoutRoute Function()> pumpLogger(
   var route = WorkoutRoute(WorkoutRoute.session(day));
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [dbProvider.overrideWithValue(db)],
+      overrides: [
+        dbProvider.overrideWithValue(db),
+        restTimerStoreProvider.overrideWithValue(memoryRestStore()),
+      ],
       child: AppShell(
         home: StatefulBuilder(
           builder: (context, setState) => LogScreen(
@@ -159,6 +170,7 @@ void main() {
       ProviderScope(
         overrides: [
           dbProvider.overrideWithValue(db),
+          restTimerStoreProvider.overrideWithValue(memoryRestStore()),
           guidanceDismissalStoreProvider.overrideWithValue(
             GuidanceDismissalStore(
               readValue: () async => dismissed,
@@ -695,10 +707,10 @@ void main() {
       ProviderScope(
         overrides: [
           dbProvider.overrideWithValue(db),
-          if (restStore != null) ...[
-            restTimerStoreProvider.overrideWithValue(restStore),
-            restClockProvider.overrideWithValue(tester.binding.clock.now),
-          ],
+          restTimerStoreProvider.overrideWithValue(
+            restStore ?? memoryRestStore(),
+          ),
+          restClockProvider.overrideWithValue(tester.binding.clock.now),
           if (delivery != null)
             setsForLogProvider.overrideWith(
               (ref, id) => db.watchSetsForSession(id).asyncMap((sets) async {
@@ -1078,7 +1090,7 @@ void main() {
       await openWorkout(tester);
       await chooseKind(tester, 'Rest as accessory');
       expect(
-        find.text('Could not save the rest timer setting.'),
+        find.text('Could not change the rest type. Check your connection.'),
         findsOneWidget,
       );
       expect(find.text(compoundIdle), findsOneWidget);
