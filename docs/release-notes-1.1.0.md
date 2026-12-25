@@ -31,6 +31,11 @@ Below 900 px wide, the workout screen now puts the controls you use between sets
 
 In landscape or with very large text, the whole workout scrolls instead. Scroll to the end to keep **Log set** and the rest timer clear of messages.
 
+### Plan actions on phones
+
+- **Changed:** below 900 px wide, **Plans**, **Check volume** and **Today's session** share a row above the tabs while the calendar or timeline scrolls. When they do not fit on one line, as on narrow phones or with large text, **Today's session** moves to its own line.
+- **Changed:** on these screens, the volume check button and the plan switcher are no longer at the top of the Plan screen. **Check volume** and **Plans** replace them. Wider screens keep their layout.
+
 ### Estimated 1RM
 
 - **Changed:** estimated 1RM now counts reps in reserve: load × (1 + (reps + RIR) ÷ 30). Past figures and records recalculate, and sets without RIR keep their previous estimate.

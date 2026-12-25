@@ -187,7 +187,7 @@ void main() {
     );
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Current'));
+    await tester.tap(find.text('Plans'));
     await tester.pumpAndSettle();
     expect(find.byType(MesoSwitcher), findsOneWidget);
     expect(find.text(aiUnavailableReason), findsNWidgets(2));
@@ -202,7 +202,7 @@ void main() {
     final db = await openApp(tester, prepare: (db) => db.createMeso('Current'));
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Current'));
+    await tester.tap(find.text('Plans'));
     await tester.pumpAndSettle();
 
     final titles = [

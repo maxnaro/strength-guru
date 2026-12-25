@@ -4,6 +4,8 @@ import { enableFlutterSemantics, reseed } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 
+const planSwitcher = /^(Plans|Zercher Focus)$/;
+
 test('generation retry reaches edited and AI-fixed reviewed plan save', async ({ page, request, baseURL }) => {
   let generationAttempt = 0;
   const requests: Record<string, unknown>[] = [];
@@ -66,7 +68,7 @@ test('generation retry reaches edited and AI-fixed reviewed plan save', async ({
   await reseed(request, baseURL!);
   await page.goto('/plan');
   await enableFlutterSemantics(page);
-  await page.getByRole('button', { name: 'Zercher Focus', exact: true }).first().click();
+  await page.getByRole('button', { name: planSwitcher }).first().click();
   await page.getByRole('button', { name: /^Describe a plan/ }).click();
 
   const description = page.getByRole('textbox', { name: 'Plan description' });
@@ -134,7 +136,7 @@ test('a plan left generating announces itself here and after a reload', async ({
   });
   const snapshot = () => page.locator('flutter-view').ariaSnapshot();
   const generateAndLeave = async (text: string) => {
-    await page.getByRole('button', { name: 'Zercher Focus', exact: true }).first().click();
+    await page.getByRole('button', { name: planSwitcher }).first().click();
     await page.getByRole('button', { name: /^Describe a plan/ }).click();
     const description = page.getByRole('textbox', { name: 'Plan description' });
     await description.click();
@@ -143,7 +145,7 @@ test('a plan left generating announces itself here and after a reload', async ({
     await page.getByRole('button', { name: 'Generate plan', exact: true }).click();
     await expect.poll(snapshot).toContain("You can leave. We'll tell you when it's ready.");
     await page.getByRole('button', { name: 'Continue in background', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Zercher Focus', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: planSwitcher }).first()).toBeVisible();
   };
 
   await reseed(request, baseURL!);

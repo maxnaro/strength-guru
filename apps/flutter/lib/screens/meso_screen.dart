@@ -92,15 +92,16 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     final weekLabel = currentWeek == null
         ? '${meso.numWeeks} WEEKS'
         : 'WEEK ${currentWeek + 1} OF ${meso.numWeeks}';
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     Widget pane([_MesoViz? fixedView]) =>
-        _planPane(p, meso, topPad, bottomPad, weekLabel, fixedView);
+        _planPane(p, meso, topPad, bottomPad, weekLabel, fixedView, wide);
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 800) return pane();
         return Column(
           children: [
             SizedBox(height: topPad + 12),
-            _planHeader(p, meso, weekLabel),
+            _planHeader(p, meso, weekLabel, wide),
             const SizedBox(height: 16),
             Expanded(
               child: Row(
@@ -122,7 +123,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     );
   }
 
-  Widget _planHeader(SGPalette p, Mesocycle meso, String weekLabel) {
+  Widget _planHeader(SGPalette p, Mesocycle meso, String weekLabel, bool wide) {
     return Padding(
       padding: _screenInsets,
       child: Column(
@@ -136,49 +137,49 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
                   style: SGText.mono(12, color: p.textDim, ls: 0.8),
                 ),
               ),
-              IconButton(
-                tooltip: 'Validate training volume',
-                icon: Icon(
-                  Icons.fact_check_outlined,
-                  size: 18,
-                  color: p.textFaint,
+              if (wide)
+                IconButton(
+                  tooltip: 'Validate training volume',
+                  icon: Icon(
+                    Icons.fact_check_outlined,
+                    size: 18,
+                    color: p.textFaint,
+                  ),
+                  onPressed: () => _showVolumeCheck(context, meso),
+                  visualDensity: VisualDensity.compact,
                 ),
-                onPressed: () => showSGSheet(
-                  context,
-                  child: VolumeValidationSheet(meso: meso),
-                ),
-                visualDensity: VisualDensity.compact,
-              ),
             ],
           ),
           const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(SGRadius.btn),
-            onTap: () => _showSwitcher(context),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    meso.name,
-                    style: SGText.display(31, color: p.text),
-                  ),
-                ),
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: p.chipBg,
-                    borderRadius: BorderRadius.circular(SGRadius.card),
-                  ),
-                  child: Icon(Icons.expand_more, size: 18, color: p.textDim),
-                ),
-              ],
-            ),
-          ),
+          wide ? _planSwitcherTitle(p, meso) : _planName(p, meso),
           const SizedBox(height: 4),
           Text(
             'Started ${DateFormat('d MMM yyyy').format(meso.startDate)}',
             style: SGText.body(13, color: p.textDim),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _planName(SGPalette p, Mesocycle meso) =>
+      Text(meso.name, style: SGText.display(31, color: p.text));
+
+  Widget _planSwitcherTitle(SGPalette p, Mesocycle meso) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(SGRadius.btn),
+      onTap: () => _showSwitcher(context),
+      child: Row(
+        children: [
+          Expanded(child: _planName(p, meso)),
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: p.chipBg,
+              borderRadius: BorderRadius.circular(SGRadius.card),
+            ),
+            child: Icon(Icons.expand_more, size: 18, color: p.textDim),
           ),
         ],
       ),
@@ -192,6 +193,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
     double bottomPad,
     String weekLabel,
     _MesoViz? fixedView,
+    bool wide,
   ) {
     final view = fixedView ?? _viz;
     final scrollView = SingleChildScrollView(
@@ -202,7 +204,7 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
         children: [
           if (fixedView == null) ...[
             SizedBox(height: topPad + 12),
-            _planHeader(p, meso, weekLabel),
+            _planHeader(p, meso, weekLabel, wide),
             const SizedBox(height: 16),
           ],
           Padding(
@@ -233,14 +235,24 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
         Expanded(child: scrollView),
         Padding(
           padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad),
-          child: SGButton.solid(
-            label: "Today's session",
-            fullWidth: true,
-            onTap: () => widget.onOpenLog(null),
-          ),
+          child: wide
+              ? SGButton.solid(
+                  label: "Today's session",
+                  fullWidth: true,
+                  onTap: () => widget.onOpenLog(null),
+                )
+              : _PlanActions(
+                  onPlans: () => _showSwitcher(context),
+                  onCheckVolume: () => _showVolumeCheck(context, meso),
+                  onToday: () => widget.onOpenLog(null),
+                ),
         ),
       ],
     );
+  }
+
+  void _showVolumeCheck(BuildContext context, Mesocycle meso) {
+    showSGSheet(context, child: VolumeValidationSheet(meso: meso));
   }
 
   void _showSwitcher(BuildContext context) {
@@ -251,6 +263,95 @@ class _MesoScreenState extends ConsumerState<MesoScreen> {
       child: const MesoSwitcher(),
     );
   }
+}
+
+class _PlanActions extends StatelessWidget {
+  const _PlanActions({
+    required this.onPlans,
+    required this.onCheckVolume,
+    required this.onToday,
+  });
+
+  static const _plansLabel = 'Plans';
+  static const _volumeLabel = 'Check volume';
+  static const _todayLabel = "Today's session";
+  static const _buttonPadding = EdgeInsets.symmetric(
+    horizontal: 8,
+    vertical: 13,
+  );
+
+  final VoidCallback onPlans;
+  final VoidCallback onCheckVolume;
+  final VoidCallback onToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = MediaQuery.textScalerOf(context).scale(16) / 2;
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _oneRowWidth(context, gap) <= constraints.maxWidth
+          ? _oneRow(gap)
+          : _wrapped(gap),
+    );
+  }
+
+  double _oneRowWidth(BuildContext context, double gap) => [
+    _plansLabel,
+    _volumeLabel,
+    _todayLabel,
+  ].fold(2 * gap, (width, label) => width + _buttonWidth(context, label));
+
+  double _buttonWidth(BuildContext context, String label) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context).style
+            .merge(SGText.body(15, weight: FontWeight.w700)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width.ceilToDouble() + _buttonPadding.horizontal;
+    painter.dispose();
+    return width;
+  }
+
+  Widget _oneRow(double gap) => Row(
+    spacing: gap,
+    children: [
+      _soft(_plansLabel, onPlans),
+      _soft(_volumeLabel, onCheckVolume),
+      Expanded(child: _today()),
+    ],
+  );
+
+  Widget _wrapped(double gap) => Column(
+    mainAxisSize: MainAxisSize.min,
+    spacing: gap,
+    children: [
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: [
+            _soft(_plansLabel, onPlans),
+            Expanded(child: _soft(_volumeLabel, onCheckVolume)),
+          ],
+        ),
+      ),
+      _today(),
+    ],
+  );
+
+  Widget _soft(String label, VoidCallback onTap) =>
+      SGButton.soft(label: label, onTap: onTap, padding: _buttonPadding);
+
+  Widget _today() => SGButton.solid(
+    label: _todayLabel,
+    fullWidth: true,
+    padding: _buttonPadding,
+    onTap: onToday,
+  );
 }
 
 class _CalendarView extends ConsumerStatefulWidget {
@@ -648,17 +749,15 @@ Future<bool> _confirmDeleteWeek(BuildContext context, int weekIdx) async {
   final confirmed = await showSGConfirmation(
     context,
     title: 'Delete week ${weekIdx + 1}?',
-    message:
-        'This removes the week from this plan, including its planned targets and logged session data.',
+    message: 'This removes the week from this plan, including its planned targets and logged session data.',
     confirmLabel: 'Delete week',
   );
   return confirmed == true;
 }
 
 void _showDeleteWeekError(BuildContext context, Object error) {
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text('Could not delete week: $error')));
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text('Could not delete week: $error')));
 }
 
 Future<void> _showWeekActions(
@@ -1432,8 +1531,7 @@ class _DayActionMenu extends ConsumerWidget {
       final confirm = await showSGConfirmation(
         context,
         title: 'Clear day?',
-        message:
-            'Exercises and targets for this day will be removed across all weeks.',
+        message: 'Exercises and targets for this day will be removed across all weeks.',
         confirmLabel: 'Clear',
       );
       if (confirm == true) {

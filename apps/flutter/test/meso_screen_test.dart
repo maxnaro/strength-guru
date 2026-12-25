@@ -1,5 +1,9 @@
+import 'dart:math';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
@@ -7,20 +11,28 @@ import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/meso_screen.dart';
 import 'package:strength_guru/theme/groups.dart';
+import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/day_program_editor.dart';
+import 'package:strength_guru/widgets/meso_switcher.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
+import 'package:strength_guru/widgets/volume_validation_sheet.dart';
 
 import 'workout_logger_test.dart' show seedWorkout;
 
 void main() {
   final openedLogs = <DayKey?>[];
 
+  void sizeScreen(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
   Future<AppDatabase> showPlan(WidgetTester tester, double width) async {
     openedLogs.clear();
-    await tester.binding.setSurfaceSize(Size(width, 650));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    sizeScreen(tester, Size(width, 650));
     final db = AppDatabase(NativeDatabase.memory());
 
     final meso = Mesocycle(
@@ -36,10 +48,8 @@ void main() {
         overrides: [
           dbProvider.overrideWithValue(db),
           activeMesoProvider.overrideWith((ref) => Stream.value(meso)),
-          calendarDayGroupsProvider((
-            'test',
-            6,
-          )).overrideWith((ref) => Stream.value({(1, 2): MuscleGroup.quads})),
+          calendarDayGroupsProvider(('test', 6))
+              .overrideWith((ref) => Stream.value({(1, 2): MuscleGroup.quads})),
         ],
         child: MaterialApp(home: MesoScreen(onOpenLog: openedLogs.add)),
       ),
@@ -89,8 +99,7 @@ void main() {
   });
 
   Future<AppDatabase> showSeededPlan(WidgetTester tester, Size size) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    sizeScreen(tester, size);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     await seedWorkout(db);
@@ -402,11 +411,138 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     tester.platformDispatcher.clearTextScaleFactorTestValue();
-    await tester.binding.setSurfaceSize(const Size(393, 1600));
+    tester.view.physicalSize = const Size(393, 1600);
     await tester.pumpAndSettle();
     await tester.tap(edit);
     await tester.pumpAndSettle();
     expect(find.byType(DayProgramEditor), findsOneWidget);
     await disposePlan(tester);
+  });
+
+  group('plan actions', () {
+    setUpAll(() async {
+      final manrope = FontLoader('Manrope')
+        ..addFont(rootBundle.load('assets/fonts/Manrope.ttf'));
+      await manrope.load();
+    });
+
+    const labels = ['Plans', 'Check volume', "Today's session"];
+
+    Finder action(String label) => find.widgetWithText(SGButton, label);
+
+    List<Rect> actionRects(WidgetTester tester) => [
+      for (final label in labels) tester.getRect(action(label)),
+    ];
+
+    void expectReadableTargets(WidgetTester tester, double width) {
+      for (final label in labels) {
+        final rect = tester.getRect(action(label));
+        expect(rect.height, greaterThanOrEqualTo(44), reason: label);
+        expect(rect.width, greaterThanOrEqualTo(44), reason: label);
+        expect(rect.left, greaterThanOrEqualTo(20), reason: label);
+        expect(rect.right, lessThanOrEqualTo(width - 20), reason: label);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: action(label), matching: find.text(label)),
+        );
+        for (final word in RegExp(r'\S+').allMatches(label)) {
+          final boxes = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: word.start, extentOffset: word.end),
+          );
+          expect(boxes, hasLength(1), reason: '$label: ${word[0]}');
+        }
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    void expectOneRow(WidgetTester tester) {
+      final [plans, volume, today] = actionRects(tester);
+      expect(volume.center.dy, plans.center.dy);
+      expect(today.center.dy, plans.center.dy);
+      expect(plans.right, lessThan(volume.left));
+      expect(volume.right, lessThan(today.left));
+    }
+
+    void expectTodayOnItsOwnLine(WidgetTester tester) {
+      final [plans, volume, today] = actionRects(tester);
+      expect(volume.center.dy, plans.center.dy);
+      expect(plans.right, lessThan(volume.left));
+      expect(today.top, greaterThan(max(plans.bottom, volume.bottom)));
+      expect(today.width, greaterThan(plans.width + volume.width));
+    }
+
+    for (final view in ['Calendar', 'Timeline']) {
+      testWidgets('share one fixed row in the $view view', (tester) async {
+        final db = await showSeededPlan(tester, const Size(393, 852));
+        final meso = await db.select(db.mesocycles).getSingle();
+        await db.setMesoNumWeeks(meso.id, 16);
+        await tester.tap(find.text(view));
+        await tester.pumpAndSettle();
+        expectOneRow(tester);
+        expectReadableTargets(tester, 393);
+        final before = actionRects(tester);
+        final heading = find.textContaining('TRAINING PLAN');
+        final headingStart = tester.getTopLeft(heading).dy;
+        await tester.dragFrom(const Offset(10, 500), const Offset(0, -300));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(heading).dy, lessThan(headingStart));
+        expect(actionRects(tester), before);
+        await disposePlan(tester);
+      });
+    }
+
+    testWidgets('replace the header controls on phones', (tester) async {
+      final db = await showSeededPlan(tester, const Size(393, 852));
+      final meso = await db.select(db.mesocycles).getSingle();
+      expect(find.byTooltip('Validate training volume'), findsNothing);
+      expect(
+        find.ancestor(of: find.text(meso.name), matching: find.byType(InkWell)),
+        findsNothing,
+      );
+
+      await tester.tap(action('Plans'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MesoSwitcher), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(action('Check volume'));
+      await tester.pumpAndSettle();
+      expect(find.byType(VolumeValidationSheet), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await disposePlan(tester);
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('wrap at 320 px with $scale text', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await showSeededPlan(tester, const Size(320, 700));
+        expectTodayOnItsOwnLine(tester);
+        expectReadableTargets(tester, 320);
+        final [plans, _, today] = actionRects(tester);
+        expect(today.top - plans.bottom, 8 * scale);
+        await disposePlan(tester);
+      });
+    }
+
+    for (final width in [900.0, 1100.0]) {
+      testWidgets('stay in the header on a $width px screen', (tester) async {
+        final db = await showSeededPlan(tester, Size(width, 844));
+        final meso = await db.select(db.mesocycles).getSingle();
+        expect(find.byTooltip('Validate training volume'), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text(meso.name),
+            matching: find.byType(InkWell),
+          ),
+          findsOneWidget,
+        );
+        expect(action('Plans'), findsNothing);
+        expect(action('Check volume'), findsNothing);
+        expect(action("Today's session"), findsOneWidget);
+        await disposePlan(tester);
+      });
+    }
   });
 }
