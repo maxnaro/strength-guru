@@ -100,7 +100,8 @@ class WorkoutDay {
       entriesBySlot[selectedSlotId] ?? const [];
   int get selectedSetCount => setCounts[selectedSlotId]!;
 
-  int get setsBeyondPlan => selectedSetCount - _plannedSets(selectedSlotId);
+  int get extraSetsAfterAdding =>
+      selectedSetCount + 1 - _targetSets(selectedSlotId);
 
   int get loggedSets => progress.where((set) => set.done).length;
 
@@ -131,8 +132,10 @@ class WorkoutDay {
       Iterable<int>.generate(setCounts[slotId]!)
           .firstWhereOrNull((index) => !_isDone(slotId, index));
 
+  int _targetSets(String slotId) => targets[slotId]?.reps.length ?? 3;
+
   int _plannedSets(String slotId) =>
-      (targets[slotId]?.reps.length ?? 3) + (extraSets[slotId] ?? 0);
+      _targetSets(slotId) + (extraSets[slotId] ?? 0);
 
   bool _isDone(String slotId, int setIndex) =>
       entriesBySlot[slotId]?.any(

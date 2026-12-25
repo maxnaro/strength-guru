@@ -186,8 +186,11 @@ class _LogScreenState extends ConsumerState<LogScreen> {
 
       _drafts[effective]?.remove((slotId, setIndex));
       if (!editing) _startRest(effective, kind, finishesWorkout);
+      final chosen = startedOn.set?.slotId;
+      final staysWhenDone =
+          chosen == null && finishesWorkout && next?.slotId == slotId;
       if (identical(widget.route, startedOn) &&
-          widget.route.set?.slotId == slotId) {
+          (chosen == slotId || staysWhenDone)) {
         _activate(effective, next);
       }
       _lastSavedDay = effective;
@@ -484,9 +487,9 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                             rir: ri,
                           ),
                       onActivate: (selection) => _activate(pageKey, selection),
-                      onAddSets: (slotId, count) => setState(() {
+                      onAddSet: (slotId, extraSets) => setState(() {
                         final extras = _extras.putIfAbsent(pageKey, () => {});
-                        extras[slotId] = (extras[slotId] ?? 0) + count;
+                        extras[slotId] = extraSets;
                       }),
                       onRemoveSet: (slotId) => setState(() {
                         final extras = _extras.putIfAbsent(pageKey, () => {});
@@ -602,7 +605,7 @@ class _DayView extends ConsumerWidget {
   )
   onLogSet;
   final ValueChanged<WorkoutSelection?> onActivate;
-  final void Function(String slotId, int count) onAddSets;
+  final void Function(String slotId, int extraSets) onAddSet;
   final void Function(String slotId) onRemoveSet;
   final void Function(String panel, String slotId) onOpenPanel;
   final void Function(String exId, String entryId) onDeleteSet;
@@ -623,7 +626,7 @@ class _DayView extends ConsumerWidget {
     required this.savedSet,
     required this.onLogSet,
     required this.onActivate,
-    required this.onAddSets,
+    required this.onAddSet,
     required this.onRemoveSet,
     required this.onOpenPanel,
     required this.onDeleteSet,
@@ -997,11 +1000,13 @@ class _DayView extends ConsumerWidget {
         rir,
       ),
       onAddSet: () {
-        if (!workout.keepsExercise || workout.activeSet != null) {
-          return onAddSets(slotId, 1);
+        if (!workout.keepsExercise) {
+          return onAddSet(slotId, (extraSetsBySlotId[slotId] ?? 0) + 1);
         }
-        onAddSets(slotId, workout.setsBeyondPlan + 1);
-        onActivate((slotId: slotId, setIndex: workout.selectedSetCount));
+        onAddSet(slotId, workout.extraSetsAfterAdding);
+        if (workout.activeSet == null) {
+          onActivate((slotId: slotId, setIndex: workout.selectedSetCount));
+        }
       },
       onRemoveSet: () => onRemoveSet(slotId),
       onCancelEdit: () {
