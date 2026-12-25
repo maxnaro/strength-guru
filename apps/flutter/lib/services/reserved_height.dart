@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final loggingAreaHeightProvider = NotifierProvider<LoggingAreaHeight, double>(
-  LoggingAreaHeight.new,
-);
+typedef ReservedHeightProvider = NotifierProvider<ReservedHeight, double>;
 
-class LoggingAreaHeight extends Notifier<double> {
+final loggingAreaHeightProvider = ReservedHeightProvider(ReservedHeight.new);
+final dayControlHeightProvider = ReservedHeightProvider(ReservedHeight.new);
+
+class ReservedHeight extends Notifier<double> {
   Object? _owner;
 
   @override

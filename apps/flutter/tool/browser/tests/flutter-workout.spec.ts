@@ -285,6 +285,58 @@ test('keeps an adjusted rest through an offline reload and syncs the set once', 
   ]);
 });
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 393, height: 852 } });
+
+  test('logs a set offline without moving the button and syncs it once', async ({ page, context, request }) => {
+    const entries = async (): Promise<{ id: string }[]> =>
+      (await (await request.get('/api/v1/sync')).json()).snapshot.set_entries;
+    const initialIds = new Set((await entries()).map(entry => entry.id));
+    const log = (set: number) => page.getByRole('button', { name: `Log set ${set}`, exact: true });
+
+    await page.goto('/?w=0&d=0');
+    await enableFlutterSemantics(page);
+    await expectSynced(page);
+    await context.setOffline(true);
+    await (await workoutField(page, 'Weight (kg)')).fill('27.5');
+    await (await workoutField(page, 'Reps')).fill('9');
+    await (await workoutField(page, 'RIR')).fill('1');
+    const before = await log(1).boundingBox();
+    expect(before).not.toBeNull();
+    await log(1).click();
+    await expect.poll(() => log(2).boundingBox()).toEqual(before);
+    await expect(page.getByRole('button', { name: 'Skip rest', exact: true })).toBeAttached();
+    await expect(page.getByRole('button', { name: firstSavedSet })).toHaveCount(1);
+    expect(await entries()).toHaveLength(initialIds.size);
+
+    await context.setOffline(false);
+    await expectSynced(page);
+    await expect(page.getByRole('button', { name: firstSavedSet })).toHaveCount(1);
+    expect((await entries()).filter(entry => !initialIds.has(entry.id))).toEqual([
+      expect.objectContaining({ set_index: 0, weight: 27.5, reps: 9, rir: 1 }),
+    ]);
+  });
+
+  test('changes the day with the arrows above the tabs', async ({ page }) => {
+    await page.goto('/?w=0&d=0');
+    await enableFlutterSemantics(page);
+    const previous = page.getByRole('button', { name: 'Previous day', exact: true });
+    const next = page.getByRole('button', { name: 'Next day', exact: true });
+    await expect(page.getByRole('button', { name: dayName('Mon', 1) })).toBeVisible();
+    await expect(previous).toBeDisabled();
+    const day = await next.boundingBox();
+    const tabs = await page.getByRole('button', { name: 'Workout', exact: true }).boundingBox();
+    expect(day!.y + day!.height).toBeLessThanOrEqual(tabs!.y + 1);
+
+    await next.click();
+    await expect(page).toHaveURL(/w=0&d=1(?:&|$)/);
+    await expect(page.getByRole('button', { name: dayName('Tue', 1) })).toBeVisible();
+    await previous.click();
+    await expect(page).toHaveURL(/w=0&d=0(?:&|$)/);
+    await expect(page.getByRole('button', { name: dayName('Mon', 1) })).toBeVisible();
+  });
+});
+
 test('compares the matching set from the previous session while prefilling the prescription', async ({ page }) => {
   await page.goto('/log?week=0&day=0');
   await enableFlutterSemantics(page);

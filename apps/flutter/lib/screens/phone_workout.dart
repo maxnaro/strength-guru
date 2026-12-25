@@ -1,16 +1,15 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/default_exercises.dart';
 import '../providers.dart';
 import '../services/body_weight_load.dart';
-import '../services/logging_area_height.dart';
+import '../services/reserved_height.dart';
 import '../services/workout_day.dart';
 import '../services/workout_layout.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_motion.dart';
+import '../widgets/height_reservation.dart';
 import '../widgets/logging_area.dart';
 import '../widgets/saved_sets_row.dart';
 import '../widgets/set_entry_form.dart';
@@ -56,24 +55,10 @@ class PhoneWorkout extends ConsumerStatefulWidget {
 
 class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
   final _loggingArea = GlobalKey();
-  late final LoggingAreaHeight _reservation;
-  double? _reserved;
   WorkoutLayout? _layout;
 
   WorkoutDay get _workout => widget.workout;
   WorkoutActions get _actions => widget.actions;
-
-  @override
-  void initState() {
-    super.initState();
-    _reservation = ref.read(loggingAreaHeightProvider.notifier);
-  }
-
-  @override
-  void dispose() {
-    scheduleMicrotask(() => _reservation.release(this));
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,10 +76,20 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
             scaler: scaler,
             keyboardOpen: widget.keyboardOpen,
           );
-          _adopt(layout, loggingAreaExtent(scaler));
-          return layout == WorkoutLayout.scrolling
-              ? _scrolling(target)
-              : _fixed(layout, target, workoutLayoutScale(scaler));
+          _adopt(layout);
+          return HeightReservation(
+            provider: loggingAreaHeightProvider,
+            height: widget.current
+                ? messageClearance(
+                    layout: layout,
+                    height: bounds.maxHeight,
+                    scaler: scaler,
+                  )
+                : null,
+            child: layout == WorkoutLayout.scrolling
+                ? _scrolling(target)
+                : _fixed(layout, target, workoutLayoutScale(scaler)),
+          );
         },
       ),
     );
@@ -270,7 +265,7 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
     }
   }
 
-  void _adopt(WorkoutLayout layout, double height) {
+  void _adopt(WorkoutLayout layout) {
     final previous = _layout;
     _layout = layout;
     if (previous != layout &&
@@ -278,23 +273,6 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
         layout == WorkoutLayout.scrolling) {
       _revealAfterLayout(_focusedField, alignment: .5);
     }
-    _reserve(
-      widget.current && layout != WorkoutLayout.scrolling ? height : null,
-    );
-  }
-
-  void _reserve(double? height) {
-    if (height == _reserved) return;
-    _reserved = height;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      switch (_reserved) {
-        case final height?:
-          _reservation.reserve(this, height);
-        case null:
-          _reservation.release(this);
-      }
-    });
   }
 
   BuildContext? _focusedField() {
