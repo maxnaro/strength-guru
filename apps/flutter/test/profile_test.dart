@@ -26,6 +26,11 @@ class _FakeSync extends Fake implements BrowserSync {
   int pending = 0;
   @override
   bool connected = true;
+  @override
+  String? message;
+  List<Map<String, dynamic>> rows = [];
+  @override
+  Future<List<Map<String, dynamic>>> pendingRows() async => rows;
 }
 
 void main() {
@@ -164,5 +169,27 @@ void main() {
     await shows('2 pending');
     sync.conflicts = 3;
     await shows('3 conflicts');
+  });
+
+  testWidgets('sync review names pending workout settings', (tester) async {
+    final sync = _FakeSync()
+      ..pending = 2
+      ..rows = [
+        for (final key in ['rest_sound', 'exercise_kind:squat'])
+          {'id': key, 'resource': 'setting:$key', 'state': 'pending'},
+      ];
+    addTearDown(sync.events.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [syncClientProvider.overrideWithValue(sync)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: const Scaffold(body: Center(child: SyncStatus())),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(SyncStatus));
+    await tester.pumpAndSettle();
+    expect(find.text('Workout setting · Pending'), findsNWidgets(2));
   });
 }

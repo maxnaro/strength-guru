@@ -271,6 +271,7 @@ String _pendingResourceLabel(Map<String, dynamic> row) {
   if (resource == 'program') return 'Training plan';
   if (resource.startsWith('session:')) return 'Workout session';
   if (resource.startsWith('set:')) return 'Workout set';
+  if (resource.startsWith('setting:')) return 'Workout setting';
   return resource.isEmpty ? 'Change' : resource;
 }
 
