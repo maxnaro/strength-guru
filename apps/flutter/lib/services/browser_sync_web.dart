@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:strength_guru_core/sync/client.dart';
+import 'package:strength_guru_core/sync/protocol.dart';
 
 import '../db/database.dart';
 import 'archived_flutter.dart';
@@ -215,8 +216,19 @@ class _BrowserSync extends BrowserSync {
   String generationDraftKey() => _shared.generationDraftKey().toDart;
 
   @override
-  Future<String> submitJob(String workflowId) async =>
-      (await _shared.submitJob(workflowId.toJS).toDart).toDart;
+  Future<String> submitJob(String workflowId) async {
+    final reply = jsonDecode(
+      (await _shared.submitJob(workflowId.toJS).toDart).toDart,
+    ) as Map<String, dynamic>;
+    if (reply['error'] case final Map<String, dynamic> error) {
+      throw ProtocolException(
+        error['code'] as String,
+        error['message'] as String,
+        error['status'] as int,
+      );
+    }
+    return reply['id'] as String;
+  }
 
   @override
   Future<ArchivedFlutter> archivedFlutter() async {

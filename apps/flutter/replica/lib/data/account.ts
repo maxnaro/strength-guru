@@ -75,6 +75,12 @@ export class AccountConnection {
   };
 }
 
+export class AccountApiError extends Error {
+  constructor(message: string, readonly code: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export async function accountApi(account: AccountConnection, path: string, method = "GET", body?: any) {
   const r = await account.fetch(`/api/v1/${path}`, {
     method,
@@ -85,11 +91,13 @@ export async function accountApi(account: AccountConnection, path: string, metho
   const data = await r.json();
   account.assertActive();
   if (!r.ok)
-    throw Error(
+    throw new AccountApiError(
       data.message ||
         data.error?.message ||
         data.error ||
         `Request failed (${r.status})`,
+      data.code || "server_error",
+      r.status,
     );
   return data;
 }

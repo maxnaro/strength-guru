@@ -31,6 +31,7 @@ import 'screens/exercise_progress_screen.dart';
 import 'screens/weekly_review_screen.dart';
 import 'theme/sg_toggle.dart';
 import 'theme/app_shell.dart';
+import 'widgets/ai_alerts.dart';
 import 'widgets/brand_mark.dart';
 
 void main() {
@@ -370,7 +371,7 @@ class _StrengthGuruAppState extends ConsumerState<StrengthGuruApp> {
           if (_legacyStatus != 'none') {
             return _legacyRecovery(ref.read(syncClientProvider)!);
           }
-          return RootScaffold(signOut: widget.signOut);
+          return AiAlerts(child: RootScaffold(signOut: widget.signOut));
         },
       ),
     );

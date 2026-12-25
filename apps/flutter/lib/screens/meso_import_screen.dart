@@ -23,28 +23,27 @@ enum _Phase { loading, error, review, importing }
 
 class MesoImportScreen extends ConsumerStatefulWidget {
   final String? csvContent;
-  final Future<MesoImportData> Function(
-    void Function(int, int)? onProgress,
-    void Function(String reasoningDelta) onReasoning,
-  )?
-  dataProducer;
+  final Future<MesoImportData> Function(JobView view)? dataProducer;
   final Future<MesoImportData> Function(
     MesoImportData currentData,
     List<PlanAdvisory> advisories,
-    void Function(String reasoningDelta) onReasoning,
+    JobView view,
   )?
   fixProducer;
-  final bool resumeWorkflow;
+  final String? workflow;
 
   const MesoImportScreen({
     super.key,
     this.csvContent,
     this.dataProducer,
     this.fixProducer,
-    this.resumeWorkflow = false,
+    this.workflow,
   }) : assert(
-         (csvContent != null) != (dataProducer != null),
-         'Provide exactly one of csvContent or dataProducer',
+         (csvContent != null ? 1 : 0) +
+                 (dataProducer != null ? 1 : 0) +
+                 (workflow != null ? 1 : 0) ==
+             1,
+         'Provide exactly one of csvContent, dataProducer or workflow',
        );
 
   @override
@@ -59,78 +58,127 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
   String _loadingLabel = 'Interpreting plan…';
   String _reasoning = '';
   bool _saveFailed = false;
+  JobView? _view;
+  bool _needsRestart = false;
   final _nameController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    if (widget.dataProducer != null) {
-      _runProducer();
-    } else {
-      _runLlm();
-    }
+    _load();
   }
 
   @override
   void dispose() {
+    _view?.close();
     _nameController.dispose();
     super.dispose();
   }
 
-  Future<void> _runProducer() async {
+  JobView _openView(String action) {
+    _view?.close();
+    return _view = JobView(
+      onProgress: (done, total) {
+        if (mounted) {
+          setState(() => _loadingLabel = '$action day $done/$total…');
+        }
+      },
+      onReasoning: (delta) {
+        if (mounted) setState(() => _reasoning += delta);
+      },
+    );
+  }
+
+  void _leave() => Navigator.of(context).popUntil((route) => route.isFirst);
+
+  String get _action => widget.csvContent != null
+      ? 'Importing'
+      : widget.workflow != null
+      ? 'Resuming'
+      : 'Generating';
+
+  Future<void> _load() async {
+    final workflow = widget.workflow;
+    if (workflow != null) {
+      final llm = ref.read(llmServiceProvider);
+      try {
+        final saved = await llm.savedRevision(workflow);
+        if (!mounted) return;
+        if (saved != null) {
+          await _handleData(saved.original);
+          if (mounted) await _reviseWithAi(saved: saved, workflow: workflow);
+          return;
+        }
+      } catch (error) {
+        _showError(error);
+        return;
+      }
+    }
+    await _run((view) => _produce(view));
+  }
+
+  Future<MesoImportData> _produce(JobView view) {
+    final llm = ref.read(llmServiceProvider);
+    if (widget.workflow case final workflow?) {
+      return llm.resumeWorkflow(workflow, view);
+    }
+    if (widget.dataProducer case final producer?) return producer(view);
+    return llm.interpretPlan(_cleanedCsv(widget.csvContent!), view: view);
+  }
+
+  String _cleanedCsv(String content) => content
+      .split('\n')
+      .map((line) => line.trim())
+      .where(
+        (line) => line.isNotEmpty && line.replaceAll(',', '').trim().isNotEmpty,
+      )
+      .map((line) => line.replaceAll('~', '').replaceAll('approx', ''))
+      .join('\n');
+
+  Future<void> _retry() {
+    final workflow = _view?.workflow;
+    final restart = _needsRestart;
+    return _run(
+      (view) => workflow == null
+          ? _produce(view)
+          : ref
+                .read(llmServiceProvider)
+                .retryWorkflow(workflow, view, restart: restart),
+    );
+  }
+
+  Future<void> _run(Future<MesoImportData> Function(JobView) produce) async {
     setState(() {
       _phase = _Phase.loading;
       _errorMessage = null;
       _rawLlmResponse = null;
-      _loadingLabel = widget.resumeWorkflow
-          ? 'Resuming plan…'
-          : 'Generating plan…';
+      _needsRestart = false;
+      _loadingLabel = widget.csvContent != null
+          ? 'Importing CSV…'
+          : '$_action plan…';
       _reasoning = '';
     });
+    final view = _openView(_action);
     try {
-      final data = await widget.dataProducer!(
-        (done, total) {
-          if (mounted) {
-            setState(
-              () => _loadingLabel = widget.resumeWorkflow
-                  ? 'Resuming day $done/$total…'
-                  : 'Generating day $done/$total…',
-            );
-          }
-        },
-        (delta) {
-          if (mounted) {
-            setState(() {
-              if (delta.isEmpty) {
-                _reasoning = '';
-              } else {
-                _reasoning += delta;
-              }
-            });
-          }
-        },
-      );
       await _handleData(
-        data,
-        emptyMessage:
-            'No training days were generated. Refine your description and try again.',
+        await produce(view),
+        emptyMessage: widget.csvContent != null
+            ? 'No training days could be parsed from the CSV. Check the format and try again.'
+            : 'No training days were generated. Refine your description and try again.',
       );
-    } on LlmException catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.message;
-          _rawLlmResponse = e.rawResponse;
-          _phase = _Phase.error;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.toString();
-          _phase = _Phase.error;
-        });
-      }
+    } catch (error) {
+      _showError(error);
     }
+  }
+
+  void _showError(Object error) {
+    if (!mounted) return;
+    setState(() {
+      _errorMessage = error is LlmException ? error.message : '$error';
+      _rawLlmResponse = error is LlmException ? error.rawResponse : null;
+      _needsRestart = error is LlmException;
+      _phase = _Phase.error;
+    });
   }
 
   Future<void> _handleData(
@@ -142,6 +190,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       if (mounted) {
         setState(() {
           _errorMessage = emptyMessage;
+          _needsRestart = true;
           _phase = _Phase.error;
         });
       }
@@ -157,61 +206,12 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     }
   }
 
-  Future<void> _runLlm() async {
-    setState(() {
-      _phase = _Phase.loading;
-      _errorMessage = null;
-      _rawLlmResponse = null;
-      _loadingLabel = 'Importing CSV…';
-    });
-
-    try {
-      final cleanedCsv = widget.csvContent!
-          .split('\n')
-          .map((line) => line.trim())
-          .where(
-            (line) =>
-                line.isNotEmpty && line.replaceAll(',', '').trim().isNotEmpty,
-          )
-          .map((line) => line.replaceAll('~', '').replaceAll('approx', ''))
-          .join('\n');
-
-      final data = await ref
-          .read(llmServiceProvider)
-          .interpretPlan(
-            cleanedCsv,
-            apiUrl: LlmService.defaultUrl,
-            onProgress: (done, total) {
-              if (mounted) {
-                setState(() => _loadingLabel = 'Importing day $done/$total…');
-              }
-            },
-          );
-      await _handleData(
-        data,
-        emptyMessage:
-            'No training days could be parsed from the CSV. Check the format and try again.',
-      );
-    } on LlmException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = e.message;
-        _rawLlmResponse = e.rawResponse;
-        _phase = _Phase.error;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = e.toString();
-        _phase = _Phase.error;
-      });
-    }
-  }
-
   Future<void> _onFixRequested() async {
     final data = _data;
     if (data == null) return;
     final nameWasEdited = _nameController.text != data.name;
+    if (nameWasEdited) data.name = _nameController.text;
+    final view = _openView('Fixing');
 
     setState(() {
       _phase = _Phase.loading;
@@ -221,9 +221,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
 
     try {
       final newData = widget.fixProducer != null
-          ? await widget.fixProducer!(data, data.advisories, (r) {
-              if (mounted) setState(() => _reasoning += r);
-            })
+          ? await widget.fixProducer!(data, data.advisories, view)
           : await () async {
               final db = ref.read(dbProvider);
               final exercises = await db.allExercises();
@@ -237,9 +235,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
                     data.advisories,
                     apiUrl: LlmService.defaultUrl,
                     exerciseLibrary: lib,
-                    onReasoning: (r) {
-                      if (mounted) setState(() => _reasoning += r);
-                    },
+                    view: view,
                   );
             }();
 
@@ -262,7 +258,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     }
   }
 
-  Future<void> _onRevisionRequested() async {
+  Future<void> _reviseWithAi({SavedRevision? saved, String? workflow}) async {
     final data = _data!;
     final llm = ref.read(llmServiceProvider);
     final db = ref.read(dbProvider);
@@ -274,31 +270,79 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     for (final (index, day) in original.days.indexed) {
       day.dayIdx = index;
     }
+    original.advisories.addAll(data.advisories);
 
+    final requests = [...?saved?.requests];
+    var view = JobView();
+    Future<MesoImportData> finish(
+      Future<MesoImportData> job,
+      String request,
+    ) async {
+      final proposal = await job;
+      if (mounted) await _matchExercises(proposal);
+      requests.add(request);
+      return proposal;
+    }
+
+    Future<MesoImportData> propose(
+      MesoImportData current,
+      String request,
+    ) async {
+      final previous = view.workflow;
+      view.close();
+      view = JobView();
+      final job = view;
+      final exercises = await db.allExercises();
+      return finish(
+        llm.fixPlanAdvisories(
+          current,
+          const [],
+          apiUrl: LlmService.defaultUrl,
+          revisionRequest: request,
+          revisedDraft: data,
+          revision: (
+            original: original,
+            requests: [...requests],
+            proposal: identical(current, original) ? null : current,
+            request: request,
+          ),
+          replaces: previous,
+          exerciseLibrary: [
+            for (final exercise in exercises)
+              (name: exercise.name, group: exercise.group),
+          ],
+          view: job,
+        ),
+        request,
+      );
+    }
+
+    final pending = workflow == null
+        ? null
+        : finish(llm.resumeWorkflow(workflow, view), saved!.request);
+    pending?.ignore();
     final revised = await showDialog<MesoImportData>(
       context: context,
       animationStyle: SGMotion.dialog(context),
       barrierDismissible: false,
       builder: (_) => PlanRevisionDialog(
         original: original,
-        propose: (current, request) async {
-          final exercises = await db.allExercises();
-          final proposal = await llm.fixPlanAdvisories(
-            current,
-            const [],
-            apiUrl: LlmService.defaultUrl,
-            revisionRequest: request,
-            exerciseLibrary: [
-              for (final exercise in exercises)
-                (name: exercise.name, group: exercise.group),
-            ],
-          );
-          if (mounted) await _matchExercises(proposal);
-          return proposal;
-        },
+        saved: saved,
+        pending: pending,
+        propose: propose,
         accept: (proposal) => llm.acceptRevision(data, proposal),
+        onBackground: llm.runsInBackground
+            ? () {
+                view.close();
+                _leave();
+              }
+            : null,
       ),
     );
+    final left = view.closed;
+    view.close();
+    if (left) return;
+    if (view.workflow case final id?) await llm.discardWorkflow(id);
     if (!mounted || revised == null) return;
     _nameController.text = revised.name;
     setState(() => _data = revised);
@@ -361,7 +405,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
   }
 
   String get _title {
-    if (widget.resumeWorkflow) return 'Resume plan';
+    if (widget.workflow != null) return 'Resume plan';
     return widget.csvContent != null ? 'Import plan' : 'Generate plan';
   }
 
@@ -375,11 +419,14 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           palette: p,
           label: _loadingLabel,
           reasoning: _reasoning,
+          onLeave: ref.read(llmServiceProvider).runsInBackground
+              ? _leave
+              : null,
         ),
         _Phase.error => _ErrorView(
           title: _saveFailed
               ? 'Save failed'
-              : widget.resumeWorkflow
+              : widget.workflow != null
               ? 'Resumed plan failed'
               : widget.csvContent != null
               ? 'CSV import failed'
@@ -387,11 +434,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           message: _errorMessage ?? 'Unknown error',
           rawResponse: _rawLlmResponse,
           palette: p,
-          onRetry: _saveFailed
-              ? _import
-              : widget.dataProducer != null
-              ? _runProducer
-              : _runLlm,
+          onRetry: _saveFailed ? _import : _retry,
         ),
         _Phase.importing => _LoadingView(
           palette: p,
@@ -404,7 +447,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
           onChanged: () => setState(() {}),
           onImport: _import,
           onFixRequested: _onFixRequested,
-          onRevisionRequested: _onRevisionRequested,
+          onRevisionRequested: _reviseWithAi,
           fixProducer: widget.fixProducer,
           useExternalApi: true,
         ),
@@ -417,11 +460,13 @@ class _LoadingView extends StatelessWidget {
   final SGPalette palette;
   final String label;
   final String reasoning;
+  final VoidCallback? onLeave;
 
   const _LoadingView({
     required this.palette,
     this.label = 'Interpreting plan…',
     this.reasoning = '',
+    this.onLeave,
   });
 
   @override
@@ -437,13 +482,19 @@ class _LoadingView extends StatelessWidget {
             Text(label, style: SGText.display(20, color: palette.text)),
             const SizedBox(height: 8),
             Text(
-              'Please stay on this screen.\nClosing the app will stop the interpretation.',
+              onLeave == null
+                  ? 'Please stay on this screen until it finishes.'
+                  : "You can leave. We'll tell you when it's ready.",
               textAlign: TextAlign.center,
               style: SGText.body(14, color: palette.textDim),
             ),
             if (reasoning.isNotEmpty) ...[
               const SizedBox(height: 24),
               _ReasoningBox(reasoning: reasoning, palette: palette),
+            ],
+            if (onLeave case final leave?) ...[
+              const SizedBox(height: 24),
+              SGButton.soft(label: 'Continue in background', onTap: leave),
             ],
           ],
         ),
@@ -615,7 +666,7 @@ class _ReviewView extends StatefulWidget {
   final Future<MesoImportData> Function(
     MesoImportData currentData,
     List<PlanAdvisory> advisories,
-    void Function(String reasoningDelta) onReasoning,
+    JobView view,
   )?
   fixProducer;
   final bool useExternalApi;

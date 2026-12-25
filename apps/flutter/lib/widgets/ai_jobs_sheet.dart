@@ -1,12 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:strength_guru_core/sync/client.dart';
 
 import '../screens/meso_import_screen.dart';
 import '../providers.dart';
 import '../services/api.dart';
+import '../services/llm_service.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 import 'brand_mark.dart';
+
+typedef _SavedJob = ({
+  String workflow,
+  String title,
+  String status,
+  bool running,
+});
 
 class AiJobsSheet extends ConsumerStatefulWidget {
   const AiJobsSheet({super.key});
@@ -15,73 +26,99 @@ class AiJobsSheet extends ConsumerStatefulWidget {
 }
 
 class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
-  Future<List<Map<String, dynamic>>> load() async {
+  static const _refreshInterval = Duration(seconds: 3);
+
+  late Future<List<_SavedJob>> _jobs = _load();
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(_refreshInterval, (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  Future<List<_SavedJob>> _load() async {
     final sync = ref.read(syncClientProvider)!;
     final api = ref.read(apiProvider);
-    final drafts = await Future.wait([
-      sync.listDrafts('active:'),
-      sync.listDrafts('request:'),
-      sync.listDrafts('review:'),
-    ]);
     final entries = <String, Map<String, dynamic>>{};
-    for (final rows in drafts) {
+    for (final rows in await Future.wait([
+      for (final prefix in ['track:', 'active:', 'request:', 'review:'])
+        sync.listDrafts(prefix),
+    ])) {
       for (final row in rows) {
-        final key = row['key'] as String;
-        final separator = key.indexOf(':');
-        final prefix = key.substring(0, separator);
-        final id = key.substring(separator + 1);
+        final [prefix, id] = (row['key'] as String).split(':');
         entries.putIfAbsent(id, () => {})[prefix] = row['value'];
       }
     }
-    return Future.wait(
-      entries.entries.map((entry) async {
-        final active = entry.value['active'] as String?;
-        final request = entry.value['request'] as Map<String, dynamic>?;
-        final fallback = <String, dynamic>{
-          'workflow': entry.key,
-          'kind': request?['kind'] ?? 'Job',
-          'state': entry.value.containsKey('review')
-              ? 'saved review'
-              : active == null
-              ? 'saved request'
-              : 'unavailable',
-        };
-        if (active == null) return fallback;
-        try {
-          final job = await api.json('GET', 'jobs/$active');
-          return {...job, 'workflow': entry.key};
-        } catch (_) {
-          return fallback;
-        }
-      }),
+    final revised = {
+      for (final entry in entries.values)
+        if (entry['track'] case {'revision': {'parent': final String parent}})
+          parent,
+    };
+    return Future.wait([
+      for (final MapEntry(key: id, value: entry) in entries.entries)
+        if (!revised.contains(id)) _describe(api, id, entry),
+    ]);
+  }
+
+  Future<_SavedJob> _describe(
+    ApiClient api,
+    String workflow,
+    Map<String, dynamic> entry,
+  ) async {
+    final active = entry['active'] as String?;
+    Map<String, dynamic>? job;
+    if (active != null) {
+      try {
+        job = await api.json('GET', 'jobs/$active');
+      } catch (_) {}
+    }
+    final kind = AiJobKind.named(
+      (entry['track'] as Map?)?['kind'] ??
+          (entry['request'] as Map?)?['kind'] ??
+          job?['kind'],
+    );
+    final reviewed = entry.containsKey('review');
+    final running =
+        !reviewed && const {'queued', 'running'}.contains(job?['state']);
+    return (
+      workflow: workflow,
+      title: kind?.title ?? 'Saved plan',
+      status: reviewed
+          ? 'Ready to review'
+          : switch (job?['state']) {
+              'queued' => 'Waiting to start',
+              'running' => job!['progress'] as String,
+              'complete' => 'Ready to review',
+              'failed' => 'Failed. Open to retry.',
+              'cancelled' => 'Cancelled. Open to retry.',
+              _ => active == null ? 'Not sent yet' : 'Status unavailable',
+            },
+      running: running,
     );
   }
 
-  late Future<List<Map<String, dynamic>>> _jobs = load();
+  void _refresh() => setState(() {
+    _jobs = _load();
+  });
 
-  void _refresh() => setState(() => _jobs = load());
-
-  Future<void> _cancel(Map<String, dynamic> job) async {
-    final llm = ref.read(llmServiceProvider);
-    await ref.read(apiProvider).json('DELETE', 'jobs/${job['id']}');
-    await llm.clearWorkflow(job['workflow'] as String);
+  Future<void> _cancel(_SavedJob job) async {
+    await ref.read(llmServiceProvider).discardWorkflow(job.workflow);
     if (mounted) _refresh();
   }
 
-  void _resume(String workflow) {
-    final llm = ref.read(llmServiceProvider);
+  void _open(String workflow) {
     final navigator = Navigator.of(context);
     navigator.pop();
     navigator.push(
       MaterialPageRoute<void>(
-        builder: (_) => MesoImportScreen(
-          resumeWorkflow: true,
-          dataProducer: (progress, status) => llm.resumeWorkflow(
-            workflow,
-            onProgress: progress,
-            onReasoning: status,
-          ),
-        ),
+        builder: (_) => MesoImportScreen(workflow: workflow),
       ),
     );
   }
@@ -117,10 +154,7 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                   if (snapshot.hasError)
                     return SGListMessage('${snapshot.error}', error: true);
                   final jobs = snapshot.data;
-                  if (jobs == null)
-                    return Center(
-                      child: const LoadingMark(),
-                    );
+                  if (jobs == null) return Center(child: const LoadingMark());
                   if (jobs.isEmpty)
                     return const SGListMessage(
                       'Your saved jobs will appear here.',
@@ -130,13 +164,11 @@ class _AiJobsSheetState extends ConsumerState<AiJobsSheet> {
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final job = jobs[index];
-                      final active =
-                          job['state'] == 'queued' || job['state'] == 'running';
                       return SGListItem(
-                        title: '${job['kind']} · ${job['state']}',
-                        subtitle: job['progress'] as String?,
-                        onTap: () => _resume(job['workflow'] as String),
-                        trailing: active
+                        title: job.title,
+                        subtitle: job.status,
+                        onTap: () => _open(job.workflow),
+                        trailing: job.running
                             ? IconButton(
                                 tooltip: 'Cancel job',
                                 icon: Icon(

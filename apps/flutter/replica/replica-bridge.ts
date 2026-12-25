@@ -1,4 +1,4 @@
-import { AccountConnection, accountApi, cachedSession, type CachedSession } from "./lib/data/account";
+import { AccountApiError, AccountConnection, accountApi, cachedSession, type CachedSession } from "./lib/data/account";
 import { exportLegacyReplica, Training, type TrainingState } from "./lib/data/index";
 import { accountDrafts, adoptLegacyDrafts, legacyDrafts } from "./lib/domain/drafts";
 
@@ -152,15 +152,22 @@ export function open(
       if (body === undefined) {
         const active = await drafts.readDraft<string>(`active:${workflowId}`);
         assertActive();
-        if (active) return active;
+        if (active) return JSON.stringify({ id: active });
         throw new Error("The saved job request could not be found.");
       }
-      const job = await accountApi(account, "jobs", "POST", body);
+      let job;
+      try {
+        job = await accountApi(account, "jobs", "POST", body);
+      } catch (error) {
+        if (!(error instanceof AccountApiError)) throw error;
+        const { code, message, status } = error;
+        return JSON.stringify({ error: { code, message, status } });
+      }
       assertActive();
       await drafts.writeDraft(`active:${workflowId}`, job.id);
       assertActive();
       await drafts.writeDraft(`request:${workflowId}`, undefined);
-      return job.id as string;
+      return JSON.stringify({ id: job.id });
     },
     close() {
       unsubscribe();

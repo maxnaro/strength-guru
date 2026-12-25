@@ -176,7 +176,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
     Future<MesoImportData> fix(
       MesoImportData plan,
       List<PlanAdvisory> issues,
-      void Function(String)? onReasoning,
+      JobView view,
     ) => llm.fixPlanAdvisories(
       plan,
       issues,
@@ -185,14 +185,13 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
       goal: goal,
       sportContext: sport,
       exerciseLibrary: lib,
-      onReasoning: onReasoning,
+      view: view,
     );
 
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MesoImportScreen(
-          dataProducer: (_, onReasoning) =>
-              fix(importData, advisories, onReasoning),
+          dataProducer: (view) => fix(importData, advisories, view),
           fixProducer: fix,
         ),
       ),
