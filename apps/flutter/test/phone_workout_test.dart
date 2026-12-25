@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
@@ -33,11 +32,7 @@ void expectNothingCutOff(WidgetTester tester) {
 }
 
 void main() {
-  setUpAll(() async {
-    final manrope = FontLoader('Manrope')
-      ..addFont(rootBundle.load('assets/fonts/Manrope.ttf'));
-    await manrope.load();
-  });
+  setUpAll(loadManrope);
 
   testWidgets('logging leaves the button and the list in place', (
     tester,
@@ -232,6 +227,63 @@ void main() {
       await harness.tap(button('Delete saved set ${sets + 1}'));
       await harness.tap(find.text('Delete set'));
       expectFinished(tester);
+      await harness.close();
+    });
+  }
+
+  for (final (name, unfinished) in [
+    ('an open exercise', 1),
+    ('a finished exercise', null),
+  ]) {
+    testWidgets('tapping + Set twice at once on $name adds one set', (
+      tester,
+    ) async {
+      final harness = PhoneHarness(tester);
+      await harness.open(finished: ['Dips']);
+      if (unfinished != null) await harness.deleteSet('Dips', unfinished);
+      await harness.settle();
+      await harness.choose('Dips');
+      final add = button('Add set');
+      await tester.tap(add);
+      await tester.tap(add);
+      await harness.settle();
+      expect(find.text('Set ${(unfinished ?? 4) + 1} of 5'), findsOneWidget);
+      await harness.tap(add);
+      expect(find.text('Set ${(unfinished ?? 4) + 1} of 6'), findsOneWidget);
+      await harness.close();
+    });
+  }
+
+  testWidgets('the first tap on + Set adds to a set saved beyond the plan', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open(finished: ['Dips']);
+    await harness.deleteSet('Dips', 1);
+    await harness.logSet(harness.day, 'Dips', 4);
+    await harness.settle();
+    await harness.choose('Dips');
+    expect(find.text('Set 2 of 5'), findsOneWidget);
+    await harness.tap(button('Add set'));
+    expect(find.text('Set 2 of 6'), findsOneWidget);
+    await harness.close();
+  });
+
+  for (final added in [false, true]) {
+    testWidgets('${added ? 'an added' : 'a planned'} set that completes the '
+        'workout stays on the exercise the app chose', (tester) async {
+      const last = 'Cable Rear Delt Flyes';
+      final harness = PhoneHarness(tester);
+      await harness.open(finished: exercises.keys);
+      await harness.deleteSet(last, 2);
+      await harness.settle();
+      expect(harness.route.set, isNull);
+      if (added) await harness.tap(button('Add set'));
+      expect(harness.route.set, isNull);
+      await harness.log(3);
+      if (added) await harness.log(4);
+      expect(find.text('All sets done'), findsOneWidget);
+      expect(button('Swap $last'), findsOneWidget);
       await harness.close();
     });
   }
