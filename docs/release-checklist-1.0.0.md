@@ -18,4 +18,4 @@ Phone: ______  OS: ______  Browser: ______  Revision: ______  Date: ______
 | Back up from the phone (**Profile → Backup**) | A `.sqlite` file is saved | |
 | Update from the previous build, then **Apply app update** | New version loads and earlier data is present | |
 
-A failure in any row blocks the release until it is fixed or recorded under known limitations in the [release notes](release-notes-1.0.0.md).
+1.0.0 was released before these checks were run. The [release notes](release-notes-1.0.0.md) record this under known limitations. Fix any failure found later, or add it there.

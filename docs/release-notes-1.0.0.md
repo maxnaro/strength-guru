@@ -1,7 +1,5 @@
 # Strength Guru 1.0.0 release notes
 
-> **Draft.** 1.0.0 is not released. There is no tag, and the app still reports version 0.2.4. These notes describe the source they are committed with.
-
 Strength Guru 1.0.0 is for lifters who run their own server: plan a block, log it at the gym, also with no signal, and see what to do next. AI stays optional.
 
 ## What is new
@@ -24,6 +22,11 @@ This list compares against commit `55c6d00`, the last published build before the
 - Load suggestions can be dismissed for one exercise in one session, use the last set before a deload, and say when your best set has not moved over three regular sessions.
 - The weekly review can flag building fatigue and offer a deload. You preview it, accept it, and can undo it until the week has a completed set.
 - Optional body weight makes load estimates for dips, pull-ups and chin-ups account for your own weight. It stays in the browser on that device: it is not synced, backed up or sent to AI. Signing out deletes it, after a confirmation. Export it first to keep it. See the [draft privacy review](body-weight-privacy.md).
+
+### AI in the background
+
+- You can leave any AI job running and keep using the app. A small bar says when a plan, import, fix or revision is ready, or if it failed. If you closed the app, the bar appears the next time you open it on the device that started the job.
+- **Profile → Saved jobs** shows live status, and a failed job can be retried from there.
 
 ### Sharing
 
@@ -82,11 +85,13 @@ Automated tests run browser engines on Linux. They are not tests of Safari or Ch
 
 ## Known limitations
 
+- The [phone checklist](release-checklist-1.0.0.md) was not completed before release. First workout timing, Home Screen install, offline restart, reconnecting, backup and app update have not been checked on a physical phone.
 - Editing plans, importing, restoring and AI need a connection. Only logging works offline.
 - Offline use needs one earlier online launch and lasts until the seven-day session expires.
 - History import was tested with synthetic files, not with real Hevy or Strong exports. It reads English column headings only.
 - In the web app, a refused deload accept or undo shows a general "Could not save the change" message, not the reason.
 - AI-generated plans do not mark their deload weeks.
+- AI notices appear only inside the app, not as phone notifications. Jobs saved before upgrading are not announced; find them in Saved jobs. A weekly interpretation is lost if the app closes before it finishes.
 - AI needs your own NVIDIA GPU server. Nothing else depends on it.
 - Body weight is per device. Clearing browser data or signing out deletes it.
 - Fatigue guidance and plateau notes need three comparable weeks or sessions, and are training hints, not medical advice.
