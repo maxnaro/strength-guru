@@ -247,6 +247,17 @@ function receipts(r: Replica): Conflict[] {
     };
   });
 }
+function settingStillHas(r: Replica, { key, value }: Row): boolean {
+  return r.tables.settings.some(
+    (row) => row.key === key && row.value === value,
+  );
+}
+function removeResult(r: Replica, id: string) {
+  delete r.results?.[id];
+  delete r.resultSignatures?.[id];
+  delete r.resultEpochs?.[id];
+  delete r.resultBodies?.[id];
+}
 function applyPage(r: Replica, page: Row) {
   if (page.snapshot) {
     r.tables = emptyTables();
@@ -856,15 +867,26 @@ export class Training {
         )?.id
       );
     };
+    const isSavedSetting = (r: Replica, id: string) =>
+      type === "setSetting" &&
+      Object.prototype.hasOwnProperty.call(r.results || {}, id);
     // Find outstanding work before syncing: background sync may have already
     // accepted it, but its result still belongs to this original action.
-    let id = await this.lock(async () => find(await this.read()));
+    let id = await this.lock(async () => {
+      const r = await this.read();
+      const existing = find(r);
+      return existing && isSavedSetting(r, existing) ? undefined : existing;
+    });
     if (!id) {
       await this.sync();
       id = await this.lock(async () => {
         const r = await this.read();
         const existing = find(r);
-        if (existing) return existing;
+        if (existing) {
+          if (!isSavedSetting(r, existing) || settingStillHas(r, payload))
+            return existing;
+          removeResult(r, existing);
+        }
         if (r.restorePending)
           throw new Error(
             "A restore is awaiting confirmation. Reconnect before making changes.",
@@ -921,10 +943,7 @@ export class Training {
           "This result belongs to a different server dataset. Export or discard it before repeating the action.",
         );
       const value = r.results![id!];
-      delete r.results![id!];
-      delete r.resultSignatures?.[id!];
-      delete r.resultEpochs?.[id!];
-      delete r.resultBodies?.[id!];
+      removeResult(r, id!);
       await this.changed(r);
       return value;
     });
@@ -1030,10 +1049,7 @@ export class Training {
       if (!q) {
         await this.lock(async () => {
           const r = await this.read();
-          delete r.results?.[id];
-          delete r.resultSignatures?.[id];
-          delete r.resultEpochs?.[id];
-          delete r.resultBodies?.[id];
+          removeResult(r, id);
           await this.changed(r);
         });
         return;

@@ -605,4 +605,20 @@ void main() {
     expect(await revisionFor(server, 'program'), 2);
     expect(await revisionFor(server, 'setting:target_guidance'), 0);
   });
+
+  test('repeating a setting after a lost reply and a change stores it', () async {
+    final client = await device();
+    for (final key in ['rest_sound', 'target_guidance']) {
+      loseAcknowledgement = true;
+      await expectLater(
+        client.db.setSetting(key, 'on'),
+        throwsA(isA<SocketException>()),
+      );
+      await client.db.setSetting(key, 'off');
+      await client.db.setSetting(key, 'on');
+      expect(await server.getSetting(key), 'on');
+      expect(await client.db.getSetting(key), 'on');
+      expect(client.pending, 0);
+    }
+  });
 }
