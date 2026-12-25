@@ -1,0 +1,41 @@
+name: Set up Flutter
+description: Install the Flutter release pinned in the Dockerfile, with SDK and package caches
+runs:
+  using: composite
+  steps:
+    - name: Read the pinned release
+      id: release
+      shell: bash
+      run: |
+        version=$(sed -n 's/^ARG FLUTTER_VERSION=//p' Dockerfile)
+        checksum=$(sed -n 's/^ARG FLUTTER_SHA256=//p' Dockerfile)
+        test -n "$version" && test -n "$checksum"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      id: sdk
+      with:
+        path: ~/flutter
+        key: flutter-sdk-${{ runner.os }}-${{ steps.release.outputs.checksum }}
+    - uses: actions/cache@v6
+      with:
+        path: ~/.pub-cache
+        key: flutter-pub-${{ runner.os }}-${{ hashFiles('apps/flutter/pubspec.lock') }}
+        restore-keys: flutter-pub-${{ runner.os }}-
+    - name: Download Flutter
+      if: steps.sdk.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ steps.release.outputs.version }}
+        CHECKSUM: ${{ steps.release.outputs.checksum }}
+      run: |
+        archive="$RUNNER_TEMP/flutter.tar.xz"
+        curl -fsSLo "$archive" "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${VERSION}-stable.tar.xz"
+        echo "$CHECKSUM  $archive" | sha256sum -c -
+        tar -xJf "$archive" -C "$HOME"
+        rm "$archive"
+    - name: Add Flutter to the path
+      shell: bash
+      run: |
+        echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+        "$HOME/flutter/bin/flutter" --disable-analytics

@@ -20,6 +20,7 @@ const primary = browser === 'firefox'
 export default defineConfig({
   testDir: './tests',
   outputDir: '../../test-results',
+  fullyParallel: true,
   workers: 1,
   timeout: 120_000,
   expect: { timeout: 30_000 },
