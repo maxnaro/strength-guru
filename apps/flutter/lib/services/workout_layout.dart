@@ -27,6 +27,20 @@ double loggingAreaExtent(TextScaler scaler) =>
     (restRowExtent + setRowExtent + setFieldsExtent + logButtonExtent) *
     workoutLayoutScale(scaler);
 
+double? messageClearance({
+  required WorkoutLayout layout,
+  required double height,
+  required TextScaler scaler,
+}) {
+  if (layout == WorkoutLayout.scrolling) return null;
+  final scale = workoutLayoutScale(scaler);
+  final loggingArea = loggingAreaExtent(scaler);
+  final besideFields = (setRowExtent + setFieldsExtent) * scale;
+  return height - loggingArea < besideFields
+      ? logButtonExtent * scale
+      : loggingArea;
+}
+
 WorkoutLayout chooseWorkoutLayout({
   required double height,
   required TextScaler scaler,

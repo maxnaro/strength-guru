@@ -14,6 +14,7 @@ import '../models/history_import_data.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
 import '../services/body_weight_load.dart';
+import '../services/reserved_height.dart';
 import '../services/rest_settings.dart';
 import '../services/rest_timer.dart';
 import '../services/workout_day.dart';
@@ -24,6 +25,7 @@ import '../theme/sg_celebration.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
+import '../widgets/height_reservation.dart';
 import '../widgets/history_day_sets.dart';
 import '../widgets/day_control.dart';
 import '../widgets/delete_set_confirmation.dart';
@@ -500,13 +502,19 @@ class _LogScreenState extends ConsumerState<LogScreen> {
               ),
             ),
             if (isPhoneWorkout(context) && !keyboardOpen)
-              DayControl(
-                day: effective,
-                numWeeks: meso.numWeeks,
-                deload: isDeloadWeek(meso, effective.weekIdx),
-                onPrevious: () => selectPage(targetPage - 1),
-                onNext: () => selectPage(targetPage + 1),
-                onChoose: () => chooseDay(effective, title: 'Change day'),
+              HeightReservation(
+                provider: dayControlHeightProvider,
+                height:
+                    dayControlExtent *
+                    workoutLayoutScale(MediaQuery.textScalerOf(context)),
+                child: DayControl(
+                  day: effective,
+                  numWeeks: meso.numWeeks,
+                  deload: isDeloadWeek(meso, effective.weekIdx),
+                  onPrevious: () => selectPage(targetPage - 1),
+                  onNext: () => selectPage(targetPage + 1),
+                  onChoose: () => chooseDay(effective, title: 'Change day'),
+                ),
               ),
           ],
         ),
