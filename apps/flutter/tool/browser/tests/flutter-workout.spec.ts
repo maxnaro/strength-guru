@@ -282,6 +282,55 @@ test('keeps a running rest through an offline reload and syncs the set once', as
   ]);
 });
 
+test('holds one screen wake request while resting on the visible workout', async ({ page }) => {
+  await page.addInitScript(() => {
+    type Lock = { onrelease?: (event: Event) => void; release: () => Promise<void> };
+    const held = new Set<Lock>();
+    let newest: Lock | undefined;
+    Object.assign(window, {
+      heldWakeLocks: () => held.size,
+      loseWakeLock: () => {
+        held.clear();
+        newest?.onrelease?.(new Event('release'));
+      },
+    });
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        request: async () => {
+          const lock: Lock = { release: async () => { held.delete(lock); } };
+          held.add(lock);
+          newest = lock;
+          return lock;
+        },
+      },
+    });
+  });
+  const held = () => page.evaluate(() => (window as any).heldWakeLocks());
+  const setVisibility = (state: DocumentVisibilityState) => page.evaluate(state => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+
+  await page.goto('/?w=0&d=0');
+  await enableFlutterSemantics(page);
+  await expectSynced(page);
+  expect(await held()).toBe(0);
+  await (await workoutField(page, 'Weight (kg)')).fill('27.5');
+  await (await workoutField(page, 'Reps')).fill('9');
+  await (await workoutField(page, 'RIR')).fill('1');
+  await page.getByRole('button', { name: 'Log set 1', exact: true }).click();
+  await expect.poll(held).toBe(1);
+  await page.evaluate(() => (window as any).loseWakeLock());
+  await expect.poll(held).toBe(1);
+
+  await setVisibility('hidden');
+  await expect.poll(held).toBe(0);
+  await setVisibility('visible');
+  await expect.poll(held).toBe(1);
+  await page.getByRole('button', { name: 'Skip rest', exact: true }).click();
+  await expect.poll(held).toBe(0);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 852 } });
 

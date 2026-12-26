@@ -18,7 +18,7 @@ const _messageFrame = 43.0;
 const _messageLine = 19.5;
 const _savedSetsExtent = 2 * savedSetsGap + workoutRowExtent;
 
-bool isPhoneWorkout(BuildContext context) =>
+bool isPhoneLayout(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 900;
 
 double workoutLayoutScale(TextScaler scaler) => max(1, scaler.scale(16) / 16);

@@ -203,15 +203,18 @@ void main() {
   bool canTap(WidgetTester tester, String label) =>
       tester.widget<WorkoutAction>(stepButton(label)).onTap != null;
 
-  Switch restSwitch(WidgetTester tester) => tester.widget<Switch>(
+  Switch switchOf(WidgetTester tester, String title) => tester.widget<Switch>(
     find.descendant(
       of: find.ancestor(
-        of: find.text('Rest timer'),
+        of: find.text(title),
         matching: find.byType(SGListItem),
       ),
       matching: find.byType(Switch),
     ),
   );
+
+  Switch restSwitch(WidgetTester tester) => switchOf(tester, 'Rest timer');
+  Switch soundSwitch(WidgetTester tester) => switchOf(tester, 'End sound');
 
   Future<void> press(WidgetTester tester, String label) async {
     await tester.tap(stepButton(label));
@@ -289,6 +292,29 @@ void main() {
     for (final label in restControls) {
       expect(canTap(tester, label), isFalse, reason: label);
     }
+    await close(tester);
+  });
+
+  testWidgets('the end sound is off until it is turned on', (tester) async {
+    final db = await openProfile(tester);
+    expect(soundSwitch(tester).value, isFalse);
+    expect(find.bySemanticsLabel(RegExp('^End sound')), findsWidgets);
+    soundSwitch(tester).onChanged!(true);
+    await tester.pumpAndSettle();
+    expect(await db.getSetting('rest_sound'), 'on');
+    expect(soundSwitch(tester).value, isTrue);
+
+    db.mutationDispatcher = (type, payload) async =>
+        throw StateError('offline');
+    soundSwitch(tester).onChanged!(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save the rest timer setting.'), findsOneWidget);
+    expect(soundSwitch(tester).value, isTrue);
+
+    db.mutationDispatcher = null;
+    restSwitch(tester).onChanged!(false);
+    await tester.pumpAndSettle();
+    expect(soundSwitch(tester).onChanged, isNull);
     await close(tester);
   });
 

@@ -1,7 +1,7 @@
 import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 
-void Function() watchConnectivity(void Function() resume) {
+void Function() watchOnlineOrVisible(void Function() resume) {
   final listener = ((web.Event _) {
     resume();
   }).toJS;

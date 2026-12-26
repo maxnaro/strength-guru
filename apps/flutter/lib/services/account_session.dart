@@ -96,7 +96,7 @@ class AccountSession extends ChangeNotifier {
       final String _ => 'Sign-in failed. Please try again.',
       null => null,
     };
-    _stopConnectivity = watchConnectivity(() => unawaited(refresh()));
+    _stopConnectivity = watchOnlineOrVisible(() => unawaited(refresh()));
     _periodic = Timer.periodic(const Duration(seconds: 15), (_) {
       _retried = false;
       if (!appHidden()) unawaited(refresh());
