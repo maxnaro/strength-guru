@@ -118,20 +118,6 @@ class RestTimerController extends AsyncNotifier<RestTimer?> {
     ),
   );
 
-  Future<void> adjust(int seconds) async {
-    final timer = state.value;
-    if (timer == null) return;
-    final left = timer.secondsLeft(_now) + seconds;
-    if (left <= 0) return clear();
-    await _replace(
-      RestTimer(
-        day: timer.day,
-        endsAt: timer.endsAt.add(Duration(seconds: seconds)),
-        totalSeconds: max(timer.totalSeconds, left),
-      ),
-    );
-  }
-
   Future<void> clear() => _replace(null);
 
   Future<void> _replace(RestTimer? timer) {

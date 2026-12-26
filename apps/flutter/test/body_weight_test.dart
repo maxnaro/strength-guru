@@ -22,6 +22,7 @@ import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/set_row_active.dart';
+import 'package:strength_guru/widgets/set_target.dart';
 import 'package:strength_guru/widgets/workout_action.dart';
 import 'package:strength_guru_core/sync/client.dart';
 
@@ -199,15 +200,17 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: SetRowActive(
-                setIndex: 0,
+                request: const SetTargetRequest(
+                  setIndex: 0,
+                  exerciseId: 'dips',
+                  sessionId: null,
+                  targetReps: 8,
+                  targetRir: 2,
+                  suggestedWeight: null,
+                  fullBodyWeight: true,
+                  group: MuscleGroup.chest,
+                ),
                 setCount: 3,
-                exerciseId: 'dips',
-                sessionId: null,
-                targetReps: 8,
-                targetRir: 2,
-                suggestedWeight: null,
-                fullBodyWeight: true,
-                group: MuscleGroup.chest,
                 onDraft: (_) {},
                 onLogSet: (weight, reps, rir) => db.upsertSetEntry(
                   sessionId: 'session',

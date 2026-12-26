@@ -33,6 +33,7 @@ import 'theme/sg_toggle.dart';
 import 'theme/app_shell.dart';
 import 'widgets/ai_alerts.dart';
 import 'widgets/brand_mark.dart';
+import 'widgets/message_clearance.dart';
 
 void main() {
   configureWorkoutLocation();
@@ -514,34 +515,37 @@ class _RootScaffoldState extends ConsumerState<RootScaffold> {
       ],
     );
 
-    return Scaffold(
-      body: SafeArea(
-        child: Row(
-          children: [
-            if (desktop)
-              SGNavigationRail(
-                currentIndex: index,
-                onTabChanged: selectTab,
-                footer: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [const ThemePicker(), const SyncStatus()],
+    return MessageClearance(
+      enabled: index == 0,
+      child: Scaffold(
+        body: SafeArea(
+          child: Row(
+            children: [
+              if (desktop)
+                SGNavigationRail(
+                  currentIndex: index,
+                  onTabChanged: selectTab,
+                  footer: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [const ThemePicker(), const SyncStatus()],
+                  ),
+                ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: desktop ? 875 : 680),
+                    child: content,
+                  ),
                 ),
               ),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: desktop ? 875 : 680),
-                  child: content,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
+        bottomNavigationBar: desktop
+            ? null
+            : SGTabBar(currentIndex: index, onTabChanged: selectTab),
       ),
-      bottomNavigationBar: desktop
-          ? null
-          : SGTabBar(currentIndex: index, onTabChanged: selectTab),
     );
   }
 }

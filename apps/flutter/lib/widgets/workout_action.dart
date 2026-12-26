@@ -1,5 +1,8 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
+import '../services/workout_layout.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 
@@ -40,6 +43,7 @@ class _WorkoutActionState extends State<WorkoutAction> {
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
     return Semantics(
+      container: true,
       button: true,
       label: widget.label,
       value: widget.value,
@@ -68,6 +72,60 @@ class _WorkoutActionState extends State<WorkoutAction> {
                 borderRadius: BorderRadius.circular(SGRadius.btn),
               ),
               child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class WorkoutTextAction extends StatelessWidget {
+  const WorkoutTextAction({
+    super.key,
+    required this.text,
+    required this.label,
+    required this.onTap,
+    this.compact = true,
+  });
+
+  static const _minWidth = 48.0;
+
+  final String text;
+  final String label;
+  final VoidCallback? onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    final scale = workoutLayoutScale(MediaQuery.textScalerOf(context));
+    final widest = max(_minWidth, MediaQuery.sizeOf(context).width / 6);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: _minWidth,
+        maxWidth: compact ? widest : double.infinity,
+      ),
+      child: IntrinsicWidth(
+        child: SizedBox(
+          height: 44 * scale,
+          child: WorkoutAction(
+            label: label,
+            color: p.surface2,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  text,
+                  style: SGText.body(
+                    14,
+                    weight: FontWeight.w700,
+                    color: onTap == null ? p.textDim : p.text,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

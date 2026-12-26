@@ -1,6 +1,10 @@
 import '../providers.dart';
 
+typedef WorkoutSelection = ({String slotId, int? setIndex});
+
 class WorkoutRoute {
+  static const _nextSet = 'next';
+
   const WorkoutRoute(this.uri);
 
   final Uri uri;
@@ -53,12 +57,15 @@ class WorkoutRoute {
     return week == null || day == null ? null : DayKey(meso, week, day);
   }
 
-  ({String slotId, int setIndex})? get set {
+  WorkoutSelection? get set {
     final value =
         uri.queryParameters['set'] ??
         (panel == null ? uri.queryParameters['slot'] : null);
     if (value == null || value.isEmpty) return null;
     final parts = value.split(':');
+    if (parts.length > 1 && parts[1] == _nextSet) {
+      return (slotId: parts.first, setIndex: null);
+    }
     final index = parts.length == 1 ? 0 : int.tryParse(parts[1]);
     if (index == null || index < 0) return null;
     return (slotId: parts.first, setIndex: index);
@@ -72,7 +79,7 @@ class WorkoutRoute {
             'meso': day.mesoId,
             'w': '${day.weekIdx}',
             'd': '${day.dayIdx}',
-            if (slot != null) 'set': '$slot:${set ?? 0}',
+            if (slot != null) 'set': '$slot:${set ?? _nextSet}',
           },
   );
 }

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show max, min;
+import 'dart:math' show max;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -14,44 +14,61 @@ import '../models/history_import_data.dart';
 import '../models/workout_route.dart';
 import '../providers.dart';
 import '../services/body_weight_load.dart';
+import '../services/reserved_height.dart';
 import '../services/rest_settings.dart';
 import '../services/rest_timer.dart';
+import '../services/workout_day.dart';
+import '../services/workout_layout.dart';
 import '../theme/groups.dart';
-import '../widgets/sync_status.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_celebration.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/guide_sheet.dart';
+import '../widgets/height_reservation.dart';
 import '../widgets/history_day_sets.dart';
+import '../widgets/day_control.dart';
+import '../widgets/delete_set_confirmation.dart';
+import '../widgets/day_picker.dart';
 import '../widgets/day_program_editor.dart';
+import '../widgets/keyboard_builder.dart';
 import '../widgets/meso_switcher.dart';
+import '../widgets/phone_rest_day.dart';
 import '../widgets/rest_row.dart';
 import '../widgets/rest_settings_section.dart';
+import '../widgets/saved_sets_row.dart';
+import '../widgets/set_entry_form.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
+import '../widgets/set_target.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/welcome_view.dart';
+import '../widgets/workout_actions.dart';
+import '../widgets/workout_exercise_list.dart';
+import '../widgets/workout_header.dart';
 import 'exercise_progress_screen.dart';
+import 'phone_workout.dart';
 
 final _setDraftsProvider = Provider(
   (_) => <DayKey, Map<(String, int), SetInput>>{},
 );
 
-final _pendingSetResources = StreamProvider.autoDispose<Map<String, String>>((
+final _pendingSetResources = StreamProvider.autoDispose<Map<String, SetSync>>((
   ref,
 ) async* {
   final sync = ref.watch(syncClientProvider);
   if (sync == null) return;
-  Future<Map<String, String>> readQueue() async {
+  Future<Map<String, SetSync>> readQueue() async {
     if (sync.pending == 0 && sync.conflicts == 0) return {};
     final rows = await sync.pendingRows();
     return {
       for (final row in rows)
         if (row['resource'] case final String resource
             when resource.startsWith('set:'))
-          resource: row['state'] == 'conflict' ? 'Needs review' : 'Queued',
+          resource: row['state'] == 'conflict'
+              ? SetSync.conflict
+              : SetSync.queued,
     };
   }
 
@@ -72,6 +89,10 @@ extension on _SavedSet {
     cue.discard();
     check.discard();
   }
+
+  SavedSetCue? cueFor(String slotId) => slotId == this.slotId
+      ? (setIndex: setIndex, cue: cue, check: check)
+      : null;
 }
 
 class LogScreen extends ConsumerStatefulWidget {
@@ -111,7 +132,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     required String slotId,
     required int setIndex,
     required bool editing,
-    required int? nextSetIndex,
+    required WorkoutSelection? next,
     required ExerciseKind kind,
     required bool finishesWorkout,
     double? weight,
@@ -165,16 +186,12 @@ class _LogScreenState extends ConsumerState<LogScreen> {
 
       _drafts[effective]?.remove((slotId, setIndex));
       if (!editing) _startRest(effective, kind, finishesWorkout);
+      final chosen = startedOn.set?.slotId;
+      final staysWhenDone =
+          chosen == null && finishesWorkout && next?.slotId == slotId;
       if (identical(widget.route, startedOn) &&
-          widget.route.set == (slotId: slotId, setIndex: setIndex)) {
-        widget.onNavigate(
-          WorkoutRoute.session(
-            effective,
-            slot: nextSetIndex == null ? null : slotId,
-            set: nextSetIndex,
-          ),
-          replace: true,
-        );
+          (chosen == slotId || staysWhenDone)) {
+        _activate(effective, next);
       }
       _lastSavedDay = effective;
       _afterSave
@@ -184,6 +201,15 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       _saving = false;
     }
   }
+
+  void _activate(DayKey day, WorkoutSelection? selection) => widget.onNavigate(
+    WorkoutRoute.session(
+      day,
+      slot: selection?.slotId,
+      set: selection?.setIndex,
+    ),
+    replace: true,
+  );
 
   void _startRest(DayKey day, ExerciseKind kind, bool finishesWorkout) {
     final settings =
@@ -368,141 +394,133 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       }
     });
 
+    void chooseDay(DayKey from, {String? title}) => showDayPicker(
+      context,
+      meso: meso,
+      day: from,
+      title: title,
+      onChoose: (day) {
+        if (day != effective) _selectDay(day, WorkoutRoute.session(day));
+      },
+      onToday: today == null || today == from
+          ? null
+          : () => _selectDay(
+              today,
+              WorkoutRoute.session(meso.isActive ? null : today),
+            ),
+    );
+    void selectPage(int page) {
+      final day = DayKey(meso.id, page ~/ 7, page % 7);
+      _selectDay(day, WorkoutRoute.session(day));
+    }
+
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(
-        children: [
-          Expanded(
-            child: PageView.builder(
-              controller: _pageController,
-              physics: _animatedLocation == null
-                  ? null
-                  : const NeverScrollableScrollPhysics(),
-              onPageChanged: (page) => _onPageChanged(page, meso, effective),
-              itemCount: meso.numWeeks * 7,
-              itemBuilder: (context, index) {
-                final pageWeekIdx = index ~/ 7;
-                final pageDayIdx = index % 7;
-                final pageKey = DayKey(meso.id, pageWeekIdx, pageDayIdx);
+      body: KeyboardBuilder(
+        builder: (context, keyboardOpen) => Column(
+          children: [
+            Expanded(
+              child: PageView.builder(
+                controller: _pageController,
+                physics: _animatedLocation == null
+                    ? null
+                    : const NeverScrollableScrollPhysics(),
+                onPageChanged: (page) => _onPageChanged(page, meso, effective),
+                itemCount: meso.numWeeks * 7,
+                itemBuilder: (context, index) {
+                  final pageKey = DayKey(meso.id, index ~/ 7, index % 7);
 
-                return ExcludeSemantics(
-                  excluding: pageKey != effective,
-                  child: _DayView(
-                    meso: meso,
-                    dayKey: pageKey,
-                    bottomPad: bottomPad,
-                    topPad: topPad,
-                    selectDay: (day) {
-                      if (day != pageKey) {
-                        _selectDay(day, WorkoutRoute.session(day));
-                      }
-                    },
-                    chooseDay: () => showSGSheet<void>(
-                      context,
-                      horizontalPadding: _dayStripInset(
-                        MediaQuery.sizeOf(context).width,
-                        20,
+                  return ExcludeSemantics(
+                    excluding: pageKey != effective,
+                    child: _DayView(
+                      meso: meso,
+                      dayKey: pageKey,
+                      current: pageKey == effective,
+                      keyboardOpen: keyboardOpen,
+                      bottomPad: bottomPad,
+                      topPad: topPad,
+                      selectDay: (day) {
+                        if (day != pageKey) {
+                          _selectDay(day, WorkoutRoute.session(day));
+                        }
+                      },
+                      chooseDay: () => chooseDay(pageKey),
+                      userActiveSet: pageKey == effective
+                          ? widget.route.set
+                          : null,
+                      extraSetsBySlotId: _extras[pageKey] ?? const {},
+                      drafts: _drafts.putIfAbsent(pageKey, () => {}),
+                      nextTrainingDay: () => _nearestSession(
+                        meso,
+                        before: true,
+                        from: daysIntoBlock(meso, pageKey) + 1,
+                        fallback: false,
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _DayPickerStrip(
-                            meso: meso,
+                      savedSet: _savedSet?.day == pageKey ? _savedSet : null,
+                      onLogSet:
+                          (
+                            exId,
+                            slotId,
+                            si,
+                            editing,
+                            next,
+                            kind,
+                            finishesWorkout,
+                            w,
+                            r,
+                            ri,
+                          ) => _logSet(
                             effective: pageKey,
-                            onDaySelected: (week, day) {
-                              Navigator.pop(context);
-                              final chosen = DayKey(meso.id, week, day);
-                              if (chosen != effective) {
-                                _selectDay(
-                                  chosen,
-                                  WorkoutRoute.session(chosen),
-                                );
-                              }
-                            },
+                            sessionId: ref
+                                .read(sessionLogProvider(pageKey))
+                                .value
+                                ?.id,
+                            exerciseId: exId,
+                            slotId: slotId,
+                            setIndex: si,
+                            editing: editing,
+                            next: next,
+                            kind: kind,
+                            finishesWorkout: finishesWorkout,
+                            weight: w,
+                            reps: r,
+                            rir: ri,
                           ),
-                          if (today != null && today != pageKey)
-                            SGButton.ghost(
-                              label: 'Today',
-                              onTap: () {
-                                Navigator.pop(context);
-                                _selectDay(
-                                  today,
-                                  WorkoutRoute.session(
-                                    meso.isActive ? null : today,
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
+                      onActivate: (selection) => _activate(pageKey, selection),
+                      onAddSet: (slotId, extraSets) => setState(() {
+                        final extras = _extras.putIfAbsent(pageKey, () => {});
+                        extras[slotId] = extraSets;
+                      }),
+                      onRemoveSet: (slotId) => setState(() {
+                        final extras = _extras.putIfAbsent(pageKey, () => {});
+                        extras[slotId] = max(0, (extras[slotId] ?? 0) - 1);
+                      }),
+                      onOpenPanel: (panel, slot) => widget.onNavigate(
+                        widget.route.openPanel(panel, pageKey, slot),
                       ),
+                      onDeleteSet: _deleteSet,
                     ),
-                    userActiveSet: pageKey == effective
-                        ? widget.route.set
-                        : null,
-                    extraSetsBySlotId: _extras[pageKey] ?? const {},
-                    drafts: _drafts.putIfAbsent(pageKey, () => {}),
-                    nextTrainingDay: () => _nearestSession(
-                      meso,
-                      before: true,
-                      from: daysIntoBlock(meso, pageKey) + 1,
-                      fallback: false,
-                    ),
-                    savedSet: _savedSet?.day == pageKey ? _savedSet : null,
-                    onLogSet:
-                        (
-                          exId,
-                          slotId,
-                          si,
-                          editing,
-                          next,
-                          kind,
-                          finishesWorkout,
-                          w,
-                          r,
-                          ri,
-                        ) => _logSet(
-                          effective: pageKey,
-                          sessionId: ref
-                              .read(sessionLogProvider(pageKey))
-                              .value
-                              ?.id,
-                          exerciseId: exId,
-                          slotId: slotId,
-                          setIndex: si,
-                          editing: editing,
-                          nextSetIndex: next,
-                          kind: kind,
-                          finishesWorkout: finishesWorkout,
-                          weight: w,
-                          reps: r,
-                          rir: ri,
-                        ),
-                    onActivate: (slotId, si) => widget.onNavigate(
-                      WorkoutRoute.session(
-                        pageKey,
-                        slot: si == null ? null : slotId,
-                        set: si,
-                      ),
-                      replace: true,
-                    ),
-                    onAddSet: (slotId) => setState(() {
-                      final extras = _extras.putIfAbsent(pageKey, () => {});
-                      extras[slotId] = (extras[slotId] ?? 0) + 1;
-                    }),
-                    onRemoveSet: (slotId) => setState(() {
-                      final extras = _extras.putIfAbsent(pageKey, () => {});
-                      extras[slotId] = max(0, (extras[slotId] ?? 0) - 1);
-                    }),
-                    onOpenPanel: (panel, slot) => widget.onNavigate(
-                      widget.route.openPanel(panel, pageKey, slot),
-                    ),
-                    onDeleteSet: _deleteSet,
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+            if (isPhoneWorkout(context) && !keyboardOpen)
+              HeightReservation(
+                provider: dayControlHeightProvider,
+                height:
+                    dayControlExtent *
+                    workoutLayoutScale(MediaQuery.textScalerOf(context)),
+                child: DayControl(
+                  day: effective,
+                  numWeeks: meso.numWeeks,
+                  deload: isDeloadWeek(meso, effective.weekIdx),
+                  onPrevious: () => selectPage(targetPage - 1),
+                  onNext: () => selectPage(targetPage + 1),
+                  onChoose: () => chooseDay(effective, title: 'Change day'),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -561,11 +579,13 @@ class _LogScreenState extends ConsumerState<LogScreen> {
 class _DayView extends ConsumerWidget {
   final Mesocycle meso;
   final DayKey dayKey;
+  final bool current;
+  final bool keyboardOpen;
   final double bottomPad;
   final ValueChanged<DayKey> selectDay;
   final double topPad;
   final VoidCallback chooseDay;
-  final ({String slotId, int setIndex})? userActiveSet;
+  final WorkoutSelection? userActiveSet;
   final Map<String, int> extraSetsBySlotId;
   final Map<(String, int), SetInput> drafts;
   final VoidCallback nextTrainingDay;
@@ -576,7 +596,7 @@ class _DayView extends ConsumerWidget {
     String slotId,
     int setIndex,
     bool editing,
-    int? nextSetIndex,
+    WorkoutSelection? next,
     ExerciseKind kind,
     bool finishesWorkout,
     double? weight,
@@ -584,8 +604,8 @@ class _DayView extends ConsumerWidget {
     int rir,
   )
   onLogSet;
-  final void Function(String slotId, int? setIndex) onActivate;
-  final void Function(String slotId) onAddSet;
+  final ValueChanged<WorkoutSelection?> onActivate;
+  final void Function(String slotId, int extraSets) onAddSet;
   final void Function(String slotId) onRemoveSet;
   final void Function(String panel, String slotId) onOpenPanel;
   final void Function(String exId, String entryId) onDeleteSet;
@@ -593,6 +613,8 @@ class _DayView extends ConsumerWidget {
   const _DayView({
     required this.meso,
     required this.dayKey,
+    required this.current,
+    required this.keyboardOpen,
     required this.bottomPad,
     required this.selectDay,
     required this.topPad,
@@ -618,19 +640,7 @@ class _DayView extends ConsumerWidget {
       weekTargetsProvider(WeekKey(meso.id, dayKey.weekIdx)),
     );
     final sessionAsync = ref.watch(sessionLogProvider(dayKey));
-    final sessionLog = sessionAsync.value;
-
-    final items = planAsync.value ?? [];
-    final targets = targetsAsync.value ?? {};
-
     final entriesAsync = ref.watch(setsForDayProvider(dayKey));
-    final entriesList = entriesAsync.value ?? <SetEntry>[];
-
-    final entriesBySlot = <String, List<SetEntry>>{};
-    for (final e in entriesList) {
-      final key = e.slotId ?? e.exerciseId;
-      (entriesBySlot[key] ??= []).add(e);
-    }
 
     final results = [planAsync, targetsAsync, sessionAsync, entriesAsync];
     if (results.any((result) => result.isLoading && !result.hasValue)) {
@@ -642,44 +652,41 @@ class _DayView extends ConsumerWidget {
     if (failed != null) {
       return Center(child: Text('${failed.error}'));
     }
-    final isRestDay = items.isEmpty;
-    final deload = _isDeloadWeek(meso, dayKey.weekIdx);
-    final implicitActive = _computeActiveSet(
-      items,
-      entriesBySlot,
-      targets,
-      extraSetsBySlotId,
+    final sessionLog = sessionAsync.value;
+    final entries = entriesAsync.value ?? const <SetEntry>[];
+    final phone = isPhoneWorkout(context);
+    final workout = WorkoutDay(
+      items: planAsync.value ?? const [],
+      targets: targetsAsync.value ?? const {},
+      entries: entries,
+      extraSets: extraSetsBySlotId,
+      requested: userActiveSet,
+      keepsExercise: phone,
     );
-    final explicit = userActiveSet;
-    final effectiveActiveSet =
-        explicit != null &&
-            items.any(
-              (item) =>
-                  item.slot.id == explicit.slotId &&
-                  explicit.setIndex <
-                      _setCount(
-                        targets[item.slot.id],
-                        extraSetsBySlotId[item.slot.id] ?? 0,
-                        entriesBySlot[item.slot.id] ?? const [],
-                      ),
-            )
-        ? explicit
-        : implicitActive;
+    final WorkoutDay(:items, :targets, :entriesBySlot, :setCounts) = workout;
+    final deload = isDeloadWeek(meso, dayKey.weekIdx);
 
-    final inset = MediaQuery.sizeOf(context).width <= 350 ? 12.0 : 20.0;
+    final inset = workoutInset(MediaQuery.sizeOf(context).width);
     final padding = EdgeInsets.fromLTRB(
       inset,
       topPad + inset,
       inset,
       bottomPad,
     );
-    if (isRestDay) {
+    if (items.isEmpty) {
+      final history = isHistoryBlock(meso.id) ? entries : const <SetEntry>[];
+      if (phone) {
+        return PhoneRestDay(
+          history: history,
+          onNextTrainingDay: nextTrainingDay,
+        );
+      }
       return ListView(
         padding: padding,
         children: [
           _SessionHeader(day: dayKey, deload: deload, chooseDay: chooseDay),
-          if (isHistoryBlock(meso.id) && entriesList.isNotEmpty)
-            HistoryDaySets(entries: entriesList)
+          if (history.isNotEmpty)
+            HistoryDaySets(entries: history)
           else ...[
             Text('Rest day', style: SGText.display(31, color: p.text)),
             SGButton.ghost(
@@ -692,48 +699,15 @@ class _DayView extends ConsumerWidget {
       );
     }
 
-    final selected =
-        items.firstWhereOrNull(
-          (item) => item.slot.id == effectiveActiveSet?.slotId,
-        ) ??
-        items.first;
+    final selected = workout.selected;
     if (savedSet?.slotId != selected.slot.id) savedSet?.discard();
-    final setCounts = {
-      for (final item in items)
-        item.slot.id: _setCount(
-          targets[item.slot.id],
-          extraSetsBySlotId[item.slot.id] ?? 0,
-          entriesBySlot[item.slot.id] ?? const [],
-        ),
-    };
-    final desktop = MediaQuery.sizeOf(context).width >= 900;
-    final split = MediaQuery.sizeOf(context).width >= 1025;
-    final otherItems = items.where((item) => item != selected);
-    final progress = [
-      for (final item in items)
-        for (var i = 0; i < setCounts[item.slot.id]!; i++)
-          (
-            slotId: item.slot.id,
-            setIndex: i,
-            color: MuscleGroupX.fromString(item.group).color,
-            done:
-                entriesBySlot[item.slot.id]?.any(
-                  (e) => e.setIndex == i && e.done,
-                ) ??
-                false,
-          ),
-    ];
-    final logged = progress.where((set) => set.done).length;
-    final complete = implicitActive == null;
     final kind =
         ref.watch(exerciseKindProvider(selected.exercise)).value ??
         defaultExerciseKind(selected.exercise.name);
-    bool finishesWorkout(int setIndex) => progress.every(
-      (set) =>
-          set.done ||
-          (set.slotId == selected.slot.id && set.setIndex == setIndex),
-    );
-
+    final request = _setRequest(ref, workout, sessionLog?.id, deload);
+    final actions = _actions(context, ref, workout, kind);
+    final pending =
+        ref.watch(_pendingSetResources).value ?? const <String, SetSync>{};
     final title =
         ref
             .watch(programDayProvider(ProgramDayKey(meso.id, dayKey.dayIdx)))
@@ -743,9 +717,32 @@ class _DayView extends ConsumerWidget {
             .map((item) => MuscleGroupX.fromString(item.group).label)
             .toSet()
             .join(' & ');
+    if (phone) {
+      return SGCelebration(
+        key: ValueKey(dayKey),
+        complete: workout.complete,
+        builder: (context, celebration) => PhoneWorkout(
+          day: dayKey,
+          title: title,
+          workout: workout,
+          request: request,
+          kind: kind,
+          drafts: drafts,
+          pending: pending,
+          savedSet: savedSet?.cueFor(selected.slot.id),
+          celebration: celebration,
+          current: current,
+          keyboardOpen: keyboardOpen,
+          actions: actions,
+        ),
+      );
+    }
+
+    final split = MediaQuery.sizeOf(context).width >= 1025;
+    final otherItems = items.where((item) => item != selected);
     Widget logger(Animation<double> celebration) {
       final heading = Text(
-        complete ? 'Workout complete' : title,
+        workout.complete ? 'Workout complete' : title,
         style: SGText.display(31, color: p.text).copyWith(
           height: 1.17,
           letterSpacing: -1.4,
@@ -761,95 +758,31 @@ class _DayView extends ConsumerWidget {
             day: dayKey,
             deload: deload,
             chooseDay: chooseDay,
-            count: '$logged / ${progress.length} sets',
+            count: '${workout.loggedSets} / ${workout.progress.length} sets',
           ),
           const SizedBox(height: 10),
-          if (complete)
+          if (workout.complete)
             SGSettle(animation: celebration, child: heading)
           else
             heading,
           const SizedBox(height: 12),
-          Semantics(
-            label: 'Workout progress',
-            value: '$logged of ${progress.length} sets',
-            child: RepaintBoundary(
-              child: SGBarMotion(
-                fractions: {
-                  for (final (i, set) in progress.indexed) i: set.done ? 1 : 0,
-                },
-                builder: (context, fraction) => Row(
-                  children: [
-                    for (final (i, set) in progress.indexed)
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: SGRipple(
-                            animation: celebration,
-                            index: i,
-                            count: progress.length,
-                            child: SGBar.horizontal(
-                              height: 4,
-                              fraction: fraction(i),
-                              color: set.color,
-                              track: p.railBg,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+          WorkoutProgressBar(
+            progress: workout.progress,
+            celebration: celebration,
           ),
           const SizedBox(height: 13),
-          Row(
-            children: [
-              Expanded(
-                child: Text('CURRENT EXERCISE', style: _eyebrow(p.textDim)),
-              ),
-              if (!desktop)
-                const Flexible(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: SyncStatus(),
-                  ),
-                ),
-            ],
-          ),
+          Text('CURRENT EXERCISE', style: _eyebrow(p.textDim)),
           const SizedBox(height: 6),
           _ExerciseCard(
             key: ValueKey(selected.slot.id),
-            savedSet: savedSet?.slotId == selected.slot.id ? savedSet : null,
-            item: selected,
-            deload: deload,
-            group: MuscleGroupX.fromString(selected.group),
-            target: targets[selected.slot.id],
-            entries: entriesBySlot[selected.slot.id] ?? const [],
-            activeIndex: effectiveActiveSet?.setIndex,
-            numSets: setCounts[selected.slot.id]!,
-            extraSets: extraSetsBySlotId[selected.slot.id] ?? 0,
-            sessionId: sessionLog?.id,
             day: dayKey,
+            workout: workout,
+            request: request,
             kind: kind,
-            onLogSet: (si, editing, next, w, r, ri) => onLogSet(
-              selected.exerciseId,
-              selected.slot.id,
-              si,
-              editing,
-              next,
-              kind,
-              finishesWorkout(si),
-              w,
-              r,
-              ri,
-            ),
-            onActivate: (si) => onActivate(selected.slot.id, si),
-            onAddSet: () => onAddSet(selected.slot.id),
-            onRemoveSet: () => onRemoveSet(selected.slot.id),
-            onDeleteSet: (id) => onDeleteSet(selected.exerciseId, id),
-            drafts: drafts,
-            onGuide: () => onOpenPanel('guide', selected.slot.id),
-            onSwap: () => onOpenPanel('swap', selected.slot.id),
+            draft: drafts[(selected.slot.id, request?.setIndex)],
+            pending: pending,
+            savedSet: savedSet?.cueFor(selected.slot.id),
+            actions: actions,
           ),
           if (!split && otherItems.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -866,7 +799,8 @@ class _DayView extends ConsumerWidget {
                       entries: entriesBySlot[item.slot.id] ?? const [],
                       count: setCounts[item.slot.id]!,
                       drafts: drafts,
-                      onSelect: (index) => onActivate(item.slot.id, index),
+                      onSelect: (index) =>
+                          onActivate((slotId: item.slot.id, setIndex: index)),
                     ),
                   ],
                 ],
@@ -899,7 +833,7 @@ class _DayView extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Text(title, style: SGText.display(31, color: p.text)),
                 const SizedBox(height: 16),
-                _DayPickerStrip(
+                DayPickerStrip(
                   meso: meso,
                   effective: dayKey,
                   onDaySelected: (week, day) =>
@@ -910,7 +844,8 @@ class _DayView extends ConsumerWidget {
                     Expanded(
                       child: _SessionMetric(
                         label: 'Completed',
-                        value: '$logged of ${progress.length}',
+                        value:
+                            '${workout.loggedSets} of ${workout.progress.length}',
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -955,7 +890,8 @@ class _DayView extends ConsumerWidget {
                         drafts: drafts,
                         outline: true,
                         target: targets[item.slot.id],
-                        onSelect: (index) => onActivate(item.slot.id, index),
+                        onSelect: (index) =>
+                            onActivate((slotId: item.slot.id, setIndex: index)),
                       ),
                     ),
                   ),
@@ -978,7 +914,7 @@ class _DayView extends ConsumerWidget {
 
     return SGCelebration(
       key: ValueKey(dayKey),
-      complete: complete,
+      complete: workout.complete,
       builder: (context, celebration) =>
           split ? splitView(logger(celebration)) : logger(celebration),
     );
@@ -990,257 +926,105 @@ class _DayView extends ConsumerWidget {
     return minutes < 0 || minutes >= 1440 ? '—' : '$minutes min';
   }
 
-  static ({String slotId, int setIndex})? _computeActiveSet(
-    List<ExerciseSlotWithExercise> items,
-    Map<String, List<SetEntry>> entriesBySlot,
-    Map<String, WeekTarget> targets,
-    Map<String, int> extras,
+  SetTargetRequest? _setRequest(
+    WidgetRef ref,
+    WorkoutDay workout,
+    String? sessionId,
+    bool deload,
   ) {
-    for (final item in items) {
-      final target = targets[item.slot.id];
-      final entries = entriesBySlot[item.slot.id] ?? [];
-      final setsCount =
-          (target?.reps.length ?? 3) + (extras[item.slot.id] ?? 0);
-      for (var i = 0; i < setsCount; i++) {
-        final done = entries.firstWhereOrNull((e) => e.setIndex == i && e.done);
-        if (done == null) return (slotId: item.slot.id, setIndex: i);
-      }
-    }
-    return null;
-  }
-}
-
-const _minDayChipExtent = 44.0;
-
-double _dayStripInset(double width, double preferred) =>
-    min(preferred, max(0, (width - 7 * _minDayChipExtent) / 2));
-
-class _DayPickerStrip extends ConsumerStatefulWidget {
-  final Mesocycle meso;
-  final DayKey effective;
-  final void Function(int weekIdx, int dayIdx) onDaySelected;
-
-  const _DayPickerStrip({
-    required this.meso,
-    required this.effective,
-    required this.onDaySelected,
-  });
-
-  @override
-  ConsumerState<_DayPickerStrip> createState() => _DayPickerStripState();
-}
-
-class _DayPickerStripState extends ConsumerState<_DayPickerStrip> {
-  final List<GlobalKey> _weekKeys = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _updateKeys();
-    _scrollToActive();
-  }
-
-  @override
-  void didUpdateWidget(_DayPickerStrip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    bool shouldScroll = false;
-    if (widget.meso.numWeeks != oldWidget.meso.numWeeks) {
-      _updateKeys();
-      shouldScroll = true;
-    }
-    if (widget.effective.weekIdx != oldWidget.effective.weekIdx) {
-      shouldScroll = true;
-    }
-    if (shouldScroll) {
-      _scrollToActive();
-    }
-  }
-
-  void _updateKeys() {
-    _weekKeys.clear();
-    for (int i = 0; i < widget.meso.numWeeks; i++) {
-      _weekKeys.add(GlobalKey());
-    }
-  }
-
-  void _scrollToActive() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final chip = _weekKeys[widget.effective.weekIdx].currentContext;
-      final renderObject = chip?.findRenderObject();
-      if (chip != null && renderObject != null) {
-        Scrollable.of(chip).position.ensureVisible(
-          renderObject,
-          duration: SGMotion.of(context, SGMotion.scroll),
-          curve: Curves.easeInOut,
-          alignment: 0.5,
-        );
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = pal(context);
-
-    final groups = ref
-        .watch(
-          calendarDayGroupsProvider((widget.meso.id, widget.meso.numWeeks)),
-        )
+    final index = workout.activeSet?.setIndex;
+    if (index == null) return null;
+    final exercise = workout.selected.exercise;
+    final target = workout.selectedTarget;
+    final suggestedWeight = ref
+        .watch(suggestedWeightProvider(exercise.id))
         .value;
-    return Column(
-      children: [
-        Stack(
-          children: [
-            SizedBox(
-              height: 52,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Row(
-                  children: List.generate(widget.meso.numWeeks, (i) {
-                    final active = widget.effective.weekIdx == i;
-                    final deload = _isDeloadWeek(widget.meso, i);
-                    return Semantics(
-                      key: _weekKeys[i],
-                      label: 'WEEK ${i + 1}${deload ? ', Deload' : ''}',
-                      button: true,
-                      selected: active,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            widget.onDaySelected(i, widget.effective.dayIdx),
-                        child: Container(
-                          margin: const EdgeInsets.only(
-                            right: 8,
-                            top: 4,
-                            bottom: 4,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          decoration: BoxDecoration(
-                            color: active ? p.text : p.chipBg,
-                            borderRadius: BorderRadius.circular(SGRadius.card),
-                          ),
-                          child: Center(
-                            child: Text(
-                              'WEEK ${i + 1}${deload ? ' D' : ''}',
-                              semanticsLabel: '',
-                              style: SGText.mono(
-                                11,
-                                color: active ? p.bg : p.textDim,
-                                weight: active
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-            ),
-            Positioned(
-              right: -1,
-              top: 0,
-              bottom: 0,
-              width: 40,
-              child: IgnorePointer(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerRight,
-                      end: Alignment.centerLeft,
-                      colors: [p.bg, p.bg.withValues(alpha: 0)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        LayoutBuilder(
-          builder: (context, bounds) {
-            final inset = _dayStripInset(bounds.maxWidth, 16);
-            final height = max(
-              _minDayChipExtent,
-              (bounds.maxWidth - 2 * inset) / 7,
-            );
-            return Padding(
-              padding: EdgeInsets.fromLTRB(inset, 4, inset, 12),
-              child: Row(
-                children: [
-                  for (int i = 0; i < 7; i++)
-                    Expanded(
-                      child: SizedBox(
-                        height: height,
-                        child: _dayChip(
-                          context,
-                          i,
-                          groups?[(widget.effective.weekIdx, i)] ??
-                              MuscleGroup.rest,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ],
+    return SetTargetRequest(
+      setIndex: index,
+      exerciseId: exercise.id,
+      sessionId: sessionId,
+      targetReps: targetAt(target?.reps, index, 10),
+      targetRir: targetAt(target?.rir, index, 2),
+      suggestedWeight: suggestedWeight,
+      initialEntry: workout.savedSets[index],
+      recentSessionEntry: workout.savedSets.values
+          .where((entry) => entry.setIndex < index)
+          .sortedBy((entry) => entry.setIndex)
+          .lastOrNull,
+      group: MuscleGroupX.fromString(workout.selected.group),
+      perHand: isPerHand(exercise.name),
+      fullBodyWeight: isFullBodyWeight(exercise.name),
+      deload: deload,
+      guidanceEnabled:
+          target != null &&
+          index < target.reps.length &&
+          index < target.rir.length &&
+          ref.watch(targetGuidanceProvider).value == true,
+      guidanceKey:
+          '${dayKey.mesoId}:${dayKey.weekIdx}:${dayKey.dayIdx}:'
+          '${workout.selectedSlotId}',
     );
   }
 
-  Widget _dayChip(BuildContext context, int dayIdx, MuscleGroup group) {
-    final p = pal(context);
-    final active = widget.effective.dayIdx == dayIdx;
-    final day = DayKey(widget.meso.id, widget.effective.weekIdx, dayIdx);
-    final log = ref.watch(sessionLogProvider(day)).value;
-    final saved =
-        log != null &&
-        (ref.watch(setsForLogProvider(log.id)).value?.any((set) => set.done) ??
-            false);
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-    return Semantics(
-      button: true,
-      selected: active,
-      label: '${days[dayIdx]}, ${saved ? 'sets logged' : group.label}',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onDaySelected(widget.effective.weekIdx, dayIdx),
-        child: AnimatedContainer(
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          duration: SGMotion.of(context, SGMotion.quick),
-          curve: Curves.easeOut,
-          decoration: BoxDecoration(
-            color: active
-                ? group.color
-                : group.tint(Theme.of(context).brightness),
-            borderRadius: BorderRadius.circular(SGRadius.card),
-            border: Border.all(
-              color: active ? Colors.transparent : p.border,
-              width: 0.5,
-            ),
-          ),
-          child: Center(
-            child: saved
-                ? Icon(
-                    SGIcons.check,
-                    size: 16,
-                    color: active ? Colors.black : p.textDim,
-                  )
-                : Text(
-                    days[dayIdx].substring(0, 1),
-                    style: SGText.mono(
-                      13,
-                      color: active ? Colors.black : p.textDim,
-                      weight: active ? FontWeight.bold : FontWeight.normal,
-                    ),
-                  ),
-          ),
-        ),
+  WorkoutActions _actions(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutDay workout,
+    ExerciseKind kind,
+  ) {
+    final exercise = workout.selected.exercise;
+    final slotId = workout.selectedSlotId;
+    final index = workout.activeSet?.setIndex ?? 0;
+    final editing = workout.savedSets.containsKey(index);
+    final open = workout.otherOpenSets.firstOrNull?.setIndex;
+    final stays =
+        open != null ||
+        (workout.keepsExercise && (editing || workout.finishesWorkout(index)));
+    final next = stays ? (slotId: slotId, setIndex: open) : null;
+    return WorkoutActions(
+      onSelect: (slotId, setIndex) =>
+          onActivate((slotId: slotId, setIndex: setIndex)),
+      onDraft: (draft) => drafts
+        ..remove((slotId, index))
+        ..[(slotId, index)] = draft,
+      onLogSet: (weight, reps, rir) => onLogSet(
+        exercise.id,
+        slotId,
+        index,
+        editing,
+        next,
+        kind,
+        workout.finishesWorkout(index),
+        weight,
+        reps,
+        rir,
+      ),
+      onAddSet: () {
+        if (!workout.keepsExercise) {
+          return onAddSet(slotId, (extraSetsBySlotId[slotId] ?? 0) + 1);
+        }
+        onAddSet(slotId, workout.extraSetsAfterAdding);
+        if (workout.activeSet == null) {
+          onActivate((slotId: slotId, setIndex: workout.selectedSetCount));
+        }
+      },
+      onRemoveSet: () => onRemoveSet(slotId),
+      onCancelEdit: () {
+        drafts.remove((slotId, index));
+        onActivate(next);
+      },
+      onDeleteSet: (entry) {
+        drafts.remove((slotId, entry.setIndex));
+        onDeleteSet(exercise.id, entry.id);
+      },
+      onGuide: () => onOpenPanel('guide', slotId),
+      onSwap: () => onOpenPanel('swap', slotId),
+      onViewProgress: () => openExerciseProgress(context, exercise),
+      onChangeKind: (kind) => saveRestSetting(
+        context,
+        ref,
+        (db) => setExerciseKind(db, exercise, kind),
+        failure: 'Could not change the rest type. Check your connection.',
       ),
     );
   }
@@ -1323,30 +1107,10 @@ void _showEditor(BuildContext context) {
   }
 }
 
-bool _isDeloadWeek(Mesocycle meso, int weekIdx) =>
-    meso.deloadWeeks.split(',').contains('$weekIdx');
-
-int _setCount(WeekTarget? target, int extras, List<SetEntry> entries) =>
-    entries.fold(
-      (target?.reps.length ?? 3) + extras,
-      (count, entry) => max(count, entry.setIndex + 1),
-    );
-
-bool _isPerHand(Exercise exercise) => RegExp(
-  r'\b(?:dumbbells?|db)\b',
-  caseSensitive: false,
-).hasMatch(exercise.name);
-
-int _targetAt(List<int>? values, int index, int fallback) =>
-    values == null || values.isEmpty
-    ? fallback
-    : index < values.length
-    ? values[index]
-    : values.last;
-
-String _prescription(WeekTarget? target, int index) =>
-    '${_targetAt(target?.reps, index, 10)} reps at '
-    '${_targetAt(target?.rir, index, 2)} RIR';
+String _prescription(WeekTarget? target, int index) => prescription(
+  targetAt(target?.reps, index, 10),
+  targetAt(target?.rir, index, 2),
+);
 
 class _SessionMetric extends StatelessWidget {
   const _SessionMetric({required this.label, required this.value});
@@ -1393,38 +1157,18 @@ class _ExerciseChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = pal(context);
-    final done = entries
-        .where((entry) => entry.done)
-        .map((entry) => entry.setIndex)
-        .toSet();
-    final available = List.generate(
-      count,
-      (i) => i,
-    ).where((i) => !done.contains(i));
-    final draftIndex = drafts.keys
-        .where((key) => key.$1 == item.slot.id && key.$2 < count)
-        .lastOrNull
-        ?.$2;
-    final next = available.firstOrNull;
-    final index = draftIndex ?? next ?? 0;
-    final draft = drafts[(item.slot.id, index)];
-    final summary = draft == null
-        ? null
-        : [
-            if (draft.weight.isNotEmpty)
-              '${draft.weight} ${_isPerHand(item.exercise) ? 'kg/hand' : 'kg'}',
-            if (draft.reps.isNotEmpty) '${draft.reps} reps',
-            if (draft.rir.isNotEmpty) '${draft.rir} RIR',
-          ].join(' · ');
+    final progress = ExerciseProgress(
+      item: item,
+      entries: entries,
+      setCount: count,
+      drafts: drafts,
+    );
+    final draft = progress.draft;
+    final next = progress.nextOpenSet;
     final prescription = next == null
-        ? 'Complete'
+        ? ExerciseProgress.completeLabel
         : _prescription(target, next);
-    final draftLabel = done.contains(index) ? 'Unsaved edit' : 'Draft';
-    final subtitle = summary == null
-        ? (outline ? prescription : null)
-        : summary.isEmpty
-        ? draftLabel
-        : '$draftLabel · $summary';
+    final subtitle = draft ?? (outline ? prescription : null);
     return ListTile(
       dense: true,
       minTileHeight: 44,
@@ -1442,150 +1186,81 @@ class _ExerciseChoice extends StatelessWidget {
               subtitle,
               style: SGText.body(
                 12,
-                color: summary == null ? p.textDim : p.accentText,
+                color: draft == null ? p.textDim : p.accentText,
               ),
             ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${done.length} / $count',
-            style: SGText.body(12, color: p.textDim),
-          ),
+          Text(progress.tally, style: SGText.body(12, color: p.textDim)),
           const SizedBox(width: 4),
           Icon(Icons.chevron_right, size: 18, color: p.textDim),
         ],
       ),
       onTap: () {
         if (!outline) _showEditor(context);
-        onSelect(index);
+        onSelect(progress.resumeSet);
       },
     );
   }
 }
 
 class _ExerciseCard extends ConsumerWidget {
-  final _SavedSet? savedSet;
-  final bool deload;
-  final ExerciseSlotWithExercise item;
-  final MuscleGroup group;
-  final WeekTarget? target;
-  final List<SetEntry> entries;
-  final int? activeIndex;
-  final int numSets;
-  final int extraSets;
-  final String? sessionId;
   final DayKey day;
+  final WorkoutDay workout;
+  final SetTargetRequest? request;
   final ExerciseKind kind;
-  final Future<void> Function(int, bool, int?, double?, int, int) onLogSet;
-  final ValueChanged<int?> onActivate;
-  final VoidCallback onAddSet;
-  final VoidCallback onRemoveSet;
-  final ValueChanged<String> onDeleteSet;
-  final VoidCallback onGuide;
-  final VoidCallback onSwap;
-  final Map<(String, int), SetInput> drafts;
+  final SetInput? draft;
+  final Map<String, SetSync> pending;
+  final SavedSetCue? savedSet;
+  final WorkoutActions actions;
 
   const _ExerciseCard({
     super.key,
-    required this.savedSet,
-    required this.item,
-    required this.deload,
-    required this.group,
-    required this.target,
-    required this.entries,
-    required this.activeIndex,
-    required this.numSets,
-    required this.extraSets,
-    required this.sessionId,
     required this.day,
+    required this.workout,
+    required this.request,
     required this.kind,
-    required this.onLogSet,
-    required this.onActivate,
-    required this.onAddSet,
-    required this.onRemoveSet,
-    required this.onDeleteSet,
-    required this.onGuide,
-    required this.onSwap,
-    required this.drafts,
+    required this.draft,
+    required this.pending,
+    required this.savedSet,
+    required this.actions,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = pal(context);
-    final exercise = item.exercise;
-    final perHand = _isPerHand(exercise);
-    final completed = {
-      for (final entry in entries)
-        if (entry.done) entry.setIndex: entry,
-    };
-    final pending = completed.isEmpty
-        ? null
-        : ref.watch(_pendingSetResources).value;
-    final indexes = List.generate(numSets, (i) => i);
-    final index = activeIndex;
-    final firstIncomplete = indexes.firstWhereOrNull(
-      (i) => i != index && !completed.containsKey(i),
-    );
-    final baseNumSets = target?.reps.length ?? 3;
+    final exercise = workout.selected.exercise;
+    final group = MuscleGroupX.fromString(workout.selected.group);
+    final target = workout.selectedTarget;
+    final slotId = workout.selectedSlotId;
+    final numSets = workout.selectedSetCount;
+    final index = request?.setIndex;
     final resting = ref.watch(
       restTimerProvider.select((timer) => timer.value?.day == day),
     );
     final otherKind = ExerciseKind.values.firstWhere((other) => other != kind);
-    final editor = index == null
-        ? _WorkoutSurface(
-            child: Padding(
-              padding: const EdgeInsets.all(13),
-              child: Text(
-                'Exercise complete · $numSets / $numSets sets',
-                style: SGText.body(15, weight: FontWeight.w800, color: p.text),
-              ),
-            ),
-          )
-        : SetRowActive(
-            key: ValueKey(index),
-            setIndex: index,
-            setCount: numSets,
-            deload: deload,
-            guidanceEnabled:
-                target != null &&
-                index < target!.reps.length &&
-                index < target!.rir.length &&
-                ref.watch(targetGuidanceProvider).value == true,
-            exerciseId: exercise.id,
-            sessionId: sessionId,
-            guidanceKey:
-                '${day.mesoId}:${day.weekIdx}:${day.dayIdx}:${item.slot.id}',
-            targetReps: _targetAt(target?.reps, index, 10),
-            targetRir: _targetAt(target?.rir, index, 2),
-            suggestedWeight: ref
-                .watch(suggestedWeightProvider(exercise.id))
-                .value,
-            initialEntry: completed[index],
-            draft: drafts[(item.slot.id, index)],
-            onDraft: (draft) => drafts
-              ..remove((item.slot.id, index))
-              ..[(item.slot.id, index)] = draft,
-            onCancel: () {
-              drafts.remove((item.slot.id, index));
-              onActivate(firstIncomplete);
-            },
-            recentSessionEntry: completed.values
-                .where((entry) => entry.setIndex < index)
-                .sortedBy((entry) => entry.setIndex)
-                .lastOrNull,
-            group: group,
-            perHand: perHand,
-            fullBodyWeight: isFullBodyWeight(exercise.name),
-            onLogSet: (w, r, ri) => onLogSet(
-              index,
-              completed.containsKey(index),
-              firstIncomplete,
-              w,
-              r,
-              ri,
-            ),
-          );
+    final editor = switch (request) {
+      null => _WorkoutSurface(
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Text(
+            'Exercise complete · $numSets / $numSets sets',
+            style: SGText.body(15, weight: FontWeight.w800, color: p.text),
+          ),
+        ),
+      ),
+      final request => SetRowActive(
+        key: ValueKey(index),
+        formKey: SetEntryFormKey(day, slotId, request.setIndex),
+        request: request,
+        setCount: numSets,
+        draft: draft,
+        onDraft: actions.onDraft,
+        onCancel: actions.onCancelEdit,
+        onLogSet: actions.onLogSet,
+      ),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1615,47 +1290,39 @@ class _ExerciseCard extends ConsumerWidget {
             IconButton(
               tooltip: 'Exercise guide for ${exercise.name}',
               icon: Icon(Icons.play_circle_outline, color: p.textDim, size: 20),
-              onPressed: onGuide,
+              onPressed: actions.onGuide,
             ),
             PopupMenuButton<VoidCallback>(
               tooltip: 'Exercise actions for ${exercise.name}',
               onSelected: (action) => action(),
               itemBuilder: (_) => [
                 PopupMenuItem(
-                  value: onSwap,
+                  value: actions.onSwap,
                   child: Text('Swap ${exercise.name}'),
                 ),
                 PopupMenuItem(
-                  value: () => openExerciseProgress(context, exercise),
+                  value: actions.onViewProgress,
                   child: const Text('View progress'),
                 ),
-                for (final i in indexes)
-                  if (i != index && !completed.containsKey(i))
-                    PopupMenuItem(
-                      value: () => onActivate(i),
-                      child: Text(
-                        'Go to set ${i + 1} · '
-                        '${_targetAt(target?.reps, i, 10)} reps, '
-                        'RIR ${_targetAt(target?.rir, i, 2)}',
-                      ),
-                    ),
-                PopupMenuItem(value: onAddSet, child: const Text('Add set')),
-                if (extraSets > 0 &&
-                    entries.every(
-                      (entry) => entry.setIndex < baseNumSets + extraSets - 1,
-                    ))
+                for (final open in workout.otherOpenSets)
                   PopupMenuItem(
-                    value: onRemoveSet,
+                    value: () => actions.onSelect(slotId, open.setIndex),
+                    child: Text(
+                      'Go to set ${open.setIndex + 1} · ${open.target}',
+                    ),
+                  ),
+                PopupMenuItem(
+                  value: actions.onAddSet,
+                  child: const Text('Add set'),
+                ),
+                if (workout.canRemoveSet)
+                  PopupMenuItem(
+                    value: actions.onRemoveSet,
                     child: const Text('Remove extra set'),
                   ),
                 PopupMenuItem(
                   enabled: !ref.read(restSettingSavingProvider),
-                  value: () => saveRestSetting(
-                    context,
-                    ref,
-                    (db) => setExerciseKind(db, exercise, otherKind),
-                    failure: 'Could not change the rest type. Check your connection.',
-                  ),
+                  value: () => actions.onChangeKind(otherKind),
                   child: Text('Rest as ${otherKind.name}'),
                 ),
               ],
@@ -1670,13 +1337,11 @@ class _ExerciseCard extends ConsumerWidget {
             child: RestRow(
               day: day,
               kind: kind,
-              idleTarget: index == null
-                  ? ''
-                  : 'Target · ${_prescription(target, index)}',
+              idleTarget: request?.targetLine ?? '',
             ),
           ),
-        for (final i in indexes.reversed)
-          if (completed[i] case final entry? when i != index)
+        for (var i = numSets - 1; i >= 0; i--)
+          if (workout.savedSets[i] case final entry? when i != index)
             Padding(
               key: ValueKey(i),
               padding: const EdgeInsets.only(top: 6),
@@ -1692,13 +1357,12 @@ class _ExerciseCard extends ConsumerWidget {
                           checkCue: savedSet?.setIndex == i
                               ? savedSet!.check
                               : null,
-                          syncLabel:
-                              pending?['set:${entry.sessionId}:${entry.slotId}:$i'],
-                          targetRir: _targetAt(target?.rir, i, 2),
-                          perHand: perHand,
+                          syncLabel: pending[savedSetResource(entry)]?.label,
+                          targetRir: targetAt(target?.rir, i, 2),
+                          perHand: isPerHand(exercise.name),
                           onTap: () {
                             _showEditor(context);
-                            onActivate(i);
+                            actions.onSelect(slotId, i);
                           },
                         ),
                       ),
@@ -1709,7 +1373,7 @@ class _ExerciseCard extends ConsumerWidget {
                           size: 17,
                           color: p.textDim,
                         ),
-                        onPressed: () => _confirmDelete(context, entry),
+                        onPressed: () => _delete(context, entry),
                       ),
                     ],
                   ),
@@ -1720,15 +1384,9 @@ class _ExerciseCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, SetEntry entry) async {
-    final confirmed = await showSGConfirmation(
-      context,
-      title: 'Delete saved set ${entry.setIndex + 1}?',
-      confirmLabel: 'Delete set',
-    );
-    if (confirmed != true || !context.mounted) return;
-    drafts.remove((item.slot.id, entry.setIndex));
-    onDeleteSet(entry.id);
+  Future<void> _delete(BuildContext context, SetEntry entry) async {
+    final confirmed = await confirmSetDeletion(context, entry.setIndex);
+    if (confirmed && context.mounted) actions.onDeleteSet(entry);
   }
 }
 

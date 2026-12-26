@@ -11,6 +11,7 @@ test('desktop presents the workout, plan and report alongside their companion vi
   const edit = button('Edit day');
   await expect(log).toBeVisible();
   await expect(edit).toBeVisible();
+  await expect(button('Next day')).toHaveCount(0);
   await expect.poll(async () => {
     const [left, right] = await Promise.all([log.boundingBox(), edit.boundingBox()]);
     return left && right && left.x + left.width < right.x;

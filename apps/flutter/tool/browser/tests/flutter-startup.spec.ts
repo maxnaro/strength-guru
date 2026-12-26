@@ -1,6 +1,6 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './fixtures';
-import { enableFlutterSemantics } from './helpers';
+import { dayName, enableFlutterSemantics } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
@@ -9,7 +9,7 @@ const sessionRequests = '**/api/v1/auth/session';
 const syncRequests = '**/api/v1/sync*';
 const stall = () => new Promise<void>(() => {});
 const beforeRequestTimeout = 10_000;
-const workout = (page: Page) => page.getByRole('button', { name: /WEEK 1 · Monday/ });
+const workout = (page: Page) => page.getByRole('button', { name: dayName('Mon', 1) });
 
 async function openWorkout(page: Page, timeout?: number) {
   await page.goto('about:blank');

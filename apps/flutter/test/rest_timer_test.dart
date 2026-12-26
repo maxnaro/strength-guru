@@ -98,43 +98,6 @@ void main() {
     expect(await open().read(restTimerProvider.future), isNull);
   });
 
-  test(
-    'adding time moves the end and grows the total only when needed',
-    () async {
-      final container = open();
-      await controller(container).start(_monday, 180);
-      final endsAt = running(container)!.endsAt;
-      now = now.add(const Duration(seconds: 60));
-
-      await controller(container).adjust(15);
-      expect(
-        running(container)!.endsAt,
-        endsAt.add(const Duration(seconds: 15)),
-      );
-      expect(running(container)!.totalSeconds, 180);
-
-      now = now.subtract(const Duration(seconds: 60));
-      await controller(container).adjust(15);
-      expect(running(container)!.totalSeconds, 210);
-      expect(
-        (await open().read(restTimerProvider.future))!.endsAt,
-        running(container)!.endsAt,
-      );
-    },
-  );
-
-  test('taking time off near zero ends the rest once', () async {
-    final container = open();
-    await controller(container).start(_monday, 180);
-    now = now.add(const Duration(seconds: 170));
-
-    await controller(container).adjust(-15);
-    await controller(container).adjust(-15);
-    expect(running(container), isNull);
-    expect(stored, isNull);
-    expect(clears, 1);
-  });
-
   test('a new rest replaces the one on another day', () async {
     final container = open();
     await controller(container).start(_monday, 180);
@@ -177,9 +140,8 @@ void main() {
       ),
     );
     await controller(container).start(_monday, 180);
-    await controller(container).adjust(15);
     await pumpEventQueue();
-    expect(running(container)!.secondsLeft(now), 195);
+    expect(running(container)!.secondsLeft(now), 180);
     await controller(container).clear();
     expect(running(container), isNull);
   });

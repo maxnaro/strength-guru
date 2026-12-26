@@ -51,10 +51,10 @@ void main() {
     await tester.tap(find.text('Next training day'));
     await tester.pumpAndSettle();
 
-    final yesterday = DateFormat.EEEE().format(
+    final yesterday = DateFormat.E().format(
       today.subtract(const Duration(days: 1)),
     );
-    expect(find.text('WEEK 1 · $yesterday'), findsOneWidget);
+    expect(find.text('$yesterday · Week 1'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await db.close();

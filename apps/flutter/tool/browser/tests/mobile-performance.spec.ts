@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import type { Locator, Page } from '@playwright/test';
 import { test } from './fixtures';
-import { enableFlutterSemantics } from './helpers';
+import { anyDay, dayName, enableFlutterSemantics } from './helpers';
 
 // Run once per disposable server so every sample measures the first saved set.
 test('mobile calendar and first saved set timings', async ({ page }) => {
@@ -45,7 +45,7 @@ test('mobile frame gaps during week changes', async ({ page }) => {
   await page.waitForTimeout(1200);
 
   for (const week of [2, 1, 2, 1, 2, 1]) {
-    await page.getByRole('button', { name: /^WEEK \d+ · / }).first().click();
+    await page.getByRole('button', { name: anyDay }).first().click();
     const button = page.getByRole('button', { name: 'WEEK ' + week, exact: true });
     await button.waitFor();
     const sample = await page.evaluateHandle(() => ({
@@ -69,7 +69,7 @@ test('mobile frame gaps during week changes', async ({ page }) => {
       }),
     }));
     await button.tap();
-    await page.getByRole('button', { name: 'WEEK ' + week + ' · Monday' }).first().waitFor();
+    await page.getByRole('button', { name: dayName('Mon', week) }).first().waitFor();
     const gaps = await sample.evaluate(s => s.result);
     await sample.dispose();
     console.log('Week change', JSON.stringify({ week, gaps }));
@@ -135,7 +135,7 @@ test('mobile frame gaps while logging and reviewing', async ({ page, browserName
 
   const exercises: number[][] = [];
   for (let i = 0; i < 8; i++) {
-    const other = page.getByRole('button', { name: /\d+ \/ \d+$/ }).first();
+    const other = page.getByRole('button', { name: /\d+ \/ \d+$|, \d+ of \d+ sets/ }).nth((i + 1) % 2);
     await other.scrollIntoViewIfNeeded();
     exercises.push(await frameGaps(page, other));
     await page.waitForTimeout(400);

@@ -20,7 +20,9 @@ String syncLabel(BrowserSync sync) => sync.conflicts > 0
     : 'Offline';
 
 class SyncStatus extends ConsumerWidget {
-  const SyncStatus({super.key});
+  const SyncStatus({super.key, this.onlyWhenNeeded = false});
+
+  final bool onlyWhenNeeded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,6 +31,9 @@ class SyncStatus extends ConsumerWidget {
     return StreamBuilder<void>(
       stream: sync.events.stream,
       builder: (context, _) {
+        final settled =
+            sync.connected && sync.pending == 0 && sync.conflicts == 0;
+        if (onlyWhenNeeded && settled) return const SizedBox.shrink();
         final p = pal(context);
         final label = syncLabel(sync);
         return Semantics(
@@ -154,9 +159,7 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
                   final reload = await showSGConfirmation(
                     parentContext,
                     title: 'Reload app update?',
-                    message: sync.pending == 0
-                        ? 'This will reload the app.'
-                        : 'Pending changes are saved on this device. This will reload the app.',
+                    message: sync.pending == 0 ? 'This will reload the app.' : 'Pending changes are saved on this device. This will reload the app.',
                     confirmLabel: 'Reload',
                     destructive: false,
                   );
@@ -230,8 +233,7 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
                               final confirm = await showSGConfirmation(
                                 context,
                                 title: 'Discard this local change?',
-                                message:
-                                    'Export pending changes first if you want to retain a copy. The server version will be used.',
+                                message: 'Export pending changes first if you want to retain a copy. The server version will be used.',
                                 confirmLabel: 'Discard',
                               );
                               if (confirm == true) {
