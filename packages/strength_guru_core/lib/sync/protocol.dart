@@ -276,7 +276,12 @@ Future<dynamic> executeCommand(
     case 'deleteSetEntry':
       await db.deleteSetEntry(s('id'));
     case 'setSupersets':
-      await db.setSupersets(s('mesoId'), n('dayIdx'), groups());
+      await db.setSupersets(
+        s('mesoId'),
+        n('dayIdx'),
+        groups(),
+        newSchedule: p['newSchedule'] == null ? null : strings('newSchedule'),
+      );
     case 'swapInSupersets':
       await db.swapInSupersets(
         s('mesoId'),

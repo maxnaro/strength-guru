@@ -139,10 +139,14 @@ Supersets rebaseSupersets(
   Supersets workout, {
   required Supersets before,
   required Supersets after,
+  required List<String> slotIds,
 }) {
   bool isIn(Supersets groups, List<String> group) =>
       groups.any((other) => const ListEquality<String>().equals(other, group));
-  final own = workout.whereNot((group) => isIn(before, group)).toList();
+  final own = supersetsAmong(
+    slotIds,
+    workout.whereNot((group) => isIn(before, group)).toList(),
+  );
   final taken = own.flattened.toSet();
   return [
     ...own,

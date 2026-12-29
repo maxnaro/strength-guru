@@ -274,6 +274,18 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       slotIds.add(item.slotId!);
     }
 
+    final supersets = [
+      for (final group in _supersets) [for (final item in group) item.slotId!],
+    ];
+    if (_hadSupersets || supersets.isNotEmpty) {
+      await db.setSupersets(
+        widget.meso.id,
+        widget.dayIdx,
+        supersets,
+        newSchedule: slotIds,
+      );
+    }
+
     await db.setWeekForwardOverride(
       widget.meso.id,
       0,
@@ -282,13 +294,6 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       slotIds,
     );
     await db.setDayOverride(widget.meso.id, -1, widget.dayIdx, slotIds);
-
-    final supersets = [
-      for (final group in _supersets) [for (final item in group) item.slotId!],
-    ];
-    if (_hadSupersets || supersets.isNotEmpty) {
-      await db.setSupersets(widget.meso.id, widget.dayIdx, supersets);
-    }
 
     await db.upsertProgramDay(
       widget.meso.id,

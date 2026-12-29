@@ -280,11 +280,36 @@ void main() {
         await db.setWorkoutSupersets(meso.id, 1, 0, [
           [a, c],
         ]);
-        await scheduleAll([a, b]);
-        await plan([
+        await db.setSupersets(
+          meso.id,
+          0,
+          [
+            [a, b],
+          ],
+          newSchedule: [a, b],
+        );
+        expect(await workout(1, 0), isNull);
+      });
+
+      test('keep the plan when an overwrite brings back a swap', () async {
+        await db.swapInSupersets(meso.id, 0, a, e);
+        await schedule(1, [e, b, c, d]);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [e, b],
+          [c, d],
+        ]);
+        await db.setSupersets(
+          meso.id,
+          0,
+          [
+            [a, b],
+          ],
+          newSchedule: [a, b, c, d],
+        );
+        expect(decodeSupersets(await workout(1, 0)), [
+          [c, d],
           [a, b],
         ]);
-        expect(await workout(1, 0), isNull);
       });
     });
 

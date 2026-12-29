@@ -1937,25 +1937,29 @@ extension SupersetQueries on AppDatabase {
   Future<void> setSupersets(
     String mesoId,
     int dayIdx,
-    Supersets groups,
-  ) async {
+    Supersets groups, {
+    List<String>? newSchedule,
+  }) async {
     if (hasDispatcher)
       return dispatch<void>('setSupersets', {
         'mesoId': mesoId,
         'dayIdx': dayIdx,
         'groups': groups,
+        'newSchedule': newSchedule,
       });
     await transaction(() async {
       final key = supersetsKey(mesoId, dayIdx);
       final before = await _supersets(key);
       final workouts = await _workoutSupersets(mesoId, dayIdx);
       for (final MapEntry(key: week, :value) in workouts.entries) {
-        final slotIds = await _scheduledSlots(mesoId, week, dayIdx);
+        final schedule = await _scheduledSlots(mesoId, week, dayIdx);
+        final slotIds = newSchedule ?? schedule;
         final planned = supersetsAmong(slotIds, groups);
         final rebased = rebaseSupersets(
-          supersetsAmong(slotIds, decodeSupersets(value)),
-          before: supersetsAmong(slotIds, before),
+          supersetsAmong(schedule, decodeSupersets(value)),
+          before: supersetsAmong(schedule, before),
           after: planned,
+          slotIds: slotIds,
         );
         await _storeSetting(
           workoutSupersetsKey(mesoId, week, dayIdx),
