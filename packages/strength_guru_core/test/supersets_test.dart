@@ -86,6 +86,26 @@ void main() {
       expect(undoSuperset(planned, planned, 'a'), isEmpty);
     });
 
+    test('undoing a borrowed exercise restores its planned group', () {
+      const planned = [
+        ['a', 'b', 'c'],
+      ];
+      final borrowed = joinSuperset(planned, 'd', 'b');
+      expect(borrowed, [
+        ['a', 'c'],
+        ['d', 'b'],
+      ]);
+      expect(undoSuperset(borrowed, planned, 'd'), planned);
+      expect(undoSuperset(borrowed, planned, 'a'), [
+        ['d', 'b'],
+      ]);
+      final both = joinSuperset(borrowed, 'e', 'c');
+      expect(undoSuperset(both, planned, 'd'), [
+        ['e', 'c'],
+        ['a', 'b'],
+      ]);
+    });
+
     test('damaged stored groups are ignored', () {
       for (final stored in [null, '', '{', '{}', '[1]', '[["a",2]]']) {
         expect(decodeSupersets(stored), isEmpty, reason: '$stored');

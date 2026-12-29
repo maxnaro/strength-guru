@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:characters/characters.dart';
 import 'package:collection/collection.dart';
 
 typedef Supersets = List<List<String>>;
@@ -15,6 +16,9 @@ String workoutSupersetsKey(String mesoId, int weekIdx, int dayIdx) =>
     'workout_supersets:$mesoId:$weekIdx:$dayIdx';
 
 String exerciseNoteKey(String exerciseId) => '$_exerciseNotePrefix$exerciseId';
+
+bool fitsExerciseNote(String note) =>
+    note.characters.length <= maxExerciseNoteLength;
 
 bool isExerciseNoteKey(String key) => key.startsWith(_exerciseNotePrefix);
 
@@ -100,13 +104,24 @@ Supersets joinSuperset(Supersets groups, String slotId, String joining) {
 Supersets undoSuperset(Supersets groups, Supersets planned, String slotId) {
   final removed = groups.firstWhereOrNull((group) => group.contains(slotId));
   if (removed == null) return groups;
-  final rest = groups.where((group) => group != removed).toList();
-  final taken = rest.flattened.toSet();
-  bool isRestored(List<String> group) =>
-      !const ListEquality<String>().equals(group, removed) &&
-      group.any(removed.contains) &&
-      !group.any(taken.contains);
-  return [...rest, ...planned.where(isRestored)];
+  var rest = groups.where((group) => group != removed).toList();
+  for (final group in planned.where((group) => group.any(removed.contains))) {
+    final elsewhere = rest
+        .whereNot((other) => other.every(group.contains))
+        .flattened
+        .toSet();
+    final restored = group.whereNot(elsewhere.contains).toList();
+    if (restored.length < 2 ||
+        const SetEquality<String>().equals(restored.toSet(), removed.toSet())) {
+      continue;
+    }
+    rest = [
+      for (final other in rest)
+        if (!other.any(restored.contains)) other,
+      restored,
+    ];
+  }
+  return rest;
 }
 
 Supersets swapSupersetMember(Supersets groups, String oldId, String newId) => [

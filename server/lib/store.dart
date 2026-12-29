@@ -246,7 +246,7 @@ class Store {
     }
     if (type == 'setSetting' &&
         isExerciseNoteKey(p['key'] as String) &&
-        (p['value'] as String).length > maxExerciseNoteLength) {
+        !fitsExerciseNote(p['value'] as String)) {
       throw const ProtocolException('invalid_value', 'The note is too long.');
     }
     if (type == 'upsertSetEntry') {

@@ -670,6 +670,14 @@ void main() {
     expect(await phone.db.getSetting(exerciseNoteKey('dips')), 'Seat 4');
   });
 
+  test('a note counts an emoji as one character, like the editor', () async {
+    final client = await device();
+    final key = exerciseNoteKey('dips');
+    final note = '${'a' * 99}👍🏽';
+    await client.db.setSetting(key, note);
+    expect(await server.getSetting(key), note);
+  });
+
   test('the server refuses broken groups and long notes', () async {
     final client = await device();
     final meso = (await client.db.getActiveMesocycle())!;
