@@ -710,9 +710,12 @@ class _DayView extends ConsumerWidget {
     final sessionLog = sessionAsync.value;
     final entries = entriesAsync.value ?? const <SetEntry>[];
     final phone = isPhoneLayout(context);
-    final supersets = supersetsAsync.value ?? const DaySupersets();
+    final planned = planAsync.value ?? const <ExerciseSlotWithExercise>[];
+    final supersets = (supersetsAsync.value ?? const DaySupersets()).among(
+      planned.map((item) => item.slot.id),
+    );
     final workout = WorkoutDay(
-      items: planAsync.value ?? const [],
+      items: planned,
       targets: targetsAsync.value ?? const {},
       entries: entries,
       extraSets: extraSetsBySlotId,

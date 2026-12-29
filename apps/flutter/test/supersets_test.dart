@@ -261,6 +261,20 @@ void main() {
       await harness.close();
     });
 
+    testWidgets('undo ends a rejoined pair after a swap', (tester) async {
+      final harness = await open(tester, [dips, press]);
+      await harness.chooseAction(dips, 'Swap $dips');
+      await harness.tap(find.text('Barbell Row').first);
+      await harness.chooseAction('Barbell Row', 'Undo superset');
+      expect(find.text('A1'), findsNothing);
+      await harness.chooseAction('Barbell Row', 'Superset with…');
+      await harness.tap(find.text(press).last);
+      expect(find.text('A1'), findsOneWidget);
+      await harness.chooseAction('Barbell Row', 'Undo superset');
+      expect(find.text('A1'), findsNothing);
+      await harness.close();
+    });
+
     testWidgets('editing a finished exercise returns to the round', (
       tester,
     ) async {

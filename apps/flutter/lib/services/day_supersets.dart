@@ -1,4 +1,3 @@
-import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:strength_guru_core/services/supersets.dart';
 
@@ -14,6 +13,14 @@ class DaySupersets {
 
   Supersets get groups => today ?? planned;
 
+  DaySupersets among(Iterable<String> slotIds) => DaySupersets(
+    planned: supersetsAmong(slotIds, planned),
+    today: switch (today) {
+      final today? => supersetsAmong(slotIds, today),
+      null => null,
+    },
+  );
+
   Future<void> join(
     AppDatabase db,
     DayKey day,
@@ -25,14 +32,11 @@ class DaySupersets {
       _save(db, day, undoSuperset(groups, planned, slotId));
 
   Future<void> _save(AppDatabase db, DayKey day, Supersets groups) {
-    final followsPlan = const UnorderedIterableEquality<List<String>>(
-      ListEquality(),
-    ).equals(groups, planned);
     return db.setWorkoutSupersets(
       day.mesoId,
       day.weekIdx,
       day.dayIdx,
-      followsPlan ? null : groups,
+      sameSupersets(groups, planned) ? null : groups,
     );
   }
 }
