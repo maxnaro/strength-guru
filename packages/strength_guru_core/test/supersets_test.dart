@@ -318,6 +318,18 @@ void main() {
         ]);
       });
 
+      test('a swap for later weeks keeps a workout-only pair', () async {
+        await plan(const []);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [a, c],
+        ]);
+        await db.swapInSupersets(meso.id, 0, a, 'x');
+        await db.setWeekForwardOverride(meso.id, 0, 3, 0, ['x', b, c]);
+        expect(decodeSupersets(await workout(1, 0)), [
+          ['x', c],
+        ]);
+      });
+
       test('save together with the new schedule', () async {
         await schedule(1, [c]);
         await db.setSupersets(

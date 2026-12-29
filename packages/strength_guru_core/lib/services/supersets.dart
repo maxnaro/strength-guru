@@ -148,10 +148,11 @@ Supersets rebaseSupersets(
       groups.any((other) => same.equals(other, group));
   final current = supersetsAmong(oldSchedule, workout);
   final inherited = supersetsAmong(oldSchedule, before);
-  final own = supersetsAmong(
-    newSchedule,
-    current.whereNot((group) => isIn(inherited, group)).toList(),
-  );
+  final own = supersetsAmong(newSchedule, [
+    for (final group in workout)
+      for (final visible in supersetsAmong(oldSchedule, [group]))
+        if (!isIn(inherited, visible)) group,
+  ]);
   final taken = own.flattened.toSet();
   final undone = [
     for (final group in before)
