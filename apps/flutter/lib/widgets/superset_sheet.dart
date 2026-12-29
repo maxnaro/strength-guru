@@ -32,7 +32,7 @@ class SupersetSheet extends StatelessWidget {
     final p = pal(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+      spacing: MediaQuery.textScalerOf(context).scale(8),
       children: [
         Semantics(
           header: true,
