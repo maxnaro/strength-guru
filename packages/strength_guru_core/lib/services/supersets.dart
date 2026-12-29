@@ -67,7 +67,7 @@ List<String> arrangeSupersets(List<String> slotIds, Supersets groups) {
   ];
 }
 
-Map<String, String> supersetLabels(List<String> slotIds, Supersets groups) {
+Map<String, String> labelSupersets(List<String> slotIds, Supersets groups) {
   final ordered = supersetsAmong(
     slotIds,
     groups,

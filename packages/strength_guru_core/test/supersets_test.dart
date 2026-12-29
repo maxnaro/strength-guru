@@ -41,7 +41,7 @@ void main() {
       ];
       final order = arrangeSupersets(['a', 'b', 'c', 'd', 'e'], groups);
       expect(order, ['b', 'c', 'a', 'd', 'e']);
-      expect(supersetLabels(order, groups), {
+      expect(labelSupersets(order, groups), {
         'c': 'A1',
         'a': 'A2',
         'd': 'B1',
@@ -55,7 +55,7 @@ void main() {
         ['c', 'gone'],
       ];
       expect(arrangeSupersets(['a', 'b', 'c'], groups), ['a', 'b', 'c']);
-      expect(supersetLabels(['a', 'b', 'c'], groups), {'a': 'A1', 'b': 'A2'});
+      expect(labelSupersets(['a', 'b', 'c'], groups), {'a': 'A1', 'b': 'A2'});
     });
 
     test('joining extends a group and takes the exercise from its old one', () {
