@@ -281,9 +281,14 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       slotIds.add(item.slotId!);
     }
 
+    final grouped = <String>{};
     final supersets = [
-      for (final group in _supersets) [for (final item in group) item.slotId!],
-    ];
+      for (final group in _supersets)
+        [
+          for (final item in group)
+            if (grouped.add(item.slotId!)) item.slotId!,
+        ],
+    ].where((group) => group.length > 1).toList();
     if (_hadSupersets || supersets.isNotEmpty) {
       await db.setSupersets(
         widget.meso.id,

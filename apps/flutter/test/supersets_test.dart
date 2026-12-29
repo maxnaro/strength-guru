@@ -540,6 +540,39 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
+
+    testWidgets('a repeated slot is saved in one group only', (tester) async {
+      final [dips, rows, curls] = trainingDay(0, const {
+        'Dips': 2,
+        'Rows': 2,
+        'Curls': 2,
+      }).exercises;
+      await openEditor(tester, exercises: [dips, rows, curls, dips]);
+      await tap(tester, find.byTooltip('Superset Dips with Rows'));
+      await tap(tester, find.byTooltip('Superset Curls with Dips'));
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Overwrite'));
+      expect(await planned(), [(await slots(0)).sublist(0, 2)]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('saving a superset drops duplicate slot ids', (tester) async {
+      final dips = trainingDay(0, const {'Dips': 2}).exercises.single;
+      final rows = trainingDay(0, const {'Rows': 2}).exercises.single;
+      await openEditor(tester, exercises: [dips, rows, dips]);
+      await tap(tester, find.byTooltip('Superset Dips with Rows'));
+      await tap(tester, find.byTooltip('Superset Rows with Dips'));
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Overwrite'));
+      final saved = await slots(0);
+      expect(saved, hasLength(3));
+      expect(await planned(), [
+        [saved[0], saved[1]],
+      ]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets('a swapped exercise keeps its place in the group', (
