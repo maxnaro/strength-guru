@@ -133,6 +133,20 @@ void main() {
       ]);
     });
 
+    test('undoing one half of a split group keeps the other', () {
+      const planned = [
+        ['a', 'b', 'c', 'd'],
+      ];
+      const split = [
+        ['a', 'b'],
+        ['c', 'd'],
+      ];
+      expect(undoSuperset(split, planned, 'a'), [
+        ['c', 'd'],
+      ]);
+      expect(undoSuperset([split.first], planned, 'a'), isEmpty);
+    });
+
     test('damaged stored groups are ignored', () {
       for (final stored in [null, '', '{', '{}', '[1]', '[["a",2]]']) {
         expect(decodeSupersets(stored), isEmpty, reason: '$stored');
