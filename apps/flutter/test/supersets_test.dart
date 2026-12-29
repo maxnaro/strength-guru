@@ -331,6 +331,31 @@ void main() {
       await harness.close();
     });
 
+    for (final size in [phone, const Size(1200, 1000)]) {
+      testWidgets('a note cannot be edited before it loads at $size', (
+        tester,
+      ) async {
+        final stored = StreamController<String>();
+        addTearDown(stored.close);
+        final harness = PhoneHarness(tester)..note = stored.stream;
+        await harness.open(size: size);
+        Future<void> openMenu() => harness.tap(
+          size == phone
+              ? exerciseMenu(dips)
+              : find.byType(PopupMenuButton<VoidCallback>).first,
+        );
+        await openMenu();
+        expect(find.text('Swap $dips'), findsOneWidget);
+        expect(find.text('Add note'), findsNothing);
+        await tester.tapAt(const Offset(5, 5));
+        stored.add('Seat 4');
+        await harness.settle();
+        await openMenu();
+        expect(find.text('Edit note'), findsOneWidget);
+        await harness.close();
+      });
+    }
+
     testWidgets('a note is saved and shown while logging', (tester) async {
       final harness = PhoneHarness(tester);
       await harness.open(size: smallPhone);
@@ -527,7 +552,7 @@ void main() {
   });
 
   testWidgets('a shared plan preview labels its groups', (tester) async {
-    final day = trainingDay(0, const {'Dips': 2, 'Rows': 2});
+    final day = trainingDay(0, const {'Dips': 2, 'Curls': 2, 'Rows': 2});
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(Brightness.dark),
@@ -543,7 +568,7 @@ void main() {
                     label: '',
                     exercises: day.exercises,
                     supersets: const [
-                      [(name: 'Dips', slot: 0), (name: 'Rows', slot: 0)],
+                      [(name: 'Rows', slot: 0), (name: 'Dips', slot: 0)],
                     ],
                   ),
                 ],
@@ -553,7 +578,11 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('A1 Dips: 2 × 12'), findsOneWidget);
-    expect(find.textContaining('A2 Rows: 2 × 12'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(r'^Curls: 2 × 12.*\nA1 Rows: 2 × 12.*\nA2 Dips: 2 × 12'),
+      ),
+      findsOneWidget,
+    );
   });
 }

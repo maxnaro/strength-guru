@@ -765,7 +765,7 @@ class _DayView extends ConsumerWidget {
     if (savedSet?.slotId != selected.slot.id) savedSet?.discard();
     final kind = _kindOf(ref, selected.exercise);
     final rest = _restAfterSet(ref, workout, kind);
-    final note = ref.watch(exerciseNoteProvider(selected.exerciseId)).value ?? '';
+    final note = ref.watch(exerciseNoteProvider(selected.exerciseId)).value;
     final request = _setRequest(ref, workout, sessionLog?.id, deload);
     final actions = _actions(context, ref, workout, rest, note, supersets);
     final pending =
@@ -790,7 +790,7 @@ class _DayView extends ConsumerWidget {
           request: request,
           kind: kind,
           rest: rest,
-          note: note,
+          note: note ?? '',
           drafts: drafts,
           pending: pending,
           savedSet: savedSet?.cueFor(selected.slot.id),
@@ -844,7 +844,7 @@ class _DayView extends ConsumerWidget {
             request: request,
             kind: kind,
             rest: rest,
-            note: note,
+            note: note ?? '',
             draft: drafts[(selected.slot.id, request?.setIndex)],
             pending: pending,
             savedSet: savedSet?.cueFor(selected.slot.id),
@@ -1078,7 +1078,7 @@ class _DayView extends ConsumerWidget {
     WidgetRef ref,
     WorkoutDay workout,
     SetRest rest,
-    String note,
+    String? note,
     DaySupersets supersets,
   ) {
     final exercise = workout.selected.exercise;
@@ -1155,10 +1155,12 @@ class _DayView extends ConsumerWidget {
         (db) => setExerciseKind(db, exercise, kind),
         failure: 'Could not change the rest type. Check your connection.',
       ),
-      onEditNote: () => showSGSheet<void>(
-        context,
-        child: ExerciseNoteSheet(exercise: exercise, note: note),
-      ),
+      onEditNote: note == null
+          ? null
+          : () => showSGSheet<void>(
+              context,
+              child: ExerciseNoteSheet(exercise: exercise, note: note),
+            ),
       onSuperset: joinable.isEmpty
           ? null
           : () => showSGSheet<void>(
@@ -1487,10 +1489,11 @@ class _ExerciseCard extends ConsumerWidget {
                     value: onUndoSuperset,
                     child: const Text('Undo superset'),
                   ),
-                PopupMenuItem(
-                  value: actions.onEditNote,
-                  child: Text(note.isEmpty ? 'Add note' : 'Edit note'),
-                ),
+                if (actions.onEditNote case final onEditNote?)
+                  PopupMenuItem(
+                    value: onEditNote,
+                    child: Text(note.isEmpty ? 'Add note' : 'Edit note'),
+                  ),
                 PopupMenuItem(
                   value: actions.onViewProgress,
                   child: const Text('View progress'),

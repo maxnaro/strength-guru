@@ -19,7 +19,7 @@ class WorkoutActions {
     required this.onSwap,
     required this.onViewProgress,
     required this.onChangeKind,
-    required this.onEditNote,
+    this.onEditNote,
     this.onSuperset,
     this.onUndoSuperset,
   });
@@ -35,7 +35,7 @@ class WorkoutActions {
   final VoidCallback onSwap;
   final VoidCallback onViewProgress;
   final ValueChanged<ExerciseKind> onChangeKind;
-  final VoidCallback onEditNote;
+  final VoidCallback? onEditNote;
   final VoidCallback? onSuperset;
   final VoidCallback? onUndoSuperset;
 }

@@ -149,7 +149,16 @@ class PlanSessions extends StatelessWidget {
 
   Widget _session(ImportDay day, int week, {String? prefix}) {
     final exercises = day.exercisesForWeek(week);
-    final labels = _supersetLabels(day, exercises);
+    final slots = {
+      for (final exercise in exercises)
+        '${exercise.slot} ${exercise.name}': exercise,
+    };
+    final groups = [
+      for (final group in day.supersets)
+        [for (final member in group) '${member.slot} ${member.name}'],
+    ];
+    final order = arrangeSupersets(slots.keys.toList(), groups);
+    final labels = labelSupersets(order, groups);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: SGListItem(
@@ -161,28 +170,11 @@ class PlanSessions extends StatelessWidget {
         subtitle: exercises.isEmpty
             ? 'No exercises'
             : [
-                for (final (index, exercise) in exercises.indexed)
-                  [
-                    ?labels['$index'],
-                    _describe(exercise, week),
-                  ].join(' '),
+                for (final id in order)
+                  [?labels[id], _describe(slots[id]!, week)].join(' '),
               ].join('\n'),
       ),
     );
-  }
-
-  Map<String, String> _supersetLabels(
-    ImportDay day,
-    List<ImportExercise> exercises,
-  ) {
-    final indexes = {
-      for (final (index, exercise) in exercises.indexed)
-        (name: exercise.name, slot: exercise.slot): '$index',
-    };
-    return labelSupersets(indexes.values.toList(), [
-      for (final group in day.supersets)
-        [for (final member in group) ?indexes[member]],
-    ]);
   }
 
   String _describe(ImportExercise exercise, int week) {
