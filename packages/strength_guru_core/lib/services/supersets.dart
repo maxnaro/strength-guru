@@ -70,14 +70,29 @@ Supersets supersetsAmong(Iterable<String> slotIds, Supersets groups) {
   ];
 }
 
-List<String> arrangeSupersets(List<String> slotIds, Supersets groups) {
+List<T> arrangeSupersets<T>(
+  List<T> items,
+  String Function(T item) idOf,
+  Supersets groups,
+) {
+  final firstById = <String, T>{};
+  for (final item in items) {
+    firstById.putIfAbsent(idOf(item), () => item);
+  }
   final byFirst = {
-    for (final group in supersetsAmong(slotIds, groups)) group.first: group,
+    for (final group in supersetsAmong(firstById.keys, groups))
+      group.first: group,
   };
   final followers = {for (final group in byFirst.values) ...group.skip(1)};
+  final seen = <String>{};
   return [
-    for (final id in slotIds)
-      if (!followers.contains(id)) ...byFirst[id] ?? [id],
+    for (final item in items)
+      if (!seen.add(idOf(item)))
+        item
+      else if (byFirst[idOf(item)] case final group?)
+        for (final id in group) firstById[id]!
+      else if (!followers.contains(idOf(item)))
+        item,
   ];
 }
 

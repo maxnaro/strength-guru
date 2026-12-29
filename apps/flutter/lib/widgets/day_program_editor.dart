@@ -163,17 +163,24 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     List<ExerciseSlotWithExercise> items,
     Supersets planned,
   ) {
-    final bySlot = {for (final item in items) item.slot.id: item};
     final groups = {
-      for (final group in supersetsAmong(bySlot.keys, planned))
+      for (final group in supersetsAmong(
+        items.map((item) => item.slot.id),
+        planned,
+      ))
         for (final id in group) id: group,
     };
+    final seen = <String>{};
     return [
-      for (final id in arrangeSupersets(bySlot.keys.toList(), planned))
+      for (final item in arrangeSupersets(
+        items,
+        (item) => item.slot.id,
+        planned,
+      ))
         _SlotItem(
-          exercise: bySlot[id]!.exercise,
-          slotId: id,
-          superset: groups[id],
+          exercise: item.exercise,
+          slotId: item.slot.id,
+          superset: seen.add(item.slot.id) ? groups[item.slot.id] : null,
         ),
     ];
   }

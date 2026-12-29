@@ -50,13 +50,7 @@ class WorkoutDay {
   static List<ExerciseSlotWithExercise> _arrange(
     List<ExerciseSlotWithExercise> items,
     Supersets supersets,
-  ) {
-    final bySlot = {for (final item in items) item.slot.id: item};
-    return [
-      for (final id in arrangeSupersets(bySlot.keys.toList(), supersets))
-        bySlot[id]!,
-    ];
-  }
+  ) => arrangeSupersets(items, (item) => item.slot.id, supersets);
 
   final List<ExerciseSlotWithExercise> items;
   final Map<String, WeekTarget> targets;

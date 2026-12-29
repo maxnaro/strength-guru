@@ -39,7 +39,11 @@ void main() {
         ['c', 'a'],
         ['d', 'e'],
       ];
-      final order = arrangeSupersets(['a', 'b', 'c', 'd', 'e'], groups);
+      final order = arrangeSupersets(
+        ['a', 'b', 'c', 'd', 'e'],
+        (id) => id,
+        groups,
+      );
       expect(order, ['b', 'c', 'a', 'd', 'e']);
       expect(labelSupersets(order, groups), {
         'c': 'A1',
@@ -54,8 +58,31 @@ void main() {
         ['a', 'swapped in', 'b'],
         ['c', 'gone'],
       ];
-      expect(arrangeSupersets(['a', 'b', 'c'], groups), ['a', 'b', 'c']);
+      expect(arrangeSupersets(['a', 'b', 'c'], (id) => id, groups), [
+        'a',
+        'b',
+        'c',
+      ]);
       expect(labelSupersets(['a', 'b', 'c'], groups), {'a': 'A1', 'b': 'A2'});
+    });
+
+    test('repeats stay in place while the first joins its group', () {
+      expect(
+        arrangeSupersets(
+          ['a', 'b', 'a', 'c'],
+          (id) => id,
+          const [
+            ['c', 'a'],
+          ],
+        ),
+        ['b', 'a', 'c', 'a'],
+      );
+      expect(arrangeSupersets(['a', 'b', 'a', 'c'], (id) => id, const []), [
+        'a',
+        'b',
+        'a',
+        'c',
+      ]);
     });
 
     test('joining extends a group and takes the exercise from its old one', () {

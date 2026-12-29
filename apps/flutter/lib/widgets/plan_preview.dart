@@ -149,18 +149,20 @@ class PlanSessions extends StatelessWidget {
 
   Widget _session(ImportDay day, int week, {String? prefix}) {
     final exercises = day.exercisesForWeek(week);
-    final slots = <String, ImportExercise>{};
-    for (final (index, exercise) in exercises.indexed) {
-      final baseKey = '${exercise.slot} ${exercise.name}';
-      final key = slots.containsKey(baseKey) ? '$baseKey #$index' : baseKey;
-      slots[key] = exercise;
-    }
+    String idOf(ImportExercise exercise) => '${exercise.slot} ${exercise.name}';
     final groups = [
       for (final group in day.supersets)
         [for (final member in group) '${member.slot} ${member.name}'],
     ];
-    final order = arrangeSupersets(slots.keys.toList(), groups);
-    final labels = labelSupersets(order, groups);
+    final order = arrangeSupersets(exercises, idOf, groups);
+    final labels = labelSupersets(order.map(idOf).toList(), groups);
+    final labelled = <String>{};
+    String line(ImportExercise exercise) {
+      final id = idOf(exercise);
+      final label = labelled.add(id) ? labels[id] : null;
+      return [?label, _describe(exercise, week)].join(' ');
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: SGListItem(
@@ -171,10 +173,7 @@ class PlanSessions extends StatelessWidget {
         ].join(' · '),
         subtitle: exercises.isEmpty
             ? 'No exercises'
-            : [
-                for (final id in order)
-                  [?labels[id], _describe(slots[id]!, week)].join(' '),
-              ].join('\n'),
+            : [for (final exercise in order) line(exercise)].join('\n'),
       ),
     );
   }

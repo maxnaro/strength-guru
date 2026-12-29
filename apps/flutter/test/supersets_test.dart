@@ -142,6 +142,20 @@ void main() {
       expect(day.items.map((item) => item.slot.id), ['b', 'c', 'a']);
       expect(day.supersetLabels, {'c': 'A1', 'a': 'A2'});
     });
+
+    test('a repeated slot stays in the workout', () {
+      final day = WorkoutDay(
+        items: [item('a'), item('b'), item('a'), item('c')],
+        targets: const {},
+        entries: const [],
+        extraSets: const {},
+        requested: null,
+        supersets: const [
+          ['c', 'a'],
+        ],
+      );
+      expect(day.items.map((item) => item.slot.id), ['b', 'a', 'c', 'a']);
+    });
   });
 
   test('a burst of sets is stored in the order it was logged', () {
@@ -421,7 +435,11 @@ void main() {
     Future<Supersets> planned() async =>
         decodeSupersets(await db.getSetting(supersetsKey(meso.id, 0)));
 
-    Future<void> openEditor(WidgetTester tester) async {
+    Future<void> openEditor(
+      WidgetTester tester, {
+      List<ImportExercise>? exercises,
+    }) async {
+      final day = trainingDay(0, const {'Dips': 2, 'Rows': 2, 'Curls': 2});
       db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => unawaited(db.close()));
       meso = await db.importMesoFromPlan(
@@ -429,7 +447,9 @@ void main() {
           name: 'Block',
           numWeeks: 2,
           days: [
-            trainingDay(0, const {'Dips': 2, 'Rows': 2, 'Curls': 2}),
+            exercises == null
+                ? day
+                : ImportDay(dayIdx: 0, label: day.label, exercises: exercises),
           ],
         ),
       );
@@ -504,6 +524,19 @@ void main() {
       await tap(tester, find.text('Save changes'));
       await tap(tester, find.text('Overwrite'));
       expect(await planned(), isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('saving keeps a repeated slot', (tester) async {
+      final dips = trainingDay(0, const {'Dips': 2}).exercises.single;
+      final rows = trainingDay(0, const {'Rows': 2}).exercises.single;
+      await openEditor(tester, exercises: [dips, rows, dips]);
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Overwrite'));
+      final saved = await slots(0);
+      expect(saved, hasLength(3));
+      expect(saved[2], saved[0]);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
@@ -600,9 +633,7 @@ void main() {
     );
   });
 
-  testWidgets('a shared plan preview keeps repeated exercises', (
-    tester,
-  ) async {
+  testWidgets('a shared plan preview keeps repeated exercises', (tester) async {
     final day = trainingDay(0, const {'Dips': 2});
     final repeated = day.exercises.single;
     await tester.pumpWidget(
@@ -629,6 +660,45 @@ void main() {
     );
     expect(
       find.textContaining(RegExp(r'^Dips: 2 × 12.*\nDips: 2 × 12')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a shared plan preview keeps entries named with a hash', (
+    tester,
+  ) async {
+    final base = trainingDay(0, const {'Dips': 2}).exercises.single;
+    final numbered = ImportExercise(
+      name: 'Dips #2',
+      muscleGroup: base.muscleGroup,
+      weekTargets: base.weekTargets,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PlanSessions(
+              MesoImportData(
+                name: 'Block',
+                numWeeks: 1,
+                days: [
+                  ImportDay(
+                    dayIdx: 0,
+                    label: '',
+                    exercises: [numbered, base, base],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining(
+        RegExp(r'^Dips #2: 2 × 12.*\nDips: 2 × 12.*\nDips: 2 × 12'),
+      ),
       findsOneWidget,
     );
   });
