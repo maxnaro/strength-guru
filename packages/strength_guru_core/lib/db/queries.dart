@@ -572,9 +572,23 @@ extension DayOverrideQueries on AppDatabase {
         'dayIdx': dayIdx,
         'slotIds': slotIds,
       });
-    for (var w = fromWeek; w < numWeeks; w++) {
-      await setDayOverride(mesoId, w, dayIdx, slotIds);
-    }
+    await transaction(() async {
+      final planned = await _supersets(supersetsKey(mesoId, dayIdx));
+      final workouts = await _workoutSupersets(mesoId, dayIdx);
+      for (var w = fromWeek; w < numWeeks; w++) {
+        if (workouts.containsKey(w)) {
+          await _rebaseWorkout(
+            mesoId,
+            w,
+            dayIdx,
+            before: planned,
+            after: planned,
+            newSchedule: slotIds,
+          );
+        }
+        await setDayOverride(mesoId, w, dayIdx, slotIds);
+      }
+    });
   }
 
   Future<void> clearProgramDay(String mesoId, int dayIdx) {
@@ -1951,19 +1965,14 @@ extension SupersetQueries on AppDatabase {
       final key = supersetsKey(mesoId, dayIdx);
       final before = await _supersets(key);
       final workouts = await _workoutSupersets(mesoId, dayIdx);
-      for (final MapEntry(key: week, :value) in workouts.entries) {
-        final schedule = await _scheduledSlots(mesoId, week, dayIdx);
-        final slotIds = newSchedule ?? schedule;
-        final planned = supersetsAmong(slotIds, groups);
-        final rebased = rebaseSupersets(
-          supersetsAmong(schedule, decodeSupersets(value)),
-          before: supersetsAmong(schedule, before),
-          after: planned,
-          slotIds: slotIds,
-        );
-        await _storeSetting(
-          workoutSupersetsKey(mesoId, week, dayIdx),
-          sameSupersets(rebased, planned) ? null : jsonEncode(rebased),
+      for (final week in workouts.keys) {
+        await _rebaseWorkout(
+          mesoId,
+          week,
+          dayIdx,
+          before: before,
+          after: groups,
+          newSchedule: newSchedule,
         );
       }
       await _storeSupersets(key, groups);
@@ -1971,14 +1980,9 @@ extension SupersetQueries on AppDatabase {
       final meso = await (select(
         mesocycles,
       )..where((t) => t.id.equals(mesoId))).getSingle();
-      await setWeekForwardOverride(
-        mesoId,
-        0,
-        meso.numWeeks,
-        dayIdx,
-        newSchedule,
-      );
-      await setDayOverride(mesoId, -1, dayIdx, newSchedule);
+      for (var week = -1; week < meso.numWeeks; week++) {
+        await setDayOverride(mesoId, week, dayIdx, newSchedule);
+      }
     });
   }
 
@@ -2034,6 +2038,28 @@ extension SupersetQueries on AppDatabase {
         }
       }
     });
+  }
+
+  Future<void> _rebaseWorkout(
+    String mesoId,
+    int weekIdx,
+    int dayIdx, {
+    required Supersets before,
+    required Supersets after,
+    List<String>? newSchedule,
+  }) async {
+    final key = workoutSupersetsKey(mesoId, weekIdx, dayIdx);
+    final oldSchedule = await _scheduledSlots(mesoId, weekIdx, dayIdx);
+    final schedule = newSchedule ?? oldSchedule;
+    final rebased = rebaseSupersets(
+      await _supersets(key),
+      before: before,
+      after: after,
+      oldSchedule: oldSchedule,
+      newSchedule: schedule,
+    );
+    final followsPlan = sameSupersets(rebased, supersetsAmong(schedule, after));
+    await _storeSetting(key, followsPlan ? null : jsonEncode(rebased));
   }
 
   Future<List<String>> _scheduledSlots(

@@ -134,26 +134,36 @@ Supersets undoSuperset(Supersets groups, Supersets planned, String slotId) {
   return rest;
 }
 
-/// Carries a plan change into a workout that has its own groups.
+/// Carries a plan or schedule change into a workout that has its own groups.
+/// A planned group that was undone in the workout stays undone.
 Supersets rebaseSupersets(
   Supersets workout, {
   required Supersets before,
   required Supersets after,
-  required List<String> slotIds,
+  required List<String> oldSchedule,
+  required List<String> newSchedule,
 }) {
+  const same = ListEquality<String>();
   bool isIn(Supersets groups, List<String> group) =>
-      groups.any((other) => const ListEquality<String>().equals(other, group));
+      groups.any((other) => same.equals(other, group));
+  final current = supersetsAmong(oldSchedule, workout);
+  final inherited = supersetsAmong(oldSchedule, before);
   final own = supersetsAmong(
-    slotIds,
-    workout.whereNot((group) => isIn(before, group)).toList(),
+    newSchedule,
+    current.whereNot((group) => isIn(inherited, group)).toList(),
   );
   final taken = own.flattened.toSet();
+  final undone = [
+    for (final group in before)
+      for (final visible in supersetsAmong(oldSchedule, [group]))
+        if (!isIn(current, visible)) ...[group, visible],
+  ];
   return [
     ...own,
     for (final group in after)
-      if ((isIn(workout, group) || !isIn(before, group)) &&
-          !group.any(taken.contains))
-        group,
+      if (!isIn(undone, group))
+        for (final visible in supersetsAmong(newSchedule, [group]))
+          if (!isIn(undone, visible) && !visible.any(taken.contains)) visible,
   ];
 }
 

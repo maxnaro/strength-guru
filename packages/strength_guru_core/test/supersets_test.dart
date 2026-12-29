@@ -291,6 +291,33 @@ void main() {
         expect(await workout(1, 0), isNull);
       });
 
+      test('a swap for later weeks keeps the pair in each workout', () async {
+        Future<void> swapForward(int week, String x, String y) async {
+          await db.swapInSupersets(meso.id, 0, x, y);
+          await db.setWeekForwardOverride(meso.id, week, 3, 0, [y, b, c]);
+        }
+
+        final other = [
+          [c, d],
+        ];
+        await db.swapInSupersets(meso.id, 0, a, d);
+        await schedule(1, [d, b, c, e]);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [d, b],
+          [c, e],
+        ]);
+        await db.setWorkoutSupersets(meso.id, 2, 0, const []);
+        await db.setWorkoutSupersets(meso.id, 0, 0, other);
+        await swapForward(1, a, 'y');
+        expect(await workout(1, 0), isNull);
+        expect(supersetsAmong(await scheduled(meso.id, 0), other), other);
+        expect(decodeSupersets(await workout(0, 0)), other);
+        expect(await workout(2, 0), '[]');
+        expect(supersetsAmong(['y', b, c], await planned(0)), [
+          ['y', b],
+        ]);
+      });
+
       test('save together with the new schedule', () async {
         await schedule(1, [c]);
         await db.setSupersets(
