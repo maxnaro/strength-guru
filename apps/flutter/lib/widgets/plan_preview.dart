@@ -149,10 +149,12 @@ class PlanSessions extends StatelessWidget {
 
   Widget _session(ImportDay day, int week, {String? prefix}) {
     final exercises = day.exercisesForWeek(week);
-    final slots = {
-      for (final exercise in exercises)
-        '${exercise.slot} ${exercise.name}': exercise,
-    };
+    final slots = <String, ImportExercise>{};
+    for (final (index, exercise) in exercises.indexed) {
+      final baseKey = '${exercise.slot} ${exercise.name}';
+      final key = slots.containsKey(baseKey) ? '$baseKey #$index' : baseKey;
+      slots[key] = exercise;
+    }
     final groups = [
       for (final group in day.supersets)
         [for (final member in group) '${member.slot} ${member.name}'],

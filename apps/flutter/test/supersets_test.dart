@@ -599,4 +599,37 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a shared plan preview keeps repeated exercises', (
+    tester,
+  ) async {
+    final day = trainingDay(0, const {'Dips': 2});
+    final repeated = day.exercises.single;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PlanSessions(
+              MesoImportData(
+                name: 'Block',
+                numWeeks: 1,
+                days: [
+                  ImportDay(
+                    dayIdx: 0,
+                    label: '',
+                    exercises: [repeated, repeated],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining(RegExp(r'^Dips: 2 × 12.*\nDips: 2 × 12')),
+      findsOneWidget,
+    );
+  });
 }
