@@ -14,12 +14,14 @@ import 'rest_settings_section.dart';
 import 'set_entry_form.dart';
 import 'set_target.dart';
 import 'workout_action.dart';
+import 'workout_actions.dart';
 
 class LoggingArea extends ConsumerWidget {
   const LoggingArea({
     super.key,
     required this.day,
     required this.kind,
+    this.rest,
     required this.slotId,
     required this.exerciseName,
     required this.request,
@@ -28,6 +30,7 @@ class LoggingArea extends ConsumerWidget {
     this.draft,
     this.showTarget = false,
     this.scrolling = false,
+    this.note = '',
     required this.onDraft,
     required this.onLogSet,
     required this.onSwap,
@@ -40,10 +43,14 @@ class LoggingArea extends ConsumerWidget {
     required this.onChangeKind,
     required this.onCancelEdit,
     required this.onDeleteSet,
+    this.onEditNote,
+    this.onSuperset,
+    this.onUndoSuperset,
   });
 
   final DayKey day;
   final ExerciseKind kind;
+  final SetRest? rest;
   final String slotId;
   final String exerciseName;
   final SetTargetRequest? request;
@@ -52,6 +59,7 @@ class LoggingArea extends ConsumerWidget {
   final SetInput? draft;
   final bool showTarget;
   final bool scrolling;
+  final String note;
   final ValueChanged<SetInput> onDraft;
   final Future<void> Function(double? weight, int reps, int rir) onLogSet;
   final VoidCallback onSwap;
@@ -64,6 +72,9 @@ class LoggingArea extends ConsumerWidget {
   final ValueChanged<ExerciseKind> onChangeKind;
   final VoidCallback onCancelEdit;
   final ValueChanged<SetEntry> onDeleteSet;
+  final VoidCallback? onEditNote;
+  final VoidCallback? onSuperset;
+  final VoidCallback? onUndoSuperset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,7 +87,8 @@ class LoggingArea extends ConsumerWidget {
         children: [
           RestRow(
             day: day,
-            kind: kind,
+            kind: rest?.kind ?? kind,
+            nextInSuperset: rest?.next,
             idleTarget: request?.targetLine ?? '',
             showTarget: showTarget || (request?.editingSaved ?? true),
             stripInset: inset,
@@ -108,6 +120,7 @@ class LoggingArea extends ConsumerWidget {
     header: (form) => _SetRow(
       title: form.heading,
       exerciseName: exerciseName,
+      note: note,
       error: form.error,
       scrolling: scrolling,
       actions: [
@@ -127,6 +140,7 @@ class LoggingArea extends ConsumerWidget {
       child: _SetRow(
         title: 'All sets done',
         exerciseName: exerciseName,
+        note: note,
         scrolling: scrolling,
         actions: [_menu(ref, null)],
       ),
@@ -182,10 +196,16 @@ class LoggingArea extends ConsumerWidget {
           if (request?.initialEntry == null) ...[
             item('Add set', onAddSet),
             item('Swap $exerciseName', onSwap),
+            if (onSuperset case final onSuperset?)
+              item('Superset with…', onSuperset),
           ],
+          if (onUndoSuperset case final onUndoSuperset?)
+            item('Undo superset', onUndoSuperset),
           if (form != null) item('Type a set', form.describeSet),
           if (onShowGuidance case final onShowGuidance?)
             item('Why this target?', onShowGuidance),
+          if (onEditNote case final onEditNote?)
+            item(note.isEmpty ? 'Add note' : 'Edit note', onEditNote),
           item('Exercise guide', onGuide),
           item('View progress', onViewProgress),
           for (final open in openSets)
@@ -210,6 +230,7 @@ class _SetRow extends StatelessWidget {
   const _SetRow({
     required this.title,
     required this.exerciseName,
+    required this.note,
     this.error,
     required this.scrolling,
     required this.actions,
@@ -217,6 +238,7 @@ class _SetRow extends StatelessWidget {
 
   final String title;
   final String exerciseName;
+  final String note;
   final String? error;
   final bool scrolling;
   final List<Widget> actions;
@@ -248,7 +270,11 @@ class _SetRow extends StatelessWidget {
     ],
   );
 
-  Widget get _name => _ExerciseName(exerciseName);
+  Widget get _name => _ExerciseDetail(
+    exerciseName,
+    note: note,
+    noteLines: scrolling ? null : 1,
+  );
 
   Widget _wrapping(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
@@ -343,18 +369,34 @@ class _SetError extends StatelessWidget {
   );
 }
 
-class _ExerciseName extends StatelessWidget {
-  const _ExerciseName(this.name);
+class _ExerciseDetail extends StatelessWidget {
+  const _ExerciseDetail(this.name, {required this.note, this.noteLines});
 
   final String name;
+  final String note;
+  final int? noteLines;
 
   @override
-  Widget build(BuildContext context) => Text(
-    name,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: SGText.body(12, color: pal(context).textDim),
-  );
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    if (note.isEmpty) return _line(name, p.textDim, 1);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _line(name, p.textDim, 1, height: 1.2),
+        _line(note, p.text, noteLines, height: 1.2),
+      ],
+    );
+  }
+
+  Widget _line(String text, Color color, int? maxLines, {double? height}) =>
+      Text(
+        text,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+        style: SGText.body(12, color: color).copyWith(height: height),
+      );
 }
 
 class _SetTitle extends StatelessWidget {

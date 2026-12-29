@@ -71,6 +71,7 @@ class WorkoutExerciseList extends StatefulWidget {
     required this.drafts,
     required this.selectedSlotId,
     required this.onSelect,
+    this.supersetLabels = const {},
   });
 
   final List<ExerciseSlotWithExercise> items;
@@ -78,6 +79,7 @@ class WorkoutExerciseList extends StatefulWidget {
   final Map<String, int> setCounts;
   final Map<(String, int), SetInput> drafts;
   final String? selectedSlotId;
+  final Map<String, String> supersetLabels;
   final void Function(String slotId, int? setIndex) onSelect;
 
   @override
@@ -162,6 +164,7 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
     return _ExerciseRow(
       key: ValueKey(slotId),
       progress: progress,
+      supersetLabel: widget.supersetLabels[slotId],
       selected: index == selected,
       divided: index > 0 && index != selected && index - 1 != selected,
       onTap: () => widget.onSelect(slotId, progress.openingSet),
@@ -213,16 +216,34 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
   }
 }
 
+class SupersetLabel extends StatelessWidget {
+  const SupersetLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    style: SGText.body(
+      12,
+      weight: FontWeight.w800,
+      color: pal(context).accentText,
+    ),
+  );
+}
+
 class _ExerciseRow extends StatelessWidget {
   const _ExerciseRow({
     super.key,
     required this.progress,
+    required this.supersetLabel,
     required this.selected,
     required this.divided,
     required this.onTap,
   });
 
   final ExerciseProgress progress;
+  final String? supersetLabel;
   final bool selected;
   final bool divided;
   final VoidCallback onTap;
@@ -230,6 +251,7 @@ class _ExerciseRow extends StatelessWidget {
   String? get _draft => selected ? null : progress.draft;
 
   String get _label => [
+    ?supersetLabel,
     progress.item.name,
     '${progress.doneCount} of ${progress.setCount} sets',
     if (progress.nextOpenSet == null) ExerciseProgress.completeLabel,
@@ -274,6 +296,11 @@ class _ExerciseRow extends StatelessWidget {
       children: [
         SGGroupDot(MuscleGroupX.fromString(progress.item.group), size: 6),
         const SizedBox(width: 8),
+        if (supersetLabel case final label?)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: SupersetLabel(label),
+          ),
         Expanded(child: _description(p)),
         const SizedBox(width: 8),
         Text(progress.tally, style: SGText.body(12, color: p.textDim)),

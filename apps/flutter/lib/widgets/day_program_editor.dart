@@ -1,21 +1,26 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:strength_guru_core/services/supersets.dart';
 
 import '../db/database.dart';
 import '../db/queries.dart';
 import '../providers.dart';
+import '../services/day_supersets.dart';
 import '../theme/groups.dart';
 import '../theme/sg_atoms.dart';
 import '../theme/sg_forms.dart';
 import '../theme/tokens.dart';
 import 'exercise_picker.dart';
 import 'brand_mark.dart';
+import 'workout_exercise_list.dart';
 
 class _SlotItem {
   final Exercise exercise;
   String? slotId;
-  _SlotItem({required this.exercise, this.slotId});
+  Object? superset;
+  _SlotItem({required this.exercise, this.slotId, this.superset});
 }
 
 class DayProgramEditor extends ConsumerStatefulWidget {
@@ -31,6 +36,7 @@ class DayProgramEditor extends ConsumerStatefulWidget {
 class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
   List<_SlotItem>? _items;
   bool _initialized = false;
+  bool _hadSupersets = false;
   late TextEditingController _labelController;
 
   @override
@@ -52,10 +58,16 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     final asyncExs = ref.watch(programDayExercisesProvider(key));
     final daySettingsAsync = ref.watch(programDayProvider(key));
 
-    if (!_initialized && asyncExs.hasValue && daySettingsAsync.hasValue) {
-      _items = asyncExs.value!
-          .map((e) => _SlotItem(exercise: e.exercise, slotId: e.slot.id))
-          .toList();
+    final supersets = ref.watch(
+      daySupersetsProvider(DayKey(widget.meso.id, 0, widget.dayIdx)),
+    );
+
+    if (!_initialized &&
+        asyncExs.hasValue &&
+        daySettingsAsync.hasValue &&
+        supersets.hasValue) {
+      _items = _grouped(asyncExs.value!, supersets.value!.planned);
+      _hadSupersets = supersets.value!.planned.isNotEmpty;
       _labelController.text = daySettingsAsync.value?.label ?? '';
       _initialized = true;
     }
@@ -66,6 +78,12 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
         child: Center(child: LoadingMark()),
       );
     }
+
+    final labels = {
+      for (final (letter, group) in _supersets.indexed)
+        for (final (position, item) in group.indexed)
+          item: '${String.fromCharCode(65 + letter)}${position + 1}',
+    };
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -100,6 +118,10 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
             ),
           ],
         ),
+        Text(
+          'Link an exercise with the one below it to make a superset.',
+          style: SGText.body(12, color: p.textDim),
+        ),
         ReorderableListView(
           shrinkWrap: true,
           buildDefaultDragHandles: false,
@@ -109,6 +131,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
               if (newIdx > oldIdx) newIdx -= 1;
               final item = _items!.removeAt(oldIdx);
               _items!.insert(newIdx, item);
+              _regroupMoved(newIdx);
             });
           },
           children: [
@@ -117,7 +140,14 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
                 key: ValueKey('${_items![i].slotId ?? 'new'}_$i'),
                 index: i,
                 exercise: _items![i].exercise,
-                onDelete: () => setState(() => _items!.removeAt(i)),
+                next: _items!.elementAtOrNull(i + 1)?.exercise,
+                supersetLabel: labels[_items![i]],
+                joined: _isJoined(i),
+                onToggleJoin: () => setState(() => _toggleJoin(i)),
+                onDelete: () => setState(() {
+                  _items!.removeAt(i);
+                  _dropSingles();
+                }),
               ),
           ],
         ),
@@ -127,6 +157,68 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
         SGButton.solid(label: 'Save changes', onTap: _save, fullWidth: true),
       ],
     );
+  }
+
+  static List<_SlotItem> _grouped(
+    List<ExerciseSlotWithExercise> items,
+    Supersets planned,
+  ) {
+    final bySlot = {for (final item in items) item.slot.id: item};
+    final groups = {
+      for (final group in supersetsAmong(bySlot.keys, planned))
+        for (final id in group) id: group,
+    };
+    return [
+      for (final id in arrangeSupersets(bySlot.keys.toList(), planned))
+        _SlotItem(
+          exercise: bySlot[id]!.exercise,
+          slotId: id,
+          superset: groups[id],
+        ),
+    ];
+  }
+
+  Iterable<List<_SlotItem>> get _supersets => groupBy(
+    _items!.where((item) => item.superset != null),
+    (item) => item.superset,
+  ).values;
+
+  bool _isJoined(int index) {
+    final superset = _items![index].superset;
+    return superset != null &&
+        superset == _items!.elementAtOrNull(index + 1)?.superset;
+  }
+
+  void _toggleJoin(int index) {
+    final upper = _items![index].superset;
+    final below = _items!.skip(index + 1).toList();
+    final joined = _isJoined(index);
+    final lower = joined ? upper : below.first.superset;
+    final superset = joined ? Object() : upper ?? Object();
+    if (!joined) _items![index].superset = superset;
+    below.first.superset ??= superset;
+    for (final item in below) {
+      if (lower != null && item.superset == lower) item.superset = superset;
+    }
+    _dropSingles();
+  }
+
+  void _regroupMoved(int index) {
+    final item = _items![index];
+    final above = index == 0 ? null : _items![index - 1].superset;
+    final below = _items!.elementAtOrNull(index + 1)?.superset;
+    if (above != null && above == below) {
+      item.superset = above;
+    } else if (item.superset != above && item.superset != below) {
+      item.superset = null;
+    }
+    _dropSingles();
+  }
+
+  void _dropSingles() {
+    for (final group in _supersets.toList()) {
+      if (group.length == 1) group.single.superset = null;
+    }
   }
 
   void _resetToDefault() async {
@@ -191,6 +283,13 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     );
     await db.setDayOverride(widget.meso.id, -1, widget.dayIdx, slotIds);
 
+    final supersets = [
+      for (final group in _supersets) [for (final item in group) item.slotId!],
+    ];
+    if (_hadSupersets || supersets.isNotEmpty) {
+      await db.setSupersets(widget.meso.id, widget.dayIdx, supersets);
+    }
+
     await db.upsertProgramDay(
       widget.meso.id,
       widget.dayIdx,
@@ -220,12 +319,20 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
 class _DraggableRow extends StatelessWidget {
   final int index;
   final Exercise exercise;
+  final Exercise? next;
+  final String? supersetLabel;
+  final bool joined;
+  final VoidCallback onToggleJoin;
   final VoidCallback onDelete;
 
   const _DraggableRow({
     super.key,
     required this.index,
     required this.exercise,
+    required this.next,
+    required this.supersetLabel,
+    required this.joined,
+    required this.onToggleJoin,
     required this.onDelete,
   });
 
@@ -248,6 +355,11 @@ class _DraggableRow extends StatelessWidget {
           const SizedBox(width: 10),
           SGGroupDot(group, size: 6),
           const SizedBox(width: 8),
+          if (supersetLabel case final label?)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: SupersetLabel(label),
+            ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,6 +372,18 @@ class _DraggableRow extends StatelessWidget {
               ],
             ),
           ),
+          if (next case final next?)
+            IconButton(
+              tooltip: joined
+                  ? 'Separate ${exercise.name} from ${next.name}'
+                  : 'Superset ${exercise.name} with ${next.name}',
+              icon: Icon(
+                joined ? Icons.link_off : Icons.link,
+                color: joined ? p.accentText : p.textDim,
+                size: 18,
+              ),
+              onPressed: onToggleJoin,
+            ),
           IconButton(
             tooltip: 'Remove ${exercise.name}',
             icon: Icon(Icons.close, color: p.textDim, size: 18),

@@ -1,0 +1,444 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:strength_guru/db/database.dart';
+import 'package:strength_guru/db/queries.dart';
+import 'package:strength_guru/models/meso_import_data.dart';
+import 'package:strength_guru/providers.dart';
+import 'package:strength_guru/services/workout_day.dart';
+import 'package:strength_guru/theme/app_shell.dart';
+import 'package:strength_guru/widgets/day_program_editor.dart';
+import 'package:strength_guru/widgets/logging_area.dart';
+import 'package:strength_guru/theme/tokens.dart';
+import 'package:strength_guru/widgets/plan_preview.dart';
+import 'package:strength_guru/widgets/workout_exercise_list.dart';
+import 'package:strength_guru_core/services/supersets.dart';
+
+import 'phone_harness.dart';
+
+ExerciseSlotWithExercise item(String id) => ExerciseSlotWithExercise(
+  ExerciseSlot(id: id, mesocycleId: 'meso', exerciseId: id),
+  Exercise(id: id, name: id, group: 'chest'),
+);
+
+WorkoutDay workout(
+  Map<String, int> sets, {
+  Supersets supersets = const [
+    ['a', 'b'],
+  ],
+  List<(String, int)> logged = const [],
+  WorkoutSet? at,
+}) => WorkoutDay(
+  items: [for (final id in sets.keys) item(id)],
+  targets: {
+    for (final MapEntry(:key, :value) in sets.entries)
+      key: WeekTarget(
+        mesocycleId: 'meso',
+        weekIdx: 0,
+        slotId: key,
+        reps: List.filled(value, 10),
+        rir: List.filled(value, 2),
+      ),
+  },
+  entries: [
+    for (final (order, (slot, set)) in logged.indexed)
+      SetEntry(
+        id: '$slot$set',
+        sessionId: 'session',
+        exerciseId: slot,
+        slotId: slot,
+        setIndex: set,
+        done: true,
+        loggedAt: DateTime(2026, 1, 1, 12, order),
+      ),
+  ],
+  extraSets: const {},
+  requested: at,
+  supersets: supersets,
+);
+
+void main() {
+  setUpAll(loadManrope);
+
+  group('rounds', () {
+    test('a round moves through the group and rests at its end', () {
+      const sets = {'a': 2, 'b': 2, 'c': 1};
+      final first = workout(sets);
+      expect(first.activeSet, (slotId: 'a', setIndex: 0));
+      expect(first.supersetStep, (
+        next: (slotId: 'b', setIndex: 0),
+        rests: false,
+        grouped: true,
+      ));
+      final second = workout(sets, logged: [('a', 0)]);
+      expect(second.activeSet, (slotId: 'b', setIndex: 0));
+      expect(second.supersetStep, (
+        next: (slotId: 'a', setIndex: 1),
+        rests: true,
+        grouped: true,
+      ));
+      final last = workout(sets, logged: [('a', 0), ('b', 0), ('a', 1)]);
+      expect(last.activeSet, (slotId: 'b', setIndex: 1));
+      expect(last.supersetStep, (next: null, rests: true, grouped: true));
+      final after = workout(
+        sets,
+        logged: [('a', 0), ('b', 0), ('a', 1), ('b', 1)],
+      );
+      expect(after.activeSet, (slotId: 'c', setIndex: 0));
+      expect(after.supersetStep, isNull);
+    });
+
+    test('an exercise with sets left continues alone', () {
+      final day = workout(const {'a': 1, 'b': 3}, logged: [('a', 0), ('b', 0)]);
+      expect(day.activeSet, (slotId: 'b', setIndex: 1));
+      expect(day.supersetStep, (
+        next: (slotId: 'b', setIndex: 2),
+        rests: true,
+        grouped: false,
+      ));
+    });
+
+    test('the first exercise can be the one with sets left', () {
+      final day = workout(const {'a': 2, 'b': 1}, logged: [('a', 0), ('b', 0)]);
+      expect(day.supersetStep, (next: null, rests: true, grouped: false));
+    });
+
+    test('three exercises go round in order', () {
+      const groups = [
+        ['a', 'b', 'c'],
+      ];
+      const sets = {'a': 1, 'b': 2, 'c': 2};
+      WorkoutSet? after(List<(String, int)> logged) =>
+          workout(sets, supersets: groups, logged: logged).activeSet;
+      expect(after([('a', 0), ('b', 0)]), (slotId: 'c', setIndex: 0));
+      expect(after([('a', 0), ('b', 0), ('c', 0)]), (slotId: 'b', setIndex: 1));
+    });
+
+    test('grouping after some sets keeps alternating', () {
+      final day = workout(
+        const {'a': 4, 'b': 2},
+        logged: [('a', 0), ('a', 1)],
+        at: (slotId: 'a', setIndex: 2),
+      );
+      expect(day.supersetStep, (
+        next: (slotId: 'b', setIndex: 0),
+        rests: false,
+        grouped: true,
+      ));
+    });
+
+    test('grouped exercises sit together and are labelled', () {
+      final day = workout(
+        const {'a': 1, 'b': 1, 'c': 1},
+        supersets: const [
+          ['c', 'a'],
+        ],
+      );
+      expect(day.items.map((item) => item.slot.id), ['b', 'c', 'a']);
+      expect(day.supersetLabels, {'c': 'A1', 'a': 'A2'});
+    });
+  });
+
+  group('phone workout', () {
+    const dips = 'Dips', press = 'Barbell Shoulder Press';
+    const flyes = 'Cable Chest Flyes', raises = 'Cable Lateral Raises';
+
+    Future<PhoneHarness> open(
+      WidgetTester tester,
+      List<String> grouped, {
+      Size size = phone,
+      double textScale = 1,
+    }) async {
+      final harness = PhoneHarness(tester);
+      await harness.open(size: size, textScale: textScale);
+      await harness.group(grouped);
+      return harness;
+    }
+
+    List<String> listed(WidgetTester tester) => [
+      for (final text
+          in find
+              .descendant(
+                of: find.byType(WorkoutExerciseList),
+                matching: find.byType(Text),
+              )
+              .evaluate())
+        if ((text.widget as Text).data case final name?
+            when exercises.containsKey(name))
+          name,
+    ];
+
+    testWidgets('sets alternate and rest starts after the last exercise', (
+      tester,
+    ) async {
+      final harness = await open(tester, [flyes, press]);
+      await harness.choose(flyes);
+      final logButton = tester.getRect(button('Log set 1'));
+      expect(find.text('Next: A2 $press, no rest'), findsOneWidget);
+      await harness.log(1);
+      expect(exerciseMenu(press), findsOneWidget);
+      expect(button('Skip rest'), findsNothing);
+      expect(tester.getRect(button('Log set 1')), logButton);
+      expect(find.text(compoundIdle), findsOneWidget);
+      await harness.log(1);
+      expect(exerciseMenu(flyes), findsOneWidget);
+      expect(button('Skip rest'), findsOneWidget);
+      expect(harness.restSeconds, 180);
+      await harness.log(2);
+      expect(button('Skip rest'), findsNothing);
+      await harness.log(2);
+      expect(harness.restSeconds, 180);
+      await harness.log(3);
+      expect(harness.restSeconds, 90);
+      expect(exerciseMenu(dips), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('an exercise can be grouped for one workout and ungrouped', (
+      tester,
+    ) async {
+      final harness = PhoneHarness(tester);
+      await harness.open();
+      await harness.log(1);
+      final planned = listed(tester);
+      await harness.chooseAction(dips, 'Superset with…');
+      await harness.tap(find.text(raises).last);
+      expect(listed(tester).take(2), [dips, raises]);
+      expect(find.text('A1'), findsOneWidget);
+      expect(find.text('Set 2 of 4'), findsOneWidget);
+      expect(savedSet(1), findsOneWidget);
+      expect(
+        await harness.db.getSetting(supersetsKey(harness.day.mesoId, 0)),
+        isNull,
+      );
+      await harness.chooseAction(dips, 'Undo superset');
+      expect(find.text('A1'), findsNothing);
+      expect(listed(tester), planned);
+      expect(savedSet(1), findsOneWidget);
+      expect(await harness.db.select(harness.db.settings).get(), isEmpty);
+      await harness.close();
+    });
+
+    testWidgets('cancelling an edit returns to the round', (tester) async {
+      final harness = await open(tester, [dips, press]);
+      await harness.log(1);
+      await harness.log(1);
+      expect(exerciseMenu(dips), findsOneWidget);
+      await harness.log(2);
+      await harness.choose(dips);
+      await harness.tap(savedSet(1));
+      await harness.tap(button('Cancel'));
+      expect(exerciseMenu(press), findsOneWidget);
+      expect(find.text('Set 2 of 2'), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('a note is saved and shown while logging', (tester) async {
+      final harness = PhoneHarness(tester);
+      await harness.open(size: smallPhone);
+      final area = tester.getRect(find.byType(LoggingArea));
+      await harness.chooseAction(dips, 'Add note');
+      await tester.enterText(find.byType(TextField).last, 'Seat 4, narrow');
+      await harness.tap(find.text('Save note'));
+      expect(find.text('Seat 4, narrow'), findsOneWidget);
+      expect(tester.getRect(find.byType(LoggingArea)), area);
+      await harness.log(1);
+      expect(find.text('Seat 4, narrow'), findsOneWidget);
+      await harness.chooseAction(dips, 'Edit note');
+      await tester.enterText(find.byType(TextField).last, ' ');
+      await harness.tap(find.text('Save note'));
+      expect(find.text('Seat 4, narrow'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await harness.close();
+    });
+
+    for (final (size, scale) in [(smallPhone, 1.0), (phone, 2.0)]) {
+      testWidgets('groups and notes fit $size at ${scale}x', (tester) async {
+        final harness = await open(
+          tester,
+          [dips, press],
+          size: size,
+          textScale: scale,
+        );
+        final slot = (await harness.db.getSlotsByIds([
+          await harness.slotOf(dips),
+        ])).single;
+        await harness.db.setSetting(
+          exerciseNoteKey(slot.exerciseId),
+          'Seat 4, narrow grip, elbows tucked',
+        );
+        await harness.settle();
+        expect(find.textContaining('Seat 4'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await harness.close();
+      });
+    }
+  });
+
+  group('plan', () {
+    late AppDatabase db;
+    late Mesocycle meso;
+
+    Future<List<String>> slots(int week) async =>
+        (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv.split(',');
+    Future<Supersets> planned() async =>
+        decodeSupersets(await db.getSetting(supersetsKey(meso.id, 0)));
+
+    Future<void> openEditor(WidgetTester tester) async {
+      db = AppDatabase(NativeDatabase.memory());
+      addTearDown(() => unawaited(db.close()));
+      meso = await db.importMesoFromPlan(
+        MesoImportData(
+          name: 'Block',
+          numWeeks: 2,
+          days: [
+            trainingDay(0, const {'Dips': 2, 'Rows': 2, 'Curls': 2}),
+          ],
+        ),
+      );
+      tester.view.physicalSize = const Size(393, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [dbProvider.overrideWithValue(db)],
+          child: AppShell(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: DayProgramEditor(meso: meso, dayIdx: 0),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('neighbours are joined and separated in the day editor', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      await tap(tester, find.byTooltip('Superset Dips with Rows'));
+      await tap(tester, find.byTooltip('Superset Rows with Curls'));
+      expect(find.text('A3'), findsOneWidget);
+      await tap(tester, find.byTooltip('Separate Dips from Rows'));
+      expect(find.text('A3'), findsNothing);
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Overwrite'));
+      expect(await planned(), [(await slots(1)).sublist(1)]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('reordering joins or leaves a group by position', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      Future<void> move(int from, int to) async {
+        tester
+            .widget<ReorderableListView>(find.byType(ReorderableListView))
+            .onReorder!(from, to);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(tester, find.byTooltip('Superset Dips with Rows'));
+      await move(2, 1);
+      expect(find.byTooltip('Separate Dips from Curls'), findsOneWidget);
+      expect(find.byTooltip('Separate Curls from Rows'), findsOneWidget);
+      await tap(tester, find.byTooltip('Separate Curls from Rows'));
+      expect(find.text('A2'), findsOneWidget);
+      expect(find.text('A3'), findsNothing);
+      await move(0, 3);
+      expect(find.text('A1'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('removing an exercise ends its pair', (tester) async {
+      await openEditor(tester);
+      await tap(tester, find.byTooltip('Superset Dips with Rows'));
+      await tap(tester, find.byTooltip('Remove Dips'));
+      expect(find.text('A1'), findsNothing);
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Overwrite'));
+      expect(await planned(), isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+  });
+
+  testWidgets('a swapped exercise keeps its place in the group', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open();
+    await harness.group(['Dips', 'Barbell Shoulder Press']);
+    await harness.chooseAction('Dips', 'Swap Dips');
+    await harness.tap(find.text('Barbell Row').first);
+    expect(exerciseMenu('Barbell Row'), findsOneWidget);
+    expect(
+      find.text('Next: A2 Barbell Shoulder Press, no rest'),
+      findsOneWidget,
+    );
+    await harness.close();
+  });
+
+  testWidgets('the wide layout shows groups, notes and the next exercise', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open(size: const Size(1200, 1000));
+    await harness.group(['Dips', 'Cable Lateral Raises']);
+    final slot = (await harness.db.getSlotsByIds([
+      await harness.slotOf('Dips'),
+    ])).single;
+    await harness.db.setSetting(exerciseNoteKey(slot.exerciseId), 'Seat 4');
+    await harness.settle();
+    expect(find.text('A1 · CHEST'), findsOneWidget);
+    expect(find.text('Seat 4'), findsOneWidget);
+    expect(find.text('Next: A2 Cable Lateral Raises, no rest'), findsOneWidget);
+    await harness.save('Log set 1');
+    expect(find.text('A2 · CHEST'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await harness.close();
+  });
+
+  testWidgets('a shared plan preview labels its groups', (tester) async {
+    final day = trainingDay(0, const {'Dips': 2, 'Rows': 2});
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PlanSessions(
+              MesoImportData(
+                name: 'Block',
+                numWeeks: 1,
+                days: [
+                  ImportDay(
+                    dayIdx: 0,
+                    label: '',
+                    exercises: day.exercises,
+                    supersets: const [
+                      [(name: 'Dips', slot: 0), (name: 'Rows', slot: 0)],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('A1 Dips: 2 × 12'), findsOneWidget);
+    expect(find.textContaining('A2 Rows: 2 × 12'), findsOneWidget);
+  });
+}

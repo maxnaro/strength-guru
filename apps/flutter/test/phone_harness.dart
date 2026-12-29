@@ -207,6 +207,14 @@ class PhoneHarness {
     return ids.firstWhere((id) => names[slots[id]!.exerciseId] == exercise);
   }
 
+  Future<void> group(List<String> members) async {
+    final slots = [for (final name in members) await slotOf(name)];
+    await db.setSupersets(day.mesoId, day.dayIdx, [slots]);
+    await settle();
+  }
+
+  int? get restSeconds => container.read(restTimerProvider).value?.totalSeconds;
+
   Future<void> logSet(DayKey day, String exercise, int set) async {
     this.day = day;
     final slot = (await db.getSlotsByIds([await slotOf(exercise)])).single;
