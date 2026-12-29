@@ -446,6 +446,14 @@ void main() {
       expect(await workout(1, 4), '[]');
     });
 
+    test('damaged workout superset keys are skipped', () async {
+      await db.setSetting('workout_supersets:${meso.id}:invalid:0', '[]');
+      await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+      await db.setSupersets(meso.id, 0, const []);
+      await db.clearDay(meso.id, 0);
+      expect(await workout(1, 0), isNull);
+    });
+
     test('deleting a week moves later workout groups', () async {
       final group = [
         [slots[0], slots[2]],

@@ -2094,9 +2094,11 @@ extension SupersetQueries on AppDatabase {
     )..where((t) => t.key.like('$prefix%$suffix'))).get();
     return {
       for (final row in rows)
-        int.parse(
-          row.key.substring(prefix.length, row.key.length - suffix.length),
-        ): row.value,
+        if (int.tryParse(
+              row.key.substring(prefix.length, row.key.length - suffix.length),
+            )
+            case final week?)
+          week: row.value,
     };
   }
 
