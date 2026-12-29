@@ -1950,14 +1950,16 @@ extension SupersetQueries on AppDatabase {
       final before = await _supersets(key);
       final workouts = await _workoutSupersets(mesoId, dayIdx);
       for (final MapEntry(key: week, :value) in workouts.entries) {
+        final slotIds = await _scheduledSlots(mesoId, week, dayIdx);
+        final planned = supersetsAmong(slotIds, groups);
         final rebased = rebaseSupersets(
-          decodeSupersets(value),
-          before: before,
-          after: groups,
+          supersetsAmong(slotIds, decodeSupersets(value)),
+          before: supersetsAmong(slotIds, before),
+          after: planned,
         );
         await _storeSetting(
           workoutSupersetsKey(mesoId, week, dayIdx),
-          sameSupersets(rebased, groups) ? null : jsonEncode(rebased),
+          sameSupersets(rebased, planned) ? null : jsonEncode(rebased),
         );
       }
       await _storeSupersets(key, groups);
@@ -2016,6 +2018,17 @@ extension SupersetQueries on AppDatabase {
         }
       }
     });
+  }
+
+  Future<List<String>> _scheduledSlots(
+    String mesoId,
+    int weekIdx,
+    int dayIdx,
+  ) async {
+    final day =
+        await getDayOverride(mesoId, weekIdx, dayIdx) ??
+        await getDayOverride(mesoId, -1, dayIdx);
+    return day?.exerciseIdsCsv.split(',') ?? const [];
   }
 
   Future<bool> _isGrouped(String mesoId, int dayIdx, String slotId) async {

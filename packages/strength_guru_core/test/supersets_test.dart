@@ -205,36 +205,94 @@ void main() {
       expect((await planned(0)).single, hasLength(ids.length + 1));
     });
 
-    test('plan changes reach a workout with its own groups', () async {
-      final [a, b, c] = slots;
+    group('plan changes', () {
+      late String a, b, c, d, e;
+
       Future<void> plan(Supersets groups) =>
           db.setSupersets(meso.id, 0, groups);
-      await db.setWorkoutSupersets(meso.id, 1, 0, const []);
-      await plan([
-        [a, b],
-        [c, 'd'],
-      ]);
-      expect(decodeSupersets(await workout(1, 0)), [
-        [c, 'd'],
-      ]);
-      await plan([
-        [a, b],
-      ]);
-      expect(await workout(1, 0), '[]');
-      await plan(const []);
-      expect(await workout(1, 0), isNull);
+      Future<void> schedule(int week, List<String> ids) =>
+          db.setDayOverride(meso.id, week, 0, ids);
+      Future<void> scheduleAll(List<String> ids) async {
+        for (final week in [-1, 0, 1, 2]) {
+          await schedule(week, ids);
+        }
+      }
 
-      await db.setWorkoutSupersets(meso.id, 1, 0, [
-        [a, c],
-      ]);
-      await plan([
-        [a, b],
-        ['d', 'e'],
-      ]);
-      expect(decodeSupersets(await workout(1, 0)), [
-        [a, c],
-        ['d', 'e'],
-      ]);
+      setUp(() async {
+        [a, b, c] = slots;
+        final added = [
+          for (final row
+              in await db
+                  .select(db.exercises)
+                  .get()
+                  .then((rows) => rows.take(2)))
+            (await db.createExerciseSlot(meso.id, row.id)).id,
+        ];
+        [d, e] = added;
+        await scheduleAll([a, b, c, d, e]);
+      });
+
+      test('reach a workout with its own groups', () async {
+        await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+        await plan([
+          [a, b],
+          [c, d],
+        ]);
+        expect(decodeSupersets(await workout(1, 0)), [
+          [c, d],
+        ]);
+        await plan([
+          [a, b],
+        ]);
+        expect(await workout(1, 0), '[]');
+        await plan(const []);
+        expect(await workout(1, 0), isNull);
+
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [a, c],
+        ]);
+        await plan([
+          [a, b],
+          [d, e],
+        ]);
+        expect(decodeSupersets(await workout(1, 0)), [
+          [a, c],
+          [d, e],
+        ]);
+      });
+
+      test('recognise a planned pair after a swap in another week', () async {
+        await schedule(0, [e, b, c, d]);
+        await db.swapInSupersets(meso.id, 0, a, e);
+        await schedule(1, [a, b, c, d]);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [a, b],
+          [c, d],
+        ]);
+        await plan(const []);
+        expect(decodeSupersets(await workout(1, 0)), [
+          [c, d],
+        ]);
+      });
+
+      test('replace a workout group whose exercise was removed', () async {
+        await plan(const []);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [a, c],
+        ]);
+        await scheduleAll([a, b]);
+        await plan([
+          [a, b],
+        ]);
+        expect(await workout(1, 0), isNull);
+      });
+    });
+
+    test('a swap that was already applied changes nothing', () async {
+      final group = [slots.sublist(0, 2)];
+      await db.swapInSupersets(meso.id, 0, slots[0], slots[1]);
+      await db.swapInSupersets(meso.id, 0, slots[0], slots[0]);
+      expect(await planned(0), group);
     });
 
     test('groups follow copied, swapped and cleared days', () async {

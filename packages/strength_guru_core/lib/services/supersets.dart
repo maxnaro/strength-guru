@@ -153,9 +153,12 @@ Supersets rebaseSupersets(
   ];
 }
 
-Supersets swapSupersetMember(Supersets groups, String oldId, String newId) => [
-  for (final group in groups)
-    [
-      for (final id in group) ...[id, if (id == oldId) newId],
-    ],
-];
+Supersets swapSupersetMember(Supersets groups, String oldId, String newId) {
+  if (groups.flattened.contains(newId)) return groups;
+  return [
+    for (final group in groups)
+      [
+        for (final id in group) ...[id, if (id == oldId) newId],
+      ],
+  ];
+}
