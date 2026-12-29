@@ -198,6 +198,45 @@ void main() {
       ]);
     });
 
+    test('a full day keeps its groups after a swap', () async {
+      final ids = [for (var i = 0; i < maxSupersetExercises; i++) '$i'];
+      await db.setSupersets(meso.id, 0, [ids]);
+      await db.swapInSupersets(meso.id, 0, '0', 'new');
+      expect((await planned(0)).single, hasLength(ids.length + 1));
+    });
+
+    test('plan changes reach a workout with its own groups', () async {
+      final [a, b, c] = slots;
+      Future<void> plan(Supersets groups) =>
+          db.setSupersets(meso.id, 0, groups);
+      await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+      await plan([
+        [a, b],
+        [c, 'd'],
+      ]);
+      expect(decodeSupersets(await workout(1, 0)), [
+        [c, 'd'],
+      ]);
+      await plan([
+        [a, b],
+      ]);
+      expect(await workout(1, 0), '[]');
+      await plan(const []);
+      expect(await workout(1, 0), isNull);
+
+      await db.setWorkoutSupersets(meso.id, 1, 0, [
+        [a, c],
+      ]);
+      await plan([
+        [a, b],
+        ['d', 'e'],
+      ]);
+      expect(decodeSupersets(await workout(1, 0)), [
+        [a, c],
+        ['d', 'e'],
+      ]);
+    });
+
     test('groups follow copied, swapped and cleared days', () async {
       final group = [slots.sublist(0, 2)];
       await db.setWorkoutSupersets(meso.id, 1, 0, const []);

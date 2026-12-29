@@ -670,6 +670,21 @@ void main() {
     expect(await phone.db.getSetting(exerciseNoteKey('dips')), 'Seat 4');
   });
 
+  test('swapping an ungrouped exercise needs no superset command', () async {
+    final client = await device();
+    final meso = (await client.db.getActiveMesocycle())!;
+    online = false;
+    await client.db.swapInSupersets(meso.id, 0, 'old', 'new');
+    online = true;
+    await client.db.setSupersets(meso.id, 0, [
+      ['old', 'other'],
+    ]);
+    await client.db.swapInSupersets(meso.id, 0, 'old', 'new');
+    expect(decodeSupersets(await server.getSetting(supersetsKey(meso.id, 0))), [
+      ['old', 'new', 'other'],
+    ]);
+  });
+
   test('a note counts an emoji as one character, like the editor', () async {
     final client = await device();
     final key = exerciseNoteKey('dips');

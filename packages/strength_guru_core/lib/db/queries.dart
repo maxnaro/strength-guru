@@ -1934,14 +1934,34 @@ extension DayMutationQueries on AppDatabase {
 // ── Superset queries ──────────────────────────────────────────────────────────
 
 extension SupersetQueries on AppDatabase {
-  Future<void> setSupersets(String mesoId, int dayIdx, Supersets groups) {
+  Future<void> setSupersets(
+    String mesoId,
+    int dayIdx,
+    Supersets groups,
+  ) async {
     if (hasDispatcher)
       return dispatch<void>('setSupersets', {
         'mesoId': mesoId,
         'dayIdx': dayIdx,
         'groups': groups,
       });
-    return _storeSupersets(supersetsKey(mesoId, dayIdx), groups);
+    await transaction(() async {
+      final key = supersetsKey(mesoId, dayIdx);
+      final before = await _supersets(key);
+      final workouts = await _workoutSupersets(mesoId, dayIdx);
+      for (final MapEntry(key: week, :value) in workouts.entries) {
+        final rebased = rebaseSupersets(
+          decodeSupersets(value),
+          before: before,
+          after: groups,
+        );
+        await _storeSetting(
+          workoutSupersetsKey(mesoId, week, dayIdx),
+          sameSupersets(rebased, groups) ? null : jsonEncode(rebased),
+        );
+      }
+      await _storeSupersets(key, groups);
+    });
   }
 
   /// Groups one workout differently from the plan. Null follows the plan.
@@ -1971,6 +1991,7 @@ extension SupersetQueries on AppDatabase {
     String oldSlotId,
     String newSlotId,
   ) async {
+    if (!await _isGrouped(mesoId, dayIdx, oldSlotId)) return;
     if (hasDispatcher)
       return dispatch<void>('swapInSupersets', {
         'mesoId': mesoId,
@@ -1995,6 +2016,16 @@ extension SupersetQueries on AppDatabase {
         }
       }
     });
+  }
+
+  Future<bool> _isGrouped(String mesoId, int dayIdx, String slotId) async {
+    final stored = [
+      await getSetting(supersetsKey(mesoId, dayIdx)),
+      ...(await _workoutSupersets(mesoId, dayIdx)).values,
+    ];
+    return stored
+        .expand(decodeSupersets)
+        .any((group) => group.contains(slotId));
   }
 
   Future<Supersets> _supersets(String key) async =>

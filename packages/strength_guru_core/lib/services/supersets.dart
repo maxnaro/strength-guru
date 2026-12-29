@@ -25,13 +25,21 @@ bool isExerciseNoteKey(String key) => key.startsWith(_exerciseNotePrefix);
 Supersets decodeSupersets(String? stored) {
   if (stored == null) return const [];
   try {
-    return readSupersets(jsonDecode(stored));
+    return _parseSupersets(jsonDecode(stored));
   } on FormatException {
     return const [];
   }
 }
 
 Supersets readSupersets(Object? json) {
+  final groups = _parseSupersets(json);
+  if (groups.flattened.length > maxSupersetExercises) {
+    throw const FormatException('The groups have too many exercises.');
+  }
+  return groups;
+}
+
+Supersets _parseSupersets(Object? json) {
   if (json is! List) throw const FormatException('Groups must be a list.');
   final groups = [
     for (final group in json)
@@ -43,12 +51,14 @@ Supersets readSupersets(Object? json) {
         throw const FormatException('A group needs at least two exercises.'),
   ];
   final members = groups.flattened.toList();
-  if (members.length > maxSupersetExercises ||
-      members.toSet().length != members.length) {
+  if (members.toSet().length != members.length) {
     throw const FormatException('An exercise can only be in one group.');
   }
   return groups;
 }
+
+bool sameSupersets(Supersets a, Supersets b) =>
+    const UnorderedIterableEquality<List<String>>(ListEquality()).equals(a, b);
 
 Supersets supersetsAmong(Iterable<String> slotIds, Supersets groups) {
   final present = slotIds.toSet();
@@ -122,6 +132,25 @@ Supersets undoSuperset(Supersets groups, Supersets planned, String slotId) {
     ];
   }
   return rest;
+}
+
+/// Carries a plan change into a workout that has its own groups.
+Supersets rebaseSupersets(
+  Supersets workout, {
+  required Supersets before,
+  required Supersets after,
+}) {
+  bool isIn(Supersets groups, List<String> group) =>
+      groups.any((other) => const ListEquality<String>().equals(other, group));
+  final own = workout.whereNot((group) => isIn(before, group)).toList();
+  final taken = own.flattened.toSet();
+  return [
+    ...own,
+    for (final group in after)
+      if ((isIn(workout, group) || !isIn(before, group)) &&
+          !group.any(taken.contains))
+        group,
+  ];
 }
 
 Supersets swapSupersetMember(Supersets groups, String oldId, String newId) => [
