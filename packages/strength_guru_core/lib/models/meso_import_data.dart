@@ -48,17 +48,21 @@ class MesoImportData {
   };
 }
 
+typedef ImportSlot = ({String name, int slot});
+
 class ImportDay {
   int dayIdx;
   String label;
   final List<ImportExercise> exercises;
   final Map<int, List<ImportExercise>> changedWeeks;
+  final List<List<ImportSlot>> supersets;
 
   ImportDay({
     required this.dayIdx,
     required this.label,
     required this.exercises,
     this.changedWeeks = const {},
+    this.supersets = const [],
   });
 
   static List<ImportExercise> _exercisesFrom(Object? json) =>
@@ -81,6 +85,16 @@ class ImportDay {
         for (final week in json['changedWeeks'] as List<dynamic>? ?? const [])
           (week as Map)['weekIdx'] as int: _exercisesFrom(week['exercises']),
       },
+      supersets: [
+        for (final group in json['supersets'] as List<dynamic>? ?? const [])
+          [
+            for (final member in group as List)
+              (
+                name: (member as Map)['name'] as String,
+                slot: (member['slot'] as int?) ?? 0,
+              ),
+          ],
+      ],
     );
   }
 
@@ -96,7 +110,16 @@ class ImportDay {
             'exercises': value.map((e) => e.toJson()).toList(),
           },
       ],
+    if (supersets.isNotEmpty) 'supersets': supersetsToJson(),
   };
+
+  List<List<Map<String, Object>>> supersetsToJson() => [
+    for (final group in supersets)
+      [
+        for (final (:name, :slot) in group)
+          {'name': name, if (slot != 0) 'slot': slot},
+      ],
+  ];
 }
 
 class ImportExercise {

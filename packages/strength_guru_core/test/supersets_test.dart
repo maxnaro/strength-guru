@@ -1,0 +1,288 @@
+import 'dart:convert';
+
+import 'package:drift/native.dart';
+import 'package:strength_guru_core/db/database.dart';
+import 'package:strength_guru_core/db/queries.dart';
+import 'package:strength_guru_core/models/meso_import_data.dart';
+import 'package:strength_guru_core/services/plan_file.dart';
+import 'package:strength_guru_core/services/supersets.dart';
+import 'package:strength_guru_core/sync/protocol.dart';
+import 'package:test/test.dart';
+
+ImportExercise _exercise(String name) => ImportExercise(
+  name: name,
+  muscleGroup: 'chest',
+  weekTargets: [
+    const ImportWeekTarget(weekIdx: 0, reps: [8, 8], rir: [2, 2]),
+  ],
+);
+
+MesoImportData _plan() => MesoImportData(
+  name: 'Block',
+  numWeeks: 3,
+  days: [
+    ImportDay(
+      dayIdx: 0,
+      label: 'Push',
+      exercises: [_exercise('Dips'), _exercise('Rows'), _exercise('Curls')],
+      supersets: const [
+        [(name: 'Dips', slot: 0), (name: 'Rows', slot: 0)],
+      ],
+    ),
+  ],
+);
+
+void main() {
+  group('grouping', () {
+    test('members are brought beside the first one and labelled', () {
+      const groups = [
+        ['c', 'a'],
+        ['d', 'e'],
+      ];
+      final order = arrangeSupersets(['a', 'b', 'c', 'd', 'e'], groups);
+      expect(order, ['b', 'c', 'a', 'd', 'e']);
+      expect(supersetLabels(order, groups), {
+        'c': 'A1',
+        'a': 'A2',
+        'd': 'B1',
+        'e': 'B2',
+      });
+    });
+
+    test('exercises missing from the day do not count as members', () {
+      const groups = [
+        ['a', 'swapped in', 'b'],
+        ['c', 'gone'],
+      ];
+      expect(arrangeSupersets(['a', 'b', 'c'], groups), ['a', 'b', 'c']);
+      expect(supersetLabels(['a', 'b', 'c'], groups), {'a': 'A1', 'b': 'A2'});
+    });
+
+    test('joining extends a group and takes the exercise from its old one', () {
+      expect(joinSuperset(const [], 'a', 'b'), [
+        ['a', 'b'],
+      ]);
+      expect(
+        joinSuperset(
+          const [
+            ['a', 'b'],
+            ['c', 'd'],
+          ],
+          'b',
+          'c',
+        ),
+        [
+          ['a', 'b', 'c'],
+        ],
+      );
+    });
+
+    test('undoing a group made today brings back the planned one', () {
+      const planned = [
+        ['a', 'b'],
+      ];
+      final joined = joinSuperset(planned, 'a', 'c');
+      expect(undoSuperset(joined, planned, 'c'), planned);
+      expect(undoSuperset(planned, planned, 'a'), isEmpty);
+    });
+
+    test('damaged stored groups are ignored', () {
+      for (final stored in [null, '', '{', '{}', '[1]', '[["a",2]]']) {
+        expect(decodeSupersets(stored), isEmpty, reason: '$stored');
+      }
+    });
+  });
+
+  group('stored groups', () {
+    late AppDatabase db;
+    late Mesocycle meso;
+    late List<String> slots;
+
+    Future<List<List<String>>> planned(int day, [String? mesoId]) async =>
+        decodeSupersets(
+          await db.getSetting(supersetsKey(mesoId ?? meso.id, day)),
+        );
+    Future<String?> workout(int week, int day) =>
+        db.getSetting(workoutSupersetsKey(meso.id, week, day));
+    Future<List<String>> scheduled(String mesoId, int day) async =>
+        (await db.getDayOverride(mesoId, 0, day))!.exerciseIdsCsv.split(',');
+
+    setUp(() async {
+      db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      meso = await db.importMesoFromPlan(_plan());
+      slots = await scheduled(meso.id, 0);
+    });
+
+    test('an imported plan keeps its groups', () async {
+      expect(await planned(0), [slots.sublist(0, 2)]);
+    });
+
+    test('a workout group leaves the plan alone and can be removed', () async {
+      Future<void> send(Object? groups) => executeCommand(
+        db,
+        'setWorkoutSupersets',
+        {'mesoId': meso.id, 'weekIdx': 1, 'dayIdx': 0, 'groups': groups},
+      );
+      await send([
+        [slots[0], slots[2]],
+      ]);
+      expect(jsonDecode((await workout(1, 0))!), [
+        [slots[0], slots[2]],
+      ]);
+      expect(await planned(0), [slots.sublist(0, 2)]);
+      await send(null);
+      expect(await workout(1, 0), isNull);
+    });
+
+    test('groups that are too small or share an exercise are refused', () {
+      for (final groups in [
+        [
+          ['a'],
+        ],
+        [
+          ['a', 'a'],
+        ],
+        [
+          ['a', 'b'],
+          ['b', 'c'],
+        ],
+        [
+          ['a', 2],
+        ],
+        'a',
+      ]) {
+        expect(
+          () => executeCommand(db, 'setWorkoutSupersets', {
+            'mesoId': meso.id,
+            'weekIdx': 0,
+            'dayIdx': 0,
+            'groups': groups,
+          }),
+          throwsA(isA<ProtocolException>()),
+          reason: '$groups',
+        );
+      }
+    });
+
+    test('a swapped exercise takes the place of the old one', () async {
+      await db.setWorkoutSupersets(meso.id, 1, 0, [
+        [slots[0], slots[2]],
+      ]);
+      await db.swapInSupersets(meso.id, 0, slots[0], 'new');
+      expect(await planned(0), [
+        [slots[0], 'new', slots[1]],
+      ]);
+      expect(decodeSupersets(await workout(1, 0)), [
+        [slots[0], 'new', slots[2]],
+      ]);
+    });
+
+    test('groups follow copied, swapped and cleared days', () async {
+      final group = [slots.sublist(0, 2)];
+      await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+      await db.duplicateDay(meso.id, 0, 3);
+      expect(await planned(3), group);
+      await db.clearDay(meso.id, 3);
+      expect(await planned(3), isEmpty);
+      await db.swapDays(meso.id, 0, 4);
+      expect(await planned(0), isEmpty);
+      expect(await workout(1, 0), isNull);
+      expect(await planned(4), group);
+      expect(await workout(1, 4), '[]');
+    });
+
+    test('deleting a week moves later workout groups', () async {
+      final group = [
+        [slots[0], slots[2]],
+      ];
+      await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+      await db.setWorkoutSupersets(meso.id, 2, 0, group);
+      await db.deleteWeek(meso.id, 1);
+      expect(decodeSupersets(await workout(1, 0)), group);
+      expect(await workout(2, 0), isNull);
+    });
+
+    test('a duplicated block has its own groups', () async {
+      await db.duplicateMeso(meso.id, 'Copy');
+      final copy = (await db.getActiveMesocycle())!;
+      final copied = await scheduled(copy.id, 0);
+      expect(await planned(0, copy.id), [copied.sublist(0, 2)]);
+      await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+      await db.deleteMeso(meso.id);
+      expect(await db.getSetting(supersetsKey(meso.id, 0)), isNull);
+      expect(await workout(1, 0), isNull);
+      expect(await planned(0, copy.id), isNotEmpty);
+    });
+
+    test('wiping training data removes groups and notes', () async {
+      await db.setSetting(exerciseNoteKey('dips'), 'Seat 4');
+      await db.wipeAllData();
+      expect(await db.select(db.settings).get(), isEmpty);
+    });
+  });
+
+  group('shared plan files', () {
+    Map<String, dynamic> contents(List<int> file) =>
+        jsonDecode(utf8.decode(file)) as Map<String, dynamic>;
+
+    test('groups survive sharing', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final meso = await db.importMesoFromPlan(_plan());
+      final shared = (await db.exportMesoForSharing(meso.id)).data;
+      final file = encodePlanFile(shared);
+      expect(contents(file)['version'], 2);
+      final decoded = decodePlanFile(file);
+      expect(decoded.days.single.supersets, _plan().days.single.supersets);
+      final copy = await db.importMesoFromPlan(decoded);
+      expect(
+        (await db.exportMesoForSharing(copy.id)).data.toJson(),
+        shared.toJson(),
+      );
+    });
+
+    test('a plan without groups still opens in older versions', () {
+      final plan = _plan();
+      plan.days[0] = ImportDay(
+        dayIdx: 0,
+        label: '',
+        exercises: plan.days.single.exercises,
+      );
+      final file = contents(encodePlanFile(plan));
+      expect(file['version'], 1);
+      expect(jsonEncode(file), isNot(contains('supersets')));
+    });
+
+    test('broken groups are refused', () {
+      for (final supersets in [
+        'a',
+        [
+          [
+            {'name': 'Dips'},
+          ],
+        ],
+        [
+          [
+            {'name': 'Dips'},
+            {'name': 'Dips'},
+          ],
+        ],
+        [
+          [
+            {'name': 'Dips'},
+            {'name': 'Unknown'},
+          ],
+        ],
+      ]) {
+        final file = contents(encodePlanFile(_plan()));
+        ((file['plan'] as Map)['days'] as List).single['supersets'] = supersets;
+        expect(
+          () => decodePlanFile(utf8.encode(jsonEncode(file))),
+          throwsA(isA<PlanFileException>()),
+          reason: '$supersets',
+        );
+      }
+    });
+  });
+}

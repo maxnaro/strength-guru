@@ -7,6 +7,7 @@ import 'package:strength_guru_core/data/starter_plans.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/models/history_import_data.dart';
+import 'package:strength_guru_core/services/supersets.dart';
 import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import 'package:strength_guru_server/backups.dart';
@@ -191,6 +192,18 @@ void main() {
       await send(store, 'importMesoFromPlan', {
         'data': starterPlans.first.build().toJson(),
       });
+      final monday =
+          await store.db.getDayOverride(active.id, 0, 0) ??
+          await store.db.getDayOverride(active.id, -1, 0);
+      final slots = monday!.exerciseIdsCsv.split(',');
+      final groups = [slots.take(2).toList()];
+      await send(store, 'setSupersets', {
+        'mesoId': active.id,
+        'dayIdx': 0,
+        'groups': groups,
+      });
+      await store.db.setWorkoutSupersets(active.id, 1, 0, const []);
+      await store.db.setSetting(exerciseNoteKey('dips'), 'Seat 4');
 
       for (final MapEntry(key: table, value: rows) in original.entries) {
         expect(_rows(path, [table])[table], containsAll(rows), reason: table);
@@ -202,6 +215,17 @@ void main() {
       ).snapshot();
       final restored = await restoreIntoNewServer(await backup.readAsBytes());
       expect(await trainingSnapshot(restored.db), upgraded);
+      expect(
+        decodeSupersets(
+          await restored.db.getSetting(supersetsKey(active.id, 0)),
+        ),
+        groups,
+      );
+      expect(
+        await restored.db.getSetting(workoutSupersetsKey(active.id, 1, 0)),
+        '[]',
+      );
+      expect(await restored.db.getSetting(exerciseNoteKey('dips')), 'Seat 4');
     },
   );
 }

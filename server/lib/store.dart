@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:strength_guru_core/db/database.dart';
+import 'package:strength_guru_core/services/supersets.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import 'package:uuid/uuid.dart';
@@ -169,7 +170,8 @@ class Store {
         db.mesocycles,
       )..where((t) => t.id.equals(mesoId as String))).getSingleOrNull();
       if (meso == null ||
-          type == 'getOrCreateSessionLog' &&
+          const {'getOrCreateSessionLog', 'setWorkoutSupersets'}
+                  .contains(type) &&
               ((p['weekIdx'] as int) < 0 ||
                   (p['weekIdx'] as int) >= meso.numWeeks)) {
         throw const ProtocolException(
@@ -241,6 +243,11 @@ class Store {
       final v = p[k];
       if (v != null && (v is! int || v < 0 || v > 6))
         throw ProtocolException('invalid_value', 'Invalid $k.');
+    }
+    if (type == 'setSetting' &&
+        isExerciseNoteKey(p['key'] as String) &&
+        (p['value'] as String).length > maxExerciseNoteLength) {
+      throw const ProtocolException('invalid_value', 'The note is too long.');
     }
     if (type == 'upsertSetEntry') {
       final w = p['weight'];

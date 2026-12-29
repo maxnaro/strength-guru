@@ -5,12 +5,14 @@ import '../db/queries.dart';
 import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
 import '../seed/seeder.dart';
+import '../services/supersets.dart';
 import 'deload.dart';
 
 const loggingCommands = {
   'getOrCreateSessionLog',
   'upsertSetEntry',
   'deleteSetEntry',
+  'setWorkoutSupersets',
 };
 
 const previewCommands = {'acceptDeload', 'undoDeload'};
@@ -25,7 +27,9 @@ class ProtocolException implements Exception {
 }
 
 bool isPlanIndependentSetting(String key) =>
-    key.startsWith('rest_') || key.startsWith('exercise_kind:');
+    key.startsWith('rest_') ||
+    key.startsWith('exercise_kind:') ||
+    isExerciseNoteKey(key);
 
 Future<String> commandResource(
   AppDatabase db,
@@ -43,6 +47,12 @@ Future<String> commandResource(
     if (row == null) return p['resource'] as String? ?? 'deleted:${p['id']}';
     return 'set:${row.sessionId}:${row.slotId}:${row.setIndex}';
   }
+  if (type == 'setWorkoutSupersets')
+    return workoutSupersetsKey(
+      p['mesoId'] as String,
+      p['weekIdx'] as int,
+      p['dayIdx'] as int,
+    );
   if (type == 'setSetting' && isPlanIndependentSetting(p['key'] as String))
     return 'setting:${p['key']}';
   return 'program';
@@ -58,6 +68,14 @@ Future<dynamic> executeCommand(
   List<int> ints(String k) =>
       (p[k] as List).map((v) => (v as num).toInt()).toList();
   List<String> strings(String k) => (p[k] as List).cast<String>();
+  Supersets groups() {
+    try {
+      return readSupersets(p['groups']);
+    } on FormatException catch (error) {
+      throw ProtocolException('invalid_supersets', error.message);
+    }
+  }
+
   switch (type) {
     case 'findOrCreateExerciseByName':
       return (await db.findOrCreateExerciseByName(
@@ -257,6 +275,22 @@ Future<dynamic> executeCommand(
       );
     case 'deleteSetEntry':
       await db.deleteSetEntry(s('id'));
+    case 'setSupersets':
+      await db.setSupersets(s('mesoId'), n('dayIdx'), groups());
+    case 'swapInSupersets':
+      await db.swapInSupersets(
+        s('mesoId'),
+        n('dayIdx'),
+        s('oldSlotId'),
+        s('newSlotId'),
+      );
+    case 'setWorkoutSupersets':
+      await db.setWorkoutSupersets(
+        s('mesoId'),
+        n('weekIdx'),
+        n('dayIdx'),
+        p['groups'] == null ? null : groups(),
+      );
     case 'upsertProgramDay':
       await db.upsertProgramDay(
         s('mesoId'),

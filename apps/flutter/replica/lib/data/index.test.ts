@@ -497,7 +497,7 @@ describe("durable online commands", () => {
     const posted: any[] = [];
     const accepted = new Map<string, unknown>();
     const store = (key: string, value: string) => {
-      const resource = /^(rest_|exercise_kind:)/.test(key)
+      const resource = /^(rest_|exercise_kind:|exercise_note:)/.test(key)
         ? `setting:${key}`
         : "program";
       revisions[resource] = (revisions[resource] || 0) + 1;
@@ -522,7 +522,7 @@ describe("durable online commands", () => {
       const body = JSON.parse(String(options?.body));
       posted.push(body);
       const { key, value } = body.payload;
-      const resource = /^(rest_|exercise_kind:)/.test(key)
+      const resource = /^(rest_|exercise_kind:|exercise_note:)/.test(key)
         ? `setting:${key}`
         : "program";
       if (!accepted.has(body.operationId)) {
@@ -541,6 +541,69 @@ describe("durable online commands", () => {
     });
     return server;
   }
+
+  it("shows a workout group while offline and sends it once", async () => {
+    const { tables } = offlineWorkout();
+    const planned = {
+      key: "supersets:meso:0",
+      value: JSON.stringify([["a", "b"]]),
+    };
+    tables.settings = [planned];
+    const key = "workout_supersets:meso:1:0";
+    let online = true;
+    const posted: any[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (!online) throw new Error("offline");
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch: "dataset",
+          cursor: 0,
+          snapshot: tables,
+          revisions: [{ resource: "program", revision: 7 }],
+        });
+      const body = JSON.parse(String(options?.body));
+      posted.push(body);
+      const { groups } = body.payload;
+      tables.settings = groups
+        ? [planned, { key, value: JSON.stringify(groups) }]
+        : [planned];
+      return Response.json({
+        result: null,
+        resource: key,
+        revision: posted.length,
+      });
+    });
+    const { training } = await import("./index");
+    let shown: any[] = [];
+    training.subscribe((state) => {
+      shown = state.tables.settings;
+    });
+    await training.initialize();
+    await training.sync();
+    online = false;
+    const day = { mesoId: "meso", weekIdx: 1, dayIdx: 0 };
+    await training.command("setWorkoutSupersets", {
+      ...day,
+      groups: [["a", "c"]],
+    });
+    expect(shown).toEqual([planned, { key, value: '[["a","c"]]' }]);
+    await training.command("setWorkoutSupersets", { ...day, groups: null });
+    expect(shown).toEqual([planned]);
+    await training.sync().catch(() => {});
+    online = true;
+    await training.sync();
+    expect(
+      posted.map((body) => [
+        body.payload.groups,
+        body.expectedRevision,
+        body.expectedProgramRevision,
+      ]),
+    ).toEqual([
+      [[["a", "c"]], 0, 7],
+      [null, 1, 7],
+    ]);
+    expect(shown).toEqual([planned]);
+  });
 
   it("sends rest settings and exercise kinds with their own revision", async () => {
     const { tables } = offlineWorkout();

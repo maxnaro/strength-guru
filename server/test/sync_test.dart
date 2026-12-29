@@ -10,6 +10,7 @@ import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/models/history_import_data.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
+import 'package:strength_guru_core/services/supersets.dart';
 import 'package:strength_guru_core/sync/client.dart';
 import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/storage.dart';
@@ -619,6 +620,81 @@ void main() {
       expect(await server.getSetting(key), 'on');
       expect(await client.db.getSetting(key), 'on');
       expect(client.pending, 0);
+    }
+  });
+
+  test('an offline workout group syncs once and leaves the plan alone', () async {
+    final phone = await device();
+    final desktop = await device();
+    final meso = (await phone.db.getActiveMesocycle())!;
+    final slots = (await phone.db.getDayOverride(
+      meso.id,
+      0,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final group = [slots.take(2).toList()];
+    final key = workoutSupersetsKey(meso.id, 0, 0);
+    online = false;
+    await phone.db.setWorkoutSupersets(meso.id, 0, 0, [slots.take(3).toList()]);
+    await phone.db.setWorkoutSupersets(meso.id, 0, 0, group);
+    expect(decodeSupersets(await phone.db.getSetting(key)), group);
+    online = true;
+    loseAcknowledgement = true;
+    await expectLater(phone.synchronize(), throwsA(isA<SocketException>()));
+    await phone.synchronize();
+    await desktop.synchronize();
+    for (final db in [phone.db, server, desktop.db]) {
+      expect(decodeSupersets(await db.getSetting(key)), group);
+      expect(await db.getSetting(supersetsKey(meso.id, 0)), isNull);
+      expect(await revisionFor(db, 'program'), 0);
+    }
+    expect(await revisionFor(server, key), 2);
+    expect(phone.pending + phone.conflicts, 0);
+
+    await phone.db.setWorkoutSupersets(meso.id, 0, 0, null);
+    await phone.synchronize();
+    await desktop.synchronize();
+    expect(await desktop.db.getSetting(key), isNull);
+  });
+
+  test('an exercise note does not conflict with a set queued offline', () async {
+    final phone = await device();
+    final desktop = await device();
+    final meso = (await phone.db.getActiveMesocycle())!;
+    online = false;
+    await phone.db.getOrCreateSessionLog(meso.id, 0, 0);
+    online = true;
+    await desktop.db.setSetting(exerciseNoteKey('dips'), 'Seat 4');
+    await phone.synchronize();
+    expect(phone.conflicts, 0);
+    expect(await phone.db.getSetting(exerciseNoteKey('dips')), 'Seat 4');
+  });
+
+  test('the server refuses broken groups and long notes', () async {
+    final client = await device();
+    final meso = (await client.db.getActiveMesocycle())!;
+    Future<void> send(String type, Map<String, dynamic> payload) async =>
+        store.command({
+          'operationId': '$type-${payload.hashCode}',
+          'epoch': await readMeta(server, 'epoch'),
+          'type': type,
+          'payload': payload,
+          'expectedRevision': 0,
+          'expectedProgramRevision': 0,
+        });
+    final day = {'mesoId': meso.id, 'weekIdx': 0, 'dayIdx': 0};
+    for (final (type, payload) in [
+      ('setWorkoutSupersets', {...day, 'groups': 'a'}),
+      ('setWorkoutSupersets', {...day, 'weekIdx': -1, 'groups': null}),
+      ('setWorkoutSupersets', {...day, 'weekIdx': 99, 'groups': null}),
+      ('setSupersets', {...day, 'groups': [['a']]}),
+      ('setSetting', {'key': exerciseNoteKey('dips'), 'value': 'a' * 101}),
+    ]) {
+      await expectLater(
+        send(type, payload),
+        throwsA(isA<ProtocolException>()),
+        reason: '$type $payload',
+      );
     }
   });
 }

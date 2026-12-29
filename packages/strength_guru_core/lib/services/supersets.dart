@@ -1,0 +1,117 @@
+import 'dart:convert';
+
+import 'package:collection/collection.dart';
+
+typedef Supersets = List<List<String>>;
+
+const maxSupersetExercises = 500;
+const maxExerciseNoteLength = 100;
+
+const _exerciseNotePrefix = 'exercise_note:';
+
+String supersetsKey(String mesoId, int dayIdx) => 'supersets:$mesoId:$dayIdx';
+
+String workoutSupersetsKey(String mesoId, int weekIdx, int dayIdx) =>
+    'workout_supersets:$mesoId:$weekIdx:$dayIdx';
+
+String exerciseNoteKey(String exerciseId) => '$_exerciseNotePrefix$exerciseId';
+
+bool isExerciseNoteKey(String key) => key.startsWith(_exerciseNotePrefix);
+
+Supersets decodeSupersets(String? stored) {
+  if (stored == null) return const [];
+  try {
+    return readSupersets(jsonDecode(stored));
+  } on FormatException {
+    return const [];
+  }
+}
+
+Supersets readSupersets(Object? json) {
+  if (json is! List) throw const FormatException('Groups must be a list.');
+  final groups = [
+    for (final group in json)
+      if (group is List &&
+          group.length > 1 &&
+          group.every((id) => id is String))
+        group.cast<String>().toList()
+      else
+        throw const FormatException('A group needs at least two exercises.'),
+  ];
+  final members = groups.flattened.toList();
+  if (members.length > maxSupersetExercises ||
+      members.toSet().length != members.length) {
+    throw const FormatException('An exercise can only be in one group.');
+  }
+  return groups;
+}
+
+Supersets supersetsAmong(Iterable<String> slotIds, Supersets groups) {
+  final present = slotIds.toSet();
+  return [
+    for (final group in groups)
+      if (group.where(present.contains).toList() case final members
+          when members.length > 1)
+        members,
+  ];
+}
+
+List<String> arrangeSupersets(List<String> slotIds, Supersets groups) {
+  final byFirst = {
+    for (final group in supersetsAmong(slotIds, groups)) group.first: group,
+  };
+  final followers = {for (final group in byFirst.values) ...group.skip(1)};
+  return [
+    for (final id in slotIds)
+      if (!followers.contains(id)) ...byFirst[id] ?? [id],
+  ];
+}
+
+Map<String, String> supersetLabels(List<String> slotIds, Supersets groups) {
+  final ordered = supersetsAmong(
+    slotIds,
+    groups,
+  ).sortedBy<num>((group) => slotIds.indexOf(group.first));
+  return {
+    for (final (letter, group) in ordered.indexed)
+      for (final (position, id) in group.indexed)
+        id: '${String.fromCharCode(65 + letter)}${position + 1}',
+  };
+}
+
+Supersets joinSuperset(Supersets groups, String slotId, String joining) {
+  final rest = [
+    for (final group in groups)
+      if (group.whereNot((id) => id == joining).toList() case final members
+          when members.length > 1)
+        members,
+  ];
+  final joined = [...?rest.firstWhereOrNull((group) => group.contains(slotId))];
+  return [
+    for (final group in rest)
+      if (!group.contains(slotId)) group,
+    [
+      ...joined.isEmpty ? [slotId] : joined,
+      joining,
+    ],
+  ];
+}
+
+Supersets undoSuperset(Supersets groups, Supersets planned, String slotId) {
+  final removed = groups.firstWhereOrNull((group) => group.contains(slotId));
+  if (removed == null) return groups;
+  final rest = groups.where((group) => group != removed).toList();
+  final taken = rest.flattened.toSet();
+  bool isRestored(List<String> group) =>
+      !const ListEquality<String>().equals(group, removed) &&
+      group.any(removed.contains) &&
+      !group.any(taken.contains);
+  return [...rest, ...planned.where(isRestored)];
+}
+
+Supersets swapSupersetMember(Supersets groups, String oldId, String newId) => [
+  for (final group in groups)
+    [
+      for (final id in group) ...[id, if (id == oldId) newId],
+    ],
+];

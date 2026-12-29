@@ -304,7 +304,7 @@ void main() {
     'not an object': bytesOf([1, 2]),
     'another format': bytesOf({...validFile(), 'format': 'other'}),
     'missing version': bytesOf({...validFile()}..remove('version')),
-    'newer version': bytesOf({...validFile(), 'version': 2}),
+    'newer version': bytesOf({...validFile(), 'version': 3}),
     'missing plan': bytesOf({...validFile()}..remove('plan')),
     'no name': broken((p) => p['name'] = '  '),
     'long name': broken((p) => p['name'] = 'x' * 121),
