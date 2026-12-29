@@ -172,16 +172,18 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         }
       }
       if (!mounted) return;
+      final entries = ref.read(setsForDayProvider(effective)).value ?? [];
       final saved = editing
-          ? ref
-                .read(setsForDayProvider(effective))
-                .value
-                ?.firstWhereOrNull(
-                  (entry) =>
-                      (entry.slotId ?? entry.exerciseId) == slotId &&
-                      entry.setIndex == setIndex,
-                )
+          ? entries.firstWhereOrNull(
+              (entry) =>
+                  (entry.slotId ?? entry.exerciseId) == slotId &&
+                  entry.setIndex == setIndex,
+            )
           : null;
+      final latest = maxBy(
+        entries.map((entry) => entry.loggedAt).nonNulls,
+        (time) => time,
+      );
       await db.upsertSetEntry(
         sessionId: sessionId,
         exerciseId: exerciseId,
@@ -191,7 +193,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         reps: reps,
         rir: rir,
         done: true,
-        loggedAt: saved?.loggedAt,
+        loggedAt: saved?.loggedAt ?? nextLogTime(latest, DateTime.now()),
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
@@ -1164,6 +1166,7 @@ class _DayView extends ConsumerWidget {
               maxHeightFraction: .75,
               child: SupersetSheet(
                 exerciseName: exercise.name,
+                items: workout.items,
                 choices: joinable,
                 onChoose: join,
               ),

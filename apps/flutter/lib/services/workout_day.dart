@@ -24,6 +24,14 @@ int targetAt(List<int>? values, int index, int fallback) =>
     ? values[index]
     : values.last;
 
+/// Stored times are whole seconds, so a quick second set needs a later one.
+DateTime nextLogTime(DateTime? latest, DateTime now) {
+  if (latest == null) return now;
+  final earliest = latest.add(const Duration(seconds: 1));
+  final close = earliest.difference(now) < const Duration(seconds: 5);
+  return close && now.isBefore(earliest) ? earliest : now;
+}
+
 class WorkoutDay {
   WorkoutDay({
     required List<ExerciseSlotWithExercise> items,

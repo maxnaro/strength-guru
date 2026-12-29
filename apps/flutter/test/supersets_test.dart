@@ -15,6 +15,7 @@ import 'package:strength_guru/widgets/day_program_editor.dart';
 import 'package:strength_guru/widgets/logging_area.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/plan_preview.dart';
+import 'package:strength_guru/widgets/superset_sheet.dart';
 import 'package:strength_guru/widgets/workout_exercise_list.dart';
 import 'package:strength_guru_core/services/supersets.dart';
 
@@ -310,6 +311,26 @@ void main() {
       await harness.close();
     });
 
+    testWidgets('sets logged in the same second stay in order', (tester) async {
+      final harness = await open(tester, [press, dips]);
+      await harness.choose(press);
+      final last = DateTime.now().add(const Duration(seconds: 3));
+      await harness.log(1);
+      await harness.db
+          .update(harness.db.setEntries)
+          .write(SetEntriesCompanion(loggedAt: Value(last)));
+      await harness.settle();
+      await harness.log(1);
+      final entries = await harness.db.select(harness.db.setEntries).get();
+      final times = [for (final entry in entries) entry.loggedAt!]..sort();
+      expect(times.last.isAfter(times.first), isTrue);
+      expect(
+        entries.firstWhere((entry) => entry.loggedAt == times.last).slotId,
+        await harness.slotOf(dips),
+      );
+      await harness.close();
+    });
+
     testWidgets('a note is saved and shown while logging', (tester) async {
       final harness = PhoneHarness(tester);
       await harness.open(size: smallPhone);
@@ -483,6 +504,26 @@ void main() {
     expect(find.text('A2 · CHEST'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await harness.close();
+  });
+
+  testWidgets('the picker tells repeated exercises apart', (tester) async {
+    final items = [item('a'), item('b'), item('b2')];
+    final repeated = ExerciseSlotWithExercise(items[2].slot, items[1].exercise);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: SupersetSheet(
+            exerciseName: 'a',
+            items: [items[0], items[1], repeated],
+            choices: [items[1], repeated],
+            onChoose: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Exercise 2 in this workout'), findsOneWidget);
+    expect(find.text('Exercise 3 in this workout'), findsOneWidget);
   });
 
   testWidgets('a shared plan preview labels its groups', (tester) async {

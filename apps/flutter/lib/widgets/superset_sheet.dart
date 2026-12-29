@@ -10,13 +10,22 @@ class SupersetSheet extends StatelessWidget {
   const SupersetSheet({
     super.key,
     required this.exerciseName,
+    required this.items,
     required this.choices,
     required this.onChoose,
   });
 
   final String exerciseName;
+  final List<ExerciseSlotWithExercise> items;
   final List<ExerciseSlotWithExercise> choices;
   final ValueChanged<String> onChoose;
+
+  String? _position(ExerciseSlotWithExercise item) {
+    final repeats = items.where((other) => other.exerciseId == item.exerciseId);
+    return repeats.length < 2
+        ? null
+        : 'Exercise ${items.indexOf(item) + 1} in this workout';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +49,7 @@ class SupersetSheet extends StatelessWidget {
           SGListItem(
             leading: SGGroupDot(MuscleGroupX.fromString(item.group), size: 6),
             title: item.name,
+            subtitle: _position(item),
             onTap: () {
               Navigator.pop(context);
               onChoose(item.slot.id);
