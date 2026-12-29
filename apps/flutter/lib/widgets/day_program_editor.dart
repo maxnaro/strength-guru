@@ -170,7 +170,10 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
       ))
         for (final id in group) id: group,
     };
-    final seen = <String>{};
+    final firsts = <String, ExerciseSlotWithExercise>{};
+    for (final item in items) {
+      firsts.putIfAbsent(item.slot.id, () => item);
+    }
     return [
       for (final item in arrangeSupersets(
         items,
@@ -180,7 +183,9 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
         _SlotItem(
           exercise: item.exercise,
           slotId: item.slot.id,
-          superset: seen.add(item.slot.id) ? groups[item.slot.id] : null,
+          superset: identical(firsts[item.slot.id], item)
+              ? groups[item.slot.id]
+              : null,
         ),
     ];
   }

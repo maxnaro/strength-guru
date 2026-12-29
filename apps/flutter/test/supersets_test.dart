@@ -438,6 +438,7 @@ void main() {
     Future<void> openEditor(
       WidgetTester tester, {
       List<ImportExercise>? exercises,
+      Future<void> Function()? supersets,
     }) async {
       final day = trainingDay(0, const {'Dips': 2, 'Rows': 2, 'Curls': 2});
       db = AppDatabase(NativeDatabase.memory());
@@ -453,6 +454,7 @@ void main() {
           ],
         ),
       );
+      await supersets?.call();
       tester.view.physicalSize = const Size(393, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -537,6 +539,33 @@ void main() {
       final saved = await slots(0);
       expect(saved, hasLength(3));
       expect(saved[2], saved[0]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('saving keeps a superset on a moved repeated slot', (
+      tester,
+    ) async {
+      final [dips, rows, curls] = trainingDay(0, const {
+        'Dips': 2,
+        'Rows': 2,
+        'Curls': 2,
+      }).exercises;
+      late Supersets expected;
+      await openEditor(
+        tester,
+        exercises: [dips, rows, dips, curls],
+        supersets: () async {
+          final [dipsId, _, _, curlsId] = await slots(0);
+          expected = [
+            [curlsId, dipsId],
+          ];
+          await db.setSupersets(meso.id, 0, expected);
+        },
+      );
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Overwrite'));
+      expect(await planned(), expected);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
