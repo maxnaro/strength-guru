@@ -284,16 +284,16 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
         supersets,
         newSchedule: slotIds,
       );
+    } else {
+      await db.setWeekForwardOverride(
+        widget.meso.id,
+        0,
+        widget.meso.numWeeks,
+        widget.dayIdx,
+        slotIds,
+      );
+      await db.setDayOverride(widget.meso.id, -1, widget.dayIdx, slotIds);
     }
-
-    await db.setWeekForwardOverride(
-      widget.meso.id,
-      0,
-      widget.meso.numWeeks,
-      widget.dayIdx,
-      slotIds,
-    );
-    await db.setDayOverride(widget.meso.id, -1, widget.dayIdx, slotIds);
 
     await db.upsertProgramDay(
       widget.meso.id,

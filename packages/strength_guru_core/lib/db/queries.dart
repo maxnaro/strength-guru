@@ -1967,6 +1967,18 @@ extension SupersetQueries on AppDatabase {
         );
       }
       await _storeSupersets(key, groups);
+      if (newSchedule == null) return;
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(mesoId))).getSingle();
+      await setWeekForwardOverride(
+        mesoId,
+        0,
+        meso.numWeeks,
+        dayIdx,
+        newSchedule,
+      );
+      await setDayOverride(mesoId, -1, dayIdx, newSchedule);
     });
   }
 

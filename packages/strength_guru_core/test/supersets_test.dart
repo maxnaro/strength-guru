@@ -291,6 +291,22 @@ void main() {
         expect(await workout(1, 0), isNull);
       });
 
+      test('save together with the new schedule', () async {
+        await schedule(1, [c]);
+        await db.setSupersets(
+          meso.id,
+          0,
+          [
+            [b, a],
+          ],
+          newSchedule: [c, b, a],
+        );
+        for (final week in [-1, 0, 1, 2]) {
+          final day = await db.getDayOverride(meso.id, week, 0);
+          expect(day!.exerciseIdsCsv, [c, b, a].join(','), reason: '$week');
+        }
+      });
+
       test('keep the plan when an overwrite brings back a swap', () async {
         await db.swapInSupersets(meso.id, 0, a, e);
         await schedule(1, [e, b, c, d]);
