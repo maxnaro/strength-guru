@@ -147,6 +147,21 @@ void main() {
       expect(undoSuperset([split.first], planned, 'a'), isEmpty);
     });
 
+    test(
+      'undoing the borrower after undoing the remnant clears all groups',
+      () {
+        const planned = [
+          ['a', 'b', 'c'],
+        ];
+        final borrowed = joinSuperset(planned, 'd', 'b');
+        final afterRemnant = undoSuperset(borrowed, planned, 'a');
+        expect(afterRemnant, [
+          ['d', 'b'],
+        ]);
+        expect(undoSuperset(afterRemnant, planned, 'd'), isEmpty);
+      },
+    );
+
     test('damaged stored groups are ignored', () {
       for (final stored in [null, '', '{', '{}', '[1]', '[["a",2]]']) {
         expect(decodeSupersets(stored), isEmpty, reason: '$stored');

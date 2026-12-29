@@ -137,6 +137,13 @@ Supersets undoSuperset(Supersets groups, Supersets planned, String slotId) {
         .toSet();
     final restored = group.whereNot(elsewhere.contains).toList();
     if (restored.length < 2 || removed.every(group.contains)) continue;
+    final others = restored.whereNot(removed.contains).toList();
+    if (others.length > 1 &&
+        !rest.any(
+          (other) => const ListEquality<String>().equals(other, others),
+        )) {
+      continue;
+    }
     rest = [
       for (final other in rest)
         if (!other.any(restored.contains)) other,
