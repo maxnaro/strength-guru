@@ -135,7 +135,9 @@ Supersets undoSuperset(Supersets groups, Supersets planned, String slotId) {
 }
 
 /// Carries a plan or schedule change into a workout that has its own groups.
-/// A planned group that was undone in the workout stays undone.
+///
+/// A planned group that was undone in the workout stays undone. One that only
+/// lent an exercise to another group comes back when that group is gone.
 Supersets rebaseSupersets(
   Supersets workout, {
   required Supersets before,
@@ -146,25 +148,43 @@ Supersets rebaseSupersets(
   const same = ListEquality<String>();
   bool isIn(Supersets groups, List<String> group) =>
       groups.any((other) => same.equals(other, group));
+  bool isShownIn(Supersets groups, List<String> group) =>
+      supersetsAmong(oldSchedule, [group]).any((shown) => isIn(groups, shown));
+
   final current = supersetsAmong(oldSchedule, workout);
   final inherited = supersetsAmong(oldSchedule, before);
-  final own = supersetsAmong(newSchedule, [
-    for (final group in workout)
-      for (final visible in supersetsAmong(oldSchedule, [group]))
-        if (!isIn(inherited, visible)) group,
-  ]);
-  final taken = own.flattened.toSet();
-  final undone = [
-    for (final group in before)
-      for (final visible in supersetsAmong(oldSchedule, [group]))
-        if (!isIn(current, visible)) ...[group, visible],
+  final own = [
+    for (final group in current)
+      if (!isIn(inherited, group)) group,
   ];
+  bool isBorrowedFrom(List<String> planned) => own.any(
+    (group) => group.any(planned.contains) && !group.every(planned.contains),
+  );
+  final remnants = [
+    for (final planned in inherited.where(isBorrowedFrom))
+      ...own.where((group) => group.every(planned.contains)),
+  ];
+  final undone = [
+    for (final planned in before)
+      if (supersetsAmong(oldSchedule, [planned]).firstOrNull case final shown?
+          when !isIn(current, shown) && !isBorrowedFrom(shown)) ...[
+        planned,
+        shown,
+        ...supersetsAmong(newSchedule, [planned]),
+      ],
+  ];
+  final kept = supersetsAmong(newSchedule, [
+    for (final group in workout)
+      if (isShownIn(own, group) && !isShownIn(remnants, group)) group,
+  ]);
+  final taken = kept.flattened.toSet();
   return [
-    ...own,
+    ...kept,
     for (final group in after)
       if (!isIn(undone, group))
-        for (final visible in supersetsAmong(newSchedule, [group]))
-          if (!isIn(undone, visible) && !visible.any(taken.contains)) visible,
+        for (final shown in supersetsAmong(newSchedule, [group]))
+          if (!isIn(undone, shown))
+            ...supersetsAmong(shown.whereNot(taken.contains), [shown]),
   ];
 }
 

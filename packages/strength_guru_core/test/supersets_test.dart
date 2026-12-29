@@ -330,6 +330,49 @@ void main() {
         ]);
       });
 
+      test('return borrowed exercises when the borrower is removed', () async {
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [c, a],
+        ]);
+        await db.setWeekForwardOverride(meso.id, 0, 3, 0, [a, b, d, e]);
+        expect(await workout(1, 0), isNull);
+
+        final trio = [
+          [a, b, d],
+        ];
+        await scheduleAll([a, b, c, d, e]);
+        await plan(trio);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [a, d],
+          [c, b],
+        ]);
+        await db.setWeekForwardOverride(meso.id, 0, 3, 0, [e, d, c, b, a]);
+        expect(
+          decodeSupersets(await workout(1, 0)),
+          unorderedEquals([
+            [a, d],
+            [c, b],
+          ]),
+        );
+        await db.setWeekForwardOverride(meso.id, 0, 3, 0, [a, b, d, e]);
+        expect(await workout(1, 0), isNull);
+      });
+
+      test('keep a pair undone when its swap is reverted', () async {
+        await db.swapInSupersets(meso.id, 0, a, d);
+        await schedule(1, [d, b, c]);
+        await db.setWorkoutSupersets(meso.id, 1, 0, const []);
+        await db.setSupersets(
+          meso.id,
+          0,
+          [
+            [a, b],
+          ],
+          newSchedule: [a, b, c],
+        );
+        expect(await workout(1, 0), '[]');
+      });
+
       test('save together with the new schedule', () async {
         await schedule(1, [c]);
         await db.setSupersets(
