@@ -1101,8 +1101,8 @@ class _DayView extends ConsumerWidget {
     ];
     Future<void> join(String joining) => _changeSupersets(context, () async {
       final active = workout.activeSet;
+      if (active != null) onActivate(active);
       await supersets.join(ref.read(dbProvider), dayKey, slotId, joining);
-      if (context.mounted && active != null) onActivate(active);
     });
     return WorkoutActions(
       onSelect: (slotId, setIndex) =>
