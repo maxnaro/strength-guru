@@ -144,6 +144,20 @@ void main() {
     });
   });
 
+  test('a burst of sets is stored in the order it was logged', () {
+    final now = DateTime(2026, 1, 1, 12, 0, 0, 500);
+    DateTime? latest;
+    for (var i = 0; i < 12; i++) {
+      final next = nextLogTime(latest, now);
+      if (latest != null) {
+        expect(next.difference(latest).inSeconds, greaterThanOrEqualTo(1));
+      }
+      latest = next;
+    }
+    final later = now.add(const Duration(minutes: 1));
+    expect(nextLogTime(latest, later), later);
+  });
+
   group('phone workout', () {
     const dips = 'Dips', press = 'Barbell Shoulder Press';
     const flyes = 'Cable Chest Flyes', raises = 'Cable Lateral Raises';
