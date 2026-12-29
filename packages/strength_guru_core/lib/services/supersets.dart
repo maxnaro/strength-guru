@@ -157,9 +157,15 @@ Supersets rebaseSupersets(
     for (final group in current)
       if (!isIn(inherited, group)) group,
   ];
-  bool isBorrowedFrom(List<String> planned) => own.any(
-    (group) => group.any(planned.contains) && !group.every(planned.contains),
-  );
+  bool isBorrowedFrom(List<String> planned) {
+    final borrowed = own
+        .whereNot((group) => group.every(planned.contains))
+        .flattened
+        .toSet();
+    final rest = planned.whereNot(borrowed.contains).toList();
+    return rest.length < planned.length && (rest.length < 2 || isIn(own, rest));
+  }
+
   final remnants = [
     for (final planned in inherited.where(isBorrowedFrom))
       ...own.where((group) => group.every(planned.contains)),

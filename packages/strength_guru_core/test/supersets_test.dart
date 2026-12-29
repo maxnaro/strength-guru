@@ -358,6 +358,20 @@ void main() {
         expect(await workout(1, 0), isNull);
       });
 
+      test('keep the rest of a borrowed group undone', () async {
+        final trio = [
+          [a, b, c],
+        ];
+        await plan(trio);
+        await db.setWorkoutSupersets(meso.id, 1, 0, [
+          [d, b],
+        ]);
+        await plan(trio);
+        expect(decodeSupersets(await workout(1, 0)), [
+          [d, b],
+        ]);
+      });
+
       test('keep a pair undone when its swap is reverted', () async {
         await db.swapInSupersets(meso.id, 0, a, d);
         await schedule(1, [d, b, c]);
