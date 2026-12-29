@@ -25,7 +25,9 @@ class DaySupersets {
       _save(db, day, undoSuperset(groups, planned, slotId));
 
   Future<void> _save(AppDatabase db, DayKey day, Supersets groups) {
-    final followsPlan = const DeepCollectionEquality().equals(groups, planned);
+    final followsPlan = const UnorderedIterableEquality<List<String>>(
+      ListEquality(),
+    ).equals(groups, planned);
     return db.setWorkoutSupersets(
       day.mesoId,
       day.weekIdx,

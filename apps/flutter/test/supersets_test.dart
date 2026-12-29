@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -233,6 +234,65 @@ void main() {
       await harness.tap(button('Cancel'));
       expect(exerciseMenu(press), findsOneWidget);
       expect(find.text('Set 2 of 2'), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('undoing a change follows the plan again', (tester) async {
+      final harness = PhoneHarness(tester);
+      await harness.open();
+      final slots = [
+        for (final name in [dips, press, flyes, raises])
+          await harness.slotOf(name),
+      ];
+      await harness.db.setSupersets(harness.day.mesoId, 0, [
+        slots.sublist(0, 2),
+        slots.sublist(2),
+      ]);
+      await harness.settle();
+      await harness.chooseAction(dips, 'Superset with…');
+      await harness.tap(find.text('Dumbbell Lateral Raises').last);
+      await harness.chooseAction(dips, 'Undo superset');
+      expect(
+        await harness.db.getSetting(
+          workoutSupersetsKey(harness.day.mesoId, 0, 0),
+        ),
+        isNull,
+      );
+      await harness.close();
+    });
+
+    testWidgets('editing a finished exercise returns to the round', (
+      tester,
+    ) async {
+      final harness = await open(tester, [press, dips]);
+      await harness.choose(press);
+      for (final set in [1, 1, 2, 2]) {
+        await harness.log(set);
+      }
+      await harness.choose(press);
+      await harness.tap(savedSet(1));
+      await harness.tap(button('Cancel'));
+      expect(exerciseMenu(dips), findsOneWidget);
+      expect(find.text('Set 3 of 4'), findsOneWidget);
+      await harness.close();
+    });
+
+    testWidgets('correcting a set keeps the time it was logged', (
+      tester,
+    ) async {
+      final harness = await open(tester, [dips, press]);
+      await harness.log(1);
+      final loggedAt = DateTime(2026, 1, 1, 12);
+      await harness.db
+          .update(harness.db.setEntries)
+          .write(SetEntriesCompanion(loggedAt: Value(loggedAt)));
+      await harness.settle();
+      await harness.choose(dips);
+      await harness.tap(savedSet(1));
+      await harness.save('Save set 1');
+      final entry = await harness.db.select(harness.db.setEntries).getSingle();
+      expect(entry.loggedAt, loggedAt);
+      expect(exerciseMenu(press), findsOneWidget);
       await harness.close();
     });
 

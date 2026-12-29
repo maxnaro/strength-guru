@@ -172,6 +172,16 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         }
       }
       if (!mounted) return;
+      final saved = editing
+          ? ref
+                .read(setsForDayProvider(effective))
+                .value
+                ?.firstWhereOrNull(
+                  (entry) =>
+                      (entry.slotId ?? entry.exerciseId) == slotId &&
+                      entry.setIndex == setIndex,
+                )
+          : null;
       await db.upsertSetEntry(
         sessionId: sessionId,
         exerciseId: exerciseId,
@@ -181,6 +191,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         reps: reps,
         rir: rir,
         done: true,
+        loggedAt: saved?.loggedAt,
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
@@ -1074,7 +1085,7 @@ class _DayView extends ConsumerWidget {
         open != null ||
         (workout.keepsExercise && (editing || workout.finishesWorkout(index)));
     final inRound = editing
-        ? (open == null ? null : workout.nextInSuperset(slotId))
+        ? workout.nextInSuperset(slotId)
         : workout.supersetStep?.next;
     final WorkoutSelection? next =
         inRound ?? (stays ? (slotId: slotId, setIndex: open) : null);
