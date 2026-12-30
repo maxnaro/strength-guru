@@ -1017,16 +1017,22 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     r'^\s*(?:day\s*\d+\s*[:–—(-]?\s*)?(?:rest(?:\s*day)?|off|recovery)\b',
     caseSensitive: false,
   );
+  static final _csvMarker = RegExp(
+    r'^\s*(?:week|day)\s*\d+',
+    caseSensitive: false,
+  );
   static final _csvRestCell = RegExp(
     r'^\s*(?:rest(?:\s*day)?|off|recovery)\s*$',
     caseSensitive: false,
   );
 
   static bool _isCsvRestDay(RawDaySegment day) {
-    if (CsvSegmenter.prescribesExercises(day.csvLines)) return false;
+    if (_csvRestDay.hasMatch(day.label)) return true;
     final header = day.csvLines.split('\n').first.split(',');
-    return _csvRestDay.hasMatch(day.label) ||
-        header.skip(1).any(_csvRestCell.hasMatch);
+    final beside = header.where(
+      (cell) => cell.trim().isNotEmpty && !_csvMarker.hasMatch(cell),
+    );
+    return beside.length == 1 && _csvRestCell.hasMatch(beside.single);
   }
 
   static const _groups = [

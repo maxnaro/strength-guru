@@ -441,6 +441,48 @@ void main() {
     );
   });
 
+  test('an added exercise follows the last one trained that week', () async {
+    ImportExercise ordered(String name, int? position) => ImportExercise(
+      name: name,
+      muscleGroup: 'chest',
+      weekTargets: [
+        const ImportWeekTarget(weekIdx: 0, reps: [8], rir: [2]),
+        ImportWeekTarget(
+          weekIdx: 1,
+          reps: [if (position != null) 8],
+          rir: [if (position != null) 2],
+          position: position,
+        ),
+      ],
+    );
+    final revised = await revise(
+      MesoImportData(
+        name: 'Block',
+        numWeeks: 2,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'A',
+            exercises: [
+              ordered('Dips', 1),
+              ordered('Row', null),
+              ordered('Curl', 0),
+              ordered('Squat', 2),
+            ],
+          ),
+        ],
+      ),
+      (days) {
+        final exercises = days[0]['exercises'] as List;
+        exercises.insert(2, {...exercises.first as Map, 'name': 'Push-Up'});
+      },
+    );
+    expect(
+      revised.days.single.trainedIn(1).map((exercise) => exercise.name),
+      ['Curl', 'Dips', 'Push-Up', 'Squat'],
+    );
+  });
+
   test('a rest day named beside its number stays a rest day', () async {
     final prompts = <String>[];
     final service = LlmService(
@@ -465,14 +507,29 @@ void main() {
       }),
       strictOutputs: true,
     );
-    for (final header in ['DAY 1,Rest,', 'DAY 1 (Rest)']) {
-      final plan = await service.interpretPlan(
-        'Week 1\nDAY 1\nSquat,3,5\nWeek 2\n$header',
-        apiUrl: _url,
-      );
-      expect(plan.skippedDayLabels, isEmpty);
-      expect(plan.days.single.trainedIn(1), isEmpty);
+    Future<MesoImportData> import(String secondWeek) => service.interpretPlan(
+      'Week 1\nDAY 1\nSquat,3,5\nWeek 2\n$secondWeek',
+      apiUrl: _url,
+    );
+    for (final rest in [
+      'DAY 1,Rest,',
+      'Week 2,DAY 1,Rest',
+      'Week 2 DAY 1,Rest',
+      'DAY 1 (Rest)',
+      'REST DAY\nTotal sets,12,60',
+    ]) {
+      final plan = await import(rest);
+      expect(plan.skippedDayLabels, isEmpty, reason: rest);
+      expect(plan.days.single.trainedIn(1), isEmpty, reason: rest);
     }
+    final trained = await import(
+      'DAY 1,Exercise,Sets,Reps,Rest\n,Squat,3,5,90s',
+    );
+    expect(trained.days.single.trainedIn(1), hasLength(1));
+    expect(
+      (await import('DAY 1,Exercise,Work,Rest\n,Squat,3,5 each,')).skippedDayLabels,
+      isEmpty,
+    );
   });
 
   test('a replacement can keep the weeks its exercise skipped', () async {

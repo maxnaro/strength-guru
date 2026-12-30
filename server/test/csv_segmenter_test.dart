@@ -205,6 +205,123 @@ Fly,3,8
       }
     });
 
+    List<(int, int)> positions(String csv) => [
+      for (final (week, day, _) in places(csv)) (week, day),
+    ];
+
+    test('weeks without days accept common ways to write sets', () {
+      for (final (first, second) in [
+        ('3X8', '4X8'),
+        ('3 sets of 8', '4 sets of 8'),
+        ('3,8 each', '4,8 each'),
+        ('3,max', '4,max'),
+        ('3xAMRAP', '4xAMRAP'),
+      ]) {
+        final csv = 'Week 1\nSquat,$first\nWeek 2\nSquat,$second';
+        expect(positions(csv), [(0, 0), (1, 0)], reason: first);
+      }
+    });
+
+    test('week rows keep every exercise', () {
+      final csv = CsvSegmenter.split(
+        'Week 1,Bench,3,8\nWeek 1,Plank,3,max\nWeek 1,Lunge,3,10 each\n'
+        'Week 1 Total,9,72\nWeek 2,Bench,3,9\nWeek 2,Plank,,hold',
+      );
+      expect(csv.weeks, 2);
+      expect(csv.days, hasLength(2));
+      expect(csv.days.first.csvLines, contains('Plank'));
+      expect(csv.days.first.csvLines, contains('Lunge'));
+      expect(csv.days.first.csvLines, isNot(contains('Total')));
+      expect(csv.days.last.csvLines, contains('Plank'));
+    });
+
+    test('a day may list its exercises beside its name', () {
+      expect(
+        positions(
+          'Push A,Bench 3x8,OHP 3x10\nPull A,Row 3x8,Curl 3x12\n'
+          'Legs A,Squat 3x5,RDL 3x8',
+        ),
+        [(0, 0), (0, 1), (0, 2)],
+      );
+      expect(
+        positions(
+          'Upper A,Strength 5x5\nBench,5,5\nLower A,Strength 5x5\nSquat,5,5',
+        ),
+        [(0, 0), (0, 1)],
+      );
+      expect(positions('DAY 1\nSquat,3,5\nLower Back Extension,3X8'), [
+        (0, 0),
+      ]);
+    });
+
+    test('workouts below their own week row stay apart', () {
+      for (final (first, second) in [
+        ('Week 1 - Upper', 'Week 1 - Lower'),
+        ('Week 1,Upper,,', 'Week 1,Lower,,'),
+        ('Week 1', 'Week 1'),
+        ('Week 1,Monday', 'Week 1,Thursday'),
+      ]) {
+        final week = '$first\nBench,3,8\n$second\nSquat,3,5\n';
+        expect(
+          positions('$week${week.replaceAll('Week 1', 'Week 2')}'),
+          [(0, 0), (0, 1), (1, 0), (1, 1)],
+          reason: first,
+        );
+      }
+      final long = CsvSegmenter.segment(
+        'Week 1,Upper A,Bench,3,8\nWeek 1,Upper A,Row,3,8\n'
+        'Week 1,Lower A,Squat,3,5\nWeek 1,Lower Back Extension,3,12',
+      );
+      expect(long.map((day) => day.label), ['Upper A', 'Lower A']);
+      expect(long.first.csvLines, contains('Row'));
+      expect(long.last.csvLines, contains('Extension'));
+      expect(places('Week 1 - Lower volume\nDAY 1\nSquat,3,5'), [
+        (0, 0, 'DAY 1'),
+      ]);
+    });
+
+    test('blocks that each start at week one follow each other', () {
+      const block =
+          'Week 1\nDAY 1\nSquat,3,5\nDAY 2\nBench,3,5';
+      expect(positions('Block A\n$block\nBlock B\n$block'), [
+        (0, 0),
+        (0, 1),
+        (1, 0),
+        (1, 1),
+      ]);
+      expect(
+        positions('Week 1\nDAY 1\nSquat,3,5\nWeek 1\nDAY 2\nBench,3,5'),
+        [(0, 0), (0, 1)],
+      );
+    });
+
+    test('week targets below an exercise are read as one table', () {
+      const csv =
+          'Squat,Sets,Reps\nWeek 1,3,5\nWeek 2,4,5\n'
+          'Bench,Sets,Reps\nWeek 1,3,8\nWeek 2,4,8';
+      final result = CsvSegmenter.split(csv);
+      expect(result.days.single.csvLines, csv);
+      expect(result.weeks, 0);
+      expect(positions('Week 1,50%\nDAY 1\na,3,5\nWeek 2,60%\nDAY 1\na,3,5'), [
+        (0, 0),
+        (1, 0),
+      ]);
+    });
+
+    test('merged week and day cells still separate days', () {
+      expect(
+        positions(
+          'Week 1,Day 1,Bench,3,8\n,,Row,3,8\n,Day 2,Squat,3,5\n'
+          'Week 2,Day 1,Bench,3,8\n,Day 2,Squat,3,5',
+        ),
+        [(0, 0), (0, 1), (1, 0), (1, 1)],
+      );
+      expect(
+        positions('DAY 1\nSquat,3,5\n,Day 1,Day 2,Day 3'),
+        [(0, 0)],
+      );
+    });
+
     test('a note in a week without days is not a session', () {
       final csv = CsvSegmenter.split(
         'Week 1\nSquat,3,5\nWeek 2\nDeload: rest for 7 days',

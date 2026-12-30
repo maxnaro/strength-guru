@@ -261,7 +261,7 @@ class ImportDay {
           if (target.position != null) target.weekIdx,
     };
     for (final week in weeks) {
-      final order = exercises
+      final order = trainedIn(week)
           .where(kept.contains)
           .sortedBy<num>(
             (exercise) =>
@@ -269,10 +269,8 @@ class ImportDay {
           );
       for (final (index, exercise) in exercises.indexed) {
         if (kept.contains(exercise)) continue;
-        order.insert(
-          index == 0 ? 0 : order.indexOf(exercises[index - 1]) + 1,
-          exercise,
-        );
+        final before = exercises.take(index).where(order.contains).lastOrNull;
+        order.insert(before == null ? 0 : order.indexOf(before) + 1, exercise);
       }
       for (final (position, exercise) in order.indexed) {
         exercise._moveInWeek(week, position);
