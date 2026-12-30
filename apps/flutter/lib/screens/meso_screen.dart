@@ -952,7 +952,7 @@ class _TimelineView extends ConsumerWidget {
                           exerciseGroup,
                           item,
                           dayIdx,
-                          allTargets[weeks.first],
+                          allTargets,
                         ),
                         onCellTap: (weekIdx, target) => _editCell(
                           context,
@@ -1083,7 +1083,7 @@ class _TimelineView extends ConsumerWidget {
     MuscleGroup group,
     ExerciseSlotWithExercise item,
     int dayIdx,
-    Map<String, WeekTarget>? firstTargets,
+    Map<int, Map<String, WeekTarget>> targets,
   ) {
     final p = pal(context);
     showSGSheet(
@@ -1128,7 +1128,7 @@ class _TimelineView extends ConsumerWidget {
                 slotId: item.slot.id,
                 exerciseName: item.name,
                 group: group,
-                initialTarget: firstTargets?[item.slot.id],
+                initialTarget: targets[weeks.firstOrNull]?[item.slot.id],
                 deloadWeeks: meso.deloadWeeks
                     .split(',')
                     .where((s) => s.isNotEmpty)

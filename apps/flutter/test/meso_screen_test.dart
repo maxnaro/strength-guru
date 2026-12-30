@@ -12,6 +12,7 @@ import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/day_program_editor.dart';
 import 'package:strength_guru/widgets/exercise_picker.dart';
 import 'package:strength_guru/widgets/meso_edit_sheet.dart';
+import 'package:strength_guru/widgets/progression_wizard_sheet.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
 
 import 'workout_logger_test.dart' show seedWorkout;
@@ -475,6 +476,35 @@ void main() {
     expect(copied, isNot(swapped));
     final targets = container.read(weekTargetsProvider(WeekKey(meso.id, 1)));
     expect(targets.value?[copied]?.reps, [7]);
+    await disposePlan(tester);
+  });
+
+  testWidgets('a progression starts from the first week that trains it', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 2000));
+    final meso = await db.select(db.mesocycles).getSingle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MesoScreen)),
+    );
+    final row = (await container.read(
+      dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+    ))[1];
+    await db.setDayOverride(meso.id, 0, 3, []);
+    await db.setDayOverride(meso.id, 1, 3, [row.slot.id]);
+    refreshSchedule(container);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('DB row').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set progression arc'));
+    await tester.pumpAndSettle();
+    final wizard = tester.widget<ExerciseProgressionSheet>(
+      find.byType(ExerciseProgressionSheet),
+    );
+    expect(wizard.weeks.first, 0);
+    expect(wizard.initialTarget?.weekIdx, 0);
     await disposePlan(tester);
   });
 
