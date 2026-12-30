@@ -103,6 +103,7 @@ class CsvSegmenter {
 
   /// Gives each numbered day the same index in every week, also when a week
   /// leaves one out. Other days count from the numbered day before them.
+  /// Numbers that continue from week to week do not name a place.
   static List<RawDaySegment> _alignNumberedDays(List<RawDaySegment> segments) {
     final places = <(int, int)>[];
     var (week, number, offset) = (0, 0, 0);
@@ -131,7 +132,11 @@ class CsvSegmenter {
     }
     final order = places.toSet().toList()
       ..sort((a, b) => a.$1 == b.$1 ? a.$2 - b.$2 : a.$1 - b.$1);
-    if (order.length > 7) return segments;
+    final numbered = places.where((place) => place.$2 == 0);
+    final numbersContinue =
+        weeksWithNumbers.length > 1 &&
+        numbered.toSet().length == numbered.length;
+    if (order.length > 7 || numbersContinue) return segments;
     return [
       for (final (index, segment) in segments.indexed)
         RawDaySegment(
