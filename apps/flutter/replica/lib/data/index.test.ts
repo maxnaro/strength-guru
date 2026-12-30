@@ -1622,6 +1622,47 @@ describe("durable online commands", () => {
     expect(new Set(posted.map((body) => body.operationId)).size).toBe(2);
   });
 
+  it("keeps a rating receipt from a restored dataset for review", async () => {
+    const { tables } = offlineWorkout();
+    const key = "weekly-effort:meso:1";
+    let epoch = "dataset";
+    let posted = 0;
+    const store = (value: string) =>
+      (tables.settings = [{ key, value }] as any);
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch,
+          cursor: 0,
+          snapshot: tables,
+          revisions: [],
+        });
+      store(JSON.parse(String(options?.body)).payload.effort);
+      if (posted++ === 0) throw new Error("acknowledgement lost");
+      return Response.json({
+        result: null,
+        resource: `setting:${key}`,
+        revision: 1,
+      });
+    });
+    const training = await started();
+    const rate = () =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx: 1,
+        effort: "harder",
+        expectedState: "shown",
+      });
+    await expect(rate()).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    const sent = posted;
+    epoch = "restored";
+    store("easier");
+    await expect(rate()).rejects.toThrow("different server dataset");
+    expect(posted).toBe(sent);
+    expect(tables.settings).toEqual([{ key, value: "easier" }]);
+  });
+
   it("still returns what a kept command created", async () => {
     const { tables } = offlineWorkout();
     let requests = 0;

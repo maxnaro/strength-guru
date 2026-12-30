@@ -981,7 +981,11 @@ export class Training {
         const r = await this.read();
         const existing = find(r);
         if (existing) {
-          if (!isSavedSetting(r, existing) || settingStillHas(r, setting!))
+          if (
+            !isSavedSetting(r, existing) ||
+            r.resultEpochs?.[existing] !== r.epoch ||
+            settingStillHas(r, setting!)
+          )
             return existing;
           removeResult(r, existing);
         }
