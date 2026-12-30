@@ -60,6 +60,7 @@ class CsvSegmenter {
     r'(\s+(STRENGTH|POWER|HYPERTROPHY|HEAVY|LIGHT))?(\s+[A-Z\d])?)$',
     caseSensitive: false,
   );
+  static final _decimalComma = RegExp(r'(?<![\d,])(\d+),(\d+)(?![\d,])');
   static final _columnTitle = RegExp(
     r'^(exercise|movement|lift|sets?|reps?|rpe|rir|weight|load|rest|notes?)s?$',
     caseSensitive: false,
@@ -508,11 +509,36 @@ class CsvSegmenter {
 
   /// The sessions of [csv] and the number of weeks it names. The sessions of a
   /// template are the same in every week.
-  static CsvPlan split(String csv) {
+  static CsvPlan split(String table) {
+    final csv = _withCommas(table);
     final plan = _split(csv);
     return _missesExercises(csv.split('\n'), plan.days)
         ? _undivided(csv)
         : plan;
+  }
+
+  /// [table] with commas between the cells when most rows use semicolons or
+  /// tabs. Spreadsheets write those where the comma marks decimals.
+  static String _withCommas(String table) {
+    final rows = table.split('\n').whereNot(_isBlank).toList();
+    int count(String row, String separator) => separator.allMatches(row).length;
+    final separator = [';', '\t'].firstWhereOrNull(
+      (separator) =>
+          rows
+                  .where(
+                    (row) =>
+                        count(row, separator) > 1 &&
+                        count(row, separator) > count(row, ','),
+                  )
+                  .length *
+              2 >
+          rows.length,
+    );
+    if (separator == null) return table;
+    return table
+        .replaceAllMapped(_decimalComma, (match) => '${match[1]}.${match[2]}')
+        .replaceAll(',', ' ')
+        .replaceAll(separator, ',');
   }
 
   static CsvPlan _undivided(String csv) => (

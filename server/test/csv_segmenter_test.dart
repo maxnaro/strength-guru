@@ -403,6 +403,31 @@ Fly,3,8
       );
     });
 
+    test('semicolons and tabs separate cells like commas', () {
+      const table =
+          'Week,Day,Exercise,Sets,Reps,Weight\n'
+          'Week 1,Day 1,Bench,3,8,100\nWeek 1,Day 1,Row,3,8,80\n'
+          'Week 1,Day 2,Squat,3,5,140\nWeek 2,Day 1,Bench,3,8,105\n'
+          'Week 2,Day 1,Row,3,8,82\nWeek 2,Day 2,Squat,3,5,145';
+      final expected = positions(table);
+      expect(expected, [(0, 0), (0, 1), (1, 0), (1, 1)]);
+      for (final separator in [';', '\t']) {
+        final other = table.replaceAll(',', separator);
+        expect(positions(other), expected);
+        expect(positions(other.replaceAll('\n', '\r\n')), expected);
+        final decimals = CsvSegmenter.segment(
+          other.replaceAll('105', '102,5'),
+        );
+        expect(
+          [for (final day in decimals) (day.weekIdx, day.dayIdx)],
+          expected,
+        );
+        expect(decimals[2].csvLines, contains('Bench,3,8,102.5'));
+      }
+      const notes = 'Day 1\nBench,3,8\nWarm up; stretch; breathe\nRow,3,8';
+      expect(CsvSegmenter.segment(notes).single.csvLines, notes);
+    });
+
     test('a schedule above the weeks is not a week of its own', () {
       for (final [first, second] in [
         ['Upper,Mon,60 min', 'Lower,Wed,60 min'],
