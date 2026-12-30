@@ -88,4 +88,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved, [(weight: 80.0, reps: 9, rir: 3)]);
   });
+
+  testWidgets('decimal comma weight stores as a double', (tester) async {
+    final saved = <double?>[];
+    await showSet(
+      tester,
+      save: (weight, reps, rir) async {
+        saved.add(weight);
+      },
+    );
+
+    expect(validateSetWeight(' 82,5 '), isNull);
+    expect(parseSetWeight(' 82,5 '), 82.5);
+
+    await tester.enterText(field('Weight (kg)'), '82,5');
+    await tester.pumpAndSettle();
+    await tester.tap(action('Log set 1'));
+    await tester.pumpAndSettle();
+    expect(saved, [82.5]);
+  });
 }
