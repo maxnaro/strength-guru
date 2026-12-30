@@ -259,6 +259,26 @@ Fly,3,8
       ]);
     });
 
+    test('named days may hold their first exercise', () {
+      expect(
+        positions(
+          'Upper A,Bench Press,3,8\n,Row,3,8\nLower A,Squat,3,5\n,RDL,3,8',
+        ),
+        [(0, 0), (0, 1)],
+      );
+      expect(
+        positions(
+          'Upper A,Bench Press,3,8\nUpper A,Row,3,8\n'
+          'Lower A,Squat,3,5\nLower A,RDL,3,8',
+        ),
+        [(0, 0), (0, 1)],
+      );
+      expect(
+        positions('Push,Bench,3,8\nPush,Dips,3,8\nPull,Row,3,8'),
+        [(0, 0), (0, 1)],
+      );
+    });
+
     test('workouts below their own week row stay apart', () {
       for (final (first, second) in [
         ('Week 1 - Upper', 'Week 1 - Lower'),

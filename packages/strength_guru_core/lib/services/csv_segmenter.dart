@@ -123,7 +123,9 @@ class CsvSegmenter {
   static bool _isDayHeader(String firstCell, Iterable<String> otherCells) {
     final match = _dayHeader.firstMatch(firstCell);
     if (match == null) return false;
-    if (match.end == firstCell.length) return true;
+    if (match.end == firstCell.length || _dayInWeek.hasMatch(firstCell)) {
+      return true;
+    }
     if (_exerciseName.hasMatch(firstCell)) return false;
     return RegExp(r'\d$').hasMatch(match[0]!) ||
         RegExp(r'\bday\b', caseSensitive: false).hasMatch(firstCell) ||
@@ -277,7 +279,12 @@ class CsvSegmenter {
         continue;
       }
 
-      if (_isDayHeader(firstCell, otherCells)) {
+      final repeatsDay =
+          dayIdx >= 0 &&
+          firstCell.toLowerCase() == dayLabel.toLowerCase() &&
+          !currentLines.every(_isBlank) &&
+          _prescribesSets(otherCells);
+      if (!repeatsDay && _isDayHeader(firstCell, otherCells)) {
         if (isDayFromWeekRow && _isOnlyHeader(currentLines)) {
           currentLines.clear();
           dayIdx--;

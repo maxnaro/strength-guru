@@ -516,6 +516,9 @@ void main() {
       'Week 2,DAY 1,Rest',
       'Week 2 DAY 1,Rest',
       'DAY 1 (Rest)',
+      'Monday,Rest',
+      'Week 2,Monday,Rest',
+      'Upper A,Rest',
       'REST DAY\nTotal sets,12,60',
     ]) {
       final plan = await import(rest);

@@ -1030,7 +1030,10 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     if (_csvRestDay.hasMatch(day.label)) return true;
     final header = day.csvLines.split('\n').first.split(',');
     final beside = header.where(
-      (cell) => cell.trim().isNotEmpty && !_csvMarker.hasMatch(cell),
+      (cell) =>
+          cell.trim().isNotEmpty &&
+          cell.trim() != day.label &&
+          !_csvMarker.hasMatch(cell),
     );
     return beside.length == 1 && _csvRestCell.hasMatch(beside.single);
   }
