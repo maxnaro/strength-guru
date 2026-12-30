@@ -1382,6 +1382,72 @@ void main() {
     expect(added.targetForWeek(-1).reps, [8, 8]);
   });
 
+  test('an added week finds targets from before its last week', () async {
+    await db.setDayOverride(meso.id, -1, 0, [slot.id]);
+    await db.setDayOverride(meso.id, 2, 0, []);
+    await (db.delete(
+      db.weekTargets,
+    )..where((t) => t.weekIdx.isIn([2, -1]))).go();
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: slot.id,
+      reps: [7, 7],
+      rir: [1, 1],
+    );
+    await db.setMesoNumWeeks(meso.id, 4);
+    expect((await db.getWeekTarget(meso.id, 3, slot.id))?.reps, [7, 7]);
+  });
+
+  test('a shared plan forgets a swap for one session in added weeks', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    await db
+        .into(db.exercises)
+        .insert(
+          ExercisesCompanion.insert(
+            id: 'push-up',
+            name: 'Push-Up',
+            group: 'chest',
+          ),
+        );
+    final once = await db.createExerciseSlot(meso.id, 'push-up');
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once.id, second],
+      swappedOut: first,
+      swappedIn: once.id,
+    );
+    final shared = await db.exportMesoForSharing(meso.id);
+    final copy = await db.importMesoFromPlan(shared.data);
+    await db.setMesoNumWeeks(copy.id, 4);
+    Future<List<String>> names(int week) async {
+      final ids = (await db.getDayOverride(
+        copy.id,
+        week,
+        0,
+      ))?.exerciseIdsCsv.split(',');
+      final schedule =
+          ids ??
+          (await db.getDayOverride(copy.id, -1, 0))!.exerciseIdsCsv.split(',');
+      final slots = {
+        for (final slot in await db.getSlotsByIds(schedule)) slot.id: slot,
+      };
+      return [
+        for (final id in schedule)
+          (await db.exercisesByIds([slots[id]!.exerciseId])).single.name,
+      ];
+    }
+
+    expect(await names(2), ['Push-Up', 'Rows']);
+    expect(await names(3), ['Dips', 'Rows']);
+  });
+
   test('added weeks look past one-week swaps in a final deload', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

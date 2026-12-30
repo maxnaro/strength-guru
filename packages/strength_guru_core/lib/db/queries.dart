@@ -1372,6 +1372,12 @@ extension MesoSharingQueries on AppDatabase {
       )..where((t) => t.mesocycleId.equals(mesoId))).get())
         (row.weekIdx, row.dayIdx): row.exerciseIdsCsv,
     };
+    for (var day = 0; day < 7; day++) {
+      final added = await _addedSchedule(meso, day);
+      if (added == null) continue;
+      if (added == overrides[(_sourceWeeks(meso).last, day)]) continue;
+      overrides[(-1, day)] = added;
+    }
     final targets = {
       for (final row in await (select(
         weekTargets,
@@ -2520,35 +2526,45 @@ extension MesoMetadataQueries on AppDatabase {
     }
   }
 
-  Future<void> _fillNewWeeks(Mesocycle meso, int numWeeks) async {
+  /// The weeks that added weeks take after: all but deloads, unless there are
+  /// only deloads.
+  List<int> _sourceWeeks(Mesocycle meso) {
     final deloads = meso.deloadWeeks.split(',').map(int.tryParse).toSet();
-    final sourceWeek =
-        [
-          for (var week = 0; week < meso.numWeeks; week++)
-            if (!deloads.contains(week)) week,
-        ].lastOrNull ??
-        meso.numWeeks - 1;
-    final targets = {
-      ...await getWeekTargets(meso.id, sourceWeek),
-      ...await getWeekTargets(meso.id, -1),
+    final training = [
+      for (var week = 0; week < meso.numWeeks; week++)
+        if (!deloads.contains(week)) week,
+    ];
+    return training.isEmpty ? [meso.numWeeks - 1] : training;
+  }
+
+  /// The slots of an added week on a day without a default schedule.
+  Future<String?> _addedSchedule(Mesocycle meso, int day) async {
+    if (await getDayOverride(meso.id, -1, day) != null) return null;
+    final source = await getDayOverride(meso.id, _sourceWeeks(meso).last, day);
+    if (source == null) return null;
+    final replacements = await _laterReplacements(source, meso.numWeeks - 1);
+    return [
+      for (final id in await _withoutOneWeekSwaps(source))
+        replacements[id] ?? id,
+    ].join(',');
+  }
+
+  Future<void> _fillNewWeeks(Mesocycle meso, int numWeeks) async {
+    final targets = <String, WeekTarget>{
+      for (final week in [..._sourceWeeks(meso), -1])
+        ...await getWeekTargets(meso.id, week),
     };
     for (var week = meso.numWeeks; week < numWeeks; week++) {
       for (var day = 0; day < 7; day++) {
-        if (await getDayOverride(meso.id, -1, day) != null) continue;
         if (await getDayOverride(meso.id, week, day) != null) continue;
-        final source = await getDayOverride(meso.id, sourceWeek, day);
-        if (source == null) continue;
-        final replacements = await _laterReplacements(
-          source,
-          meso.numWeeks - 1,
-        );
+        final added = await _addedSchedule(meso, day);
+        if (added == null) continue;
         await into(dayOverrides).insert(
-          source.copyWith(
+          DayOverridesCompanion.insert(
+            mesocycleId: meso.id,
             weekIdx: week,
-            exerciseIdsCsv: [
-              for (final id in await _withoutOneWeekSwaps(source))
-                replacements[id] ?? id,
-            ].join(','),
+            dayIdx: day,
+            exerciseIdsCsv: added,
           ),
         );
       }
