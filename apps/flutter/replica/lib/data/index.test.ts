@@ -1757,6 +1757,30 @@ describe("durable online commands", () => {
     expect(new Set(posted.map((body) => body.operationId)).size).toBe(2);
   });
 
+  it("does not repeat a change that needs an app update", async () => {
+    const { tables } = offlineWorkout();
+    let sent = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      sent++;
+      return Response.json(
+        { code: "upgrade_required", message: "Update your app." },
+        { status: 400 },
+      );
+    });
+    const training = await started();
+    await expect(
+      training.command("setSetting", {
+        key: "weekly-effort:meso:1",
+        value: "harder",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      training.keepLocal(stateOf(training).conflicts[0].id),
+    ).rejects.toThrow("discard this edit");
+    expect(sent).toBe(1);
+  });
+
   it("forgets an unconfirmed rating once the week is rated again", async () => {
     const { tables } = offlineWorkout();
     let loseReply = true;

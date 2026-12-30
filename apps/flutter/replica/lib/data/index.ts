@@ -1247,6 +1247,7 @@ export class Training {
         q.code === "dataset_changed" ||
         q.code === "deleted_reference" ||
         q.code === "plan_changed" ||
+        q.code === "upgrade_required" ||
         q.body.epoch !== r.epoch
       )
         throw new Error(
