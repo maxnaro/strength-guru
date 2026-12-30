@@ -196,6 +196,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       }
       return;
     }
+    data.fillRestDays();
     await _matchExercises(data);
     if (mounted) {
       _nameController.text = data.name;
@@ -239,6 +240,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
                   );
             }();
 
+      newData.fillRestDays();
       await _matchExercises(newData);
 
       if (mounted) {
@@ -344,6 +346,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     if (left) return;
     if (view.workflow case final id?) await llm.discardWorkflow(id);
     if (!mounted || revised == null) return;
+    revised.fillRestDays();
     _nameController.text = revised.name;
     setState(() => _data = revised);
   }
