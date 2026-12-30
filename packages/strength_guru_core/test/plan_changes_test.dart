@@ -1603,4 +1603,111 @@ void main() {
     expect(await db.getDayOverride(meso.id, 3, 0), isNull);
     expect((await db.getWeekTarget(meso.id, 3, slot.id))?.reps, [8, 8]);
   });
+
+  Future<void> giveAddedWeeksADefault() async {
+    await db.setDayOverride(meso.id, -1, 0, [slot.id]);
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: -1,
+      slotId: slot.id,
+      reps: [15, 15],
+      rir: [1, 1],
+    );
+  }
+
+  Future<List<int>?> addedReps() async {
+    await db.setMesoNumWeeks(meso.id, 4);
+    return (await db.getWeekTarget(meso.id, 3, slot.id))?.reps;
+  }
+
+  Future<void> applyForward(int fromWeekIdx, {int numWeeks = 3}) =>
+      db.applyWeekTargetForward(
+        mesoId: meso.id,
+        fromWeekIdx: fromWeekIdx,
+        numWeeks: numWeeks,
+        slotId: slot.id,
+        reps: [5],
+        rir: [2],
+      );
+
+  test(
+    'an added week keeps a target applied to the rest of the plan',
+    () async {
+      await giveAddedWeeksADefault();
+      await applyForward(1);
+      final shared = await db.exportMesoForSharing(meso.id);
+      expect(
+        shared.data.days.first
+            .exercisesForWeek(-1)
+            .single
+            .targetForWeek(-1)
+            .reps,
+        [5],
+      );
+      expect(await addedReps(), [5]);
+    },
+  );
+
+  test('an added week keeps the end of a progression', () async {
+    await giveAddedWeeksADefault();
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: 3,
+      slotId: slot.id,
+      sets: [(startReps: 20, endReps: 20, startRir: 1, endRir: 1)],
+    );
+    expect(await addedReps(), [20]);
+  });
+
+  test('a target for some weeks leaves the default for added weeks', () async {
+    await giveAddedWeeksADefault();
+    await applyForward(0, numWeeks: 2);
+    expect(await addedReps(), [15, 15]);
+  });
+
+  test(
+    'a target for a final deload leaves the default for added weeks',
+    () async {
+      await giveAddedWeeksADefault();
+      await db.toggleDeloadWeek(meso.id, 2);
+      await applyForward(2);
+      expect(await addedReps(), [15, 15]);
+    },
+  );
+
+  test('added weeks keep a deload replacement after an earlier one', () async {
+    await db.toggleDeloadWeek(meso.id, 2);
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      0,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    Future<String> replaceFrom(int week) async {
+      final added = await db.createExerciseSlot(meso.id, slot.exerciseId);
+      await db.replaceSlotForward(
+        mesoId: meso.id,
+        fromWeekIdx: week,
+        numWeeks: 3,
+        dayIdx: 0,
+        oldSlotId: first,
+        newSlotId: added.id,
+        promoteSwap: false,
+      );
+      return added.id;
+    }
+
+    final inDeload = await replaceFrom(2);
+    final earlier = await replaceFrom(0);
+    await db.setMesoNumWeeks(meso.id, 4);
+
+    expect(
+      (await db.getDayOverride(meso.id, 1, 0))!.exerciseIdsCsv,
+      '$earlier,$second',
+    );
+    expect(
+      (await db.getDayOverride(meso.id, 3, 0))!.exerciseIdsCsv,
+      '$inDeload,$second',
+    );
+    expect((await db.getWeekTarget(meso.id, 3, inDeload))?.reps, [8, 8]);
+  });
 }

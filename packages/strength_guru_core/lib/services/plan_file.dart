@@ -69,6 +69,8 @@ Map<String, Object> _encodeExercise(ImportExercise exercise) => {
   'name': exercise.name,
   'muscleGroup': exercise.muscleGroup,
   if (exercise.slot != 0) 'slot': exercise.slot,
+  if (exercise.standsInFor case final original?)
+    'standsInFor': importSlotToJson(original),
   'weekTargets': [
     for (final target in exercise.weekTargets)
       {'weekIdx': target.weekIdx, 'reps': target.reps, 'rir': target.rir},
@@ -174,11 +176,11 @@ ImportDay _decodeDay(Map<String, dynamic> day, int numWeeks) {
 
 List<ImportSlot> _decodeSuperset(Object? group) => [
   for (final member in _list(group, maxSupersetExercises, 'A superset'))
-    _decodeMember(_object(member, 'A superset exercise')),
+    _decodeSlot(_object(member, 'A superset exercise')),
 ];
 
-ImportSlot _decodeMember(Map<String, dynamic> member) => (
-  name: _text(member['name'], _maxNameLength, 'A superset exercise name'),
+ImportSlot _decodeSlot(Map<String, dynamic> member) => (
+  name: _text(member['name'], _maxNameLength, 'An exercise name'),
   slot: _integer(member['slot'] ?? 0, 0, _maxSlot, 'An exercise slot'),
 );
 
@@ -226,6 +228,9 @@ ImportExercise _decodeExercise(Map<String, dynamic> exercise, int numWeeks) {
       'A muscle group',
     ),
     slot: _integer(exercise['slot'] ?? 0, 0, _maxSlot, 'An exercise slot'),
+    standsInFor: exercise['standsInFor'] == null
+        ? null
+        : _decodeSlot(_object(exercise['standsInFor'], 'A swapped exercise')),
     weekTargets: targets,
   );
 }

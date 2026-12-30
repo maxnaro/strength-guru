@@ -210,6 +210,11 @@ bool _sameWeekTargets(ImportExercise a, ImportExercise b, int numWeeks) {
 
 typedef ImportSlot = ({String name, int slot});
 
+Map<String, Object> importSlotToJson(ImportSlot member) => {
+  'name': member.name,
+  if (member.slot != 0) 'slot': member.slot,
+};
+
 class ImportDay {
   int dayIdx;
   String label;
@@ -371,10 +376,7 @@ class ImportDay {
 
   List<List<Map<String, Object>>> supersetsToJson() => [
     for (final group in supersets)
-      [
-        for (final (:name, :slot) in group)
-          {'name': name, if (slot != 0) 'slot': slot},
-      ],
+      [for (final member in group) importSlotToJson(member)],
   ];
 }
 
@@ -385,12 +387,16 @@ class ImportExercise {
   final List<ImportWeekTarget> weekTargets;
   bool isExistingInDb;
 
+  /// The planned exercise that this one replaces for one session.
+  ImportSlot? standsInFor;
+
   ImportExercise({
     required this.name,
     required this.muscleGroup,
     required this.weekTargets,
     this.slot = 0,
     this.isExistingInDb = false,
+    this.standsInFor,
   });
 
   factory ImportExercise.fromJson(Map<String, dynamic> json) {
@@ -420,6 +426,14 @@ class ImportExercise {
           'other',
       slot: (json['slot'] as int?) ?? 0,
       weekTargets: weekTargets,
+      standsInFor: switch (json['standsInFor']) {
+        {'name': final String name, 'slot': final int slot} => (
+          name: name,
+          slot: slot,
+        ),
+        {'name': final String name} => (name: name, slot: 0),
+        _ => null,
+      },
     );
   }
 
@@ -430,6 +444,7 @@ class ImportExercise {
       muscleGroup: muscleGroup,
       slot: slot,
       isExistingInDb: isExistingInDb,
+      standsInFor: standsInFor,
       weekTargets: [
         ImportWeekTarget(
           weekIdx: week,
@@ -481,6 +496,8 @@ class ImportExercise {
     'name': name,
     'muscleGroup': muscleGroup,
     if (slot != 0) 'slot': slot,
+    if (standsInFor case final original?)
+      'standsInFor': importSlotToJson(original),
     'weekTargets': weekTargets.map((t) => t.toJson()).toList(),
   };
 }

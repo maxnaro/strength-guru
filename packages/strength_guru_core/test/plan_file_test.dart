@@ -137,6 +137,88 @@ void main() {
     );
   });
 
+  Future<void> expectSwapToExtendInCopy({
+    required int swappedWeek,
+    required List<String> extended,
+  }) async {
+    final db = await library();
+    final original = await db.importMesoFromPlan(
+      MesoImportData(
+        name: 'Block',
+        numWeeks: 4,
+        days: [
+          ImportDay(dayIdx: 0, label: 'Push', exercises: [exercise('Dips', 8)]),
+        ],
+      ),
+    );
+    Future<String> slotIn(String mesoId, int week) async =>
+        (await db.getDayOverride(mesoId, week, 0))!.exerciseIdsCsv;
+    Future<String> newSlot(String mesoId, String name) async {
+      final added = await db.findOrCreateExerciseByName(name, 'chest');
+      return (await db.createExerciseSlot(mesoId, added.id)).id;
+    }
+
+    final dips = await slotIn(original.id, 0);
+    final pushUp = await newSlot(original.id, 'Push-up');
+    await db.setDayOverride(
+      original.id,
+      swappedWeek,
+      0,
+      [pushUp],
+      swappedOut: dips,
+      swappedIn: pushUp,
+    );
+    final copy = await db.importMesoFromPlan(
+      decodePlanFile(
+        encodePlanFile(await shared(db, original.id)),
+      ).asPrescribedEachWeek(),
+    );
+
+    for (final mesoId in [original.id, copy.id]) {
+      await db.replaceSlotForward(
+        mesoId: mesoId,
+        fromWeekIdx: swappedWeek,
+        numWeeks: 4,
+        dayIdx: 0,
+        oldSlotId: await slotIn(mesoId, swappedWeek),
+        newSlotId: await newSlot(mesoId, 'Bench'),
+      );
+      final day = (await shared(db, mesoId)).days.single;
+      expect([
+        for (var week = 0; week < 4; week++)
+          day.exercisesForWeek(week).single.name,
+      ], extended);
+    }
+  }
+
+  test('a swap for one session can be extended in a shared copy', () async {
+    await expectSwapToExtendInCopy(
+      swappedWeek: 1,
+      extended: ['Dips', 'Bench', 'Bench', 'Bench'],
+    );
+  });
+
+  test('a swap in the first week can be extended in a shared copy', () async {
+    await expectSwapToExtendInCopy(
+      swappedWeek: 0,
+      extended: ['Bench', 'Bench', 'Bench', 'Bench'],
+    );
+  });
+
+  test('a swap record without its exercise in the plan is ignored', () async {
+    final data = decodePlanFile(
+      broken((plan) => firstExercise(plan)['standsInFor'] = {'name': 'Bench'}),
+    );
+    final db = await library();
+    await db.importMesoFromPlan(data);
+    expect(
+      (await db.select(db.settings).get()).where(
+        (row) => row.key.startsWith('swapped_slot:'),
+      ),
+      isEmpty,
+    );
+  });
+
   test('every starter plan survives a round trip', () async {
     final db = await library();
     for (final plan in starterPlans) {
@@ -325,6 +407,7 @@ void main() {
     ),
     'unnamed exercise': broken((p) => firstExercise(p)['name'] = '\u0001'),
     'bad group': broken((p) => firstExercise(p)['muscleGroup'] = 4),
+    'bad swap record': broken((p) => firstExercise(p)['standsInFor'] = 'Dips'),
     'bad slot': broken((p) => firstExercise(p)['slot'] = -1),
     'no targets': broken((p) => firstExercise(p)['weekTargets'] = []),
     'repeated target week': broken(

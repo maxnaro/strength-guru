@@ -399,15 +399,41 @@ extension WeekTargetQueries on AppDatabase {
         'reps': reps,
         'rir': rir,
       });
-    for (var w = fromWeekIdx; w < numWeeks; w++) {
-      await upsertWeekTarget(
-        mesoId: mesoId,
-        weekIdx: w,
-        slotId: slotId,
-        reps: reps,
-        rir: rir,
-      );
+    await transaction(() async {
+      for (var w = fromWeekIdx; w < numWeeks; w++) {
+        await upsertWeekTarget(
+          mesoId: mesoId,
+          weekIdx: w,
+          slotId: slotId,
+          reps: reps,
+          rir: rir,
+        );
+      }
+      await _clearDefaultTarget(mesoId, slotId, fromWeekIdx, numWeeks);
+    });
+  }
+
+  /// Lets added weeks take the target edited from [fromWeekIdx] up to
+  /// [numWeeks], if that includes the training week they take after.
+  Future<void> _clearDefaultTarget(
+    String mesoId,
+    String slotId,
+    int fromWeekIdx,
+    int numWeeks,
+  ) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    if (numWeeks < meso.numWeeks || fromWeekIdx > _sourceWeeks(meso).last) {
+      return;
     }
+    await (delete(weekTargets)..where(
+          (t) =>
+              t.mesocycleId.equals(mesoId) &
+              t.weekIdx.equals(-1) &
+              t.slotId.equals(slotId),
+        ))
+        .go();
   }
 
   Future<void> applyExerciseProgression({
@@ -522,6 +548,7 @@ extension WeekTargetQueries on AppDatabase {
           ),
         );
       }
+      await _clearDefaultTarget(mesoId, slotId, 0, numWeeks);
     });
   }
 }
@@ -1405,6 +1432,10 @@ extension MesoSharingQueries on AppDatabase {
       for (final slot in slots)
         if (library[slot.exerciseId] case final exercise?) slot.id: exercise,
     };
+    final originals = {
+      for (final slotId in slotExercises.keys)
+        slotId: ?await getSetting(swappedSlotKey(mesoId, slotId)),
+    };
 
     final supersets = [
       for (var day = 0; day < 7; day++)
@@ -1413,6 +1444,7 @@ extension MesoSharingQueries on AppDatabase {
 
     final slotsByName = <String, List<String>>{};
     final exerciseIdsByName = <String, Set<String>>{};
+    final standIns = <(ImportExercise, String)>[];
 
     WeekTarget? target(int week, String slotId) =>
         week < 0 ? addedTargets[slotId] : targets[(week, slotId)];
@@ -1422,7 +1454,7 @@ extension MesoSharingQueries on AppDatabase {
       final sameName = slotsByName.putIfAbsent(exercise.name, () => []);
       if (!sameName.contains(slotId)) sameName.add(slotId);
       (exerciseIdsByName[exercise.name] ??= {}).add(exercise.id);
-      return ImportExercise(
+      final result = ImportExercise(
         name: exercise.name,
         muscleGroup: exercise.group,
         slot: sameName.indexOf(slotId),
@@ -1435,6 +1467,10 @@ extension MesoSharingQueries on AppDatabase {
             ),
         ],
       );
+      if (originals[slotId] case final original?) {
+        standIns.add((result, original));
+      }
+      return result;
     }
 
     List<String> scheduled(int week, int day) =>
@@ -1503,6 +1539,12 @@ extension MesoSharingQueries on AppDatabase {
       ),
       days: [for (var day = 0; day < 7; day++) ?sharedDay(day)],
     );
+    for (final (exercise, original) in standIns) {
+      final name = slotExercises[original]?.name;
+      if (slotsByName[name]?.contains(original) ?? false) {
+        exercise.standsInFor = sharedSlot(original);
+      }
+    }
     return (
       data: data,
       notes: [
@@ -1555,6 +1597,16 @@ extension MesoImportQueries on AppDatabase {
               (await findOrCreateExerciseByName(ex.name, ex.muscleGroup)).id;
           slotIds[key] = (await createExerciseSlot(mesoId, exerciseId)).id;
         }
+      }
+
+      for (final exercise in data.days.expand((day) => day.everyExercise)) {
+        final original = exercise.standsInFor;
+        final originalId = slotIds[(original?.name, original?.slot)];
+        if (originalId == null) continue;
+        await setSetting(
+          swappedSlotKey(mesoId, slotIds[(exercise.name, exercise.slot)]!),
+          originalId,
+        );
       }
 
       // ProgramDays
@@ -2493,13 +2545,19 @@ extension MesoMetadataQueries on AppDatabase {
   ) async {
     final mesoId = source.mesocycleId;
     final sourceSlots = source.exerciseIdsCsv.split(',');
+    final plannedSlots = await _withoutOneWeekSwaps(source);
     final replacements = <String, String>{};
     for (var week = source.weekIdx + 1; week <= lastWeek; week++) {
       final later = await getDayOverride(mesoId, week, source.dayIdx);
       if (later == null) continue;
-      for (final slotId in await _withoutOneWeekSwaps(later)) {
+      final laterSlots = await _withoutOneWeekSwaps(later);
+      final missing = plannedSlots.where((id) => !laterSlots.contains(id));
+      for (final slotId in laterSlots) {
         if (sourceSlots.contains(slotId)) continue;
-        for (final replaced in await _replacedSlots(mesoId, slotId)) {
+        for (final replaced in [
+          ...await _replacedSlots(mesoId, slotId),
+          ...await _replacedAlongside(mesoId, slotId, missing),
+        ]) {
           replacements[replaced] = slotId;
         }
       }
@@ -2507,7 +2565,22 @@ extension MesoMetadataQueries on AppDatabase {
     return replacements;
   }
 
-  /// Gives each of [slotIds] without a target that of the slot it replaced.
+  /// The slots among [candidates] that replaced the same slot as [slotId] in
+  /// other weeks.
+  Future<List<String>> _replacedAlongside(
+    String mesoId,
+    String slotId,
+    Iterable<String> candidates,
+  ) async {
+    final replaced = await _replacedSlots(mesoId, slotId);
+    return [
+      for (final other in candidates)
+        if ((await _replacedSlots(mesoId, other)).any(replaced.contains)) other,
+    ];
+  }
+
+  /// Gives each of [slotIds] without a target that of the slot it replaced, or
+  /// of another slot that replaced the same one.
   Future<void> _addReplacedTargets(
     String mesoId,
     List<String> slotIds,
@@ -2515,10 +2588,10 @@ extension MesoMetadataQueries on AppDatabase {
   ) async {
     for (final slotId in slotIds) {
       if (targets.containsKey(slotId)) continue;
-      final target = (await _replacedSlots(
-        mesoId,
-        slotId,
-      )).map((replaced) => targets[replaced]).nonNulls.firstOrNull;
+      final target = [
+        ...await _replacedSlots(mesoId, slotId),
+        ...await _replacedAlongside(mesoId, slotId, targets.keys),
+      ].map((replaced) => targets[replaced]).nonNulls.firstOrNull;
       if (target != null) targets[slotId] = target.copyWith(slotId: slotId);
     }
   }
