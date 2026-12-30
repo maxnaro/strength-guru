@@ -339,7 +339,17 @@ void main() {
           );
         }
       }
-      await expectLater(undo(db), refused('Update your app'));
+      for (final command in [
+        'acceptDeload',
+        'undoDeload',
+        'saveWeeklyReview',
+      ]) {
+        await expectLater(
+          executeCommand(db, command, payload),
+          refused('Update your app'),
+          reason: command,
+        );
+      }
     },
   );
 
