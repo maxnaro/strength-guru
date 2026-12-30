@@ -333,7 +333,7 @@ void main() {
         numWeeks: 5,
         days: [
           _trainingDay(0, [chestA, back, quads]),
-          _trainingDay(1, [chestB]),
+          _trainingDay(1, [chestB, _exercise('Curl', 'biceps', 6, 10, 2)]),
           _trainingDay(2, [_exercise('Leg Press', 'quads', 8, 10, 2)]),
           _trainingDay(3, [_exercise('Pull-down', 'back', 8, 10, 2)]),
         ],
@@ -401,7 +401,7 @@ void main() {
       final bench = _exercise('Bench', 'chest', 5, 8, 2);
       final data = MesoImportData(
         name: 'Test',
-        numWeeks: 3,
+        numWeeks: 4,
         days: [
           for (var day = 0; day < 4; day++)
             ImportDay(
@@ -411,6 +411,9 @@ void main() {
               changedWeeks: {
                 1: [day == 0 ? bench : _exercise('Row', 'back', 5, 8, 2)],
                 2: [if (day == 0) bench],
+                3: [
+                  day == 0 ? bench : _exercise('Row', 'back', 0, 8, 2),
+                ],
               },
             ),
         ],

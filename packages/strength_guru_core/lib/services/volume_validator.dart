@@ -80,6 +80,10 @@ class VolumeValidator {
     return result;
   }
 
+  static bool _trainsIn(ImportDay day, int week) => day
+      .exercisesForWeek(week)
+      .any((exercise) => exercise.targetForWeek(week).reps.isNotEmpty);
+
   static String _setRange(
     Set<int> weeks,
     List<Map<MuscleGroup, int>> weekSets,
@@ -138,8 +142,7 @@ class VolumeValidator {
 
     final frequentWeeks = [
       for (var w = 0; w < numWeeks; w++)
-        if (data.days.where((d) => d.exercisesForWeek(w).isNotEmpty).length >=
-            4)
+        if (data.days.where((day) => _trainsIn(day, w)).length >= 4)
           w,
     ];
 
