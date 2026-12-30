@@ -1615,7 +1615,11 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
       if (weekIdx > maxWeek) maxWeek = weekIdx;
     }
 
-    final weeks = {for (final (weekIdx, _, _) in results) weekIdx};
+    final weeks = {
+      for (final (weekIdx, _, _) in results) weekIdx,
+      for (final (weekIdx, _) in unread)
+        if (weekIdx < maxWeek) weekIdx,
+    };
     final days = <ImportDay>[];
     for (final dayIdx in byDay.keys.toList()..sort()) {
       final weekMap = byDay[dayIdx]!;
@@ -1624,10 +1628,13 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
           ? 'Day ${dayIdx + 1}'
           : firstDay.label;
 
-      final exercises = _exercisesAcrossWeeks(weekMap, [
-        for (final week in weeks)
-          if (!unread.contains((week, dayIdx))) week,
-      ]);
+      for (final week in weeks.sorted((a, b) => a - b)) {
+        if (weekMap.containsKey(week) || !unread.contains((week, dayIdx))) {
+          continue;
+        }
+        weekMap[week] = weekMap[week - 1] ?? firstDay;
+      }
+      final exercises = _exercisesAcrossWeeks(weekMap, weeks);
 
       days.add(ImportDay(dayIdx: dayIdx, label: label, exercises: exercises));
     }
@@ -1642,7 +1649,7 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
 
   List<ImportExercise> _exercisesAcrossWeeks(
     Map<int, RawExtractedDay> weekMap,
-    List<int> plannedWeeks,
+    Set<int> plannedWeeks,
   ) {
     final weeks = weekMap.keys.toList()..sort();
     final byKey = <(String, int), Map<int, RawExtractedExercise>>{};
@@ -1677,7 +1684,7 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
 
   ImportExercise _exerciseAcrossWeeks(
     Map<int, RawExtractedExercise> byWeek,
-    List<int> weeks,
+    Set<int> weeks,
     Map<int, int> positions,
   ) => ImportExercise(
     name: byWeek.values.first.name,

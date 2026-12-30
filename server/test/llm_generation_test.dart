@@ -435,6 +435,46 @@ void main() {
     ]);
   });
 
+  test('an unread CSV session repeats the session before it', () async {
+    final plan =
+        await LlmService(
+          client: MockClient((request) async {
+            final body = request.body;
+            if (body.contains('unread')) return _completion('nothing');
+            return _completion(
+              jsonEncode({
+                'label': 'Day 1',
+                'exercises': [
+                  for (final name in ['Squat', if (body.contains('xa')) 'Curl'])
+                    {
+                      'name': name,
+                      'group': 'quads',
+                      'sets': '3',
+                      'reps': '5',
+                      'rpe': '8',
+                    },
+                ],
+              }),
+            );
+          }),
+        ).interpretPlan(
+          'Week 1\nDAY 1\nxa\nWeek 2\nDAY 1\nunread\nWeek 3\nDAY 1\nxc',
+          apiUrl: _url,
+        );
+    final day = plan.asPrescribedEachWeek().days.single;
+    expect(
+      [
+        for (var week = 0; week < 3; week++)
+          [for (final exercise in day.exercisesForWeek(week)) exercise.name],
+      ],
+      [
+        ['Squat', 'Curl'],
+        ['Squat', 'Curl'],
+        ['Squat'],
+      ],
+    );
+  });
+
   test('a CSV session missing from a week is a rest day that week', () async {
     Future<MesoImportData> import({String? failing}) =>
         LlmService(
