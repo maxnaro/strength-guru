@@ -69,6 +69,8 @@ const logging = new Set([
   "deleteSetEntry",
   "setWorkoutSupersets",
 ]);
+/** A change the server turned down and that is no longer pending. */
+export class RefusedChange extends Error {}
 const refusable = new Set([
   "acceptDeload",
   "undoDeload",
@@ -1070,7 +1072,7 @@ export class Training {
       if (!refused) return;
       r.outbox = r.outbox.filter((q) => q.id !== id);
       await this.changed(r);
-      throw new Error(refused.error);
+      throw new RefusedChange(refused.error);
     });
   }
   async legacyStatus(): Promise<"none" | "adoptable" | "export"> {
@@ -1213,6 +1215,8 @@ export class Training {
         );
       q.id = crypto.randomUUID();
       q.body.operationId = q.id;
+      if (q.body.type === "setSetting")
+        q.resource = resource(q.body.type, q.body.payload, r.tables);
       q.body.expectedRevision = r.revisions[q.resource] || 0;
       q.state = "pending";
       q.sent = false;

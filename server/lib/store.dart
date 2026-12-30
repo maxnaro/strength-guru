@@ -170,13 +170,15 @@ class Store {
         db.mesocycles,
       )..where((t) => t.id.equals(mesoId as String))).getSingleOrNull();
       if (meso == null ||
-          const {'getOrCreateSessionLog', 'setWorkoutSupersets'}
-                  .contains(type) &&
+          const {
+                'getOrCreateSessionLog',
+                'setWorkoutSupersets',
+              }.contains(type) &&
               ((p['weekIdx'] as int) < 0 ||
                   (p['weekIdx'] as int) >= meso.numWeeks)) {
-        throw const ProtocolException(
+        throw ProtocolException(
           'deleted_reference',
-          'The referenced program or week was removed. Your local change has been retained.',
+          'The referenced program or week was removed.${_retained(type)}',
           409,
         );
       }
@@ -184,10 +186,11 @@ class Store {
     final resource = await commandResource(db, type, p);
     final revision = await revisionFor(db, resource);
     if (type != 'getOrCreateSessionLog' &&
-        body['expectedRevision'] != revision) {
-      throw const ProtocolException(
+        body['expectedRevision'] != revision &&
+        !await _isOlderGuidanceChange(type, p, body['expectedRevision'])) {
+      throw ProtocolException(
         'conflict',
-        'This record changed on another device. Your local edit has been retained.',
+        'This record changed on another device.${_retained(type)}',
         409,
       );
     }
@@ -225,6 +228,21 @@ class Store {
     );
     return response;
   });
+
+  /// Clients discard a refused change instead of keeping it for review.
+  String _retained(String type) => refusableCommands.contains(type)
+      ? ''
+      : ' Your local change has been retained.';
+
+  /// Older apps send the revision of the program with this setting.
+  Future<bool> _isOlderGuidanceChange(
+    String type,
+    Map<String, dynamic> p,
+    Object? expectedRevision,
+  ) async =>
+      type == 'setSetting' &&
+      p['key'] == 'target_guidance' &&
+      expectedRevision == await revisionFor(db, 'program');
 
   void _validate(String type, Map<String, dynamic> p) {
     for (final k in [

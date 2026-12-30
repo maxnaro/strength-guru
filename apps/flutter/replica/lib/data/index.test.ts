@@ -1587,6 +1587,38 @@ describe("durable online commands", () => {
     expect(stateOf(training).pending).toBe(0);
   });
 
+  it("keeps a guidance change queued by an older version", async () => {
+    const { tables } = offlineWorkout();
+    const expected: number[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync"))
+        return page(tables, {
+          revisions: [{ resource: "program", revision: 5 }],
+        });
+      const body = JSON.parse(String(options?.body));
+      expected.push(body.expectedRevision);
+      return expected.length > 1 && body.expectedRevision === 0
+        ? Response.json({ result: null, revision: 1 })
+        : Response.json(
+            { code: "conflict", message: "Changed elsewhere." },
+            { status: 409 },
+          );
+    });
+    const training = await started();
+    await expect(
+      training.command("setSetting", { key: "target_guidance", value: "off" }),
+    ).rejects.toThrow();
+    const internals = training as any;
+    await internals.lock(async () => {
+      const replica = await internals.read();
+      replica.outbox[0].resource = "program";
+      await internals.changed(replica);
+    });
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(expected.at(-1)).toBe(0);
+    expect(stateOf(training).conflicts).toEqual([]);
+  });
+
   it("sends a rating again once the effort has changed", async () => {
     const { tables } = offlineWorkout();
     const key = "weekly-effort:meso:1";

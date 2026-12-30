@@ -787,6 +787,76 @@ void main() {
     expect(stale.pending, 0);
   });
 
+  test('a week with a converted weight can be rated and deleted', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final slot = (await server.select(server.exerciseSlots).get()).first;
+    final client = await device();
+    await client.db.upsertSetEntry(
+      sessionId: session.id,
+      slotId: slot.id,
+      exerciseId: slot.exerciseId,
+      setIndex: 0,
+      weight: 3 * 0.45359237,
+      reps: 8,
+      rir: 2,
+      done: true,
+    );
+    await client.synchronize();
+    await client.db.rateWeek(
+      meso.id,
+      1,
+      'easier',
+      expectedState: await client.db.weekState(meso.id, 1),
+    );
+    await client.db.deleteWeek(
+      meso.id,
+      1,
+      expectedState: await client.db.weekDeletionState(meso.id, 1),
+    );
+    expect(
+      (await server.getActiveMesocycle())!.numWeeks,
+      meso.numWeeks - 1,
+    );
+  });
+
+  test('older apps can still switch target guidance', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    Future<void> send(String id, String type, Map<String, dynamic> payload) async =>
+        store.command({
+          'operationId': id,
+          'epoch': await readMeta(server, 'epoch'),
+          'type': type,
+          'payload': payload,
+          'expectedRevision': await revisionFor(server, 'program'),
+        });
+    await send('rename', 'renameMeso', {'id': meso.id, 'name': 'Renamed'});
+    for (final value in ['off', 'on']) {
+      await send('guidance-$value', 'setSetting', {
+        'key': 'target_guidance',
+        'value': value,
+      });
+      expect(await server.getSetting('target_guidance'), value);
+    }
+  });
+
+  test('a refused change does not claim to be kept', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final stale = await device();
+    final shown = await stale.db.weekDeletionState(meso.id, 0);
+    await server.deleteMeso(meso.id);
+    await expectLater(
+      stale.db.deleteWeek(meso.id, 0, expectedState: shown),
+      throwsA(
+        isA<ProtocolException>().having(
+          (error) => error.message,
+          'message',
+          isNot(contains('retained')),
+        ),
+      ),
+    );
+  });
+
   test('a rating or deletion of a week that changed is refused', () async {
     final meso = (await server.getActiveMesocycle())!;
     final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
