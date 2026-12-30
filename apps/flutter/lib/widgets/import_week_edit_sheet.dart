@@ -54,7 +54,7 @@ class ImportWeekEditSheet extends StatelessWidget {
             final end = forward ? numWeeks - 1 : weekIdx;
             for (var week = weekIdx; week <= end; week++) {
               final leftOut = ex.targetForWeek(week).reps.isEmpty;
-              if (week > weekIdx && leftOut) continue;
+              if (week > weekIdx && leftOut && target.reps.isNotEmpty) continue;
               ex.setWeekTarget(
                 ImportWeekTarget(
                   weekIdx: week,
