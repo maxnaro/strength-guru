@@ -105,14 +105,24 @@ DAY 2,,
 Squat,3,5
 Pull Day,60 min,
 Row,3,8
-Push A,,
-Dips,3,8
+Push A,75 min,
+Dips,3x8,
+Pull-through,3x12,
+UPPER B,2027-01-04,
+Row,3,8
+PUSH - Overhead focus,,
+Press,3,8
+Upper Chest Focus,,
+Fly,3,8
 ''';
       expect(CsvSegmenter.segment(days).map((day) => day.label), [
         'DAY 1',
         'DAY 2',
         'Pull Day',
         'Push A',
+        'UPPER B',
+        'PUSH - Overhead focus',
+        'Upper Chest Focus',
       ]);
     });
   });

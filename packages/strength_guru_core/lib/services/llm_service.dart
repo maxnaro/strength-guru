@@ -1604,16 +1604,21 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
   ) {
     final weeks = weekMap.keys.toList()..sort();
     final byName = <(String, int), Map<int, RawExtractedExercise>>{};
+    final order = <(String, int)>[];
     for (final week in weeks) {
       final seen = <String, int>{};
+      var next = 0;
       for (final exercise in weekMap[week]!.exercises) {
         final name = _comparableName(exercise.name);
         final repeat = seen.update(name, (n) => n + 1, ifAbsent: () => 0);
-        byName.putIfAbsent((name, repeat), () => {})[week] = exercise;
+        final key = (name, repeat);
+        if (!byName.containsKey(key)) order.insert(next, key);
+        next = order.indexOf(key) + 1;
+        byName.putIfAbsent(key, () => {})[week] = exercise;
       }
     }
     return [
-      for (final byWeek in byName.values)
+      for (final byWeek in order.map((key) => byName[key]!))
         ImportExercise(
           name: byWeek.values.first.name,
           muscleGroup: byWeek.values.first.group,

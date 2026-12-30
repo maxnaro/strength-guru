@@ -205,11 +205,12 @@ void main() {
       ],
     });
     final replies = [
-      day([('Bench Press', '3', '8'), ('Squat', '4', '5')]),
+      day([('Bench Press', '3', '8'), ('Squat', '4', '5'), ('Curl', '1', '6')]),
       day([
         ('Squat', '3', '3'),
         ('bench press', '4', '10'),
         ('Dips', '2', '9'),
+        ('Curl', '1', '7'),
       ]),
     ].iterator;
     final plan = await LlmService(
@@ -221,8 +222,9 @@ void main() {
     final exercises = plan.days.single.exercises;
     expect(exercises.map((exercise) => exercise.name), [
       'Bench Press',
-      'Squat',
       'Dips',
+      'Squat',
+      'Curl',
     ]);
     expect(
       [
@@ -235,12 +237,16 @@ void main() {
           [10, 10, 10, 10],
         ],
         [
+          [],
+          [9, 9],
+        ],
+        [
           [5, 5, 5, 5],
           [3, 3, 3],
         ],
         [
-          [],
-          [9, 9],
+          [6],
+          [7],
         ],
       ],
     );
@@ -248,8 +254,9 @@ void main() {
     expect(saved.exercisesForWeek(0).map((exercise) => exercise.name), [
       'Bench Press',
       'Squat',
+      'Curl',
     ]);
-    expect(saved.exercisesForWeek(1), hasLength(3));
+    expect(saved.exercisesForWeek(1), hasLength(4));
   });
 
   test(

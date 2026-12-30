@@ -20,11 +20,15 @@ class CsvSegmenter {
   );
 
   static final _exerciseName = RegExp(
-    r'^(push|pull)[\s-]*(ups?|downs?|overs?|press|through|apart)|'
-    r'^(upper|lower)\s*(back|abs?|chest)|^legs?\s*(press|curl|extension|raise)',
+    r'^(push|pull)[\s-]?(ups?|downs?|overs?|press|throughs?|aparts?)\b',
     caseSensitive: false,
   );
-  static final _numberCell = RegExp(r'^\s*"?\d');
+  static final _setsOrReps = RegExp(r'^\s*"?\d{1,3}(\s*[-–]\s*\d{1,3})?"?\s*$');
+  static final _setsByReps = RegExp(r'^\s*"?\d+\s*[x×]\s*\d+');
+
+  static bool _prescribesSets(Iterable<String> cells) =>
+      cells.any(_setsByReps.hasMatch) ||
+      cells.where(_setsOrReps.hasMatch).length > 1;
 
   static bool _isDayHeader(String firstCell, Iterable<String> otherCells) {
     final match = _dayHeader.firstMatch(firstCell);
@@ -33,7 +37,7 @@ class CsvSegmenter {
     if (_exerciseName.hasMatch(firstCell)) return false;
     return RegExp(r'\d$').hasMatch(match[0]!) ||
         RegExp(r'\bday\b', caseSensitive: false).hasMatch(firstCell) ||
-        !otherCells.any(_numberCell.hasMatch);
+        !_prescribesSets(otherCells);
   }
 
   static List<RawDaySegment> segment(String csv) {
