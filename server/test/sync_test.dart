@@ -1051,12 +1051,21 @@ void main() {
     expect((await server.getActiveMesocycle())!.numWeeks, meso.numWeeks);
   });
 
-  test('a rating from an old app version is refused', () async {
+  test('week changes from an old app version ask for an update', () async {
     final meso = (await server.getActiveMesocycle())!;
-    final phone = await device();
+    final asksForUpdate = throwsA(
+      isA<ProtocolException>().having((e) => e.code, 'code', 'upgrade_required'),
+    );
     await expectLater(
-      phone.db.setSetting(weekEffortKey(meso.id, 0), 'harder'),
-      throwsA(isA<ProtocolException>()),
+      executeCommand(server, 'setSetting', {
+        'key': weekEffortKey(meso.id, 0),
+        'value': 'harder',
+      }),
+      asksForUpdate,
+    );
+    await expectLater(
+      executeCommand(server, 'deleteWeek', {'mesoId': meso.id, 'weekIdx': 0}),
+      asksForUpdate,
     );
     expect(await server.getSetting(weekEffortKey(meso.id, 0)), isNull);
   });

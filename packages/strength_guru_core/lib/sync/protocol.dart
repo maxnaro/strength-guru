@@ -37,6 +37,11 @@ const weekChanged = ProtocolException(
   409,
 );
 
+const weekNeedsUpdate = ProtocolException(
+  'upgrade_required',
+  'Update your app before rating or deleting weeks, then discard this change.',
+);
+
 bool isPlanIndependentSetting(String key) =>
     key.startsWith('rest_') ||
     key == 'target_guidance' ||
@@ -335,10 +340,11 @@ Future<dynamic> executeCommand(
     case 'toggleDeloadWeek':
       await db.toggleDeloadWeek(s('mesoId'), n('weekIdx'));
     case 'deleteWeek':
+      if (p['expectedState'] == null) throw weekNeedsUpdate;
       await db.deleteWeek(
         s('mesoId'),
         n('weekIdx'),
-        expectedState: p['expectedState'] as String? ?? '',
+        expectedState: s('expectedState'),
       );
     case 'importMesoFromPlan':
       return (await db.importMesoFromPlan(
@@ -360,7 +366,7 @@ Future<dynamic> executeCommand(
       await Seeder.forceReseed(db);
     case 'setSetting':
       if (s('key').startsWith('llm_')) return null;
-      if (s('key').startsWith('weekly-effort:')) throw weekChanged;
+      if (s('key').startsWith('weekly-effort:')) throw weekNeedsUpdate;
       await db.setSetting(s('key'), s('value'));
     case 'clearDay':
       await db.clearDay(s('mesoId'), n('dayIdx'));
