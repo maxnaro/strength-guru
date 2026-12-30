@@ -171,8 +171,10 @@ final todayKeyProvider = Provider<DayKey?>((ref) {
   );
 });
 
-DayKey? todayKeyFor(Mesocycle meso) {
-  final now = DateTime.now();
+final clockProvider = Provider<DateTime Function()>((_) => DateTime.now);
+
+DayKey? todayKeyFor(Mesocycle meso, {DateTime? at}) {
+  final now = at ?? DateTime.now();
   final start = meso.startDate;
   // Normalize to date-only (no time component) for day difference calc.
   final startDay = DateTime.utc(start.year, start.month, start.day);

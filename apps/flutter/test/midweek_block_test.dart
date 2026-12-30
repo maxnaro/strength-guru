@@ -63,6 +63,63 @@ void main() {
     await db.close();
   });
 
+  testWidgets('an open workout offers the new day after midnight', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    await Seeder.seedExerciseLibrary(db);
+    await db.createMeso('Midweek');
+    await db
+        .update(db.mesocycles)
+        .write(
+          MesocyclesCompanion(
+            startDate: Value(DateTime(2024, 1, 1)),
+            numWeeks: const Value(2),
+          ),
+        );
+    var now = DateTime(2024, 1, 2, 23, 50);
+    var route = WorkoutRoute(WorkoutRoute.session(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => now),
+        ],
+        child: AppShell(
+          home: StatefulBuilder(
+            builder: (context, setState) => LogScreen(
+              route: route,
+              onNavigate: (uri, {bool replace = false}) {
+                if (uri != route.uri) {
+                  setState(() => route = WorkoutRoute(uri));
+                }
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tue · Week 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsNothing);
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+
+    now = DateTime(2024, 1, 3, 0, 10);
+    await tester.tap(find.text('Tue · Week 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wed · Week 1'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await db.close();
+  });
+
   testWidgets(
     'next day after Sunday opens Monday of week 1 in a midweek block',
     (tester) async {

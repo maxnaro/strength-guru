@@ -140,9 +140,12 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     if (!identical(oldWidget.route, widget.route)) _opened = null;
   }
 
+  DayKey? _todayNow(Mesocycle meso) =>
+      todayKeyFor(meso, at: ref.read(clockProvider)());
+
   DayKey? _todayWhenOpened(Mesocycle meso) {
     if (_opened?.meso != meso) {
-      _opened = (meso: meso, today: todayKeyFor(meso));
+      _opened = (meso: meso, today: _todayNow(meso));
     }
     return _opened!.today;
   }
@@ -449,22 +452,31 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       }
     });
 
-    void chooseDay(DayKey from, {String? title}) => showDayPicker(
-      context,
-      meso: meso,
-      day: from,
-      title: title,
-      onChoose: (day) {
-        if (day != effective) _selectDay(meso, day, WorkoutRoute.session(day));
-      },
-      onToday: today == null || today == from
-          ? null
-          : () => _selectDay(
-              meso,
-              today,
-              WorkoutRoute.session(meso.isActive ? null : today),
-            ),
-    );
+    void chooseDay(DayKey from, {String? title}) {
+      final today = _todayNow(meso);
+      showDayPicker(
+        context,
+        meso: meso,
+        day: from,
+        title: title,
+        onChoose: (day) {
+          if (day != effective) {
+            _selectDay(meso, day, WorkoutRoute.session(day));
+          }
+        },
+        onToday: today == null || today == from
+            ? null
+            : () {
+                setState(() => _opened = null);
+                _selectDay(
+                  meso,
+                  today,
+                  WorkoutRoute.session(meso.isActive ? null : today),
+                );
+              },
+      );
+    }
+
     void selectPage(int page) {
       final day = dayAt(meso, page);
       _selectDay(meso, day, WorkoutRoute.session(day));
