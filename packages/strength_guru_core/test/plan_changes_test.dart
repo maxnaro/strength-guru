@@ -1086,6 +1086,48 @@ void main() {
     );
   });
 
+  test('added weeks look past one-week swaps in a final deload', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    await db.toggleDeloadWeek(meso.id, 2);
+    Future<String> newSlot() async =>
+        (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    Future<void> replace(String oldSlotId, String newSlotId) =>
+        db.replaceSlotForward(
+          mesoId: meso.id,
+          fromWeekIdx: 2,
+          numWeeks: 3,
+          dayIdx: 0,
+          oldSlotId: oldSlotId,
+          newSlotId: newSlotId,
+        );
+    Future<String> added() async {
+      await db.setMesoNumWeeks(meso.id, 4);
+      final csv = (await db.getDayOverride(meso.id, 3, 0))!.exerciseIdsCsv;
+      await db.deleteWeek(meso.id, 3);
+      return csv;
+    }
+
+    final lasting = await newSlot();
+    final once = await newSlot();
+    final promoted = await newSlot();
+    await replace(first, lasting);
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once, second],
+      swappedOut: lasting,
+      swappedIn: once,
+    );
+    expect(await added(), '$lasting,$second');
+    await replace(once, promoted);
+    expect(await added(), '$promoted,$second');
+  });
+
   test('an exercise used on another day is not taken for a swap', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

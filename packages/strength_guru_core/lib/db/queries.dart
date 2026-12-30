@@ -655,8 +655,11 @@ extension DayOverrideQueries on AppDatabase {
       final original = await getSetting(swappedSlotKey(mesoId, oldSlotId));
       await _storeReplacedSlots(mesoId, newSlotId, [
         oldSlotId,
-        ?original,
         ...await _replacedSlots(mesoId, oldSlotId),
+        if (original != null) ...[
+          original,
+          ...await _replacedSlots(mesoId, original),
+        ],
       ]);
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
         for (final slotId in schedule) {
@@ -2378,13 +2381,14 @@ extension MesoMetadataQueries on AppDatabase {
     DayOverride source,
     int lastWeek,
   ) async {
-    final schedule = await _schedule(
+    final last = await getDayOverride(
       source.mesocycleId,
       lastWeek,
       source.dayIdx,
     );
+    if (last == null) return const {};
     return {
-      for (final slotId in schedule ?? const <String>[])
+      for (final slotId in await _withoutOneWeekSwaps(last))
         if (!source.exerciseIdsCsv.split(',').contains(slotId))
           for (final replaced in await _replacedSlots(
             source.mesocycleId,
