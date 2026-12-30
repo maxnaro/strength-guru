@@ -1210,7 +1210,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         catalog.canonicalize(exercise);
       }
     }
-    fixed.keepWeekPositionsOf(original);
+    fixed.keepWeekPositionsOf(original, catalog.canonicalName);
     if (!strictOutputs && !revising) return fixed;
     if (fixed.numWeeks != original.numWeeks ||
         fixed.days.length != original.days.length) {
@@ -1233,16 +1233,15 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               : 'Keep all day indices in order, preserve rest days, and replace any removed training exercise.',
         );
       }
+      final priors = after.exercisesBefore(before, catalog.canonicalName);
       for (final exercise in after.exercises) {
         final name = exercise.name.trim().toLowerCase();
         final weeks = exercise.weekTargets
             .map((target) => target.weekIdx)
             .toSet();
         final weeksLeftOut = {
-          for (final prior in before.exercises)
-            if (catalog.canonicalName(prior.name).trim().toLowerCase() == name)
-              for (final target in prior.weekTargets)
-                if (target.reps.isEmpty) target.weekIdx,
+          for (final target in priors[exercise]?.weekTargets ?? const [])
+            if (target.reps.isEmpty) target.weekIdx,
         };
         final coversWeeks =
             weeks.length == original.numWeeks ||

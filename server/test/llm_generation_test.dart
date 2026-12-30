@@ -245,6 +245,40 @@ void main() {
     expect(names(1), ['Bench Press', 'Push-Up']);
   });
 
+  test('a replacement can keep the weeks its exercise skipped', () async {
+    final input = MesoImportData(
+      name: 'Block',
+      numWeeks: 3,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'Push',
+          exercises: [
+            planned('Dips', [3, 0, 3]),
+          ],
+        ),
+      ],
+    );
+    var requests = 0;
+    final client = MockClient((_) async {
+      if (requests++ > 0) return _completion('{"advisories":[]}');
+      return _completion(
+        jsonEncode(input.toJson()).replaceAll('Dips', 'Push-Up'),
+      );
+    });
+    final revised = await LlmService(client: client, strictOutputs: true)
+        .fixPlanAdvisories(
+          input,
+          [],
+          apiUrl: _url,
+          revisionRequest: 'Replace dips',
+        );
+    final exercise = revised.days.single.exercises.single;
+    expect(exercise.name, 'Push-Up');
+    expect(exercise.targetForWeek(1).reps, isEmpty);
+    expect(requests, 2);
+  });
+
   test('CSV weeks are matched by exercise name', () async {
     String day(List<(String, String, String)> exercises) => jsonEncode({
       'label': 'Day 1',

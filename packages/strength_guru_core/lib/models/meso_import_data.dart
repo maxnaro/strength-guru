@@ -67,30 +67,19 @@ class MesoImportData {
     ),
   );
 
-  void keepWeekPositionsOf(MesoImportData original) {
+  void keepWeekPositionsOf(
+    MesoImportData original,
+    String Function(String) nameOf,
+  ) {
     if (!original._hasWeekPositions) return;
     for (final day in days) {
-      final before = original.days
-          .firstWhereOrNull((prior) => prior.dayIdx == day.dayIdx)
-          ?.exercises;
+      final before = original.days.firstWhereOrNull(
+        (prior) => prior.dayIdx == day.dayIdx,
+      );
       if (before == null) continue;
-      final unmatched = [...before];
-      final replacements = <ImportExercise, ImportExercise?>{};
-      for (final (index, exercise) in day.exercises.indexed) {
-        final prior = unmatched.firstWhereOrNull(
-          (prior) => prior.name.toLowerCase() == exercise.name.toLowerCase(),
-        );
-        if (prior == null) {
-          replacements[exercise] = before.elementAtOrNull(index);
-        } else {
-          unmatched.remove(prior);
-          exercise._keepPositionsOf(prior);
-        }
-      }
-      for (final MapEntry(key: exercise, value: prior)
-          in replacements.entries) {
-        if (unmatched.remove(prior)) exercise._keepPositionsOf(prior!);
-      }
+      day
+          .exercisesBefore(before, nameOf)
+          .forEach((exercise, prior) => exercise._keepPositionsOf(prior));
     }
   }
 
@@ -206,6 +195,32 @@ class ImportDay {
     this.changedWeeks = const {},
     this.supersets = const [],
   });
+
+  /// Pairs each exercise with the one it was in [before]: the same name if
+  /// there is one, otherwise the exercise it replaced in the same place.
+  Map<ImportExercise, ImportExercise> exercisesBefore(
+    ImportDay before,
+    String Function(String) nameOf,
+  ) {
+    String comparable(ImportExercise exercise) =>
+        nameOf(exercise.name).trim().toLowerCase();
+    final unmatched = [...before.exercises];
+    final pairs = <ImportExercise, ImportExercise>{};
+    for (final exercise in exercises) {
+      final prior = unmatched.firstWhereOrNull(
+        (prior) => comparable(prior) == comparable(exercise),
+      );
+      if (prior == null) continue;
+      unmatched.remove(prior);
+      pairs[exercise] = prior;
+    }
+    for (final (index, exercise) in exercises.indexed) {
+      if (pairs.containsKey(exercise)) continue;
+      final prior = before.exercises.elementAtOrNull(index);
+      if (unmatched.remove(prior)) pairs[exercise] = prior!;
+    }
+    return pairs;
+  }
 
   ImportDay _asPrescribedEachWeek(int numWeeks) {
     List<ImportExercise> trainedIn(int week) => exercisesForWeek(week)
