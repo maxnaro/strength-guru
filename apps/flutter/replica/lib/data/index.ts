@@ -329,6 +329,15 @@ function removeResult(r: Replica, id: string) {
   delete r.resultEpochs?.[id];
   delete r.resultBodies?.[id];
 }
+function removeRatings(r: Replica, key: string) {
+  for (const [id, body] of Object.entries(r.resultBodies || {}))
+    if (
+      body.type === "rateWeek" &&
+      r.resultEpochs?.[id] === r.epoch &&
+      savedSetting(body.type, body.payload)?.key === key
+    )
+      removeResult(r, id);
+}
 function applyPage(r: Replica, page: Row) {
   if (typeof page.epoch !== "string" || typeof page.cursor !== "number")
     throw new Error("The server's reply was incomplete. Try again.");
@@ -989,6 +998,7 @@ export class Training {
             return existing;
           removeResult(r, existing);
         }
+        if (type === "rateWeek") removeRatings(r, setting!.key);
         if (r.restorePending)
           throw new Error(
             "A restore is awaiting confirmation. Reconnect before making changes.",

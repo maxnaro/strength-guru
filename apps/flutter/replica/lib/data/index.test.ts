@@ -1622,6 +1622,37 @@ describe("durable online commands", () => {
     expect(new Set(posted.map((body) => body.operationId)).size).toBe(2);
   });
 
+  it("forgets an unconfirmed rating once the week is rated again", async () => {
+    const { tables } = offlineWorkout();
+    let loseReply = true;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json({
+        result: null,
+        resource: "setting:weekly-effort:meso:1",
+        revision: 1,
+      });
+    });
+    const training = await started();
+    const rate = (weekIdx: number, effort: string) =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx,
+        effort,
+        expectedState: `before ${effort}`,
+      });
+    await expect(rate(1, "harder")).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    await rate(2, "harder");
+    expect(stateOf(training).conflicts).toHaveLength(1);
+    await rate(1, "easier");
+    expect(stateOf(training).conflicts).toEqual([]);
+  });
+
   it("keeps a rating receipt from a restored dataset for review", async () => {
     const { tables } = offlineWorkout();
     const key = "weekly-effort:meso:1";
