@@ -983,27 +983,13 @@ extension MesoMutationQueries on AppDatabase {
 
       await _shiftWeekSettings('weekly-effort:$mesoId:', weekIdx);
       await _shiftWeekSettings('weekly-review:$mesoId:', weekIdx);
+      await _shiftDeloadRecords(mesoId, weekIdx);
 
       // 3. Update Mesocycle metadata
-      final oldDeloads = meso.deloadWeeks
-          .split(',')
-          .where((s) => s.isNotEmpty)
-          .map(int.parse)
-          .toSet();
-      final newDeloads = <int>{};
-      for (final d in oldDeloads) {
-        if (d < weekIdx) {
-          newDeloads.add(d);
-        } else if (d > weekIdx) {
-          newDeloads.add(d - 1);
-        }
-        // if d == weekIdx, it's removed
-      }
-
       await (update(mesocycles)..where((t) => t.id.equals(mesoId))).write(
         MesocyclesCompanion(
           numWeeks: Value(meso.numWeeks - 1),
-          deloadWeeks: Value(newDeloads.join(',')),
+          deloadWeeks: Value(_weeksWithout(meso.deloadWeeks, weekIdx)),
         ),
       );
     });
@@ -1030,6 +1016,25 @@ extension MesoMutationQueries on AppDatabase {
         ],
         updates: {table},
       );
+    }
+  }
+
+  String _weeksWithout(String csv, int deletedWeekIdx) => [
+    for (final week in csv.split(',').map(int.tryParse).nonNulls)
+      if (week != deletedWeekIdx) week > deletedWeekIdx ? week - 1 : week,
+  ].join(',');
+
+  Future<void> _shiftDeloadRecords(String mesoId, int deletedWeekIdx) async {
+    final prefix = 'deload-guidance:$mesoId:';
+    await _shiftWeekSettings(prefix, deletedWeekIdx);
+    for (final row in await select(settings).get()) {
+      if (!row.key.startsWith(prefix) || row.value.isEmpty) continue;
+      final record = jsonDecode(row.value) as Map<String, dynamic>;
+      record['deloadWeeks'] = _weeksWithout(
+        record['deloadWeeks'] as String,
+        deletedWeekIdx,
+      );
+      await setSetting(row.key, jsonEncode(record));
     }
   }
 
