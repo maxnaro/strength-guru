@@ -14,6 +14,7 @@ class RawDaySegment {
 
 class CsvSegmenter {
   static final _weekHeader = RegExp(r'^\s*Week\s*\d+', caseSensitive: false);
+  static final _dayNumber = RegExp(r'^DAY\s*(\d+)', caseSensitive: false);
   static final _dayHeader = RegExp(
     r'^(DAY\s*\d+|REST\s*DAY|UPPER|LOWER|FULL\s*BODY|PUSH|PULL|LEGS)',
     caseSensitive: false,
@@ -97,6 +98,41 @@ class CsvSegmenter {
       return [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)];
     }
 
-    return segments;
+    return _alignNumberedDays(segments);
+  }
+
+  /// Gives each numbered day the same index in every week, also when a week
+  /// leaves one out. Other days count from the numbered day before them.
+  static List<RawDaySegment> _alignNumberedDays(List<RawDaySegment> segments) {
+    final places = <(int, int)>[];
+    var (week, number, offset) = (0, 0, 0);
+    for (final segment in segments) {
+      if (segment.weekIdx != week) {
+        (week, number, offset) = (segment.weekIdx, 0, 0);
+      }
+      final next = int.tryParse(
+        _dayNumber.firstMatch(segment.label)?.group(1) ?? '',
+      );
+      if (next == null) {
+        offset++;
+      } else if (next > number) {
+        (number, offset) = (next, 0);
+      } else {
+        return segments;
+      }
+      places.add((number, offset));
+    }
+    final order = places.toSet().toList()
+      ..sort((a, b) => a.$1 == b.$1 ? a.$2 - b.$2 : a.$1 - b.$1);
+    if (order.length > 7) return segments;
+    return [
+      for (final (index, segment) in segments.indexed)
+        RawDaySegment(
+          weekIdx: segment.weekIdx,
+          dayIdx: order.indexOf(places[index]),
+          label: segment.label,
+          csvLines: segment.csvLines,
+        ),
+    ];
   }
 }

@@ -125,5 +125,53 @@ Fly,3,8
         'Upper Chest Focus',
       ]);
     });
+
+    test('numbered days keep their place in weeks that leave some out', () {
+      List<List<(String, int)>> weeks(List<List<String>> labels) {
+        final segments = CsvSegmenter.segment([
+          for (final week in labels) ...[
+            'Week 1',
+            for (final label in week) '$label\nSquat,3,5',
+          ],
+        ].join('\n'));
+        return [
+          for (var week = 0; week < labels.length; week++)
+            [
+              for (final segment in segments)
+                if (segment.weekIdx == week) (segment.label, segment.dayIdx),
+            ],
+        ];
+      }
+
+      expect(
+        weeks([
+          ['DAY 1', 'REST DAY', 'DAY 3'],
+          ['DAY 1', 'DAY 2', 'DAY 3'],
+          ['DAY 3'],
+        ]),
+        [
+          [('DAY 1', 0), ('REST DAY', 1), ('DAY 3', 3)],
+          [('DAY 1', 0), ('DAY 2', 2), ('DAY 3', 3)],
+          [('DAY 3', 3)],
+        ],
+      );
+      expect(
+        weeks([
+          ['DAY 1', 'DAY 2', 'DAY 1'],
+          ['PUSH', 'PULL'],
+        ]),
+        [
+          [('DAY 1', 0), ('DAY 2', 1), ('DAY 1', 2)],
+          [('PUSH', 0), ('PULL', 1)],
+        ],
+      );
+      final rests = weeks([
+        ['DAY 1', 'REST DAY', 'DAY 2', 'REST DAY', 'DAY 3', 'REST DAY', 'REST DAY'],
+        ['DAY 1', 'DAY 2', 'REST DAY', 'REST DAY', 'DAY 3', 'REST DAY', 'REST DAY'],
+      ]);
+      for (final week in rests) {
+        expect(week.map((day) => day.$2), [0, 1, 2, 3, 4, 5, 6]);
+      }
+    });
   });
 }
