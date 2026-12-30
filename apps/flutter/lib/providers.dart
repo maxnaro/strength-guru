@@ -233,13 +233,15 @@ final dayPlanProvider =
 
 typedef TimelineExercise = ({ExerciseSlotWithExercise item, Set<int> weeks});
 
-/// Every exercise that a day has in any week, with the weeks that schedule it.
+/// Every exercise that a day of the active block has in any week, with the weeks that schedule it.
 final timelineDayProvider =
-    FutureProvider.family<List<TimelineExercise>, (ProgramDayKey, int)>((
+    FutureProvider.family<List<TimelineExercise>, ProgramDayKey>((
       ref,
-      key,
+      day,
     ) async {
-      final (day, numWeeks) = key;
+      final numWeeks = await ref.watch(
+        activeMesoProvider.selectAsync((meso) => meso?.numWeeks ?? 0),
+      );
       final weeks = await Future.wait([
         for (var week = 0; week < numWeeks; week++)
           ref.watch(

@@ -895,10 +895,7 @@ class _TimelineView extends ConsumerWidget {
           );
           final group = groupAsync.value ?? MuscleGroup.rest;
           final itemsAsync = ref.watch(
-            timelineDayProvider((
-              ProgramDayKey(meso.id, dayIdx),
-              meso.numWeeks,
-            )),
+            timelineDayProvider(ProgramDayKey(meso.id, dayIdx)),
           );
           final daySettingsAsync = ref.watch(
             programDayProvider(ProgramDayKey(meso.id, dayIdx)),
@@ -925,6 +922,7 @@ class _TimelineView extends ConsumerWidget {
                 ),
                 const SizedBox(height: 2),
                 itemsAsync.when(
+                  skipLoadingOnReload: true,
                   data: (items) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: items.map((row) {
@@ -1452,7 +1450,7 @@ class _DayActionMenu extends ConsumerWidget {
     for (int i = 0; i < 7; i++) {
       if (i == dayIdx) continue;
       final items = await ref.read(
-        timelineDayProvider((ProgramDayKey(meso.id, i), meso.numWeeks)).future,
+        timelineDayProvider(ProgramDayKey(meso.id, i)).future,
       );
       if (items.isEmpty) restDays.add(i);
     }

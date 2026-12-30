@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -476,6 +478,53 @@ void main() {
     expect(copied, isNot(swapped));
     final targets = container.read(weekTargetsProvider(WeekKey(meso.id, 1)));
     expect(targets.value?[copied]?.reps, [7]);
+    await disposePlan(tester);
+  });
+
+  testWidgets('timeline rows stay while the schedule reloads', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await seedWorkout(db);
+    final row = ExerciseSlotWithExercise(
+      (await db.select(db.exerciseSlots).get()).first,
+      (await db.select(db.exercises).get()).first,
+    );
+    var loaded = Future<void>.value();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          dayPlanProvider.overrideWith((ref, key) async {
+            await loaded;
+            return [if (key.dayIdx == 0) row];
+          }),
+        ],
+        child: MaterialApp(home: MesoScreen(onOpenLog: (_) {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+    final name = find.text(row.name);
+    expect(name, findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MesoScreen)),
+    );
+    final meso = await db.select(db.mesocycles).getSingle();
+    for (final addsWeek in [false, true]) {
+      final reload = Completer<void>();
+      loaded = reload.future;
+      if (addsWeek) await db.setMesoNumWeeks(meso.id, meso.numWeeks + 1);
+      refreshSchedule(container);
+      await tester.pumpAndSettle();
+      expect(name, findsOneWidget, reason: 'adds a week: $addsWeek');
+      expect(find.text('Loading...'), findsNothing);
+      reload.complete();
+      await tester.pumpAndSettle();
+    }
     await disposePlan(tester);
   });
 
