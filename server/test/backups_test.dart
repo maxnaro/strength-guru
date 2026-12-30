@@ -4,10 +4,27 @@ import 'package:drift/native.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
+import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:strength_guru_core/sync/storage.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:strength_guru_server/store.dart';
 import 'package:strength_guru_server/backups.dart';
 import 'package:test/test.dart';
+
+Matcher refused(String code) =>
+    throwsA(isA<ProtocolException>().having((e) => e.code, 'code', code));
+
+class _BusyBackups extends Backups {
+  _BusyBackups(super.store, super.directory);
+  List<Future<void> Function()> beforeReplacing = [];
+
+  @override
+  Future<File> snapshot() async {
+    final file = await super.snapshot();
+    if (beforeReplacing.isNotEmpty) await beforeReplacing.removeAt(0)();
+    return file;
+  }
+}
 
 void main() {
   late Directory dir;
@@ -69,7 +86,11 @@ void main() {
 
   test('invalid backup leaves the live database intact', () async {
     final before = await trainingSnapshot(db);
-    await expectLater(backups.inspect([0, 1, 2, 3]), throwsA(anything));
+    await expectLater(
+      backups.inspect(List.filled(4096, 65)),
+      refused('invalid_backup'),
+    );
+    expect(Directory('${dir.path}/backups').listSync(), isEmpty);
     expect(await trainingSnapshot(db), before);
   });
 
@@ -80,5 +101,127 @@ void main() {
       ),
       throwsA(anything),
     );
+  });
+
+  Future<List<int>> altered(String sql) async {
+    final file = await backups.snapshot();
+    final copy = sqlite3.open(file.path);
+    copy.execute(sql);
+    copy.close();
+    return file.readAsBytes();
+  }
+
+  test('a change made during a restore is in its recovery snapshot', () async {
+    final busy = _BusyBackups(Store(db), Directory('${dir.path}/busy'));
+    final preview = await busy.inspect(await backups.export());
+    busy.beforeReplacing = [() => db.setSetting('marker', 'late'), () async {}];
+    await busy.restore(preview['token'] as String);
+    expect(await db.getSetting('marker'), isNull);
+    final recovery = sqlite3.open(busy.directory.listSync().single.path);
+    expect(
+      recovery.select("SELECT value FROM settings WHERE key = 'marker'"),
+      hasLength(1),
+    );
+    recovery.close();
+  });
+
+  test('a preview cannot replace a backup restored after it', () async {
+    final backup = await backups.export();
+    final first = await backups.inspect(backup);
+    final second = await backups.inspect(backup);
+    await backups.restore(second['token'] as String);
+    final restored = await trainingSnapshot(db);
+    await expectLater(
+      backups.restore(
+        first['token'] as String,
+        expectedEpoch: await readMeta(db, 'epoch'),
+      ),
+      refused('expired_import'),
+    );
+    expect(await trainingSnapshot(db), restored);
+  });
+
+  test('a backup with other columns or invalid rows is refused', () async {
+    final before = await trainingSnapshot(db);
+    await expectLater(
+      backups.inspect(await altered('ALTER TABLE exercises ADD COLUMN extra')),
+      refused('invalid_backup'),
+    );
+    final preview = await backups.inspect(
+      await altered('''
+        DROP TABLE settings;
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO settings VALUES ('empty', NULL);
+      '''),
+    );
+    await expectLater(
+      backups.restore(preview['token'] as String),
+      refused('invalid_backup'),
+    );
+    expect(await trainingSnapshot(db), before);
+  });
+
+  test('an export holds only training data and can be restored', () async {
+    for (var i = 0; i < 20; i++) {
+      await db.setSetting('large', '$i' * 100000);
+    }
+    final before = await trainingSnapshot(db);
+    final snapshot = await backups.snapshot();
+    final export = await backups.export();
+    expect(export.length, lessThan(await snapshot.length() ~/ 3));
+    final file = File('${dir.path}/export.sqlite')..writeAsBytesSync(export);
+    final copy = sqlite3.open(file.path);
+    expect(
+      copy
+          .select('SELECT name FROM sqlite_master')
+          .where((row) => (row['name'] as String).startsWith('sg_')),
+      isEmpty,
+    );
+    copy.close();
+    final preview = await backups.inspect(export);
+    await backups.restore(preview['token'] as String);
+    expect(await trainingSnapshot(db), before);
+  });
+
+  test('abandoned previews are removed after an hour', () async {
+    var now = DateTime.now();
+    final timed = Backups(
+      Store(db),
+      Directory('${dir.path}/timed'),
+      now: () => now,
+    );
+    Iterable<String> previews() => timed.directory
+        .listSync()
+        .map((file) => file.uri.pathSegments.last)
+        .where((name) => name.startsWith('import-'));
+    final backup = await timed.export();
+    final abandoned = await timed.inspect(backup);
+    final recovery = await timed.snapshot();
+    now = now.add(const Duration(hours: 2));
+    await expectLater(
+      timed.restore(abandoned['token'] as String),
+      refused('expired_import'),
+    );
+    expect(previews(), isEmpty);
+    File('${timed.directory.path}/import-orphan.sqlite').writeAsStringSync('');
+    await timed.inspect(backup);
+    expect(previews(), hasLength(1));
+    expect(previews(), isNot(contains('import-orphan.sqlite')));
+    expect(recovery.existsSync(), isTrue);
+  });
+
+  test('a cancelled restore can no longer happen', () async {
+    final epoch = await readMeta(db, 'epoch');
+    final backup = await backups.export();
+    final unused = (await backups.inspect(backup))['token'] as String;
+    await backups.cancelRestore(unused);
+    await expectLater(backups.restore(unused), refused('expired_import'));
+    expect(await readMeta(db, 'epoch'), epoch);
+
+    final running = (await backups.inspect(backup))['token'] as String;
+    final restoring = backups.restore(running);
+    await backups.cancelRestore(running);
+    expect(await readMeta(db, 'epoch'), isNot(epoch));
+    await restoring;
   });
 }

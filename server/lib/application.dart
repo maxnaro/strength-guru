@@ -233,9 +233,8 @@ Handler accountApplication({
     );
   });
   router.get('/api/v1/backups', (Request r) async {
-    final file = await backups!.snapshot();
     return Response.ok(
-      await file.readAsBytes(),
+      await backups!.export(),
       headers: {
         'content-type': 'application/vnd.sqlite3',
         'content-disposition': 'attachment; filename="strength-guru.sqlite"',
@@ -260,6 +259,10 @@ Handler accountApplication({
       body['token'] as String,
       expectedEpoch: body['expectedEpoch'] as String?,
     );
+    return jsonResponse({'ok': true});
+  });
+  router.post('/api/v1/backups/cancel', (Request r) async {
+    await backups!.cancelRestore((await readJson(r))['token'] as String);
     return jsonResponse({'ok': true});
   });
   router.get('/api/v1/guides', (Request r) async {

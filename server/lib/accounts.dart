@@ -85,11 +85,13 @@ class Accounts {
       }
       final jobs = Jobs(db, baseUrl, model, worker: _worker);
       await jobs.start();
-      return AccountData(
+      final backups = Backups(
         store,
-        jobs,
-        Backups(store, Directory('${location.path}/backups')),
+        Directory('${location.path}/backups'),
+        onRestored: jobs.stopCancelled,
       );
+      await backups.removeAbandonedPreviews();
+      return AccountData(store, jobs, backups);
     } catch (_) {
       await db.close();
       rethrow;
