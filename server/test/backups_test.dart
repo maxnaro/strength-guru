@@ -246,6 +246,21 @@ void main() {
     expect(recovery.existsSync(), isTrue);
   });
 
+  test('previews that cannot be removed are left alone', () async {
+    final folder = Directory('${dir.path}/locked')..createSync();
+    File('${folder.path}/import-old.sqlite').writeAsStringSync('');
+    final timed = Backups(
+      Store(db),
+      folder,
+      now: () => DateTime.now().add(const Duration(hours: 2)),
+    );
+    addTearDown(() => Process.run('chmod', ['700', folder.path]));
+    for (final mode in ['500', '000']) {
+      await Process.run('chmod', [mode, folder.path]);
+      await timed.removeAbandonedPreviews();
+    }
+  });
+
   test('simultaneous inspections can remove the same old previews', () async {
     final timed = Backups(
       Store(db),

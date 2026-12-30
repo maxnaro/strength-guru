@@ -236,7 +236,9 @@ class Store {
       ? ''
       : ' Your local change has been retained.';
 
-  /// Older apps name no resource and send the revision of the program.
+  /// Older apps name no resource and send the revision of the program. Their
+  /// last change to this display preference wins, as a refused change would
+  /// block their program edits.
   bool _isOlderGuidanceChange(Map<String, dynamic> body) =>
       !body.containsKey('resource') &&
       body['type'] == 'setSetting' &&

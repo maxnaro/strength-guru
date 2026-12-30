@@ -66,6 +66,7 @@ class Backups {
     }
   });
 
+  /// Leaves previews it cannot remove, so that accounts still open.
   Future<void> removeAbandonedPreviews() async {
     if (!await directory.exists()) return;
     final oldest = _now().subtract(_previewLifetime);
@@ -74,17 +75,27 @@ class Backups {
           preview.time.isBefore(oldest) && !_restoring.containsKey(token),
     );
     final kept = {for (final preview in _previews.values) preview.file.path};
-    await for (final file in directory.list()) {
-      if (file is File &&
-          file.uri.pathSegments.last.startsWith('import-') &&
-          !kept.contains(file.path) &&
-          (await file.stat()).modified.isBefore(oldest)) {
-        try {
-          await file.delete();
-        } on PathNotFoundException {
-          continue;
+    try {
+      await for (final file in directory.list()) {
+        if (file is File &&
+            file.uri.pathSegments.last.startsWith('import-') &&
+            !kept.contains(file.path) &&
+            (await file.stat()).modified.isBefore(oldest)) {
+          await _deletePreview(file);
         }
       }
+    } on FileSystemException catch (error) {
+      stderr.writeln('Could not list old backup previews: $error');
+    }
+  }
+
+  static Future<void> _deletePreview(File file) async {
+    try {
+      await file.delete();
+    } on PathNotFoundException {
+      return;
+    } on FileSystemException catch (error) {
+      stderr.writeln('Could not delete an old backup preview: $error');
     }
   }
 
