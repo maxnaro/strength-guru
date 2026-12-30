@@ -39,7 +39,8 @@ const weekChanged = ProtocolException(
 
 const weekNeedsUpdate = ProtocolException(
   'upgrade_required',
-  'Update your app before rating or deleting weeks, then discard this change.',
+  'Update your app to rate or delete weeks. '
+      'Choose "Use server version" to remove this change.',
 );
 
 bool isPlanIndependentSetting(String key) =>
