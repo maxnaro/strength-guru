@@ -46,6 +46,10 @@ class CsvSegmenter {
     r'^(rest(\s*day)?|off|recovery)\b',
     caseSensitive: false,
   );
+  static final _restInRow = RegExp(
+    r'(^|[,(:–-])\s*(rest(\s*day)?|off|recovery)\s*(\)|,|$)',
+    caseSensitive: false,
+  );
   static final _setsOrReps = RegExp(
     r'^\s*"?(\d{1,3}(\s*[-–]\s*\d{1,3})?\+?'
     r'\s*(reps?|s|secs?|seconds?|mins?|minutes?|m|each.*|per .*|/\s*[a-z].*)?'
@@ -257,7 +261,7 @@ class CsvSegmenter {
 
       if (_isDayHeader(firstCell, otherCells)) {
         if (isDayFromWeekRow &&
-            !_rest.hasMatch(dayLabel) &&
+            !currentLines.any(_restInRow.hasMatch) &&
             !_mayHoldExercises(currentLines.join('\n'))) {
           currentLines.clear();
           dayIdx--;

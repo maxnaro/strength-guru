@@ -476,6 +476,16 @@ Fly,3,8
       );
     });
 
+    test('a rest day in a week row stays before the next day', () {
+      for (final rest in ['Week 1,Day 1,Rest', 'Week 1 Day 1 (Rest)']) {
+        expect(
+          positions('$rest\nDay 2\nSquat,3,5'),
+          [(0, 0), (0, 1)],
+          reason: rest,
+        );
+      }
+    });
+
     test('a note at the end of a week is not a workout', () {
       expect(
         positions('Week 1\nSquat,3,5\nWeek 1 - felt good\nWeek 2\nSquat,3,5'),
