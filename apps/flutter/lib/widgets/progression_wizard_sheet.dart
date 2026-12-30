@@ -154,6 +154,21 @@ class _ExerciseProgressionSheetState
     widget.weeks.length,
   );
 
+  int get _firstActiveWeek =>
+      widget.weeks.firstWhere(
+        (week) => !widget.deloadWeeks.contains(week),
+        orElse: () => widget.weeks.first,
+      ) +
+      1;
+
+  /// One active week has no finish of its own.
+  List<_SetConfig> get _arc => _numActive > 1
+      ? _sets
+      : [
+          for (final set in _sets)
+            _SetConfig(startReps: set.startReps, startRir: set.startRir),
+        ];
+
   int get _lastActiveWeek =>
       (widget.weeks.lastWhereOrNull(
             (week) => !widget.deloadWeeks.contains(week),
@@ -186,7 +201,7 @@ class _ExerciseProgressionSheetState
         mesoId: widget.mesoId,
         numWeeks: widget.numWeeks,
         slotId: widget.slotId,
-        sets: _sets
+        sets: _arc
             .map(
               (s) => (
                 startReps: s.startReps,
@@ -237,6 +252,7 @@ class _ExerciseProgressionSheetState
                   _SetRow(
                     index: i,
                     config: _sets[i],
+                    firstActiveWeek: _firstActiveWeek,
                     lastActiveWeek: _lastActiveWeek,
                     groupColor: groupColor,
                     palette: p,
@@ -272,7 +288,7 @@ class _ExerciseProgressionSheetState
                 _ProgressionPreview(
                   weeks: widget.weeks,
                   numActive: _numActive,
-                  sets: _sets,
+                  sets: _arc,
                   groupColor: groupColor,
                   palette: p,
                   deloadPositions: _deloadPositions,
@@ -297,6 +313,7 @@ class _ExerciseProgressionSheetState
 class _SetRow extends StatelessWidget {
   final int index;
   final _SetConfig config;
+  final int firstActiveWeek;
   final int lastActiveWeek;
   final Color groupColor;
   final SGPalette palette;
@@ -307,6 +324,7 @@ class _SetRow extends StatelessWidget {
   const _SetRow({
     required this.index,
     required this.config,
+    required this.firstActiveWeek,
     required this.lastActiveWeek,
     required this.groupColor,
     required this.palette,
@@ -341,7 +359,7 @@ class _SetRow extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          const SGSectionLabel('Start · W1'),
+          SGSectionLabel('Start · W$firstActiveWeek'),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -372,39 +390,40 @@ class _SetRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          SGSectionLabel('Finish · W$lastActiveWeek'),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: SGStepper(
-                  value: config.endReps,
-                  min: 1,
-                  max: 99,
-                  step: 1,
-                  label: 'REPS',
-                  accentColor: groupColor,
-                  onChanged: (v) =>
-                      onChanged(config.copyWith(endReps: v.toInt())),
+          if (firstActiveWeek != lastActiveWeek) ...[
+            const SizedBox(height: 10),
+            SGSectionLabel('Finish · W$lastActiveWeek'),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: SGStepper(
+                    value: config.endReps,
+                    min: 1,
+                    max: 99,
+                    step: 1,
+                    label: 'REPS',
+                    accentColor: groupColor,
+                    onChanged: (v) =>
+                        onChanged(config.copyWith(endReps: v.toInt())),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SGStepper(
-                  value: config.endRir,
-                  min: 0,
-                  max: 5,
-                  step: 1,
-                  label: 'RIR',
-                  accentColor: groupColor,
-                  onChanged: (v) =>
-                      onChanged(config.copyWith(endRir: v.toInt())),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SGStepper(
+                    value: config.endRir,
+                    min: 0,
+                    max: 5,
+                    step: 1,
+                    label: 'RIR',
+                    accentColor: groupColor,
+                    onChanged: (v) =>
+                        onChanged(config.copyWith(endRir: v.toInt())),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
