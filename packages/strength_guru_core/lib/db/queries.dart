@@ -42,11 +42,10 @@ extension ExerciseQueries on AppDatabase {
 
   Future<Exercise> findOrCreateExerciseByName(String name, String group) async {
     if (hasDispatcher)
-      return dispatch<Exercise>(
-        'findOrCreateExerciseByName',
-        {'name': name, 'group': group},
-        (v) => Exercise.fromJson(Map<String, dynamic>.from(v as Map)),
-      );
+      return dispatch<Exercise>('findOrCreateExerciseByName', {
+        'name': name,
+        'group': group,
+      }, (v) => Exercise.fromJson(Map<String, dynamic>.from(v as Map)));
     final existing =
         await (select(exercises)
               ..where((t) => t.name.equals(name))
@@ -66,11 +65,10 @@ extension ExerciseQueries on AppDatabase {
     String exerciseId,
   ) async {
     if (hasDispatcher)
-      return dispatch<ExerciseSlot>(
-        'findOrCreateExerciseSlot',
-        {'mesoId': mesoId, 'exerciseId': exerciseId},
-        (v) => ExerciseSlot.fromJson(Map<String, dynamic>.from(v as Map)),
-      );
+      return dispatch<ExerciseSlot>('findOrCreateExerciseSlot', {
+        'mesoId': mesoId,
+        'exerciseId': exerciseId,
+      }, (v) => ExerciseSlot.fromJson(Map<String, dynamic>.from(v as Map)));
     final existing =
         await (select(exerciseSlots)..where(
               (t) =>
@@ -88,11 +86,10 @@ extension ExerciseQueries on AppDatabase {
     String exerciseId,
   ) async {
     if (hasDispatcher)
-      return dispatch<ExerciseSlot>(
-        'createExerciseSlot',
-        {'mesoId': mesoId, 'exerciseId': exerciseId},
-        (v) => ExerciseSlot.fromJson(Map<String, dynamic>.from(v as Map)),
-      );
+      return dispatch<ExerciseSlot>('createExerciseSlot', {
+        'mesoId': mesoId,
+        'exerciseId': exerciseId,
+      }, (v) => ExerciseSlot.fromJson(Map<String, dynamic>.from(v as Map)));
     final id = newId();
     await into(exerciseSlots).insert(
       ExerciseSlotsCompanion.insert(
@@ -304,10 +301,9 @@ extension MesoQueries on AppDatabase {
         'targetWeekIdx': targetWeekIdx,
       });
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     final todayDayIdx = (now.weekday - 1) % 7;
     final daysSince = (targetWeekIdx * 7) + todayDayIdx;
-    final newStartDate = today.subtract(Duration(days: daysSince));
+    final newStartDate = DateTime(now.year, now.month, now.day - daysSince);
 
     await (update(mesocycles)..where((t) => t.id.equals(id))).write(
       MesocyclesCompanion(startDate: Value(newStartDate)),
@@ -627,22 +623,15 @@ extension SessionLogQueries on AppDatabase {
     DateTime? startedAt,
   }) async {
     if (hasDispatcher)
-      return dispatch<SessionLog>(
-        'getOrCreateSessionLog',
-        {
-          'mesoId': mesoId,
-          'weekIdx': weekIdx,
-          'dayIdx': dayIdx,
-          'startedAt': startedAt?.toUtc().toIso8601String(),
-        },
-        (v) => SessionLog.fromJson(Map<String, dynamic>.from(v as Map)),
-      );
+      return dispatch<SessionLog>('getOrCreateSessionLog', {
+        'mesoId': mesoId,
+        'weekIdx': weekIdx,
+        'dayIdx': dayIdx,
+        'startedAt': startedAt?.toUtc().toIso8601String(),
+      }, (v) => SessionLog.fromJson(Map<String, dynamic>.from(v as Map)));
     final existing = await getSessionLog(mesoId, weekIdx, dayIdx);
     if (existing != null) return existing;
-    final id = const Uuid().v5(
-      '6ba7b811-9dad-11d1-80b4-00c04fd430c8',
-      'strength-guru/session/$mesoId/$weekIdx/$dayIdx',
-    );
+    final id = await _unusedSessionLogId(mesoId, weekIdx, dayIdx);
     await into(sessionLogs).insert(
       SessionLogsCompanion.insert(
         id: id,
@@ -653,6 +642,23 @@ extension SessionLogQueries on AppDatabase {
       ),
     );
     return (select(sessionLogs)..where((t) => t.id.equals(id))).getSingle();
+  }
+
+  Future<String> _unusedSessionLogId(
+    String mesoId,
+    int weekIdx,
+    int dayIdx,
+  ) async {
+    const namespace = '6ba7b811-9dad-11d1-80b4-00c04fd430c8';
+    final baseName = 'strength-guru/session/$mesoId/$weekIdx/$dayIdx';
+    for (var suffix = 0; ; suffix++) {
+      final name = suffix == 0 ? baseName : '$baseName/$suffix';
+      final id = const Uuid().v5(namespace, name);
+      final taken = await (select(
+        sessionLogs,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (taken == null) return id;
+    }
   }
 }
 
@@ -914,24 +920,13 @@ extension MesoMutationQueries on AppDatabase {
           ))
           .go();
 
-      // 2. Shift subsequent weeks down
-      const shiftTarget =
-          'UPDATE week_targets SET week_idx = week_idx - 1 '
-          'WHERE mesocycle_id = ? AND week_idx > ?';
-      await customUpdate(
-        shiftTarget,
-        variables: [Variable<String>(mesoId), Variable<int>(weekIdx)],
-        updates: {weekTargets},
-      );
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(mesoId))).getSingle();
 
-      const shiftOverrides =
-          'UPDATE day_overrides SET week_idx = week_idx - 1 '
-          'WHERE mesocycle_id = ? AND week_idx > ?';
-      await customUpdate(
-        shiftOverrides,
-        variables: [Variable<String>(mesoId), Variable<int>(weekIdx)],
-        updates: {dayOverrides},
-      );
+      // 2. Shift subsequent weeks down
+      await _shiftWeeksDown(weekTargets, mesoId, weekIdx, meso.numWeeks);
+      await _shiftWeeksDown(dayOverrides, mesoId, weekIdx, meso.numWeeks);
 
       // Shifting session logs requires care due to unique index on (mesocycle_id, week_idx, day_idx).
       // We update them in ascending order to free each lower index first.
@@ -972,11 +967,10 @@ extension MesoMutationQueries on AppDatabase {
         }
       }
 
-      // 3. Update Mesocycle metadata
-      final meso = await (select(
-        mesocycles,
-      )..where((t) => t.id.equals(mesoId))).getSingle();
+      await _shiftWeekSettings('weekly-effort:$mesoId:', weekIdx);
+      await _shiftWeekSettings('weekly-review:$mesoId:', weekIdx);
 
+      // 3. Update Mesocycle metadata
       final oldDeloads = meso.deloadWeeks
           .split(',')
           .where((s) => s.isNotEmpty)
@@ -999,6 +993,40 @@ extension MesoMutationQueries on AppDatabase {
         ),
       );
     });
+  }
+
+  Future<void> _shiftWeeksDown(
+    TableInfo table,
+    String mesoId,
+    int deletedWeekIdx,
+    int numWeeks,
+  ) async {
+    for (var week = deletedWeekIdx + 1; week < numWeeks; week++) {
+      await customUpdate(
+        'UPDATE ${table.actualTableName} SET week_idx = week_idx - 1 '
+        'WHERE mesocycle_id = ? AND week_idx = ?',
+        variables: [Variable<String>(mesoId), Variable<int>(week)],
+        updates: {table},
+      );
+    }
+  }
+
+  Future<void> _shiftWeekSettings(String prefix, int deletedWeekIdx) async {
+    final weekKey = RegExp('^${RegExp.escape(prefix)}(\\d+)(:.*)?\$');
+    final later = <({int week, String suffix, String value})>[];
+    for (final row in await select(settings).get()) {
+      final match = weekKey.firstMatch(row.key);
+      if (match == null) continue;
+      final week = int.parse(match[1]!);
+      if (week < deletedWeekIdx) continue;
+      await _storeSetting(row.key, null);
+      if (week > deletedWeekIdx) {
+        later.add((week: week, suffix: match[2] ?? '', value: row.value));
+      }
+    }
+    for (final (:week, :suffix, :value) in later) {
+      await _storeSetting('$prefix${week - 1}$suffix', value);
+    }
   }
 }
 
@@ -1189,7 +1217,9 @@ extension MesoSharingQueries on AppDatabase {
       ];
       final changedWeeks = {
         for (final week in changed)
-          week: [for (final slot in scheduled(week, day)) shared(slot, [week])],
+          week: [
+            for (final slot in scheduled(week, day)) shared(slot, [week]),
+          ],
       };
       final slotIds = {
         ...weeks.first,
@@ -1231,11 +1261,9 @@ extension MesoSharingQueries on AppDatabase {
 extension MesoImportQueries on AppDatabase {
   Future<Mesocycle> importMesoFromPlan(MesoImportData data) async {
     if (hasDispatcher)
-      return dispatch<Mesocycle>(
-        'importMesoFromPlan',
-        {'data': data.toJson()},
-        (v) => Mesocycle.fromJson(Map<String, dynamic>.from(v as Map)),
-      );
+      return dispatch<Mesocycle>('importMesoFromPlan', {
+        'data': data.toJson(),
+      }, (v) => Mesocycle.fromJson(Map<String, dynamic>.from(v as Map)));
     final mesoId = newId();
 
     await transaction(() async {
@@ -1696,8 +1724,11 @@ class _HistoryWriter {
             startedAt: Value(workout.at),
           ),
         );
-    return (db.select(db.sessionLogs)..where((t) => t.id.equals(id))).getSingle();
+    return (db.select(
+      db.sessionLogs,
+    )..where((t) => t.id.equals(id))).getSingle();
   }
+
   Future<ExerciseSlot> _slot(HistoryExercise choice) async {
     final exerciseId = await _exerciseId(choice);
     final query = db.select(db.exerciseSlots)
@@ -1769,7 +1800,14 @@ extension WipeQueries on AppDatabase {
       await delete(weekTargets).go();
       await delete(mesocycles).go();
       await delete(exercises).go();
-      for (final prefix in ['supersets:', 'workout_supersets:']) {
+      for (final prefix in [
+        'supersets:',
+        'workout_supersets:',
+        'history-import:',
+        'weekly-review:',
+        'weekly-effort:',
+        'deload-guidance:',
+      ]) {
         await _deleteSettings(prefix);
       }
       await _deleteSettings(exerciseNoteKey(''));
@@ -1810,10 +1848,6 @@ extension DayMutationQueries on AppDatabase {
           .write(const ProgramDaysCompanion(label: Value(null)));
       await _clearSupersets(mesoId, dayIdx);
       await (delete(dayOverrides)..where(
-            (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayIdx),
-          ))
-          .go();
-      await (delete(sessionLogs)..where(
             (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayIdx),
           ))
           .go();
@@ -1884,14 +1918,8 @@ extension DayMutationQueries on AppDatabase {
               ))
               .getSingleOrNull();
 
-      await (update(
-            programDays,
-          )..where((t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayA)))
-          .write(ProgramDaysCompanion(label: Value(pB?.label)));
-      await (update(
-            programDays,
-          )..where((t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayB)))
-          .write(ProgramDaysCompanion(label: Value(pA?.label)));
+      await upsertProgramDay(mesoId, dayA, pB?.label);
+      await upsertProgramDay(mesoId, dayB, pA?.label);
 
       // 2. Swap DayOverrides (all weeks)
       await customUpdate(
