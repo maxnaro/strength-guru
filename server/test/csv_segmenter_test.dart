@@ -372,6 +372,25 @@ Fly,3,8
       ]);
     });
 
+    test('a table or warm-up beside a plan does not merge its days', () {
+      const maxes = 'Lift,Current Max,Goal Max\nSquat,140,150\nBench,100,110';
+      const warmUp = 'Warm Up\nRowing,1,5 min\nBird Dog,2,10';
+      const volume = 'Muscle,Week 1,Week 2\nQuads,12,14';
+      const week = 'Day 1\nSquat,3,5\nBench,3,5\nDay 2\nRow,3,5';
+      for (final above in [maxes, warmUp, volume]) {
+        expect(
+          positions('$above\nWeek 1\n$week\nWeek 2\n$week'),
+          [(0, 0), (0, 1), (1, 0), (1, 1)],
+          reason: above,
+        );
+      }
+      expect(positions('$maxes\n$week'), [(0, 0), (0, 1)]);
+      expect(
+        positions('Week 1\nWarm-up: bike,1,10 min\n$week\nWeek 2\n$week'),
+        [(0, 0), (0, 1), (1, 0), (1, 1)],
+      );
+    });
+
     test('a session whose header is unclear is not lost', () {
       for (final table in [
         '1,Day 1,Bench,3,8\n,,OHP,3,8\n,Day 2,Squat,3,8\n,,RDL,3,8\n'

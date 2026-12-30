@@ -252,13 +252,29 @@ class CsvSegmenter {
     return null;
   }
 
-  /// Whether [days] miss a row with an exercise in the same columns as theirs.
+  /// Whether [line] names its week or day in a column before the exercise.
+  static bool _namesSession(String line) {
+    final columns = _exerciseColumns(line);
+    return columns != null &&
+        line
+            .split(',')
+            .take(columns.$1)
+            .map((cell) => cell.trim())
+            .any(
+              (cell) => _weekHeader.hasMatch(cell) || _dayHeader.hasMatch(cell),
+            );
+  }
+
+  /// Whether [days] miss a row that names its session and has an exercise in
+  /// the same columns as theirs.
   static bool _missesExercises(List<String> lines, List<RawDaySegment> days) {
     final kept = days.expand((day) => day.csvLines.split('\n')).toSet();
     final columns = kept.map(_exerciseColumns).nonNulls.toSet();
     return lines.any(
       (line) =>
-          !kept.contains(line) && columns.contains(_exerciseColumns(line)),
+          !kept.contains(line) &&
+          _namesSession(line) &&
+          columns.contains(_exerciseColumns(line)),
     );
   }
 
