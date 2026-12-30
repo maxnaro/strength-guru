@@ -1587,6 +1587,41 @@ describe("durable online commands", () => {
     expect(stateOf(training).pending).toBe(0);
   });
 
+  it("sends a rating again once the effort has changed", async () => {
+    const { tables } = offlineWorkout();
+    const key = "weekly-effort:meso:1";
+    const posted: any[] = [];
+    let loseReply = true;
+    const store = (value: string) =>
+      (tables.settings = [{ key, value }] as any);
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      const body = JSON.parse(String(options?.body));
+      if (!posted.some((sent) => sent.operationId === body.operationId))
+        store(body.payload.effort);
+      posted.push(body);
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json({ result: null, resource: `setting:${key}`, revision: 1 });
+    });
+    const training = await started();
+    const rate = () =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx: 1,
+        effort: "harder",
+        expectedState: "shown",
+      });
+    await expect(rate()).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    store("easier");
+    await rate();
+    expect(tables.settings).toEqual([{ key, value: "harder" }]);
+    expect(new Set(posted.map((body) => body.operationId)).size).toBe(2);
+  });
+
   it("still returns what a kept command created", async () => {
     const { tables } = offlineWorkout();
     let requests = 0;

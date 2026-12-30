@@ -306,6 +306,14 @@ function receipts(r: Replica): Conflict[] {
     };
   });
 }
+function savedSetting(type: string, p: Row): Row | undefined {
+  if (type === "setSetting") return p;
+  if (type === "rateWeek")
+    return {
+      key: `weekly-effort:${p.mesoId}:${p.weekIdx}`,
+      value: p.effort,
+    };
+}
 function settingStillHas(r: Replica, { key, value }: Row): boolean {
   return r.tables.settings.some(
     (row) => row.key === key && row.value === value,
@@ -956,8 +964,9 @@ export class Training {
         )?.id
       );
     };
+    const setting = savedSetting(type, payload);
     const isSavedSetting = (r: Replica, id: string) =>
-      type === "setSetting" &&
+      setting !== undefined &&
       Object.prototype.hasOwnProperty.call(r.results || {}, id);
     // Find outstanding work before syncing: background sync may have already
     // accepted it, but its result still belongs to this original action.
@@ -972,7 +981,7 @@ export class Training {
         const r = await this.read();
         const existing = find(r);
         if (existing) {
-          if (!isSavedSetting(r, existing) || settingStillHas(r, payload))
+          if (!isSavedSetting(r, existing) || settingStillHas(r, setting!))
             return existing;
           removeResult(r, existing);
         }
@@ -1200,7 +1209,8 @@ export class Training {
     await this.sync();
     await this.lock(async () => {
       const r = await this.read();
-      if (r.resultBodies?.[retried]?.type !== "setSetting") return;
+      const body = r.resultBodies?.[retried];
+      if (!body || !savedSetting(body.type, body.payload)) return;
       removeResult(r, retried);
       await this.changed(r);
     });
