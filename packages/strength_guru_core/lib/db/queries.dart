@@ -587,6 +587,23 @@ extension DayOverrideQueries on AppDatabase {
     });
   }
 
+  /// Returns the schedule that weeks added later use, after giving the weeks
+  /// before [fromWeek] their own copy so that changing it leaves them alone.
+  Future<List<String>?> _separateAddedWeeks(
+    String mesoId,
+    int fromWeek,
+    int dayIdx,
+  ) async {
+    final added = await _schedule(mesoId, -1, dayIdx);
+    if (added == null) return null;
+    for (var week = 0; week < fromWeek; week++) {
+      if (await getDayOverride(mesoId, week, dayIdx) == null) {
+        await setDayOverride(mesoId, week, dayIdx, added);
+      }
+    }
+    return added;
+  }
+
   Future<void> replaceSlotForward({
     required String mesoId,
     required int fromWeekIdx,
@@ -607,9 +624,9 @@ extension DayOverrideQueries on AppDatabase {
     await transaction(() async {
       final planned = await _supersets(supersetsKey(mesoId, dayIdx));
       final workouts = await _workoutSupersets(mesoId, dayIdx);
-      final defaults = await _schedule(mesoId, -1, dayIdx);
+      final defaults = await _separateAddedWeeks(mesoId, fromWeekIdx, dayIdx);
       final schedules = <int, List<String>>{
-        if (fromWeekIdx == 0) -1: ?defaults,
+        -1: ?defaults,
         for (var week = fromWeekIdx; week < numWeeks; week++)
           week: ?await _schedule(mesoId, week, dayIdx) ?? defaults,
       };
@@ -617,9 +634,12 @@ extension DayOverrideQueries on AppDatabase {
       final swappedOnce = !schedules.entries.any(
         (entry) => entry.key != fromWeekIdx && entry.value.contains(oldSlotId),
       );
+      final targetedSlots = {
+        ...(await getWeekTargets(mesoId, fromWeekIdx)).keys,
+      };
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
         final replaced = swappedOnce
-            ? _counterpart(oldSlotId, current, schedule)
+            ? _counterpart(oldSlotId, current, schedule, targetedSlots)
             : oldSlotId;
         if (!schedule.contains(replaced)) continue;
         final updated = [
@@ -658,17 +678,21 @@ extension DayOverrideQueries on AppDatabase {
     return row?.exerciseIdsCsv.split(',').where((id) => id.isNotEmpty).toList();
   }
 
-  /// The slot that [slotId] stands in for after a swap in one week only.
+  /// The slot that [slotId] stands in for after a swap in one week only. Such a
+  /// swap leaves the original's target behind, which a planned rotation lacks.
   String? _counterpart(
     String slotId,
     List<String> current,
     List<String> schedule,
+    Set<String> targetedSlots,
   ) {
     if (schedule.contains(slotId)) return slotId;
     final position = current.indexOf(slotId);
     if (position < 0 || schedule.length != current.length) return null;
     final candidate = schedule[position];
-    return current.contains(candidate) ? null : candidate;
+    return current.contains(candidate) || !targetedSlots.contains(candidate)
+        ? null
+        : candidate;
   }
 
   Future<void> clearProgramDay(String mesoId, int dayIdx) {

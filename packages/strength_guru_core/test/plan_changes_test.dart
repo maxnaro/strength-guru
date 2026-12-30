@@ -563,7 +563,7 @@ void main() {
   );
 
   test(
-    'replaceSlotForward updates existing -1 default only when fromWeekIdx is 0',
+    'replaceSlotForward from a later week changes added weeks, not earlier ones',
     () async {
       final press = await db.findOrCreateExerciseByName('Press', 'chest');
       final pressSlot = await db.createExerciseSlot(meso.id, press.id);
@@ -575,6 +575,9 @@ void main() {
       final oldSlotId = week0Slots[0];
       final otherSlotId = week0Slots[1];
       await db.setDayOverride(meso.id, -1, 0, [oldSlotId, otherSlotId]);
+      await (db.delete(
+        db.dayOverrides,
+      )..where((row) => row.weekIdx.equals(0))).go();
 
       await db.replaceSlotForward(
         mesoId: meso.id,
@@ -586,8 +589,14 @@ void main() {
       );
       expect(
         (await db.getDayOverride(meso.id, -1, 0))!.exerciseIdsCsv.split(','),
+        [pressSlot.id, otherSlotId],
+      );
+      expect(
+        (await db.getDayOverride(meso.id, 0, 0))!.exerciseIdsCsv.split(','),
         [oldSlotId, otherSlotId],
       );
+      await db.setMesoNumWeeks(meso.id, 4);
+      expect(await db.getDayOverride(meso.id, 3, 0), isNull);
 
       await db.replaceSlotForward(
         mesoId: meso.id,
@@ -725,6 +734,37 @@ void main() {
     }
     expect((await db.getWeekTarget(meso.id, 1, forward))?.reps, [8, 8]);
     expect(first, isNot(forward));
+  });
+
+  test('swapping one of two rotating exercises leaves the other', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      0,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final rotating = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    final swapped = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.setWeekForwardOverride(meso.id, 1, 3, 0, [rotating, second]);
+
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 0,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: swapped,
+    );
+
+    expect(
+      (await db.getDayOverride(meso.id, 0, 0))!.exerciseIdsCsv,
+      '$swapped,$second',
+    );
+    for (final week in [1, 2]) {
+      expect(
+        (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv,
+        '$rotating,$second',
+      );
+    }
   });
 
   test('a new week on a plan with a default schedule gets targets', () async {
