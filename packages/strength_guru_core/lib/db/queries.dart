@@ -542,8 +542,13 @@ extension WeekTargetQueries on AppDatabase {
           target.copyWith(
             weekIdx: week,
             rir: [
-              for (final rir in target.rir)
-                deloadWeeks.contains(week) ? 4 : rir,
+              for (final (index, set) in sets.indexed)
+                if (deloadWeeks.contains(week))
+                  4
+                else if (trainedHard.isEmpty)
+                  set.startRir.clamp(0, 5)
+                else
+                  target.rir[index],
             ],
           ),
         );

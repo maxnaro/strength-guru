@@ -1648,6 +1648,27 @@ void main() {
     },
   );
 
+  test('an added week trains as hard as a progression entered', () async {
+    final meso = await db.createMeso('Block');
+    final dips = await db.findOrCreateExerciseByName('Dips', 'chest');
+    final slot = await db.createExerciseSlot(meso.id, dips.id);
+    final last = meso.numWeeks - 1;
+    await db.toggleDeloadWeek(meso.id, last);
+    await db.setDayOverride(meso.id, last, 0, [slot.id]);
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: meso.numWeeks,
+      slotId: slot.id,
+      sets: [(startReps: 8, startRir: 3, endReps: 8, endRir: 3)],
+      deloadWeeks: {last},
+    );
+    expect((await db.getWeekTarget(meso.id, last, slot.id))!.rir, [4]);
+    await db.setMesoNumWeeks(meso.id, meso.numWeeks + 1);
+    final added = await db.getWeekTarget(meso.id, last + 1, slot.id);
+    expect(added?.reps, [8]);
+    expect(added?.rir, [3]);
+  });
+
   test('an added week keeps the end of a progression', () async {
     await giveAddedWeeksADefault();
     await db.applyExerciseProgression(
