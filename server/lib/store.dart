@@ -185,9 +185,11 @@ class Store {
     }
     final resource = await commandResource(db, type, p);
     final revision = await revisionFor(db, resource);
+    final comparedRevision = _isOlderGuidanceChange(body)
+        ? await revisionFor(db, 'program')
+        : revision;
     if (type != 'getOrCreateSessionLog' &&
-        body['expectedRevision'] != revision &&
-        !await _isOlderGuidanceChange(body)) {
+        body['expectedRevision'] != comparedRevision) {
       throw ProtocolException(
         'conflict',
         'This record changed on another device.${_retained(type)}',
@@ -235,11 +237,10 @@ class Store {
       : ' Your local change has been retained.';
 
   /// Older apps name no resource and send the revision of the program.
-  Future<bool> _isOlderGuidanceChange(Map<String, dynamic> body) async =>
+  bool _isOlderGuidanceChange(Map<String, dynamic> body) =>
       !body.containsKey('resource') &&
       body['type'] == 'setSetting' &&
-      (body['payload'] as Map)['key'] == 'target_guidance' &&
-      body['expectedRevision'] == await revisionFor(db, 'program');
+      (body['payload'] as Map)['key'] == 'target_guidance';
 
   void _validate(String type, Map<String, dynamic> p) {
     for (final k in [

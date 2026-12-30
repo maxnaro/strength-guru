@@ -840,6 +840,38 @@ void main() {
     }
   });
 
+  test('a stale guidance change from an older app is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    Future<void> send(
+      String id,
+      String type,
+      Map<String, dynamic> payload,
+      int revision,
+    ) async => store.command({
+      'operationId': id,
+      'epoch': await readMeta(server, 'epoch'),
+      'type': type,
+      'payload': payload,
+      'expectedRevision': revision,
+    });
+    Future<void> sendGuidance(String value, int revision) => send(
+      'guidance-$value-$revision',
+      'setSetting',
+      {'key': 'target_guidance', 'value': value},
+      revision,
+    );
+    await sendGuidance('off', 0);
+    await send('first', 'renameMeso', {'id': meso.id, 'name': 'One'}, 0);
+    await send('second', 'renameMeso', {'id': meso.id, 'name': 'Two'}, 1);
+    await expectLater(
+      sendGuidance('on', 1),
+      throwsA(
+        isA<ProtocolException>().having((e) => e.code, 'code', 'conflict'),
+      ),
+    );
+    expect(await server.getSetting('target_guidance'), 'off');
+  });
+
   test('two current apps cannot overwrite each other\'s guidance', () async {
     final first = await device();
     final second = await device();
