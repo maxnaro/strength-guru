@@ -386,7 +386,13 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 onDismissed: (_) async {
                   setState(() => _locallyDeletedWeeks.add(weekIdx));
                   try {
-                    await ref.read(dbProvider).deleteWeek(mesoId, weekIdx);
+                    await ref
+                        .read(dbProvider)
+                        .deleteWeek(
+                          mesoId,
+                          weekIdx,
+                          expectedNumWeeks: numWeeks,
+                        );
                   } catch (error) {
                     if (mounted && widget.meso.id == mesoId) {
                       setState(() => _locallyDeletedWeeks.remove(weekIdx));
@@ -696,7 +702,7 @@ Future<void> _showWeekActions(
       final current = container.read(activeMesoProvider).value;
       if (current?.id != meso.id || current?.numWeeks != meso.numWeeks) return;
       try {
-        await db.deleteWeek(meso.id, weekIdx);
+        await db.deleteWeek(meso.id, weekIdx, expectedNumWeeks: meso.numWeeks);
       } catch (error) {
         if (context.mounted) _showDeleteWeekError(context, error);
       }

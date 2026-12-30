@@ -601,15 +601,15 @@ void main() {
 
   test('other settings still use the program revision', () async {
     final client = await device();
-    await client.db.setSetting('target_guidance', 'off');
+    await client.db.setSetting('plain_setting', 'off');
     await client.db.setSetting('restful', 'on');
     expect(await revisionFor(server, 'program'), 2);
-    expect(await revisionFor(server, 'setting:target_guidance'), 0);
+    expect(await revisionFor(server, 'setting:plain_setting'), 0);
   });
 
   test('repeating a setting after a lost reply and a change stores it', () async {
     final client = await device();
-    for (final key in ['rest_sound', 'target_guidance']) {
+    for (final key in ['rest_sound', 'plain_setting']) {
       loseAcknowledgement = true;
       await expectLater(
         client.db.setSetting(key, 'on'),
@@ -719,5 +719,37 @@ void main() {
         reason: '$type $payload',
       );
     }
+  });
+
+  test('a week deletion based on an older plan is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final other = await device();
+    final stale = await device();
+    await other.db.deleteWeek(meso.id, 0, expectedNumWeeks: meso.numWeeks);
+    final before = await trainingSnapshot(server);
+    Future<void> remove(int week, {int? expected}) =>
+        stale.db.deleteWeek(meso.id, week, expectedNumWeeks: expected);
+    await expectLater(
+      remove(0, expected: meso.numWeeks),
+      throwsA(anything),
+    );
+    expect(await trainingSnapshot(server), before);
+    for (final week in [-1, meso.numWeeks - 1]) {
+      await expectLater(
+        server.deleteWeek(meso.id, week),
+        throwsA(isA<ProtocolException>()),
+      );
+    }
+    await server.setMesoNumWeeks(meso.id, 1);
+    await expectLater(
+      server.deleteWeek(meso.id, 0),
+      throwsA(isA<ProtocolException>()),
+    );
+  });
+
+  test('guidance and effort settings leave offline sets valid', () {
+    expect(isPlanIndependentSetting('target_guidance'), isTrue);
+    expect(isPlanIndependentSetting('weekly-effort:meso:0'), isTrue);
+    expect(isPlanIndependentSetting('supersets:meso:0'), isFalse);
   });
 }

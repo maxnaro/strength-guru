@@ -28,7 +28,9 @@ class ProtocolException implements Exception {
 
 bool isPlanIndependentSetting(String key) =>
     key.startsWith('rest_') ||
+    key == 'target_guidance' ||
     key.startsWith('exercise_kind:') ||
+    key.startsWith('weekly-effort:') ||
     isExerciseNoteKey(key);
 
 Future<String> commandResource(
@@ -305,7 +307,11 @@ Future<dynamic> executeCommand(
     case 'toggleDeloadWeek':
       await db.toggleDeloadWeek(s('mesoId'), n('weekIdx'));
     case 'deleteWeek':
-      await db.deleteWeek(s('mesoId'), n('weekIdx'));
+      await db.deleteWeek(
+        s('mesoId'),
+        n('weekIdx'),
+        expectedNumWeeks: p['expectedNumWeeks'] as int?,
+      );
     case 'importMesoFromPlan':
       return (await db.importMesoFromPlan(
         MesoImportData.fromJson(Map<String, dynamic>.from(p['data'] as Map)),

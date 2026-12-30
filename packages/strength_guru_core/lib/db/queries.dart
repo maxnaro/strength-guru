@@ -898,14 +898,32 @@ extension MesoMutationQueries on AppDatabase {
     );
   }
 
-  Future<void> deleteWeek(String mesoId, int weekIdx) async {
+  Future<void> deleteWeek(
+    String mesoId,
+    int weekIdx, {
+    int? expectedNumWeeks,
+  }) async {
     _requireAllowedOnHistory('deleteWeek', mesoId);
     if (hasDispatcher)
       return dispatch<void>('deleteWeek', {
         'mesoId': mesoId,
         'weekIdx': weekIdx,
+        'expectedNumWeeks': ?expectedNumWeeks,
       });
     await transaction(() async {
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(mesoId))).getSingle();
+      if (weekIdx < 0 ||
+          weekIdx >= meso.numWeeks ||
+          meso.numWeeks == 1 ||
+          (expectedNumWeeks ?? meso.numWeeks) != meso.numWeeks) {
+        throw const ProtocolException(
+          'plan_changed',
+          'The weeks of this plan have changed. Check the plan and try again.',
+          409,
+        );
+      }
       // 1. Delete data for the target week
       await (delete(weekTargets)..where(
             (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
@@ -967,9 +985,6 @@ extension MesoMutationQueries on AppDatabase {
       await _shiftWeekSettings('weekly-review:$mesoId:', weekIdx);
 
       // 3. Update Mesocycle metadata
-      final meso = await (select(
-        mesocycles,
-      )..where((t) => t.id.equals(mesoId))).getSingle();
       final oldDeloads = meso.deloadWeeks
           .split(',')
           .where((s) => s.isNotEmpty)
