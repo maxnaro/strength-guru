@@ -372,6 +372,36 @@ Fly,3,8
       ]);
     });
 
+    test('a session whose header is unclear is not lost', () {
+      for (final table in [
+        '1,Day 1,Bench,3,8\n,,OHP,3,8\n,Day 2,Squat,3,8\n,,RDL,3,8\n'
+            '2,Day 1,Bench,3,8\n,,OHP,3,8\n,Day 2,Squat,3,8\n,,RDL,3,8',
+        'Hypertrophy,Week 1,Day 1,Bench,3,8\n,,,OHP,3,8\n,,Day 2,Squat,3,8',
+        '1/5/2026,Week 1,Day 1,Bench,3,8\n,,,OHP,3,8\n'
+            '1/7/2026,,Day 2,Squat,3,8',
+        'Base,1,Day 1,Bench,3,8\n,,,OHP,3,8\n,,Day 2,Squat,3,8',
+        'Day 1\nWeek 1,Bench,3,8\nDay 2\nWeek 1,Squat,3,8',
+      ]) {
+        final sent = CsvSegmenter.segment(
+          table,
+        ).map((day) => day.csvLines).join('\n');
+        for (final row in table.split('\n')) {
+          expect(sent, contains(row));
+        }
+      }
+    });
+
+    test('named days with a remark may number their exercises', () {
+      const days =
+          'Push (Chest),1,Bench,3,8\n,2,OHP,3,8\n'
+          'Pull (Back),1,Row,3,8\n,2,Curl,3,8\n';
+      expect(positions('Day,#,Exercise,Sets,Reps\n$days'), [(0, 0), (0, 1)]);
+      expect(
+        positions('Week 1\n${days}Week 2\n$days'),
+        [(0, 0), (0, 1), (1, 0), (1, 1)],
+      );
+    });
+
     test('merged exercise cells beside a week or day column stay whole', () {
       const weeks = [
         'Week 1,3,8,',

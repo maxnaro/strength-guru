@@ -60,7 +60,10 @@ class CsvSegmenter {
     r'(\s+(STRENGTH|POWER|HYPERTROPHY|HEAVY|LIGHT))?(\s+[A-Z\d])?)$',
     caseSensitive: false,
   );
-  static final _remark = RegExp(r'^(\s*[(:]|\s+[-–]\s)');
+  static final _remark = RegExp(
+    r'^(\s+body)?(\s*[(:]|\s+[-–]\s)',
+    caseSensitive: false,
+  );
   static final _rest = RegExp(
     r'^(rest(\s*day)?|off|recovery)\b',
     caseSensitive: false,
@@ -139,14 +142,21 @@ class CsvSegmenter {
             cells.any(_isName) && cells.any(_amount.hasMatch);
       });
 
-  /// Whether a row continues the day of the row above it, with an exercise in
-  /// the second column.
+  /// Whether [cells] start with an exercise and its amounts, which may follow a
+  /// column that numbers the exercises.
+  static bool _startsWithExercise(Iterable<String> cells) {
+    final named = cells.skipWhile(
+      (cell) => _isBlank(cell) || int.tryParse(cell.trim()) != null,
+    );
+    return named.isNotEmpty &&
+        _isName(named.first) &&
+        named.skip(1).any(_amount.hasMatch);
+  }
+
+  /// Whether a row continues the day of the row above it.
   static bool _continuesDay(String line) {
     final cells = line.split(',');
-    return cells.length > 2 &&
-        _isBlank(cells.first) &&
-        _isName(cells[1]) &&
-        cells.skip(2).any(_amount.hasMatch);
+    return _isBlank(cells.first) && _startsWithExercise(cells.skip(1));
   }
 
   static bool _isDayHeader(
@@ -163,9 +173,10 @@ class CsvSegmenter {
     return RegExp(r'\d$').hasMatch(match[0]!) ||
         RegExp(r'\bday\b', caseSensitive: false).hasMatch(firstCell) ||
         !_prescribesSets(otherCells) ||
-        (exercisesFollowDay ||
-                _remark.hasMatch(match.input.substring(match.end))) &&
-            otherCells.take(1).any(_isName);
+        exercisesFollowDay && _startsWithExercise(otherCells) ||
+        _remark.hasMatch(match.input.substring(match.end)) &&
+            (otherCells.take(1).any(_isName) ||
+                _startsWithExercise(otherCells));
   }
 
   static String? _dayInWeekRow(String afterWeek, List<String> otherCells) => [
@@ -204,21 +215,52 @@ class CsvSegmenter {
         : cells;
   }
 
-  /// Whether a cell that [header] matches stands directly beside a name, as in
-  /// a table with one row for each exercise and week or day.
-  static bool _followsName(List<String> lines, RegExp header) =>
+  /// Whether a cell that [header] matches follows a cell of another column, as
+  /// in a table with one row for each exercise and week or day. A cell after an
+  /// exercise and its amounts is a note.
+  static bool _followsColumn(List<String> lines, RegExp header) =>
       lines.any((line) {
-        final cells = line.split(',').map((cell) => cell.trim()).toList();
-        return cells.indexed
-            .skip(1)
-            .any(
+        final cells = line.replaceAll(_date, '').split(',');
+        final index = cells.indexWhere((cell) => header.hasMatch(cell.trim()));
+        if (index < 1) return false;
+        final before = cells
+            .take(index)
+            .map((cell) => cell.trim())
+            .where(
               (cell) =>
-                  header.hasMatch(cell.$2) &&
-                  _isName(cells[cell.$1 - 1]) &&
-                  !_weekHeader.hasMatch(cells[cell.$1 - 1]) &&
-                  !_dayNumber.hasMatch(cells[cell.$1 - 1]),
+                  !_isBlank(cell) &&
+                  !_weekHeader.hasMatch(cell) &&
+                  !_dayNumber.hasMatch(cell),
             );
+        return before.isNotEmpty &&
+            !(before.any(_isName) && before.any(_amount.hasMatch));
       });
+
+  /// The columns of an exercise and the amounts beside it in [line].
+  static (int, int)? _exerciseColumns(String line) {
+    final cells = line.replaceAll(_date, '').split(',');
+    if (_summary.hasMatch(line.trim()) || !_prescribesSets(cells)) return null;
+    for (var column = cells.length - 1; column > 0; column--) {
+      final name = cells[column - 1].trim();
+      if (_amount.hasMatch(cells[column]) &&
+          _isName(name) &&
+          !_weekHeader.hasMatch(name) &&
+          !_dayNumber.hasMatch(name)) {
+        return (column - 1, cells.skip(column).where(_amount.hasMatch).length);
+      }
+    }
+    return null;
+  }
+
+  /// Whether [days] miss a row with an exercise in the same columns as theirs.
+  static bool _missesExercises(List<String> lines, List<RawDaySegment> days) {
+    final kept = days.expand((day) => day.csvLines.split('\n')).toSet();
+    final columns = kept.map(_exerciseColumns).nonNulls.toSet();
+    return lines.any(
+      (line) =>
+          !kept.contains(line) && columns.contains(_exerciseColumns(line)),
+    );
+  }
 
   static List<RawDaySegment> segment(String csv) => split(csv).days;
 
@@ -404,6 +446,19 @@ class CsvSegmenter {
   /// The sessions of [csv] and the number of weeks it names. The sessions of a
   /// template are the same in every week.
   static CsvPlan split(String csv) {
+    final plan = _split(csv);
+    return _missesExercises(csv.split('\n'), plan.days)
+        ? _undivided(csv)
+        : plan;
+  }
+
+  static CsvPlan _undivided(String csv) => (
+    days: [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)],
+    weeks: 0,
+    isTemplate: false,
+  );
+
+  static CsvPlan _split(String csv) {
     final segments = <RawDaySegment>[];
     final currentLines = <String>[];
     var (weekIdx, dayIdx, dayLabel) = (-1, -1, '');
@@ -472,9 +527,10 @@ class CsvSegmenter {
     final firstCells = [for (final line in lines) line.split(',').first.trim()];
     final weeksLead =
         firstCells.any(_weekHeader.hasMatch) ||
-        _followsName(lines, _weekHeader);
+        _followsColumn(lines, _weekHeader);
     final daysLead =
-        firstCells.any(_dayNumber.hasMatch) || _followsName(lines, _dayNumber);
+        firstCells.any(_dayNumber.hasMatch) ||
+        _followsColumn(lines, _dayNumber);
     final exercisesFollowDay = lines.any(_continuesDay);
     for (final (index, line) in lines.indexed) {
       lineIdx = index;
@@ -559,11 +615,7 @@ class CsvSegmenter {
               targetLines.contains(weeks[day.weekIdx].line),
         );
     if (segments.isEmpty || isExerciseTable) {
-      return (
-        days: [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)],
-        weeks: 0,
-        isTemplate: false,
-      );
+      return _undivided(csv);
     }
     final targetsRestart = !targetWeeks.isSorted((a, b) => a < b ? -1 : 1);
     if (targetsFollowDay &&

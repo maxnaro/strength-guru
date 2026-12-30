@@ -120,27 +120,6 @@ class MesoImportData {
     days: [for (final day in days) day._asPrescribedEachWeek(numWeeks)],
   );
 
-  /// This plan with every exercise's target written out for each week.
-  MesoImportData withTargetsForEachWeek() => MesoImportData(
-    name: name,
-    numWeeks: numWeeks,
-    deloadWeeks: deloadWeeks,
-    skippedDayLabels: skippedDayLabels,
-    days: [
-      for (final day in days)
-        ImportDay(
-          dayIdx: day.dayIdx,
-          label: day.label,
-          supersets: day.supersets,
-          changedWeeks: day.changedWeeks,
-          exercises: [
-            for (final exercise in day.exercises)
-              exercise._withTargetsForEachWeek(numWeeks),
-          ],
-        ),
-    ],
-  );
-
   void separateRepeatedExercises() {
     final usedSlots = <String, Set<int>>{};
     for (final day in days) {
@@ -458,13 +437,8 @@ class ImportExercise {
     );
   }
 
-  ImportExercise _inWeek(int week) => _withTargetsIn([week]);
-
-  ImportExercise _withTargetsForEachWeek(int numWeeks) => weekTargets.isEmpty
-      ? this
-      : _withTargetsIn([for (var week = 0; week < numWeeks; week++) week]);
-
-  ImportExercise _withTargetsIn(List<int> weeks) {
+  ImportExercise _inWeek(int week) {
+    final target = targetForWeek(week);
     return ImportExercise(
       name: name,
       muscleGroup: muscleGroup,
@@ -472,13 +446,12 @@ class ImportExercise {
       isExistingInDb: isExistingInDb,
       standsInFor: standsInFor,
       weekTargets: [
-        for (final week in weeks)
-          ImportWeekTarget(
-            weekIdx: week,
-            reps: targetForWeek(week).reps,
-            rir: targetForWeek(week).rir,
-            position: targetForWeek(week).position,
-          ),
+        ImportWeekTarget(
+          weekIdx: week,
+          reps: target.reps,
+          rir: target.rir,
+          position: target.position,
+        ),
       ],
     );
   }
