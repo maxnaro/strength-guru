@@ -766,6 +766,28 @@ void main() {
     expect(stale.pending, 0);
   });
 
+  test('an effort rating from before a week deletion is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final key = weekEffortKey(meso.id, 1);
+    Future<void> command(String type, Map<String, dynamic> payload) async =>
+        store.command({
+          'operationId': '$type-${payload['value']}',
+          'epoch': await readMeta(server, 'epoch'),
+          'type': type,
+          'payload': payload,
+          'expectedRevision': 0,
+        });
+    await server.setSetting(weekEffortKey(meso.id, 2), 'easier');
+    await command('deleteWeek', {'mesoId': meso.id, 'weekIdx': 0});
+    await expectLater(
+      command('setSetting', {'key': key, 'value': 'harder'}),
+      throwsA(
+        isA<ProtocolException>().having((e) => e.code, 'code', 'conflict'),
+      ),
+    );
+    expect(await server.getSetting(key), 'easier');
+  });
+
   test('guidance and effort settings leave offline sets valid', () {
     expect(isPlanIndependentSetting('target_guidance'), isTrue);
     expect(isPlanIndependentSetting('weekly-effort:meso:0'), isTrue);
