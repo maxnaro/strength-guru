@@ -134,7 +134,8 @@ class BodyWeight extends AsyncNotifier<BodyWeightLog> {
   @override
   Future<BodyWeightLog> build() => ref.watch(bodyWeightStoreProvider).read();
 
-  Future<void> turnOn() => _change((_) => BodyWeightLog(enabled: true));
+  Future<void> turnOn() =>
+      _change((log) => log.enabled ? log : BodyWeightLog(enabled: true));
 
   Future<void> turnOff() => _change((_) => BodyWeightLog());
 
