@@ -86,5 +86,34 @@ DAY 2,,,
       expect(segs[0].label, 'DAY 1');
       expect(segs[1].label, 'DAY 2');
     });
+
+    test('exercises that start like a day name stay in their session', () {
+      const csv = '''Exercise,Sets,Reps
+Bench Press,3,8
+Pull-ups,3,8
+Push Press,3,5
+Lower Back Extension,2,12
+''';
+      final segments = CsvSegmenter.segment(csv);
+      expect(segments, hasLength(1));
+      expect(segments.single.csvLines, contains('Bench Press'));
+
+      const days = '''DAY 1,,
+Bench Press,3,8
+Pull-Up,3,10
+DAY 2,,
+Squat,3,5
+Pull Day,60 min,
+Row,3,8
+Push A,,
+Dips,3,8
+''';
+      expect(CsvSegmenter.segment(days).map((day) => day.label), [
+        'DAY 1',
+        'DAY 2',
+        'Pull Day',
+        'Push A',
+      ]);
+    });
   });
 }

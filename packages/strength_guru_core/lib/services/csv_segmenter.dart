@@ -19,6 +19,23 @@ class CsvSegmenter {
     caseSensitive: false,
   );
 
+  static final _exerciseName = RegExp(
+    r'^(push|pull)[\s-]*(ups?|downs?|overs?|press|through|apart)|'
+    r'^(upper|lower)\s*(back|abs?|chest)|^legs?\s*(press|curl|extension|raise)',
+    caseSensitive: false,
+  );
+  static final _numberCell = RegExp(r'^\s*"?\d');
+
+  static bool _isDayHeader(String firstCell, Iterable<String> otherCells) {
+    final match = _dayHeader.firstMatch(firstCell);
+    if (match == null) return false;
+    if (match.end == firstCell.length) return true;
+    if (_exerciseName.hasMatch(firstCell)) return false;
+    return RegExp(r'\d$').hasMatch(match[0]!) ||
+        RegExp(r'\bday\b', caseSensitive: false).hasMatch(firstCell) ||
+        !otherCells.any(_numberCell.hasMatch);
+  }
+
   static List<RawDaySegment> segment(String csv) {
     final lines = csv.split('\n');
     final segments = <RawDaySegment>[];
@@ -44,7 +61,8 @@ class CsvSegmenter {
     }
 
     for (final line in lines) {
-      final firstCell = line.split(',').first.trim();
+      final cells = line.split(',');
+      final firstCell = cells.first.trim();
 
       if (_weekHeader.hasMatch(firstCell)) {
         flushSegment();
@@ -54,7 +72,7 @@ class CsvSegmenter {
         continue;
       }
 
-      if (_dayHeader.hasMatch(firstCell)) {
+      if (_isDayHeader(firstCell, cells.skip(1))) {
         flushSegment();
         dayIdx++;
         dayLabel = firstCell;
