@@ -357,7 +357,7 @@ void main() {
     );
   }
 
-  test('a revision sees and keeps a repeated target in every week', () async {
+  test('a revision keeps a repeated target or lists every week', () async {
     MesoImportData input() => MesoImportData(
       name: 'Block',
       numWeeks: 4,
@@ -372,7 +372,7 @@ void main() {
       ],
     );
     final prompts = <String>[];
-    Future<MesoImportData> reviseWeeks(List<int> weeks) {
+    Future<MesoImportData> reviseWeeks(List<int> weeks, {String name = 'Bench'}) {
       return LlmService(
         client: MockClient((request) async {
           if (request.body.contains('advisories')) {
@@ -389,7 +389,7 @@ void main() {
                   'label': 'A',
                   'exercises': [
                     {
-                      'name': 'Bench',
+                      'name': name,
                       'muscleGroup': 'chest',
                       'weekTargets': [
                         for (final week in weeks)
@@ -415,21 +415,34 @@ void main() {
       );
     }
 
-    final revised = await reviseWeeks([0, 1, 2, 3]);
-    for (var week = 0; week < 4; week++) {
-      expect(prompts.first, contains('weekIdx\\":$week'));
+    List<List<int>> repsOf(MesoImportData plan) => [
+      for (var week = 0; week < 4; week++)
+        plan.days.single.exercises.single.targetForWeek(week).reps,
+    ];
+
+    expect(repsOf(await reviseWeeks([0, 1, 2, 3])), [
+      [8, 8, 8],
+      [8, 8, 8],
+      [8, 8, 8],
+      [8],
+    ]);
+    expect(prompts.first, contains('applies to every week'));
+    expect(prompts.first, isNot(contains('weekIdx\\\\":1')));
+    for (final name in ['Bench', 'Flyes']) {
+      expect(
+        repsOf(await reviseWeeks([0], name: name)),
+        List.filled(4, [8, 8, 8]),
+      );
+      for (final weeks in [
+        [0, 3],
+        [3],
+      ]) {
+        await expectLater(
+          reviseWeeks(weeks, name: name),
+          throwsA(isA<LlmException>()),
+        );
+      }
     }
-    final bench = revised.days.single.exercises.single;
-    expect(
-      [for (var week = 0; week < 4; week++) bench.targetForWeek(week).reps],
-      [
-        [8, 8, 8],
-        [8, 8, 8],
-        [8, 8, 8],
-        [8],
-      ],
-    );
-    await expectLater(reviseWeeks([0, 3]), throwsA(isA<LlmException>()));
   });
 
   test('a revision can move, remove or skip exercises in single weeks', () async {

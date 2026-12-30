@@ -602,7 +602,7 @@ where it requires changes. Preserve all other names, labels, exercises and week
 targets. Keep numWeeks at ${data.numWeeks} and return all ${data.days.length}
 days in dayIdx order ($dayIdxList). You may add, remove, or replace exercises
 when requested. Return one target per relevant week with matching reps and RIR
-arrays, both empty for a week that leaves the exercise out.${batch.hasWeekPositions ? _weekOrderNote(batch) : ''} Respond only with JSON.'''
+arrays, both empty for a week that leaves the exercise out.${_repeatsTargets(batch) ? _repeatedTargetNote : ''}${batch.hasWeekPositions ? _weekOrderNote(batch) : ''} Respond only with JSON.'''
             : '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
@@ -686,9 +686,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         return result!;
       }
 
-      final returned = await fixBatch(
-        revisionRequest == null ? data : data.withTargetsForEachWeek(),
-      );
+      final returned = await fixBatch(data);
       final fixed = revisionRequest == null
           ? _mergeFixedDays(data, returned)
           : MesoImportData(
@@ -1112,6 +1110,22 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
   static int _tokensToRewrite(String planJson) =>
       max(_replyTokens, planJson.length ~/ 2);
 
+  static const _repeatedTargetNote = '''
+
+An exercise with a single target, at weekIdx 0, applies to every week. Keep that
+form when all its weeks are the same. When a week differs, return a target for
+every week of that exercise.
+''';
+
+  static bool _repeatsTarget(MesoImportData plan, ImportExercise exercise) =>
+      plan.numWeeks > 1 &&
+      exercise.weekTargets.length == 1 &&
+      exercise.weekTargets.single.weekIdx == 0;
+
+  static bool _repeatsTargets(MesoImportData plan) => plan.days
+      .expand((day) => day.exercises)
+      .any((exercise) => _repeatsTarget(plan, exercise));
+
   static String _weekOrderNote(MesoImportData plan) =>
       '''
 
@@ -1336,11 +1350,15 @@ ${_ownWeekOrders(plan).join('\n')}
         };
         final coversWeeks =
             weeks.length == original.numWeeks ||
+            revising &&
+                _repeatsTargets(original) &&
+                _repeatsTarget(original, exercise) ||
             before.exercises.any(
               (prior) =>
                   catalog.canonicalName(prior.name).trim().toLowerCase() ==
                       name &&
                   prior.weekTargets.isNotEmpty &&
+                  !(revising && _repeatsTarget(original, prior)) &&
                   prior.weekTargets.every(
                     (target) => weeks.contains(target.weekIdx),
                   ),
