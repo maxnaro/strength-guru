@@ -68,11 +68,7 @@ class MesoImportData {
     days.sort((a, b) => a.dayIdx.compareTo(b.dayIdx));
   }
 
-  bool get hasWeekPositions => days.any(
-    (day) => day.exercises.any(
-      (ex) => ex.weekTargets.any((target) => target.position != null),
-    ),
-  );
+  bool get hasWeekPositions => days.any((day) => day.hasWeekPositions);
 
   /// The day [day] came from: the one sharing most exercises, as a revision
   /// can move whole sessions, otherwise the same weekday.
@@ -254,13 +250,19 @@ class ImportDay {
     return pairs;
   }
 
+  bool get hasWeekPositions => exercises.any(
+    (ex) => ex.weekTargets.any((target) => target.position != null),
+  );
+
+  /// The exercises of [week] in the order they are trained.
+  List<ImportExercise> trainedIn(int week) => exercisesForWeek(week)
+      .where((ex) => ex.targetForWeek(week).reps.isNotEmpty)
+      .sortedByCompare(
+        (ex) => ex.targetForWeek(week).position ?? exercises.length,
+        (a, b) => a.compareTo(b),
+      );
+
   ImportDay _asPrescribedEachWeek(int numWeeks) {
-    List<ImportExercise> trainedIn(int week) => exercisesForWeek(week)
-        .where((ex) => ex.targetForWeek(week).reps.isNotEmpty)
-        .sortedByCompare(
-          (ex) => ex.targetForWeek(week).position ?? exercises.length,
-          (a, b) => a.compareTo(b),
-        );
     return ImportDay(
       dayIdx: dayIdx,
       label: label,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/models/meso_import_data.dart';
+import 'package:strength_guru/models/plan_revision_diff.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/plan_revision_dialog.dart';
@@ -28,6 +29,44 @@ MesoImportData _plan(String exercise) => MesoImportData(
 );
 
 void main() {
+  test('a revision of the order in one week is a change', () {
+    MesoImportData plan(List<int?> squat, List<int?> curl) => MesoImportData(
+      name: 'Lower body',
+      numWeeks: 2,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'Lower',
+          exercises: [
+            for (final (name, positions) in [('Squat', squat), ('Curl', curl)])
+              ImportExercise(
+                name: name,
+                muscleGroup: 'quads',
+                weekTargets: [
+                  for (final (week, position) in positions.indexed)
+                    ImportWeekTarget(
+                      weekIdx: week,
+                      reps: [8],
+                      rir: [2],
+                      position: position,
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    final original = plan([null, 1], [null, 0]);
+    expect(planRevisionDiff(original, original), isEmpty);
+    expect(planRevisionDiff(original, plan([null, null], [null, null])), [
+      (
+        label: 'Day 1 · Week 2 · Order',
+        before: 'Curl, Squat',
+        after: 'Squat, Curl',
+      ),
+    ]);
+  });
+
   testWidgets(
     'previews a revision and passes follow-ups the current proposal',
     (tester) async {

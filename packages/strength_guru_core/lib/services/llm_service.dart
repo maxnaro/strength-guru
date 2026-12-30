@@ -602,7 +602,7 @@ where it requires changes. Preserve all other names, labels, exercises and week
 targets. Keep numWeeks at ${data.numWeeks} and return all ${data.days.length}
 days in dayIdx order ($dayIdxList). You may add, remove, or replace exercises
 when requested. Return one target per relevant week with matching reps and RIR
-arrays.${batch.hasWeekPositions ? _weekOrderNote : ''} Respond only with JSON.'''
+arrays.${batch.hasWeekPositions ? _weekOrderNote(batch) : ''} Respond only with JSON.'''
             : '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
@@ -1084,12 +1084,24 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
   static int _tokensToRewrite(String planJson) =>
       max(_replyTokens, planJson.length ~/ 2);
 
-  static const _weekOrderNote = '''
+  static String _weekOrderNote(MesoImportData plan) =>
+      '''
 
 Some weeks use another exercise order than the one listed, and keep it. If the
 request sets the order of a day for every week, list its exercises in that order
-and set its sameOrderEveryWeek to true. Otherwise leave it false.
+and set its sameOrderEveryWeek to true. Otherwise leave it false. These weeks
+have their own order:
+${_ownWeekOrders(plan).join('\n')}
 ''';
+
+  static List<String> _ownWeekOrders(MesoImportData plan) => [
+    for (final day in plan.days)
+      for (var week = 0; week < plan.numWeeks; week++)
+        if (day.trainedIn(week) case final trained
+            when !trained.map(day.exercises.indexOf).isSorted((a, b) => a - b))
+          'dayIdx ${day.dayIdx}, weekIdx $week: '
+              '${trained.map((exercise) => exercise.name).join(', ')}',
+  ];
 
   static Map<String, dynamic> _editablePlan(MesoImportData plan) {
     final json = plan.toJson()..remove('deloadWeeks');

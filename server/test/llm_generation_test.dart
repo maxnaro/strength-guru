@@ -288,6 +288,7 @@ void main() {
                   prompt.split('CURRENT PLAN JSON:\n').last.split('\n').first,
                 )
                 as Map<String, dynamic>;
+        expect(prompt, contains('dayIdx 0, weekIdx 1: Bench Press, Dips'));
         change((plan['days'] as List).single as Map<String, dynamic>);
         return _completion(jsonEncode(plan));
       });
