@@ -1690,8 +1690,13 @@ describe("durable online commands", () => {
     expect(new Set(operations).size).toBe(1);
   });
 
-  it("keeps an unconfirmed rating when its week has moved", async () => {
+  it.each([
+    "before",
+    "after",
+  ])("keeps an unconfirmed rating when its week moved %s the reply", async (when) => {
     const { tables } = offlineWorkout();
+    const deleteWeek = () =>
+      (tables.settings = [{ key: "deleted_weeks:meso", value: "1" }] as any);
     let loseReply = true;
     vi.stubGlobal("fetch", async (path: string) => {
       if (path.startsWith("/api/v1/sync")) return page(tables);
@@ -1710,8 +1715,9 @@ describe("durable online commands", () => {
         expectedState: `before ${effort}`,
       });
     await expect(rate("harder")).rejects.toThrow("acknowledgement lost");
+    if (when === "before") deleteWeek();
     await training.sync();
-    tables.settings = [{ key: "deleted_weeks:meso", value: "1" }] as any;
+    if (when === "after") deleteWeek();
     await rate("easier");
     expect(stateOf(training).conflicts).toHaveLength(1);
   });

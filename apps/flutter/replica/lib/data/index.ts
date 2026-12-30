@@ -20,6 +20,7 @@ type Queued = {
   state: "pending" | "conflict" | "accepted";
   sent: boolean;
   sessionId?: string;
+  deletedWeeks?: string;
   error?: string;
   code?: string;
   response?: { result: any; resource: string; revision: number };
@@ -815,7 +816,7 @@ export class Training {
           if (q.body.type === "rateWeek")
             r.resultDeletedWeeks = {
               ...(r.resultDeletedWeeks || {}),
-              [q.id]: deletedWeeks(r, q.body.payload.mesoId),
+              [q.id]: q.deletedWeeks ?? "",
             };
         }
         r.outbox = r.outbox.filter((x) => x.id !== q.id);
@@ -1071,6 +1072,9 @@ export class Training {
           body,
           state: "pending",
           sent: false,
+          ...(type === "rateWeek" && {
+            deletedWeeks: deletedWeeks(r, payload.mesoId),
+          }),
         });
         await this.changed(r);
         return body.operationId;
