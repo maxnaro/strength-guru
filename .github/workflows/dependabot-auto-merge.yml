@@ -13,7 +13,6 @@ on:
         type: number
 
 permissions:
-  actions: write
   contents: write
   pull-requests: write
 
@@ -84,14 +83,3 @@ jobs:
 
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
             --auto --squash --match-head-commit "$head"
-
-          # GitHub starts no push workflow for a merge made with this token, so request the image build.
-          for _ in {1..30}; do
-            state=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
-            if [[ "$state" == MERGED ]]; then
-              gh workflow run test.yml --repo "$GITHUB_REPOSITORY" --ref main
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::warning::#$PR_NUMBER was not merged in time. Run the Web and API workflow on main after it merges."
