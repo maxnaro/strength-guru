@@ -343,8 +343,24 @@ function removeEarlierRatings(r: Replica, rating: CommandBody) {
     )
       removeResult(r, id);
 }
-function applyPage(r: Replica, page: Row) {
+function isCompletePage(page: Row) {
   if (typeof page.epoch !== "string" || typeof page.cursor !== "number")
+    return false;
+  return page.snapshot
+    ? Array.isArray(page.revisions) &&
+        Object.keys(keys).every((table) => Array.isArray(page.snapshot[table]))
+    : Array.isArray(page.changes);
+}
+function isCompleteResponse(type: string, response: Row) {
+  return (
+    typeof response.revision === "number" &&
+    "result" in response &&
+    (type !== "getOrCreateSessionLog" ||
+      typeof response.result?.id === "string")
+  );
+}
+function applyPage(r: Replica, page: Row) {
+  if (!isCompletePage(page))
     throw new Error("The server's reply was incomplete. Try again.");
   if (page.snapshot) {
     r.tables = emptyTables();
@@ -826,7 +842,7 @@ export class Training {
         if (!q) break;
         try {
           const response = await this.request("commands", "POST", q.body);
-          if (typeof response.revision !== "number")
+          if (!isCompleteResponse(q.body.type, response))
             throw new Error("The server's reply was incomplete. Try again.");
           await this.lock(async () => {
             const r = await this.read();

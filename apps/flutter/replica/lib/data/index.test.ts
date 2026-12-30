@@ -1626,6 +1626,47 @@ describe("durable online commands", () => {
     expect(stateOf(training).conflicts).toEqual([]);
   });
 
+  it("does not advance past a page without its contents", async () => {
+    const { tables } = offlineWorkout();
+    let reply: any = null;
+    vi.stubGlobal("fetch", async () =>
+      reply ? Response.json(reply) : page(tables),
+    );
+    const training = await started();
+    const before = stateOf(training).tables;
+    const { set_entries: _, ...partial } = tables;
+    for (reply of [
+      { epoch: "dataset", cursor: 9 },
+      { epoch: "dataset", cursor: 9, snapshot: tables },
+      { epoch: "dataset", cursor: 9, snapshot: partial, revisions: [] },
+    ])
+      await expect(training.sync()).rejects.toThrow("reply was incomplete");
+    expect(stateOf(training).tables).toEqual(before);
+    expect((await (training as any).read()).cursor).toBe(0);
+  });
+
+  it("repeats a command whose reply had no result", async () => {
+    const { tables } = offlineWorkout();
+    const operations: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      operations.push(JSON.parse(String(options?.body)).operationId);
+      return Response.json(
+        operations.length === 1
+          ? { revision: 1 }
+          : { result: { id: "created" }, revision: 1 },
+      );
+    });
+    const training = await started();
+    await expect(
+      training.command("createMeso", { name: "Block" }),
+    ).rejects.toThrow("reply was incomplete");
+    expect(await training.command("createMeso", { name: "Block" })).toEqual({
+      id: "created",
+    });
+    expect(new Set(operations).size).toBe(1);
+  });
+
   it("sends a rating again once the effort has changed", async () => {
     const { tables } = offlineWorkout();
     const key = "weekly-effort:meso:1";
