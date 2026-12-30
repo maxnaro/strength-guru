@@ -767,6 +767,53 @@ void main() {
     }
   });
 
+  test('an exercise used on another day is not taken for a swap', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      0,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final rotating = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    final swapped = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.setWeekForwardOverride(meso.id, 1, 3, 0, [rotating, second]);
+    await db.setDayOverride(meso.id, 0, 2, [rotating]);
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 0,
+      slotId: rotating,
+      reps: [8],
+      rir: [2],
+    );
+
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 0,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: swapped,
+    );
+
+    expect(
+      (await db.getDayOverride(meso.id, 1, 0))!.exerciseIdsCsv,
+      '$rotating,$second',
+    );
+  });
+
+  test('a new week uses the targets of its default schedule', () async {
+    final added = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.setDayOverride(meso.id, -1, 0, [added]);
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: -1,
+      slotId: added,
+      reps: [15, 15],
+      rir: [1, 1],
+    );
+    await db.setMesoNumWeeks(meso.id, 4);
+    expect((await db.getWeekTarget(meso.id, 3, added))?.reps, [15, 15]);
+  });
+
   test('a new week on a plan with a default schedule gets targets', () async {
     await db.setDayOverride(meso.id, -1, 0, [slot.id]);
     await db.setMesoNumWeeks(meso.id, 4);

@@ -634,9 +634,18 @@ extension DayOverrideQueries on AppDatabase {
       final swappedOnce = !schedules.entries.any(
         (entry) => entry.key != fromWeekIdx && entry.value.contains(oldSlotId),
       );
-      final targetedSlots = {
-        ...(await getWeekTargets(mesoId, fromWeekIdx)).keys,
-      };
+      final targetedSlots = (await getWeekTargets(
+        mesoId,
+        fromWeekIdx,
+      )).keys.toSet();
+      for (var day = 0; day < 7; day++) {
+        if (day == dayIdx) continue;
+        targetedSlots.removeAll(
+          await _schedule(mesoId, fromWeekIdx, day) ??
+              await _schedule(mesoId, -1, day) ??
+              const [],
+        );
+      }
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
         final replaced = swappedOnce
             ? _counterpart(oldSlotId, current, schedule, targetedSlots)
@@ -2294,7 +2303,10 @@ extension MesoMetadataQueries on AppDatabase {
             if (!deloads.contains(week)) week,
         ].lastOrNull ??
         meso.numWeeks - 1;
-    final targets = await getWeekTargets(meso.id, sourceWeek);
+    final targets = {
+      ...await getWeekTargets(meso.id, -1),
+      ...await getWeekTargets(meso.id, sourceWeek),
+    };
     for (var week = meso.numWeeks; week < numWeeks; week++) {
       for (var day = 0; day < 7; day++) {
         if (await getDayOverride(meso.id, -1, day) != null) continue;
