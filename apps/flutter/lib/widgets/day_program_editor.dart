@@ -63,6 +63,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     );
 
     if (!_initialized &&
+        !asyncExs.isLoading &&
         asyncExs.hasValue &&
         daySettingsAsync.hasValue &&
         supersets.hasValue) {
