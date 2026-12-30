@@ -390,6 +390,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                       _locallyDeletedWeeks.isEmpty;
                 },
                 onDismissed: (_) async {
+                  final messenger = ScaffoldMessenger.of(this.context);
                   setState(() => _locallyDeletedWeeks.add(weekIdx));
                   try {
                     await ref
@@ -402,8 +403,8 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                   } catch (error) {
                     if (mounted && widget.meso.id == mesoId) {
                       setState(() => _locallyDeletedWeeks.remove(weekIdx));
-                      _showDeleteWeekError(this.context, error);
                     }
+                    _showDeleteWeekError(messenger, error);
                   }
                 },
                 background: Container(
@@ -667,7 +668,9 @@ Future<String?> _confirmDeleteWeek(
   try {
     state = await db.weekDeletionState(mesoId, weekIdx);
   } catch (error) {
-    if (context.mounted) _showDeleteWeekError(context, error);
+    if (context.mounted) {
+      _showDeleteWeekError(ScaffoldMessenger.of(context), error);
+    }
     return null;
   }
   if (!context.mounted) return null;
@@ -681,10 +684,10 @@ Future<String?> _confirmDeleteWeek(
   return confirmed == true ? state : null;
 }
 
-void _showDeleteWeekError(BuildContext context, Object error) {
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text('Could not delete week: $error')));
+void _showDeleteWeekError(ScaffoldMessengerState messenger, Object error) {
+  messenger.showSnackBar(
+    SnackBar(content: Text('Could not delete week: $error')),
+  );
 }
 
 Future<void> _showWeekActions(
@@ -717,6 +720,7 @@ Future<void> _showWeekActions(
       container.invalidate(todayKeyProvider);
     case _WeekAction.delete:
       if (!context.mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
       final state = await _confirmDeleteWeek(context, db, meso.id, weekIdx);
       if (state == null) return;
       final current = container.read(activeMesoProvider).value;
@@ -724,7 +728,7 @@ Future<void> _showWeekActions(
       try {
         await db.deleteWeek(meso.id, weekIdx, expectedState: state);
       } catch (error) {
-        if (context.mounted) _showDeleteWeekError(context, error);
+        _showDeleteWeekError(messenger, error);
       }
   }
 }

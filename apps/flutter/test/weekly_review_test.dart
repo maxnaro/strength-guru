@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -321,6 +323,47 @@ void main() {
       expect(review.recommendations, isEmpty);
     },
   );
+
+  testWidgets('a refused rating is reported after leaving the review', (
+    tester,
+  ) async {
+    final db = await reportDatabase();
+    final meso = await db.select(db.mesocycles).getSingle();
+    final reply = Completer<void>();
+    db.mutationDispatcher = (type, payload) => reply.future;
+    final open = ValueNotifier(true);
+    addTearDown(open.dispose);
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: open,
+              builder: (_, isOpen, _) => isOpen
+                  ? WeeklyReviewScreen(meso: meso, initialWeek: 2)
+                  : const SizedBox(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Harder'));
+    await tester.pump();
+    open.value = false;
+    await tester.pump();
+    reply.completeError(
+      const ProtocolException('refused', 'This week has changed.', 409),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final reports = find.text('This week has changed.').evaluate().length;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(reports, 1);
+  });
 
   testWidgets(
     'report pairs the exercise list on desktop and opens it on mobile',

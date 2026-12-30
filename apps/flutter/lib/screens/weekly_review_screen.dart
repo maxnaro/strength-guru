@@ -101,17 +101,15 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   }
 
   Future<void> _changeBlock(Future<void> Function() change) async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving = true);
     try {
       await change();
     } catch (error) {
-      if (!mounted) return;
       final message = error is ProtocolException
           ? error.message
           : 'Could not save the change. Try again when connected.';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
