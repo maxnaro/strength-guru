@@ -663,7 +663,7 @@ Future<String?> _confirmDeleteWeek(
   String mesoId,
   int weekIdx,
 ) async {
-  final state = await db.weekState(mesoId, weekIdx);
+  final state = await db.weekDeletionState(mesoId, weekIdx);
   if (!context.mounted) return null;
   final confirmed = await showSGConfirmation(
     context,

@@ -925,7 +925,7 @@ extension MesoMutationQueries on AppDatabase {
     final targets = await getWeekTargets(mesoId, weekIdx);
     final content = [
       for (final set in sets)
-        '${set.id}:${set.weight}:${set.reps}:${set.rir}:${set.done}',
+        '${set.id}:${set.weight?.toStringAsFixed(3)}:${set.reps}:${set.rir}:${set.done}',
       for (final session in sessions) session.id,
       for (final day in schedules) '${day.dayIdx}:${day.exerciseIdsCsv}',
       for (final target in targets.values)
@@ -937,14 +937,25 @@ extension MesoMutationQueries on AppDatabase {
     );
   }
 
-  Future<void> _requireWeekState(
-    String mesoId,
-    int weekIdx,
-    String? expected,
-  ) async {
-    if (expected != null && expected != await weekState(mesoId, weekIdx)) {
-      throw weekChanged;
-    }
+  /// Covers everything that deleting a week removes, including its ratings,
+  /// review decisions, workout supersets and deload.
+  Future<String> weekDeletionState(String mesoId, int weekIdx) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    final weekKey = RegExp(
+      '^(workout_supersets|weekly-effort|weekly-review|deload-guidance)'
+      ':${RegExp.escape(mesoId)}:$weekIdx(:|\$)',
+    );
+    final content = [
+      for (final row in await select(settings).get())
+        if (weekKey.hasMatch(row.key)) '${row.key}=${row.value}',
+    ]..sort();
+    final isDeload = meso.deloadWeeks.split(',').contains('$weekIdx');
+    return const Uuid().v5(
+      Namespace.url.value,
+      '${await weekState(mesoId, weekIdx)};$isDeload;${content.join(';')}',
+    );
   }
 
   Future<void> rateWeek(
@@ -960,7 +971,7 @@ extension MesoMutationQueries on AppDatabase {
         'effort': effort,
         'expectedState': expectedState,
       });
-    await _requireWeekState(mesoId, weekIdx, expectedState);
+    if (expectedState != await weekState(mesoId, weekIdx)) throw weekChanged;
     await setSetting(weekEffortKey(mesoId, weekIdx), effort);
   }
 
@@ -983,7 +994,10 @@ extension MesoMutationQueries on AppDatabase {
       if (weekIdx < 0 || weekIdx >= meso.numWeeks || meso.numWeeks == 1) {
         throw weekChanged;
       }
-      await _requireWeekState(mesoId, weekIdx, expectedState);
+      if (expectedState != null &&
+          expectedState != await weekDeletionState(mesoId, weekIdx)) {
+        throw weekChanged;
+      }
       // 1. Delete data for the target week
       await (delete(weekTargets)..where(
             (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
