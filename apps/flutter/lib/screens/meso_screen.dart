@@ -1173,6 +1173,8 @@ class _TimelineView extends ConsumerWidget {
             );
           }
 
+          await db.swapInSupersets(meso.id, dayIdx, item.slot.id, newSlot.id);
+
           final current = await ref.read(
             programDayExercisesProvider(key).future,
           );

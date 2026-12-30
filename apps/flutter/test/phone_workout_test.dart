@@ -380,7 +380,8 @@ void main() {
 
     await harness.tap(find.text('Tue · Week 1'));
     expect(find.text('Change day'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
+    final showsToday = DateTime.now().weekday == DateTime.tuesday;
+    expect(find.text('Today'), showsToday ? findsNothing : findsOneWidget);
     await harness.tap(find.text('WEEK 2'));
     await harness.tap(find.text('Tue · Week 2'));
     await harness.tap(find.bySemanticsLabel(RegExp('^Sun, ')));

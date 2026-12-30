@@ -19,6 +19,7 @@ class RestRow extends ConsumerWidget {
     required this.day,
     required this.kind,
     required this.idleTarget,
+    this.nextInSuperset,
     this.showTarget = false,
     this.stripInset,
   });
@@ -26,6 +27,7 @@ class RestRow extends ConsumerWidget {
   final DayKey day;
   final ExerciseKind kind;
   final String idleTarget;
+  final String? nextInSuperset;
   final bool showTarget;
   final double? stripInset;
 
@@ -89,6 +91,7 @@ class RestRow extends ConsumerWidget {
 
   String _idleText(RestSettings settings) {
     if (showTarget || !settings.enabled) return idleTarget;
+    if (nextInSuperset case final next?) return 'Next: $next, no rest';
     final label = switch (kind) {
       ExerciseKind.compound => 'Compound',
       ExerciseKind.accessory => 'Accessory',

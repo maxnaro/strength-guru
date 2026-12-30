@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../models/meso_import_data.dart';
+import 'supersets.dart';
 
 const planFileMaxBytes = 256 * 1024;
 const _format = 'strength-guru-plan';
-const _version = 1;
+const _version = 2;
+const _versionWithoutSupersets = 1;
 const _maxWeeks = 52;
 const _maxExercises = 30;
 const _maxSets = 30;
@@ -30,7 +32,9 @@ Uint8List encodePlanFile(MesoImportData data) {
   final bytes = utf8.encode(
     jsonEncode({
       'format': _format,
-      'version': _version,
+      'version': data.days.any((day) => day.supersets.isNotEmpty)
+          ? _version
+          : _versionWithoutSupersets,
       'plan': _encodePlan(data),
     }),
   );
@@ -56,6 +60,7 @@ Map<String, Object> _encodePlan(MesoImportData data) => {
                 'exercises': value.map(_encodeExercise).toList(),
               },
           ],
+        if (day.supersets.isNotEmpty) 'supersets': day.supersetsToJson(),
       },
   ],
 };
@@ -141,7 +146,7 @@ ImportDay _decodeDay(Map<String, dynamic> day, int numWeeks) {
       _integer(week['weekIdx'], -1, numWeeks - 1, 'A changed week'),
   ];
   _requireUnique(weekIdxs, 'A changed week is listed twice.');
-  return ImportDay(
+  final decoded = ImportDay(
     dayIdx: _integer(day['dayIdx'], 0, 6, 'A weekday'),
     label: _text(
       day['label'] ?? '',
@@ -154,6 +159,43 @@ ImportDay _decodeDay(Map<String, dynamic> day, int numWeeks) {
       for (var i = 0; i < changedWeeks.length; i++)
         weekIdxs[i]: _decodeExercises(changedWeeks[i]['exercises'], numWeeks),
     },
+    supersets: [
+      for (final group in _list(
+        day['supersets'] ?? const [],
+        maxSupersetExercises,
+        'The list of supersets',
+      ))
+        _decodeSuperset(group),
+    ],
+  );
+  _requireValidSupersets(decoded);
+  return decoded;
+}
+
+List<ImportSlot> _decodeSuperset(Object? group) => [
+  for (final member in _list(group, maxSupersetExercises, 'A superset'))
+    _decodeMember(_object(member, 'A superset exercise')),
+];
+
+ImportSlot _decodeMember(Map<String, dynamic> member) => (
+  name: _text(member['name'], _maxNameLength, 'A superset exercise name'),
+  slot: _integer(member['slot'] ?? 0, 0, _maxSlot, 'An exercise slot'),
+);
+
+void _requireValidSupersets(ImportDay day) {
+  final scheduled = {
+    for (final exercise in day.everyExercise)
+      (name: exercise.name, slot: exercise.slot),
+  };
+  final members = day.supersets.expand((group) => group).toList();
+  _require(
+    day.supersets.every((group) => group.length > 1),
+    'A superset needs at least two exercises.',
+  );
+  _requireUnique(members, 'An exercise is in more than one superset.');
+  _require(
+    members.length <= maxSupersetExercises && members.every(scheduled.contains),
+    'A superset has an exercise that is not in its day.',
   );
 }
 
@@ -209,7 +251,7 @@ void _require(bool condition, String message) {
   if (!condition) throw PlanFileException(message);
 }
 
-void _requireUnique(Iterable<int> values, String message) =>
+void _requireUnique(Iterable<Object> values, String message) =>
     _require(values.toSet().length == values.length, message);
 
 Map<String, dynamic> _object(Object? value, String what) {

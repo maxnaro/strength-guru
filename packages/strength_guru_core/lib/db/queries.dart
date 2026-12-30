@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
+import '../services/supersets.dart';
 import '../sync/protocol.dart';
 import '../util/ids.dart';
 import 'package:uuid/uuid.dart';
@@ -173,6 +174,8 @@ extension MesoQueries on AppDatabase {
         mesocycles,
       )..where((t) => t.id.equals(id))).getSingle();
       await (delete(mesocycles)..where((t) => t.id.equals(id))).go();
+      await _deleteSettings('supersets:$id:');
+      await _deleteSettings('workout_supersets:$id:');
 
       if (meso.isActive) {
         final newestFirst = select(mesocycles)
@@ -282,6 +285,13 @@ extension MesoQueries on AppDatabase {
             exerciseIdsCsv: slotIds,
           ),
         );
+      }
+
+      for (var day = 0; day < 7; day++) {
+        await _storeSupersets(supersetsKey(newId_, day), [
+          for (final group in await _supersets(supersetsKey(id, day)))
+            [for (final slotId in group) ?slotMap[slotId]],
+        ]);
       }
     });
   }
@@ -562,9 +572,23 @@ extension DayOverrideQueries on AppDatabase {
         'dayIdx': dayIdx,
         'slotIds': slotIds,
       });
-    for (var w = fromWeek; w < numWeeks; w++) {
-      await setDayOverride(mesoId, w, dayIdx, slotIds);
-    }
+    await transaction(() async {
+      final planned = await _supersets(supersetsKey(mesoId, dayIdx));
+      final workouts = await _workoutSupersets(mesoId, dayIdx);
+      for (var w = fromWeek; w < numWeeks; w++) {
+        if (workouts.containsKey(w)) {
+          await _rebaseWorkout(
+            mesoId,
+            w,
+            dayIdx,
+            before: planned,
+            after: planned,
+            newSchedule: slotIds,
+          );
+        }
+        await setDayOverride(mesoId, w, dayIdx, slotIds);
+      }
+    });
   }
 
   Future<void> clearProgramDay(String mesoId, int dayIdx) {
@@ -573,10 +597,13 @@ extension DayOverrideQueries on AppDatabase {
         'mesoId': mesoId,
         'dayIdx': dayIdx,
       });
-    return (delete(
-          dayOverrides,
-        )..where((t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayIdx)))
-        .go();
+    return transaction(() async {
+      await _clearSupersets(mesoId, dayIdx);
+      await (delete(dayOverrides)..where(
+            (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayIdx),
+          ))
+          .go();
+    });
   }
 }
 
@@ -929,6 +956,22 @@ extension MesoMutationQueries on AppDatabase {
         );
       }
 
+      for (var day = 0; day < 7; day++) {
+        final groups = await _workoutSupersets(mesoId, day);
+        for (final week in groups.keys.where((week) => week >= weekIdx)) {
+          await _storeSetting(
+            workoutSupersetsKey(mesoId, week, day),
+            groups[week + 1],
+          );
+          if (week > weekIdx) {
+            await _storeSetting(
+              workoutSupersetsKey(mesoId, week - 1, day),
+              groups[week],
+            );
+          }
+        }
+      }
+
       // 3. Update Mesocycle metadata
       final meso = await (select(
         mesocycles,
@@ -1083,6 +1126,11 @@ extension MesoSharingQueries on AppDatabase {
         if (library[slot.exerciseId] case final exercise?) slot.id: exercise,
     };
 
+    final supersets = [
+      for (var day = 0; day < 7; day++)
+        await _supersets(supersetsKey(mesoId, day)),
+    ];
+
     final slotsByName = <String, List<String>>{};
     final exerciseIdsByName = <String, Set<String>>{};
 
@@ -1112,6 +1160,16 @@ extension MesoSharingQueries on AppDatabase {
             .where(slotExercises.containsKey)
             .toList();
 
+    List<int> baseWeeks(List<int> changed) => [
+      for (var w = 0; w < meso.numWeeks; w++)
+        if (!changed.contains(w)) w,
+    ];
+
+    ImportSlot sharedSlot(String slotId) {
+      final name = slotExercises[slotId]!.name;
+      return (name: name, slot: slotsByName[name]!.indexOf(slotId));
+    }
+
     ImportDay? sharedDay(int day) {
       final weeks = [for (var w = 0; w < meso.numWeeks; w++) scheduled(w, day)];
       final base = weeks.first.join(',');
@@ -1126,20 +1184,26 @@ extension MesoSharingQueries on AppDatabase {
           weeks.every((week) => week.isEmpty) &&
           scheduled(-1, day).isEmpty;
       if (isUnused) return null;
-      final baseWeeks = [
-        for (var w = 0; w < meso.numWeeks; w++)
-          if (!changed.contains(w)) w,
+      final exercises = [
+        for (final slot in weeks.first) shared(slot, baseWeeks(changed)),
       ];
+      final changedWeeks = {
+        for (final week in changed)
+          week: [for (final slot in scheduled(week, day)) shared(slot, [week])],
+      };
+      final slotIds = {
+        ...weeks.first,
+        for (final week in changed) ...scheduled(week, day),
+      };
       return ImportDay(
         dayIdx: day,
         label: label,
-        exercises: [for (final slot in weeks.first) shared(slot, baseWeeks)],
-        changedWeeks: {
-          for (final week in changed)
-            week: [
-              for (final slot in scheduled(week, day)) shared(slot, [week]),
-            ],
-        },
+        exercises: exercises,
+        changedWeeks: changedWeeks,
+        supersets: [
+          for (final group in supersetsAmong(slotIds, supersets[day]))
+            group.map(sharedSlot).toList(),
+        ],
       );
     }
 
@@ -1217,6 +1281,13 @@ extension MesoImportQueries on AppDatabase {
             label: Value(day.label.isEmpty ? null : day.label),
           ),
         );
+      }
+
+      for (final day in data.days) {
+        await _storeSupersets(supersetsKey(mesoId, day.dayIdx), [
+          for (final group in day.supersets)
+            [for (final (:name, :slot) in group) ?slotIds[(name, slot)]],
+        ]);
       }
 
       // DayOverrides + WeekTargets per week
@@ -1698,6 +1769,10 @@ extension WipeQueries on AppDatabase {
       await delete(weekTargets).go();
       await delete(mesocycles).go();
       await delete(exercises).go();
+      for (final prefix in ['supersets:', 'workout_supersets:']) {
+        await _deleteSettings(prefix);
+      }
+      await _deleteSettings(exerciseNoteKey(''));
     });
   }
 }
@@ -1733,6 +1808,7 @@ extension DayMutationQueries on AppDatabase {
             (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayIdx),
           ))
           .write(const ProgramDaysCompanion(label: Value(null)));
+      await _clearSupersets(mesoId, dayIdx);
       await (delete(dayOverrides)..where(
             (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(dayIdx),
           ))
@@ -1779,6 +1855,10 @@ extension DayMutationQueries on AppDatabase {
           ),
         );
       }
+      await _storeSetting(
+        supersetsKey(mesoId, toIdx),
+        await getSetting(supersetsKey(mesoId, fromIdx)),
+      );
     });
   }
 
@@ -1840,8 +1920,206 @@ extension DayMutationQueries on AppDatabase {
         'UPDATE session_logs SET day_idx = ? WHERE mesocycle_id = ? AND day_idx = -1',
         variables: [Variable(dayB), Variable(mesoId)],
       );
+
+      await _swapSettings(
+        supersetsKey(mesoId, dayA),
+        supersetsKey(mesoId, dayB),
+      );
+      final weeks = {
+        ...(await _workoutSupersets(mesoId, dayA)).keys,
+        ...(await _workoutSupersets(mesoId, dayB)).keys,
+      };
+      for (final week in weeks) {
+        await _swapSettings(
+          workoutSupersetsKey(mesoId, week, dayA),
+          workoutSupersetsKey(mesoId, week, dayB),
+        );
+      }
     });
   }
+
+  Future<void> _swapSettings(String keyA, String keyB) async {
+    final valueA = await getSetting(keyA);
+    await _storeSetting(keyA, await getSetting(keyB));
+    await _storeSetting(keyB, valueA);
+  }
+}
+
+// ── Superset queries ──────────────────────────────────────────────────────────
+
+extension SupersetQueries on AppDatabase {
+  Future<void> setSupersets(
+    String mesoId,
+    int dayIdx,
+    Supersets groups, {
+    List<String>? newSchedule,
+  }) async {
+    if (hasDispatcher)
+      return dispatch<void>('setSupersets', {
+        'mesoId': mesoId,
+        'dayIdx': dayIdx,
+        'groups': groups,
+        'newSchedule': newSchedule,
+      });
+    await transaction(() async {
+      final key = supersetsKey(mesoId, dayIdx);
+      final before = await _supersets(key);
+      final workouts = await _workoutSupersets(mesoId, dayIdx);
+      for (final week in workouts.keys) {
+        await _rebaseWorkout(
+          mesoId,
+          week,
+          dayIdx,
+          before: before,
+          after: groups,
+          newSchedule: newSchedule,
+        );
+      }
+      await _storeSupersets(key, groups);
+      if (newSchedule == null) return;
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(mesoId))).getSingle();
+      for (var week = -1; week < meso.numWeeks; week++) {
+        await setDayOverride(mesoId, week, dayIdx, newSchedule);
+      }
+    });
+  }
+
+  /// Groups one workout differently from the plan. Null follows the plan.
+  Future<void> setWorkoutSupersets(
+    String mesoId,
+    int weekIdx,
+    int dayIdx,
+    Supersets? groups,
+  ) {
+    if (hasDispatcher)
+      return dispatch<void>('setWorkoutSupersets', {
+        'mesoId': mesoId,
+        'weekIdx': weekIdx,
+        'dayIdx': dayIdx,
+        'groups': groups,
+      });
+    return _storeSetting(
+      workoutSupersetsKey(mesoId, weekIdx, dayIdx),
+      groups == null ? null : jsonEncode(groups),
+    );
+  }
+
+  /// Keeps the old exercise in the group, because other weeks may still use it.
+  Future<void> swapInSupersets(
+    String mesoId,
+    int dayIdx,
+    String oldSlotId,
+    String newSlotId,
+  ) async {
+    if (!await _isGrouped(mesoId, dayIdx, oldSlotId)) return;
+    if (hasDispatcher)
+      return dispatch<void>('swapInSupersets', {
+        'mesoId': mesoId,
+        'dayIdx': dayIdx,
+        'oldSlotId': oldSlotId,
+        'newSlotId': newSlotId,
+      });
+    await transaction(() async {
+      final workouts = await _workoutSupersets(mesoId, dayIdx);
+      final keys = [
+        supersetsKey(mesoId, dayIdx),
+        for (final week in workouts.keys)
+          workoutSupersetsKey(mesoId, week, dayIdx),
+      ];
+      for (final key in keys) {
+        final groups = await _supersets(key);
+        if (groups.any((group) => group.contains(oldSlotId))) {
+          await _storeSetting(
+            key,
+            jsonEncode(swapSupersetMember(groups, oldSlotId, newSlotId)),
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> _rebaseWorkout(
+    String mesoId,
+    int weekIdx,
+    int dayIdx, {
+    required Supersets before,
+    required Supersets after,
+    List<String>? newSchedule,
+  }) async {
+    final key = workoutSupersetsKey(mesoId, weekIdx, dayIdx);
+    final oldSchedule = await _scheduledSlots(mesoId, weekIdx, dayIdx);
+    final schedule = newSchedule ?? oldSchedule;
+    final rebased = rebaseSupersets(
+      await _supersets(key),
+      before: before,
+      after: after,
+      oldSchedule: oldSchedule,
+      newSchedule: schedule,
+    );
+    final followsPlan = sameSupersets(rebased, supersetsAmong(schedule, after));
+    await _storeSetting(key, followsPlan ? null : jsonEncode(rebased));
+  }
+
+  Future<List<String>> _scheduledSlots(
+    String mesoId,
+    int weekIdx,
+    int dayIdx,
+  ) async {
+    final day =
+        await getDayOverride(mesoId, weekIdx, dayIdx) ??
+        await getDayOverride(mesoId, -1, dayIdx);
+    return day?.exerciseIdsCsv.split(',') ?? const [];
+  }
+
+  Future<bool> _isGrouped(String mesoId, int dayIdx, String slotId) async {
+    final stored = [
+      await getSetting(supersetsKey(mesoId, dayIdx)),
+      ...(await _workoutSupersets(mesoId, dayIdx)).values,
+    ];
+    return stored
+        .expand(decodeSupersets)
+        .any((group) => group.contains(slotId));
+  }
+
+  Future<Supersets> _supersets(String key) async =>
+      decodeSupersets(await getSetting(key));
+
+  Future<Map<int, String>> _workoutSupersets(String mesoId, int dayIdx) async {
+    final prefix = 'workout_supersets:$mesoId:';
+    final suffix = ':$dayIdx';
+    final rows = await (select(
+      settings,
+    )..where((t) => t.key.like('$prefix%$suffix'))).get();
+    return {
+      for (final row in rows)
+        if (int.tryParse(
+              row.key.substring(prefix.length, row.key.length - suffix.length),
+            )
+            case final week?)
+          week: row.value,
+    };
+  }
+
+  Future<void> _clearSupersets(String mesoId, int dayIdx) async {
+    await _storeSetting(supersetsKey(mesoId, dayIdx), null);
+    for (final week in (await _workoutSupersets(mesoId, dayIdx)).keys) {
+      await _storeSetting(workoutSupersetsKey(mesoId, week, dayIdx), null);
+    }
+  }
+
+  Future<void> _storeSupersets(String key, Supersets groups) {
+    final complete = groups.where((group) => group.length > 1).toList();
+    return _storeSetting(key, complete.isEmpty ? null : jsonEncode(complete));
+  }
+
+  Future<void> _storeSetting(String key, String? value) => value == null
+      ? (delete(settings)..where((t) => t.key.equals(key))).go()
+      : setSetting(key, value);
+
+  Future<void> _deleteSettings(String prefix) =>
+      (delete(settings)..where((t) => t.key.like('$prefix%'))).go();
 }
 
 extension MesoMetadataQueries on AppDatabase {

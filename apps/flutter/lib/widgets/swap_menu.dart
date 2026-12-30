@@ -173,6 +173,13 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
       }
     }
 
+    await db.swapInSupersets(
+      key.mesoId,
+      key.dayIdx,
+      widget.slotId,
+      newSlot.id,
+    );
+
     final currentItems = await ref.read(dayPlanProvider(key).future);
     final newSlotIds = currentItems
         .map(

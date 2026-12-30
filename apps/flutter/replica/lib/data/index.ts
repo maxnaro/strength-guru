@@ -65,6 +65,7 @@ const logging = new Set([
   "getOrCreateSessionLog",
   "upsertSetEntry",
   "deleteSetEntry",
+  "setWorkoutSupersets",
 ]);
 const refusable = new Set(["acceptDeload", "undoDeload"]);
 const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
@@ -110,7 +111,11 @@ const sameValue = (a: unknown, b: unknown) =>
 const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
 const isPlanIndependentSetting = (key: string) =>
-  key.startsWith("rest_") || key.startsWith("exercise_kind:");
+  ["rest_", "exercise_kind:", "exercise_note:"].some((prefix) =>
+    key.startsWith(prefix),
+  );
+const workoutSupersetsKey = (p: Row) =>
+  `workout_supersets:${p.mesoId}:${p.weekIdx}:${p.dayIdx}`;
 function resource(type: string, p: Row, tables: Tables): string {
   if (type === "getOrCreateSessionLog")
     return `session:${p.mesoId}:${p.weekIdx}:${p.dayIdx}`;
@@ -122,6 +127,7 @@ function resource(type: string, p: Row, tables: Tables): string {
       ? `set:${r.session_id}:${r.slot_id}:${r.set_index}`
       : p.resource || `deleted:${p.id}`;
   }
+  if (type === "setWorkoutSupersets") return workoutSupersetsKey(p);
   if (type === "setSetting" && isPlanIndependentSetting(p.key))
     return `setting:${p.key}`;
   return "program";
@@ -178,6 +184,12 @@ function overlay(tables: Tables, q: Queued): any {
   }
   if (q.body.type === "deleteSetEntry")
     tables.set_entries = tables.set_entries.filter((r) => r.id !== p.id);
+  if (q.body.type === "setWorkoutSupersets") {
+    const key = workoutSupersetsKey(p);
+    tables.settings = tables.settings.filter((r) => r.key !== key);
+    if (p.groups)
+      tables.settings.push({ key, value: JSON.stringify(p.groups) });
+  }
   return null;
 }
 function view(r: Replica): Tables {
@@ -217,6 +229,10 @@ function serverValue(r: Replica, q: Queued): Row | null {
           (p.resource &&
             `set:${x.session_id}:${x.slot_id}:${x.set_index}` === p.resource),
       ) || null
+    );
+  if (q.body.type === "setWorkoutSupersets")
+    return (
+      r.tables.settings.find((x) => x.key === workoutSupersetsKey(p)) || null
     );
   return null;
 }

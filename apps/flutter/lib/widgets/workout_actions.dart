@@ -4,6 +4,8 @@ import '../db/database.dart';
 import '../db/default_exercises.dart';
 import 'set_target.dart';
 
+typedef SetRest = ({ExerciseKind kind, String? next});
+
 class WorkoutActions {
   const WorkoutActions({
     required this.onSelect,
@@ -17,6 +19,9 @@ class WorkoutActions {
     required this.onSwap,
     required this.onViewProgress,
     required this.onChangeKind,
+    this.onEditNote,
+    this.onSuperset,
+    this.onUndoSuperset,
   });
 
   final void Function(String slotId, int? setIndex) onSelect;
@@ -30,4 +35,7 @@ class WorkoutActions {
   final VoidCallback onSwap;
   final VoidCallback onViewProgress;
   final ValueChanged<ExerciseKind> onChangeKind;
+  final VoidCallback? onEditNote;
+  final VoidCallback? onSuperset;
+  final VoidCallback? onUndoSuperset;
 }

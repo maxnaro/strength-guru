@@ -15,6 +15,8 @@ import '../models/workout_route.dart';
 import '../platform/rest_presence.dart';
 import '../providers.dart';
 import '../services/body_weight_load.dart';
+import '../services/day_supersets.dart';
+import '../services/exercise_note.dart';
 import '../services/reserved_height.dart';
 import '../services/rest_settings.dart';
 import '../services/rest_timer.dart';
@@ -25,6 +27,7 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_celebration.dart';
 import '../theme/sg_motion.dart';
 import '../theme/tokens.dart';
+import '../widgets/exercise_note_sheet.dart';
 import '../widgets/guide_sheet.dart';
 import '../widgets/height_reservation.dart';
 import '../widgets/history_day_sets.dart';
@@ -42,6 +45,7 @@ import '../widgets/set_entry_form.dart';
 import '../widgets/set_row_active.dart';
 import '../widgets/set_row_done.dart';
 import '../widgets/set_target.dart';
+import '../widgets/superset_sheet.dart';
 import '../widgets/swap_menu.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/welcome_view.dart';
@@ -137,7 +141,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     required int setIndex,
     required bool editing,
     required WorkoutSelection? next,
-    required ExerciseKind kind,
+    required ExerciseKind? rest,
     required bool finishesWorkout,
     double? weight,
     int? reps,
@@ -168,6 +172,18 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         }
       }
       if (!mounted) return;
+      final entries = ref.read(setsForDayProvider(effective)).value ?? [];
+      final saved = editing
+          ? entries.firstWhereOrNull(
+              (entry) =>
+                  (entry.slotId ?? entry.exerciseId) == slotId &&
+                  entry.setIndex == setIndex,
+            )
+          : null;
+      final latest = maxBy(
+        entries.map((entry) => entry.loggedAt).nonNulls,
+        (time) => time,
+      );
       await db.upsertSetEntry(
         sessionId: sessionId,
         exerciseId: exerciseId,
@@ -177,6 +193,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         reps: reps,
         rir: rir,
         done: true,
+        loggedAt: saved?.loggedAt ?? nextLogTime(latest, DateTime.now()),
       );
       if (!mounted) return;
       HapticFeedback.lightImpact();
@@ -192,12 +209,12 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       ref.invalidate(suggestedWeightProvider(exerciseId));
 
       _drafts[effective]?.remove((slotId, setIndex));
-      if (!editing) _startRest(effective, kind, finishesWorkout);
+      if (!editing) _startRest(effective, finishesWorkout ? null : rest);
       final chosen = startedOn.set?.slotId;
-      final staysWhenDone =
-          chosen == null && finishesWorkout && next?.slotId == slotId;
+      final staysWhenDone = finishesWorkout && next?.slotId == slotId;
+      final movesOn = next != null && next.slotId != slotId;
       if (identical(widget.route, startedOn) &&
-          (chosen == slotId || staysWhenDone)) {
+          (chosen == slotId || chosen == null && (staysWhenDone || movesOn))) {
         _activate(effective, next);
       }
       _lastSavedDay = effective;
@@ -224,12 +241,12 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     replace: true,
   );
 
-  void _startRest(DayKey day, ExerciseKind kind, bool finishesWorkout) {
+  void _startRest(DayKey day, ExerciseKind? kind) {
     final settings =
         ref.read(restSettingsProvider).value ?? readRestSettings(const {});
     final timer = ref.read(restTimerProvider.notifier);
     unawaited(
-      finishesWorkout || !settings.enabled
+      kind == null || !settings.enabled
           ? timer.clear()
           : timer.start(day, restSecondsFor(settings, kind)),
     );
@@ -485,7 +502,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                             si,
                             editing,
                             next,
-                            kind,
+                            rest,
                             finishesWorkout,
                             w,
                             r,
@@ -501,7 +518,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                             setIndex: si,
                             editing: editing,
                             next: next,
-                            kind: kind,
+                            rest: rest,
                             finishesWorkout: finishesWorkout,
                             weight: w,
                             reps: r,
@@ -620,7 +637,7 @@ class _DayView extends ConsumerWidget {
     int setIndex,
     bool editing,
     WorkoutSelection? next,
-    ExerciseKind kind,
+    ExerciseKind? rest,
     bool finishesWorkout,
     double? weight,
     int reps,
@@ -674,8 +691,15 @@ class _DayView extends ConsumerWidget {
     );
     final sessionAsync = ref.watch(sessionLogProvider(dayKey));
     final entriesAsync = ref.watch(setsForDayProvider(dayKey));
+    final supersetsAsync = ref.watch(daySupersetsProvider(dayKey));
 
-    final results = [planAsync, targetsAsync, sessionAsync, entriesAsync];
+    final results = [
+      planAsync,
+      targetsAsync,
+      sessionAsync,
+      entriesAsync,
+      supersetsAsync,
+    ];
     if (results.any((result) => result.isLoading && !result.hasValue)) {
       return const Center(child: LoadingMark());
     }
@@ -688,13 +712,18 @@ class _DayView extends ConsumerWidget {
     final sessionLog = sessionAsync.value;
     final entries = entriesAsync.value ?? const <SetEntry>[];
     final phone = isPhoneLayout(context);
+    final planned = planAsync.value ?? const <ExerciseSlotWithExercise>[];
+    final supersets = (supersetsAsync.value ?? const DaySupersets()).among(
+      planned.map((item) => item.slot.id),
+    );
     final workout = WorkoutDay(
-      items: planAsync.value ?? const [],
+      items: planned,
       targets: targetsAsync.value ?? const {},
       entries: entries,
       extraSets: extraSetsBySlotId,
       requested: _requestedSet,
       keepsExercise: phone,
+      supersets: supersets.groups,
     );
     final WorkoutDay(:items, :targets, :entriesBySlot, :setCounts) = workout;
     final deload = isDeloadWeek(meso, dayKey.weekIdx);
@@ -734,11 +763,11 @@ class _DayView extends ConsumerWidget {
 
     final selected = workout.selected;
     if (savedSet?.slotId != selected.slot.id) savedSet?.discard();
-    final kind =
-        ref.watch(exerciseKindProvider(selected.exercise)).value ??
-        defaultExerciseKind(selected.exercise.name);
+    final kind = _kindOf(ref, selected.exercise);
+    final rest = _restAfterSet(ref, workout, kind);
+    final note = ref.watch(exerciseNoteProvider(selected.exerciseId)).value;
     final request = _setRequest(ref, workout, sessionLog?.id, deload);
-    final actions = _actions(context, ref, workout, kind);
+    final actions = _actions(context, ref, workout, rest, note, supersets);
     final pending =
         ref.watch(_pendingSetResources).value ?? const <String, SetSync>{};
     final title =
@@ -760,6 +789,8 @@ class _DayView extends ConsumerWidget {
           workout: workout,
           request: request,
           kind: kind,
+          rest: rest,
+          note: note ?? '',
           drafts: drafts,
           pending: pending,
           savedSet: savedSet?.cueFor(selected.slot.id),
@@ -812,6 +843,8 @@ class _DayView extends ConsumerWidget {
             workout: workout,
             request: request,
             kind: kind,
+            rest: rest,
+            note: note ?? '',
             draft: drafts[(selected.slot.id, request?.setIndex)],
             pending: pending,
             savedSet: savedSet?.cueFor(selected.slot.id),
@@ -829,6 +862,7 @@ class _DayView extends ConsumerWidget {
                       Divider(height: 1, color: p.border),
                     _ExerciseChoice(
                       item: item,
+                      supersetLabel: workout.supersetLabels[item.slot.id],
                       entries: entriesBySlot[item.slot.id] ?? const [],
                       count: setCounts[item.slot.id]!,
                       drafts: drafts,
@@ -918,6 +952,7 @@ class _DayView extends ConsumerWidget {
                     child: _WorkoutSurface(
                       child: _ExerciseChoice(
                         item: item,
+                        supersetLabel: workout.supersetLabels[item.slot.id],
                         entries: entriesBySlot[item.slot.id] ?? const [],
                         count: setCounts[item.slot.id]!,
                         drafts: drafts,
@@ -999,11 +1034,52 @@ class _DayView extends ConsumerWidget {
     );
   }
 
+  ExerciseKind _kindOf(WidgetRef ref, Exercise exercise) =>
+      ref.watch(exerciseKindProvider(exercise)).value ??
+      defaultExerciseKind(exercise.name);
+
+  SetRest _restAfterSet(WidgetRef ref, WorkoutDay workout, ExerciseKind own) {
+    final step = workout.supersetStep;
+    if (step == null || !step.grouped) return (kind: own, next: null);
+    final members = [
+      for (final item in workout.items)
+        if (workout.selectedSuperset.contains(item.slot.id)) item,
+    ];
+    final kinds = [
+      for (final item in members) _kindOf(ref, item.exercise),
+    ];
+    final next = members.firstWhereOrNull(
+      (item) => !step.rests && item.slot.id == step.next?.slotId,
+    );
+    return (
+      kind: kinds.contains(ExerciseKind.compound)
+          ? ExerciseKind.compound
+          : ExerciseKind.accessory,
+      next: next == null
+          ? null
+          : '${workout.supersetLabels[next.slot.id]} ${next.name}',
+    );
+  }
+
+  Future<void> _changeSupersets(
+    BuildContext context,
+    Future<void> Function() change,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await change();
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   WorkoutActions _actions(
     BuildContext context,
     WidgetRef ref,
     WorkoutDay workout,
-    ExerciseKind kind,
+    SetRest rest,
+    String? note,
+    DaySupersets supersets,
   ) {
     final exercise = workout.selected.exercise;
     final slotId = workout.selectedSlotId;
@@ -1013,7 +1089,21 @@ class _DayView extends ConsumerWidget {
     final stays =
         open != null ||
         (workout.keepsExercise && (editing || workout.finishesWorkout(index)));
-    final next = stays ? (slotId: slotId, setIndex: open) : null;
+    final inRound = editing
+        ? workout.nextInSuperset(slotId)
+        : workout.supersetStep?.next;
+    final WorkoutSelection? next =
+        inRound ?? (stays ? (slotId: slotId, setIndex: open) : null);
+    final superset = workout.selectedSuperset;
+    final joinable = [
+      for (final item in workout.items)
+        if (item.slot.id != slotId && !superset.contains(item.slot.id)) item,
+    ];
+    Future<void> join(String joining) => _changeSupersets(context, () async {
+      final active = workout.activeSet;
+      if (active != null) onActivate(active);
+      await supersets.join(ref.read(dbProvider), dayKey, slotId, joining);
+    });
     return WorkoutActions(
       onSelect: (slotId, setIndex) =>
           onActivate((slotId: slotId, setIndex: setIndex)),
@@ -1032,7 +1122,7 @@ class _DayView extends ConsumerWidget {
         index,
         editing,
         next,
-        kind,
+        rest.next == null ? rest.kind : null,
         workout.finishesWorkout(index),
         weight,
         reps,
@@ -1065,6 +1155,30 @@ class _DayView extends ConsumerWidget {
         (db) => setExerciseKind(db, exercise, kind),
         failure: 'Could not change the rest type. Check your connection.',
       ),
+      onEditNote: note == null
+          ? null
+          : () => showSGSheet<void>(
+              context,
+              child: ExerciseNoteSheet(exercise: exercise, note: note),
+            ),
+      onSuperset: joinable.isEmpty
+          ? null
+          : () => showSGSheet<void>(
+              context,
+              maxHeightFraction: .75,
+              child: SupersetSheet(
+                exerciseName: exercise.name,
+                items: workout.items,
+                choices: joinable,
+                onChoose: join,
+              ),
+            ),
+      onUndoSuperset: superset.isEmpty
+          ? null
+          : () => _changeSupersets(
+              context,
+              () => supersets.undo(ref.read(dbProvider), dayKey, slotId),
+            ),
     );
   }
 }
@@ -1181,9 +1295,12 @@ class _ExerciseChoice extends StatelessWidget {
     required this.count,
     required this.drafts,
     required this.onSelect,
+    this.supersetLabel,
     this.outline = false,
     this.target,
   });
+
+  final String? supersetLabel;
 
   final bool outline;
   final WeekTarget? target;
@@ -1215,9 +1332,17 @@ class _ExerciseChoice extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       leading: SGGroupDot(MuscleGroupX.fromString(item.group), size: 6),
       minLeadingWidth: 8,
-      title: Text(
-        item.name,
-        style: SGText.body(14, weight: FontWeight.w700, color: p.text),
+      title: Row(
+        spacing: 8,
+        children: [
+          if (supersetLabel case final label?) SupersetLabel(label),
+          Flexible(
+            child: Text(
+              item.name,
+              style: SGText.body(14, weight: FontWeight.w700, color: p.text),
+            ),
+          ),
+        ],
       ),
       subtitle: subtitle == null
           ? null
@@ -1249,6 +1374,8 @@ class _ExerciseCard extends ConsumerWidget {
   final WorkoutDay workout;
   final SetTargetRequest? request;
   final ExerciseKind kind;
+  final SetRest rest;
+  final String note;
   final SetInput? draft;
   final Map<String, SetSync> pending;
   final SavedSetCue? savedSet;
@@ -1260,6 +1387,8 @@ class _ExerciseCard extends ConsumerWidget {
     required this.workout,
     required this.request,
     required this.kind,
+    required this.rest,
+    required this.note,
     required this.draft,
     required this.pending,
     required this.savedSet,
@@ -1311,7 +1440,10 @@ class _ExerciseCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    group.label.toUpperCase(),
+                    [
+                      ?workout.supersetLabels[slotId],
+                      group.label.toUpperCase(),
+                    ].join(' · '),
                     style: _eyebrow(p.readableGroupColor(group.color)),
                   ),
                   const SizedBox(height: 4),
@@ -1323,6 +1455,14 @@ class _ExerciseCard extends ConsumerWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  if (note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        note,
+                        style: SGText.body(14, color: p.text),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -1339,6 +1479,21 @@ class _ExerciseCard extends ConsumerWidget {
                   value: actions.onSwap,
                   child: Text('Swap ${exercise.name}'),
                 ),
+                if (actions.onSuperset case final onSuperset?)
+                  PopupMenuItem(
+                    value: onSuperset,
+                    child: const Text('Superset with…'),
+                  ),
+                if (actions.onUndoSuperset case final onUndoSuperset?)
+                  PopupMenuItem(
+                    value: onUndoSuperset,
+                    child: const Text('Undo superset'),
+                  ),
+                if (actions.onEditNote case final onEditNote?)
+                  PopupMenuItem(
+                    value: onEditNote,
+                    child: Text(note.isEmpty ? 'Add note' : 'Edit note'),
+                  ),
                 PopupMenuItem(
                   value: actions.onViewProgress,
                   child: const Text('View progress'),
@@ -1375,7 +1530,8 @@ class _ExerciseCard extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 7),
             child: RestRow(
               day: day,
-              kind: kind,
+              kind: rest.kind,
+              nextInSuperset: rest.next,
               idleTarget: request?.targetLine ?? '',
             ),
           ),

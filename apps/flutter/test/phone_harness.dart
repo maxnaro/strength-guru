@@ -14,6 +14,7 @@ import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/platform/rest_presence.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/log_screen.dart';
+import 'package:strength_guru/services/exercise_note.dart';
 import 'package:strength_guru/services/browser_sync.dart';
 import 'package:strength_guru/services/guidance_dismissal.dart';
 import 'package:strength_guru/services/rest_timer.dart';
@@ -79,6 +80,7 @@ class PhoneHarness {
   late StateSetter _rebuild;
   BrowserSync? sync;
   RestPresence? presence;
+  Stream<String>? note;
   Object? storedRest;
   Duration Function() clockAhead = () => Duration.zero;
   final messenger = GlobalKey<ScaffoldMessengerState>();
@@ -132,6 +134,8 @@ class PhoneHarness {
           syncClientProvider.overrideWithValue(sync),
           if (presence case final presence?)
             restPresenceProvider.overrideWithValue(presence),
+          if (note case final note?)
+            exerciseNoteProvider.overrideWith((ref, _) => note),
           restClockProvider.overrideWithValue(
             () => tester.binding.clock.now().add(clockAhead()),
           ),
@@ -206,6 +210,14 @@ class PhoneHarness {
     };
     return ids.firstWhere((id) => names[slots[id]!.exerciseId] == exercise);
   }
+
+  Future<void> group(List<String> members) async {
+    final slots = [for (final name in members) await slotOf(name)];
+    await db.setSupersets(day.mesoId, day.dayIdx, [slots]);
+    await settle();
+  }
+
+  int? get restSeconds => container.read(restTimerProvider).value?.totalSeconds;
 
   Future<void> logSet(DayKey day, String exercise, int set) async {
     this.day = day;

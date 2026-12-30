@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:strength_guru_core/services/supersets.dart';
 
 import '../db/database.dart';
 import '../models/meso_import_data.dart';
@@ -148,6 +149,20 @@ class PlanSessions extends StatelessWidget {
 
   Widget _session(ImportDay day, int week, {String? prefix}) {
     final exercises = day.exercisesForWeek(week);
+    String idOf(ImportExercise exercise) => '${exercise.slot} ${exercise.name}';
+    final groups = [
+      for (final group in day.supersets)
+        [for (final member in group) '${member.slot} ${member.name}'],
+    ];
+    final order = arrangeSupersets(exercises, idOf, groups);
+    final labels = labelSupersets(order.map(idOf).toList(), groups);
+    final labelled = <String>{};
+    String line(ImportExercise exercise) {
+      final id = idOf(exercise);
+      final label = labelled.add(id) ? labels[id] : null;
+      return [?label, _describe(exercise, week)].join(' ');
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: SGListItem(
@@ -158,7 +173,7 @@ class PlanSessions extends StatelessWidget {
         ].join(' · '),
         subtitle: exercises.isEmpty
             ? 'No exercises'
-            : exercises.map((e) => _describe(e, week)).join('\n'),
+            : [for (final exercise in order) line(exercise)].join('\n'),
       ),
     );
   }

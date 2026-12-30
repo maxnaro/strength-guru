@@ -27,6 +27,8 @@ class PhoneWorkout extends ConsumerStatefulWidget {
     required this.workout,
     required this.request,
     required this.kind,
+    required this.rest,
+    required this.note,
     required this.drafts,
     required this.pending,
     required this.savedSet,
@@ -41,6 +43,8 @@ class PhoneWorkout extends ConsumerStatefulWidget {
   final WorkoutDay workout;
   final SetTargetRequest? request;
   final ExerciseKind kind;
+  final SetRest rest;
+  final String note;
   final Map<(String, int), SetInput> drafts;
   final Map<String, SetSync> pending;
   final SavedSetCue? savedSet;
@@ -198,6 +202,7 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
     setCounts: _workout.setCounts,
     drafts: widget.drafts,
     selectedSlotId: _workout.selectedSlotId,
+    supersetLabels: _workout.supersetLabels,
     onSelect: _select,
   );
 
@@ -220,6 +225,8 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
       key: _loggingArea,
       day: widget.day,
       kind: widget.kind,
+      rest: widget.rest,
+      note: widget.note,
       slotId: slotId,
       exerciseName: _workout.selected.name,
       request: widget.request,
@@ -240,6 +247,9 @@ class _PhoneWorkoutState extends ConsumerState<PhoneWorkout> {
       onChangeKind: _actions.onChangeKind,
       onCancelEdit: _actions.onCancelEdit,
       onDeleteSet: _actions.onDeleteSet,
+      onEditNote: _actions.onEditNote,
+      onSuperset: _actions.onSuperset,
+      onUndoSuperset: _actions.onUndoSuperset,
     );
   }
 

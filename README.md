@@ -38,6 +38,8 @@ Open today's session and the next set is waiting, with its target reps, its reps
 - **Type a set the way you'd say it.** Long-press **Log set**, or choose **Type a set** in the exercise menu on a phone, and enter `80 kg for 8 at 2 RIR`. You check the fields before anything is saved.
 - **Loads based on your own sets.** Suggestions use your recent sets and the planned reps and RIR. After a deload, they go back to the last set you did before it.
 - **Dips and pull-ups that add up.** Enter your body weight, if you like, and suggested loads account for it. Measurements stay on that device.
+- **Supersets.** Join exercises for every week in **Edit training day**, or group two during a workout, even offline. The app moves you through the round and starts the rest timer after the last exercise.
+- **Your setup, remembered.** Keep a note such as "seat 4, narrow grip" with each exercise and see it whenever you log.
 - **Rack taken?** **Swap** offers up to three alternatives.
 
 <br clear="right">
@@ -104,6 +106,6 @@ Strength Guru is free, and sponsorship does not unlock features. If it helps you
 
 ## Project status
 
-Version 1.0.0 is the first release. The web app is tested automatically in Chromium, Firefox and WebKit, but not yet verified on physical phones. See the [release notes](docs/release-notes-1.0.0.md) for new features, upgrade steps and known limitations.
+Version 1.0.0 is the first release. The web app is tested automatically in Chromium, Firefox and WebKit, and the maintainer has checked it on a physical phone. See the [release notes](docs/release-notes-1.0.0.md) for new features, upgrade steps and known limitations.
 
 Strength Guru is free software under the [GNU GPL v3.0](LICENSE).
