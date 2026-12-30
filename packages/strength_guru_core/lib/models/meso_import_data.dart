@@ -61,12 +61,12 @@ class MesoImportData {
     days.sort((a, b) => a.dayIdx.compareTo(b.dayIdx));
   }
 
-  MesoImportData leavingOutEmptyTargets() => MesoImportData(
+  MesoImportData asPrescribedEachWeek() => MesoImportData(
     name: name,
     numWeeks: numWeeks,
     deloadWeeks: deloadWeeks,
     skippedDayLabels: skippedDayLabels,
-    days: [for (final day in days) day._leavingOutEmptyTargets(numWeeks)],
+    days: [for (final day in days) day._asPrescribedEachWeek(numWeeks)],
   );
 
   void separateRepeatedExercises() {
@@ -174,9 +174,13 @@ class ImportDay {
     this.supersets = const [],
   });
 
-  ImportDay _leavingOutEmptyTargets(int numWeeks) {
-    bool trainedIn(ImportExercise exercise, int week) =>
-        exercise.targetForWeek(week).reps.isNotEmpty;
+  ImportDay _asPrescribedEachWeek(int numWeeks) {
+    List<ImportExercise> trainedIn(int week) => exercisesForWeek(week)
+        .where((ex) => ex.targetForWeek(week).reps.isNotEmpty)
+        .sortedByCompare(
+          (ex) => ex.targetForWeek(week).position ?? exercises.length,
+          (a, b) => a.compareTo(b),
+        );
     return ImportDay(
       dayIdx: dayIdx,
       label: label,
@@ -185,11 +189,11 @@ class ImportDay {
       changedWeeks: {
         ...changedWeeks,
         for (var week = 0; week < numWeeks; week++)
-          if (exercisesForWeek(week).any((ex) => !trainedIn(ex, week)))
-            week: [
-              for (final exercise in exercisesForWeek(week))
-                if (trainedIn(exercise, week)) exercise,
-            ],
+          if (!const ListEquality<ImportExercise>().equals(
+            trainedIn(week),
+            exercisesForWeek(week),
+          ))
+            week: trainedIn(week),
       },
     );
   }
@@ -307,7 +311,7 @@ class ImportExercise {
   void setWeekTarget(ImportWeekTarget t) {
     final idx = weekTargets.indexWhere((e) => e.weekIdx == t.weekIdx);
     if (idx >= 0) {
-      weekTargets[idx] = t;
+      weekTargets[idx] = t.at(t.position ?? weekTargets[idx].position);
     } else {
       weekTargets.add(t);
       weekTargets.sort((a, b) => a.weekIdx.compareTo(b.weekIdx));
@@ -327,11 +331,22 @@ class ImportWeekTarget {
   final List<int> reps;
   final List<int> rir;
 
+  /// Place in the day's order for this week, when it differs from the plan's.
+  final int? position;
+
   const ImportWeekTarget({
     required this.weekIdx,
     required this.reps,
     required this.rir,
+    this.position,
   });
+
+  ImportWeekTarget at(int? position) => ImportWeekTarget(
+    weekIdx: weekIdx,
+    reps: reps,
+    rir: rir,
+    position: position,
+  );
 
   factory ImportWeekTarget.fromJson(Map<String, dynamic> json) {
     if (json.containsKey('sets')) {
@@ -354,6 +369,7 @@ class ImportWeekTarget {
               ?.map((e) => (e as num).toInt())
               .toList() ??
           [2, 2, 2],
+      position: (json['position'] as num?)?.toInt(),
     );
   }
 
@@ -361,5 +377,6 @@ class ImportWeekTarget {
     'weekIdx': weekIdx,
     'reps': reps,
     'rir': rir,
+    if (position != null) 'position': position,
   };
 }

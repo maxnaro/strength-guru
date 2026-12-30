@@ -386,7 +386,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     try {
       final db = ref.read(dbProvider);
       data.separateRepeatedExercises();
-      await db.importMesoFromPlan(data.leavingOutEmptyTargets());
+      await db.importMesoFromPlan(data.asPrescribedEachWeek());
       if (mounted) {
         try {
           await ref.read(llmServiceProvider).completeImport(data);

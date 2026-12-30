@@ -250,13 +250,20 @@ void main() {
         ],
       ],
     );
-    final saved = plan.leavingOutEmptyTargets().days.single;
+    final saved = MesoImportData.fromJson(
+      jsonDecode(jsonEncode(plan.toJson())) as Map<String, dynamic>,
+    ).asPrescribedEachWeek().days.single;
     expect(saved.exercisesForWeek(0).map((exercise) => exercise.name), [
       'Bench Press',
       'Squat',
       'Curl',
     ]);
-    expect(saved.exercisesForWeek(1), hasLength(4));
+    expect(saved.exercisesForWeek(1).map((exercise) => exercise.name), [
+      'Squat',
+      'Bench Press',
+      'Dips',
+      'Curl',
+    ]);
   });
 
   test(

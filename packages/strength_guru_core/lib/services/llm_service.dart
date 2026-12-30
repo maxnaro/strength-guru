@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' show max;
 
+import 'package:collection/collection.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
@@ -1603,37 +1604,54 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     Map<int, RawExtractedDay> weekMap,
   ) {
     final weeks = weekMap.keys.toList()..sort();
-    final byName = <(String, int), Map<int, RawExtractedExercise>>{};
+    final byKey = <(String, int), Map<int, RawExtractedExercise>>{};
     final order = <(String, int)>[];
+    final weekOrders = <int, List<(String, int)>>{};
     for (final week in weeks) {
       final seen = <String, int>{};
+      final weekOrder = weekOrders[week] = [];
       var next = 0;
       for (final exercise in weekMap[week]!.exercises) {
         final name = _comparableName(exercise.name);
-        final repeat = seen.update(name, (n) => n + 1, ifAbsent: () => 0);
-        final key = (name, repeat);
-        if (!byName.containsKey(key)) order.insert(next, key);
+        final key = (name, seen.update(name, (n) => n + 1, ifAbsent: () => 0));
+        if (!byKey.containsKey(key)) order.insert(next, key);
         next = order.indexOf(key) + 1;
-        byName.putIfAbsent(key, () => {})[week] = exercise;
+        byKey.putIfAbsent(key, () => {})[week] = exercise;
+        weekOrder.add(key);
       }
     }
+    final reordered = {
+      for (final MapEntry(key: week, value: weekOrder) in weekOrders.entries)
+        if (!weekOrder.map(order.indexOf).isSorted((a, b) => a.compareTo(b)))
+          week: weekOrder,
+    };
     return [
-      for (final byWeek in order.map((key) => byName[key]!))
-        ImportExercise(
-          name: byWeek.values.first.name,
-          muscleGroup: byWeek.values.first.group,
-          weekTargets: [
-            ...TargetMath.buildWeekTargets([
-              for (final MapEntry(key: week, value: raw) in byWeek.entries)
-                (weekIdx: week, sets: raw.sets, reps: raw.reps, rpe: raw.rpe),
-            ]),
-            for (final week in weeks)
-              if (!byWeek.containsKey(week))
-                ImportWeekTarget(weekIdx: week, reps: [], rir: []),
-          ]..sort((a, b) => a.weekIdx.compareTo(b.weekIdx)),
-        ),
+      for (final key in order)
+        _exerciseAcrossWeeks(byKey[key]!, weeks, {
+          for (final MapEntry(key: week, value: weekOrder) in reordered.entries)
+            week: weekOrder.indexOf(key),
+        }),
     ];
   }
+
+  ImportExercise _exerciseAcrossWeeks(
+    Map<int, RawExtractedExercise> byWeek,
+    List<int> weeks,
+    Map<int, int> positions,
+  ) => ImportExercise(
+    name: byWeek.values.first.name,
+    muscleGroup: byWeek.values.first.group,
+    weekTargets: [
+      for (final target in TargetMath.buildWeekTargets([
+        for (final MapEntry(key: week, value: raw) in byWeek.entries)
+          (weekIdx: week, sets: raw.sets, reps: raw.reps, rpe: raw.rpe),
+      ]))
+        target.at(positions[target.weekIdx]),
+      for (final week in weeks)
+        if (!byWeek.containsKey(week))
+          ImportWeekTarget(weekIdx: week, reps: [], rir: []),
+    ]..sort((a, b) => a.weekIdx.compareTo(b.weekIdx)),
+  );
 
   String _comparableName(String name) => name
       .toLowerCase()
