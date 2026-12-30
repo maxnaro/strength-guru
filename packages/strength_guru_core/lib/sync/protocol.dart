@@ -20,6 +20,7 @@ const refusableCommands = {
   'undoDeload',
   'deleteWeek',
   'rateWeek',
+  'saveWeeklyReview',
 };
 
 class ProtocolException implements Exception {
@@ -78,11 +79,34 @@ Future<String> commandResource(
   return 'program';
 }
 
+const _reviewCommands = {'saveWeeklyReview', 'acceptDeload', 'undoDeload'};
+
+/// Refuses a review decision made before a week was deleted, as another week
+/// may have taken the place of the one shown. Older apps do not say what they
+/// showed, and an undo has no targets that would reveal the difference.
+Future<void> _requireSameWeeks(
+  AppDatabase db,
+  String type,
+  Map<String, dynamic> p,
+) async {
+  final shown = p['deletedWeeks'];
+  if (shown == null && type != 'undoDeload') return;
+  final key = deletedWeeksKey(p['mesoId'] as String);
+  final deleted = await db.getSetting(key) ?? '0';
+  if (deleted == (shown ?? '0')) return;
+  if (shown != null) throw weekChanged;
+  throw const ProtocolException(
+    'upgrade_required',
+    'Update your app to undo this deload.',
+  );
+}
+
 Future<dynamic> executeCommand(
   AppDatabase db,
   String type,
   Map<String, dynamic> p,
 ) => db.local(() async {
+  if (_reviewCommands.contains(type)) await _requireSameWeeks(db, type, p);
   String s(String k) => p[k] as String;
   int n(String k) => (p[k] as num).toInt();
   List<int> ints(String k) =>

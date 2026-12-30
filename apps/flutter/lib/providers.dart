@@ -13,7 +13,8 @@ import 'platform/lifecycle.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:strength_guru_core/sync/deload.dart' show weekEffortKey;
+import 'package:strength_guru_core/sync/deload.dart'
+    show deletedWeeksKey, weekEffortKey;
 
 import 'db/database.dart';
 import 'db/queries.dart';
@@ -447,6 +448,12 @@ final weeklyReviewProvider = FutureProvider.autoDispose
       ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
       ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
       ref.watch(_weekEffortProvider(WeekKey(meso.id, weekIdx)));
-      final state = await db.weekState(meso.id, weekIdx);
-      return loadWeeklyReview(db, meso, weekIdx, weekState: state);
+      final deletedWeeks = await db.getSetting(deletedWeeksKey(meso.id));
+      return loadWeeklyReview(
+        db,
+        meso,
+        weekIdx,
+        weekState: await db.weekState(meso.id, weekIdx),
+        deletedWeeks: deletedWeeks ?? '0',
+      );
     });

@@ -111,6 +111,7 @@ class WeeklyReview {
     required this.guidance,
     required this.slotNames,
     required this.weekState,
+    required this.deletedWeeks,
   });
 
   final int sets;
@@ -140,6 +141,9 @@ class WeeklyReview {
 
   /// Identifies the week shown, for a review whose week can be rated.
   final String? weekState;
+
+  /// How many weeks had been deleted from the block when this was loaded.
+  final String? deletedWeeks;
 }
 
 bool _isWeighted(List<ReviewSet> sets) =>
@@ -344,6 +348,7 @@ Future<WeeklyReview> loadWeeklyReview(
   Mesocycle meso,
   int week, {
   String? weekState,
+  String? deletedWeeks,
 }) async {
   final deloads = meso.deloadWeeks
       .split(',')
@@ -538,6 +543,7 @@ Future<WeeklyReview> loadWeeklyReview(
   );
   return WeeklyReview(
     weekState: weekState,
+    deletedWeeks: deletedWeeks,
     sets: count,
     plannedSets: plannedSets,
     sessions: sessions.length,
