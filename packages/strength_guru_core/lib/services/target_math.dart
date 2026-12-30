@@ -90,18 +90,22 @@ class TargetMath {
   ) {
     final results = <ImportWeekTarget>[];
 
+    var runStart = 0;
     for (int i = 0; i < weekRaw.length; i++) {
+      if (i > 0 && weekRaw[i].weekIdx != weekRaw[i - 1].weekIdx + 1) {
+        runStart = i;
+      }
       final w = weekRaw[i];
       final sets = parseSets(w.sets);
       final reps = parseReps(w.reps);
       int rir = parseRir(w.rpe);
 
       // Intensification bias: if rpe string identical for 3+ consecutive weeks,
-      // decrement RIR by 1 starting at index 2.
-      if (i >= 2) {
+      // decrement RIR by 1 from the third week. A skipped week starts over.
+      if (i - runStart >= 2) {
         final allSame = weekRaw
-            .sublist(0, i + 1)
-            .every((x) => x.rpe.trim() == weekRaw[0].rpe.trim());
+            .sublist(runStart, i + 1)
+            .every((x) => x.rpe.trim() == weekRaw[runStart].rpe.trim());
         if (allSame) rir = (rir - 1).clamp(0, 10);
       }
 
