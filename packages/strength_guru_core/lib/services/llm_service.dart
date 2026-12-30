@@ -602,7 +602,7 @@ where it requires changes. Preserve all other names, labels, exercises and week
 targets. Keep numWeeks at ${data.numWeeks} and return all ${data.days.length}
 days in dayIdx order ($dayIdxList). You may add, remove, or replace exercises
 when requested. Return one target per relevant week with matching reps and RIR
-arrays.${batch.hasWeekPositions ? _weekOrderNote(batch) : ''} Respond only with JSON.'''
+arrays, both empty for a week that leaves the exercise out.${batch.hasWeekPositions ? _weekOrderNote(batch) : ''} Respond only with JSON.'''
             : '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
@@ -640,7 +640,9 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               onReasoning: attempt == 0 ? onReasoning : null,
               stage: 'fix',
               attempt: attempt,
-              schema: strictOutputs ? _fixSchema(batch) : null,
+              schema: strictOutputs
+                  ? _fixSchema(batch, revising: revisionRequest != null)
+                  : null,
               maxTokens: revisionRequest == null
                   ? _replyTokens
                   : _tokensToRewrite(planJson),
@@ -729,7 +731,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     String url,
     void Function(int done, int total)? onProgress,
   ) async {
-    final segments = CsvSegmenter.segment(csvContent);
+    final (days: segments, :weeks) = CsvSegmenter.split(csvContent);
     final results = <(int, int, RawExtractedDay)>[];
     final skipped = <String>[];
     final unread = <(int, int)>{};
@@ -738,7 +740,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     for (int i = 0; i < segments.length; i++) {
       final seg = segments[i];
       onProgress?.call(i + 1, segments.length);
-      final rest = _csvRestDay.hasMatch(seg.label);
+      final rest = _isCsvRestDay(seg);
       try {
         final text = await _chat(
           url,
@@ -770,7 +772,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       [...results, if (results.isNotEmpty) ...unreadRests],
       skipped,
       unread,
-      CsvSegmenter.weekCount(csvContent),
+      weeks,
     );
   }
 
@@ -1012,9 +1014,21 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
 
   static const _restPattern = r'^\s*(rest|off|recovery)\b';
   static final _csvRestDay = RegExp(
-    r'^\s*(?:day\s*\d+\s*[:–—-]?\s*)?(?:rest(?:\s*day)?|off|recovery)\b',
+    r'^\s*(?:day\s*\d+\s*[:–—(-]?\s*)?(?:rest(?:\s*day)?|off|recovery)\b',
     caseSensitive: false,
   );
+  static final _csvRestCell = RegExp(
+    r'^\s*(?:rest(?:\s*day)?|off|recovery)\s*$',
+    caseSensitive: false,
+  );
+
+  static bool _isCsvRestDay(RawDaySegment day) {
+    if (CsvSegmenter.prescribesExercises(day.csvLines)) return false;
+    final header = day.csvLines.split('\n').first.split(',');
+    return _csvRestDay.hasMatch(day.label) ||
+        header.skip(1).any(_csvRestCell.hasMatch);
+  }
+
   static const _groups = [
     'chest',
     'back',
@@ -1097,10 +1111,9 @@ ${_ownWeekOrders(plan).join('\n')}
   static List<String> _ownWeekOrders(MesoImportData plan) => [
     for (final day in plan.days)
       for (var week = 0; week < plan.numWeeks; week++)
-        if (day.trainedIn(week) case final trained
-            when !trained.map(day.exercises.indexOf).isSorted((a, b) => a - b))
+        if (day.hasOwnOrderIn(week))
           'dayIdx ${day.dayIdx}, weekIdx $week: '
-              '${trained.map((exercise) => exercise.name).join(', ')}',
+              '${day.trainedIn(week).map((exercise) => exercise.name).join(', ')}',
   ];
 
   static Map<String, dynamic> _editablePlan(MesoImportData plan) {
@@ -1119,10 +1132,15 @@ ${_ownWeekOrders(plan).join('\n')}
   static bool _leavesOutWeeks(ImportExercise exercise) =>
       exercise.weekTargets.any((target) => target.reps.isEmpty);
 
-  static int _fewestSets(MesoImportData data) =>
-      data.days.any((day) => day.exercises.any(_leavesOutWeeks)) ? 0 : 1;
+  static int _fewestSets(MesoImportData data, bool revising) =>
+      revising || data.days.any((day) => day.exercises.any(_leavesOutWeeks))
+      ? 0
+      : 1;
 
-  static Map<String, Object?> _fixSchema(MesoImportData data) => _objectSchema({
+  static Map<String, Object?> _fixSchema(
+    MesoImportData data, {
+    required bool revising,
+  }) => _objectSchema({
     'name': _textSchema,
     'numWeeks': {
       'enum': [data.numWeeks],
@@ -1146,8 +1164,14 @@ ${_ownWeekOrders(plan).join('\n')}
                   'minimum': 0,
                   'maximum': data.numWeeks - 1,
                 },
-                'reps': _arraySchema(_integerSchema, min: _fewestSets(data)),
-                'rir': _arraySchema(_integerSchema, min: _fewestSets(data)),
+                'reps': _arraySchema(
+                  _integerSchema,
+                  min: _fewestSets(data, revising),
+                ),
+                'rir': _arraySchema(
+                  _integerSchema,
+                  min: _fewestSets(data, revising),
+                ),
               }),
               min: 1,
               max: data.numWeeks,
@@ -1238,7 +1262,10 @@ ${_ownWeekOrders(plan).join('\n')}
     _ExerciseCatalog catalog, {
     bool revising = false,
   }) {
-    final output = _decodeOutput(text, _fixSchema(original));
+    final output = _decodeOutput(
+      text,
+      _fixSchema(original, revising: revising),
+    );
     if ((strictOutputs || revising) &&
         (output['name'] as String?)?.trim().isNotEmpty != true) {
       throw LlmException('Return a nonempty program name.');
@@ -1253,7 +1280,8 @@ ${_ownWeekOrders(plan).join('\n')}
       original,
       catalog.canonicalName,
       reordered: {
-        for (final day in (output['days'] as List).whereType<Map>())
+        for (final day
+            in (output['days'] as List? ?? const []).whereType<Map>())
           if (day['sameOrderEveryWeek'] == true) ?day['dayIdx'] as int?,
       },
     );
@@ -1306,11 +1334,13 @@ ${_ownWeekOrders(plan).join('\n')}
         if (name.isEmpty ||
             weeks.length != exercise.weekTargets.length ||
             !coversWeeks ||
+            exercise.weekTargets.every((target) => target.reps.isEmpty) ||
             exercise.weekTargets.any(
               (target) =>
                   target.weekIdx < 0 ||
                   target.weekIdx >= original.numWeeks ||
                   (target.reps.isEmpty &&
+                      !revising &&
                       !weeksLeftOut.contains(target.weekIdx)) ||
                   target.reps.length != target.rir.length ||
                   target.reps.any((reps) => reps < 1 || reps > 200) ||

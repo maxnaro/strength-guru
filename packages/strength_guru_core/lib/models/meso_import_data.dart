@@ -108,6 +108,7 @@ class MesoImportData {
       ];
       if (!order.isSorted((a, b) => a.compareTo(b))) continue;
       priors.forEach((exercise, prior) => exercise._keepPositionsOf(prior));
+      day._placeAddedExercises(priors.keys.toSet());
     }
   }
 
@@ -250,6 +251,35 @@ class ImportDay {
     return pairs;
   }
 
+  /// Puts exercises that are not among [kept] after the one listed before them
+  /// in each week that has its own order.
+  void _placeAddedExercises(Set<ImportExercise> kept) {
+    if (exercises.every(kept.contains)) return;
+    final weeks = {
+      for (final exercise in exercises)
+        for (final target in exercise.weekTargets)
+          if (target.position != null) target.weekIdx,
+    };
+    for (final week in weeks) {
+      final order = exercises
+          .where(kept.contains)
+          .sortedBy<num>(
+            (exercise) =>
+                exercise.targetForWeek(week).position ?? exercises.length,
+          );
+      for (final (index, exercise) in exercises.indexed) {
+        if (kept.contains(exercise)) continue;
+        order.insert(
+          index == 0 ? 0 : order.indexOf(exercises[index - 1]) + 1,
+          exercise,
+        );
+      }
+      for (final (position, exercise) in order.indexed) {
+        exercise._moveInWeek(week, position);
+      }
+    }
+  }
+
   bool get hasWeekPositions => exercises.any(
     (ex) => ex.weekTargets.any((target) => target.position != null),
   );
@@ -261,6 +291,10 @@ class ImportDay {
         (ex) => ex.targetForWeek(week).position ?? exercises.length,
         (a, b) => a.compareTo(b),
       );
+
+  bool hasOwnOrderIn(int week) => !trainedIn(
+    week,
+  ).map(exercises.indexOf).isSorted((a, b) => a.compareTo(b));
 
   ImportDay _asPrescribedEachWeek(int numWeeks) {
     return ImportDay(
@@ -398,6 +432,11 @@ class ImportExercise {
             ?.position,
       );
     }
+  }
+
+  void _moveInWeek(int week, int position) {
+    final index = weekTargets.indexWhere((target) => target.weekIdx == week);
+    if (index >= 0) weekTargets[index] = weekTargets[index].at(position);
   }
 
   void setWeekTarget(ImportWeekTarget t) {

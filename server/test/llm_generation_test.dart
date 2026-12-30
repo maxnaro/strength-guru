@@ -326,6 +326,155 @@ void main() {
     );
   });
 
+  Future<MesoImportData> revise(
+    MesoImportData input,
+    void Function(List<dynamic> days) change,
+  ) {
+    final reply = jsonDecode(jsonEncode(input.toJson())) as Map<String, dynamic>;
+    reply.remove('deloadWeeks');
+    for (final day in reply['days'] as List) {
+      if (input.hasWeekPositions) day['sameOrderEveryWeek'] = false;
+      for (final exercise in day['exercises'] as List) {
+        for (final target in exercise['weekTargets'] as List) {
+          (target as Map).remove('position');
+        }
+      }
+    }
+    change(reply['days'] as List);
+    var requests = 0;
+    return LlmService(
+      client: MockClient(
+        (_) async => _completion(
+          requests++ > 0 ? '{"advisories":[]}' : jsonEncode(reply),
+        ),
+      ),
+      strictOutputs: true,
+    ).fixPlanAdvisories(
+      input,
+      [],
+      apiUrl: _url,
+      revisionRequest: 'Change the plan',
+    );
+  }
+
+  test('a revision can move, remove or skip exercises in single weeks', () async {
+    MesoImportData input() => MesoImportData(
+      name: 'Block',
+      numWeeks: 3,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'A',
+          exercises: [
+            planned('Dips', [3, 3, 3]),
+            planned('Curl', [2, 2, 0]),
+          ],
+        ),
+        ImportDay(
+          dayIdx: 1,
+          label: 'B',
+          exercises: [
+            planned('Squat', [3, 3, 3]),
+          ],
+        ),
+      ],
+    );
+    final moved = await revise(input(), (days) {
+      final from = days[0]['exercises'] as List;
+      (days[1]['exercises'] as List).add(from.removeLast());
+    });
+    expect(moved.days[1].exercises.last.targetForWeek(2).reps, isEmpty);
+    final skipped = await revise(input(), (days) {
+      final target = days[1]['exercises'][0]['weekTargets'][1] as Map;
+      target['reps'] = <int>[];
+      target['rir'] = <int>[];
+    });
+    expect(skipped.days[1].exercises.single.targetForWeek(1).reps, isEmpty);
+    await expectLater(
+      revise(input(), (days) {
+        for (final target in days[1]['exercises'][0]['weekTargets'] as List) {
+          (target as Map)['reps'] = <int>[];
+          target['rir'] = <int>[];
+        }
+      }),
+      throwsA(isA<LlmException>()),
+    );
+  });
+
+  test('an exercise added to a day keeps its place in reordered weeks', () async {
+    ImportExercise ordered(String name, List<int?> positions) => ImportExercise(
+      name: name,
+      muscleGroup: 'chest',
+      weekTargets: [
+        for (final (week, position) in positions.indexed)
+          ImportWeekTarget(
+            weekIdx: week,
+            reps: [8],
+            rir: [2],
+            position: position,
+          ),
+      ],
+    );
+    final revised = await revise(
+      MesoImportData(
+        name: 'Block',
+        numWeeks: 2,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'A',
+            exercises: [
+              ordered('Dips', [null, 1]),
+              ordered('Bench Press', [null, 0]),
+            ],
+          ),
+        ],
+      ),
+      (days) {
+        final exercises = days[0]['exercises'] as List;
+        exercises.insert(0, {...exercises.first as Map, 'name': 'Push-Up'});
+      },
+    );
+    expect(
+      revised.days.single.trainedIn(1).map((exercise) => exercise.name),
+      ['Push-Up', 'Bench Press', 'Dips'],
+    );
+  });
+
+  test('a rest day named beside its number stays a rest day', () async {
+    final prompts = <String>[];
+    final service = LlmService(
+      client: MockClient((request) async {
+        prompts.add(request.body);
+        final rest = !request.body.contains('Squat,3,5');
+        return _completion(
+          jsonEncode({
+            'label': 'Day',
+            'exercises': [
+              if (!rest)
+                {
+                  'name': 'Squat',
+                  'group': 'quads',
+                  'sets': '3',
+                  'reps': '5',
+                  'rpe': '8',
+                },
+            ],
+          }),
+        );
+      }),
+      strictOutputs: true,
+    );
+    for (final header in ['DAY 1,Rest,', 'DAY 1 (Rest)']) {
+      final plan = await service.interpretPlan(
+        'Week 1\nDAY 1\nSquat,3,5\nWeek 2\n$header',
+        apiUrl: _url,
+      );
+      expect(plan.skippedDayLabels, isEmpty);
+      expect(plan.days.single.trainedIn(1), isEmpty);
+    }
+  });
+
   test('a replacement can keep the weeks its exercise skipped', () async {
     final input = MesoImportData(
       name: 'Block',

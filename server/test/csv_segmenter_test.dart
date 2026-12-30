@@ -126,6 +126,93 @@ Fly,3,8
       ]);
     });
 
+    List<(int, int, String)> places(String csv) => [
+      for (final day in CsvSegmenter.segment(csv))
+        (day.weekIdx, day.dayIdx, day.label),
+    ];
+
+    test('a title above the first week is not a session', () {
+      expect(
+        places(
+          'Push Pull Legs Program,,\nWeek 1\nDAY 1\nSquat,3,5\n'
+          'DAY 2\nRow,3,5\nWeek 2\nDAY 1\nSquat,3,5',
+        ),
+        [(0, 0, 'DAY 1'), (0, 1, 'DAY 2'), (1, 0, 'DAY 1')],
+      );
+    });
+
+    test('weeks are counted by their number', () {
+      final long = CsvSegmenter.split(
+        'Week 1,Day 1,Bench,3,8\nWeek 1,Day 1,Row,3,8\n'
+        'Week 1,Day 2,Squat,3,5\nWeek 2,Day 1,Bench,3,9\n'
+        'Week 2 is a deload,,',
+      );
+      expect(long.weeks, 2);
+      expect(
+        [for (final day in long.days) (day.weekIdx, day.dayIdx)],
+        [(0, 0), (0, 1), (1, 0)],
+      );
+      expect(long.days.first.csvLines, contains('Bench'));
+      expect(long.days.first.csvLines, contains('Row'));
+      expect(
+        places('Week 1 Day 1\nBench,3,8\nWeek 1 Day 2\nSquat,3,5\n'
+            'Week 2 Day 1\nBench,3,9'),
+        [(0, 0, 'Day 1'), (0, 1, 'Day 2'), (1, 0, 'Day 1')],
+      );
+      expect(
+        CsvSegmenter.split('Week 1 Total\nWeek 1\nDAY 1\nSquat,3,5').weeks,
+        1,
+      );
+      expect(CsvSegmenter.split('Squat,3,5').weeks, 0);
+    });
+
+    test('unnumbered weeks and gaps keep days in place', () {
+      expect(
+        places('Week 1\nDAY 1\na,3,5\nDAY 2\nb,3,5\nDAY 3\nc,3,5\n'
+            'Week 2\nDAY 4\na,3,5\nDAY 6\nb,3,5').map((day) => day.$2),
+        [0, 1, 2, 0, 1],
+      );
+      expect(
+        places('Week 1\nDAY 1\na,3,5\nDAY 2\nb,3,5\nDAY 3\nc,3,5\n'
+            'Week 2\nDAY 1\na,3,5\nDAY 3\nc,3,5\nWeek 3\nREST DAY'),
+        [
+          (0, 0, 'DAY 1'),
+          (0, 1, 'DAY 2'),
+          (0, 2, 'DAY 3'),
+          (1, 0, 'DAY 1'),
+          (1, 2, 'DAY 3'),
+          (2, 0, 'REST DAY'),
+        ],
+      );
+      expect(
+        places('Week 1\nPUSH\na,3,5\nPULL\nb,3,5\nLEGS\nc,3,5\n'
+            'Week 2\nPUSH\na,3,5\nLEGS\nc,3,5').map((day) => day.$2),
+        [0, 1, 2, 0, 2],
+      );
+      expect(
+        places('Week 1\nUPPER A\na,3,5\nLOWER A\nb,3,5\n'
+            'Week 2\nUPPER B\na,3,5\nLOWER B\nb,3,5').map((day) => day.$2),
+        [0, 1, 0, 1],
+      );
+    });
+
+    test('sets of as many reps or a duration are exercises', () {
+      for (final reps in ['AMRAP', '12 reps', '30s']) {
+        expect(
+          places('DAY 1\nSquat,3,5\nLower Back Extension,3,$reps'),
+          [(0, 0, 'DAY 1')],
+        );
+      }
+    });
+
+    test('a note in a week without days is not a session', () {
+      final csv = CsvSegmenter.split(
+        'Week 1\nSquat,3,5\nWeek 2\nDeload: rest for 7 days',
+      );
+      expect(csv.days, hasLength(1));
+      expect(csv.weeks, 2);
+    });
+
     test('weeks without day headers each become one session', () {
       final segments = CsvSegmenter.segment(
         'Exercise,Sets,Reps\n'
@@ -150,7 +237,7 @@ Fly,3,8
       List<List<(String, int)>> weeks(List<List<String>> labels) {
         final segments = CsvSegmenter.segment([
           for (final week in labels) ...[
-            'Week 1',
+            'Week ${labels.indexOf(week) + 1}',
             for (final label in week) '$label\nSquat,3,5',
           ],
         ].join('\n'));

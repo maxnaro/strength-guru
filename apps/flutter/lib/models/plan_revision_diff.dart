@@ -32,9 +32,13 @@ List<PlanRevisionChange> _dayChanges(
   ];
   if (before.hasWeekPositions || after.hasWeekPositions) {
     for (var week = 0; week < weeks; week++) {
-      final prior = _sharedOrder(before, after, week);
-      final next = _sharedOrder(after, before, week);
-      if (listEquals(prior, next)) continue;
+      final prior = _names(before.trainedIn(week));
+      final next = _names(after.trainedIn(week));
+      final added = next.any((name) => !prior.contains(name));
+      if (listEquals(_shared(prior, next), _shared(next, prior)) &&
+          !(added && after.hasOwnOrderIn(week))) {
+        continue;
+      }
       changes.add((
         label: '$label · Week ${week + 1} · Order',
         before: prior.join(', '),
@@ -98,13 +102,12 @@ List<PlanRevisionChange> _dayChanges(
   return changes;
 }
 
-List<String> _sharedOrder(ImportDay day, ImportDay other, int week) {
-  final names = {for (final exercise in other.trainedIn(week)) exercise.name};
-  return [
-    for (final exercise in day.trainedIn(week))
-      if (names.contains(exercise.name)) exercise.name,
-  ];
-}
+List<String> _names(List<ImportExercise> exercises) => [
+  for (final exercise in exercises) exercise.name,
+];
+
+List<String> _shared(List<String> names, List<String> others) =>
+    names.where(others.contains).toList();
 
 String _exerciseSummary(ImportExercise exercise, int position, int weeks) => [
   'Exercise ${position + 1} · ${exercise.muscleGroup}',
