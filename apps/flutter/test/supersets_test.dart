@@ -602,6 +602,15 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
+
+    testWidgets('does not offer Reset to default without confirmation', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      expect(find.text('Reset to default'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets('a swapped exercise keeps its place in the group', (
