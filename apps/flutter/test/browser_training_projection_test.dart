@@ -110,4 +110,129 @@ void main() {
     expect(deleted.tables, {'session_logs', 'set_entries'});
     expect(deleted.sessions, {(mesoId: 'meso', weekIdx: 0, dayIdx: 1)});
   });
+
+  test('exchanging days keeps sets and allows a following apply', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final projection = BrowserTrainingProjection(db);
+
+    Map<String, dynamic> pair(int firstDay, int secondDay) => {
+      for (final table in trainingKeys.keys) table: <Map<String, dynamic>>[],
+      'mesocycles': [
+        {'id': 'meso', 'name': 'Program', 'start_date': 0},
+      ],
+      'exercises': [
+        {'id': 'exercise', 'name': 'Bench press', 'group': 'chest'},
+      ],
+      'session_logs': [
+        {'id': 'a', 'mesocycle_id': 'meso', 'week_idx': 0, 'day_idx': firstDay},
+        {
+          'id': 'b',
+          'mesocycle_id': 'meso',
+          'week_idx': 0,
+          'day_idx': secondDay,
+        },
+      ],
+      'set_entries': [
+        {
+          'id': 'set-a',
+          'session_id': 'a',
+          'exercise_id': 'exercise',
+          'set_index': 0,
+          'weight': 80.0,
+        },
+        {
+          'id': 'set-b',
+          'session_id': 'b',
+          'exercise_id': 'exercise',
+          'set_index': 0,
+          'weight': 90.0,
+        },
+      ],
+    };
+
+    await projection.apply(pair(0, 1), 'original');
+    final swapped = (await projection.apply(pair(1, 0), 'original'))!;
+    expect(swapped.tables, {'session_logs'});
+    expect(swapped.sessions, {
+      (mesoId: 'meso', weekIdx: 0, dayIdx: 0),
+      (mesoId: 'meso', weekIdx: 0, dayIdx: 1),
+    });
+    expect((await db.select(db.setEntries).get()).map((s) => s.id).toSet(), {
+      'set-a',
+      'set-b',
+    });
+
+    final swappedBack = (await projection.apply(pair(0, 1), 'original'))!;
+    expect(swappedBack.tables, {'session_logs'});
+    expect((await db.select(db.setEntries).get()).map((s) => s.id).toSet(), {
+      'set-a',
+      'set-b',
+    });
+  });
+
+  test(
+    'shifting weeks down with the later row first keeps sets and allows a following apply',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final projection = BrowserTrainingProjection(db);
+
+      Map<String, dynamic> shifted(List<(String, int)> rows) => {
+        for (final table in trainingKeys.keys) table: <Map<String, dynamic>>[],
+        'mesocycles': [
+          {'id': 'meso', 'name': 'Program', 'start_date': 0},
+        ],
+        'exercises': [
+          {'id': 'exercise', 'name': 'Bench press', 'group': 'chest'},
+        ],
+        'session_logs': [
+          for (final (id, week) in rows)
+            {'id': id, 'mesocycle_id': 'meso', 'week_idx': week, 'day_idx': 0},
+        ],
+        'set_entries': [
+          {
+            'id': 'set-w1',
+            'session_id': 'w1',
+            'exercise_id': 'exercise',
+            'set_index': 0,
+            'weight': 80.0,
+          },
+          {
+            'id': 'set-w2',
+            'session_id': 'w2',
+            'exercise_id': 'exercise',
+            'set_index': 0,
+            'weight': 85.0,
+          },
+        ],
+      };
+
+      await projection.apply(shifted([('w1', 1), ('w2', 2)]), 'original');
+      final update = (await projection.apply(
+        shifted([('w2', 1), ('w1', 0)]),
+        'original',
+      ))!;
+      expect(update.tables, {'session_logs'});
+      expect(update.sessions, {
+        (mesoId: 'meso', weekIdx: 0, dayIdx: 0),
+        (mesoId: 'meso', weekIdx: 1, dayIdx: 0),
+        (mesoId: 'meso', weekIdx: 2, dayIdx: 0),
+      });
+      expect((await db.select(db.setEntries).get()).map((s) => s.id).toSet(), {
+        'set-w1',
+        'set-w2',
+      });
+
+      final restored = (await projection.apply(
+        shifted([('w1', 1), ('w2', 2)]),
+        'original',
+      ))!;
+      expect(restored.tables, {'session_logs'});
+      expect((await db.select(db.setEntries).get()).map((s) => s.id).toSet(), {
+        'set-w1',
+        'set-w2',
+      });
+    },
+  );
 }
