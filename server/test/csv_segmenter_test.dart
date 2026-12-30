@@ -567,6 +567,38 @@ Fly,3,8
         'Week 4: Rest\nWeek 5\nWeek 6\n$heavy',
       );
       expect(unclear.unclearWeeks, ['Week 2: Add 2.5kg to every lift']);
+      for (final (below, unclear) in [
+        ('Add 2.5kg to every lift', ['Week 2: Add 2.5kg to every lift']),
+        ('Rest', <String>[]),
+        ('\nPhase 2', <String>[]),
+      ]) {
+        expect(
+          CsvSegmenter.split(
+            'Week 1\n$light\nWeek 2\n$below\nWeek 3\n$heavy',
+          ).unclearWeeks,
+          unclear,
+          reason: below,
+        );
+      }
+      expect(
+        weeks('Week 1-4 (repeat)\n$light\nWeek 5-8 (repeat)\n$heavy'),
+        [a, b],
+      );
+      expect(
+        weeks(
+          'Week 1\n$light\nWeek 2-4: Same as week 1 but heavy\n$heavy\n'
+          'Week 5\n$light',
+        ),
+        [a, b, a],
+      );
+      for (final (rows, count) in [
+        ('Week 2: same as week 1', 2),
+        ('Weeks 2-4: same as week 1', 4),
+        ('Week 2: same as week 1\nWeek 3: same as week 1', 3),
+      ]) {
+        final plan = CsvSegmenter.split('$light\n$rows');
+        expect((plan.weeks, plan.isTemplate), (count, true), reason: rows);
+      }
       for (final deload in [
         'Week 3 (Deload): same as week 1 at 60%',
         'Week 3 - Deload,Same as week 1',

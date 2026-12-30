@@ -439,17 +439,40 @@ class CsvSegmenter {
         .toList();
     final isTemplate =
         _isWeekList(list) && !list.any((week) => _isRestWeek(week.row));
+    final continues =
+        list.firstOrNull?.number == 2 &&
+        (isTemplate ||
+            list.length == 1 &&
+                _repeatsWeek.hasMatch(_weekNote(list.single.row)));
     return (
       days: _alignDays([for (final day in days) day._inWeek(0)]),
-      weeks: isTemplate ? list.length : weeks.take(1).length,
-      isTemplate: isTemplate,
+      weeks: continues
+          ? list.last.number
+          : isTemplate
+          ? list.length
+          : weeks.take(1).length,
+      isTemplate: isTemplate || continues,
       unclearWeeks: const [],
     );
+  }
+
+  /// A week with the note in or directly below its row, unless it rests.
+  static String? _unclearNote(_Week week, List<String> lines) {
+    final below = lines.elementAtOrNull(week.line + 1) ?? '';
+    final row = !_isBlank(_weekNote(week.row))
+        ? week.row
+        : _isBlank(below) || _isWeekRow(below)
+        ? ''
+        : 'Week ${week.number}: $below';
+    return _isBlank(row) || _isRestWeek(row)
+        ? null
+        : row.replaceAll(RegExp(r'^[\s,]+|[\s,]+$'), '');
   }
 
   static CsvPlan _planWithWeeks(
     List<RawDaySegment> segments,
     List<_Week> weeks,
+    List<String> lines,
   ) {
     CsvPlan? plan(List<RawDaySegment> sessions, {required bool isTemplate}) {
       final planned = _plannedWeeks(weeks, {
@@ -472,10 +495,8 @@ class CsvSegmenter {
         unclearWeeks: [
           if (!isTemplate)
             for (final index in planned)
-              if (!sessions.any((day) => day.weekIdx == index) &&
-                  !_isBlank(_weekNote(weeks[index].row)) &&
-                  !_isRestWeek(weeks[index].row))
-                weeks[index].row.replaceAll(RegExp(r'^[\s,]+|[\s,]+$'), ''),
+              if (!sessions.any((day) => day.weekIdx == index))
+                ?_unclearNote(weeks[index], lines),
         ],
       );
     }
@@ -610,7 +631,17 @@ class CsvSegmenter {
       final noteBelow = _isBlank(rest);
       final note = noteBelow ? lines.elementAtOrNull(index + 1) ?? '' : rest;
       final repeat = span == null ? null : _repeatsWeek.firstMatch(note);
-      if (span == null || repeat == null) {
+      final next = lines
+          .skip(index + (noteBelow ? 2 : 1))
+          .firstWhereOrNull((line) => !_isBlank(line));
+      final hasSessions =
+          next != null &&
+          (_dayHeader.hasMatch(next.replaceFirst(_leadingBlanks, '')) ||
+              _exerciseColumns(next) != null);
+      if (span == null ||
+          repeat == null ||
+          hasSessions ||
+          repeat[1] == null && span[1] == '1') {
         result.add(lines[index]);
         continue;
       }
@@ -895,7 +926,7 @@ class CsvSegmenter {
       above.clear();
     }
     if (_isSchedule(above, below)) above.clear();
-    if (above.isEmpty) return _planWithWeeks(below, weeks);
+    if (above.isEmpty) return _planWithWeeks(below, weeks, lines);
     if (!below.any((day) => _isOwnSession(day) && !_rest.hasMatch(day.label))) {
       return _planWithoutWeeks(above, weeks);
     }
@@ -905,6 +936,7 @@ class CsvSegmenter {
         for (final day in below) day._inWeek(day.weekIdx + 1),
       ],
       [(number: 0, line: -1, row: ''), ...weeks],
+      lines,
     );
   }
 
