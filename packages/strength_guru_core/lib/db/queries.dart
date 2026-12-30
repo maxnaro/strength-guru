@@ -899,6 +899,10 @@ extension MesoMutationQueries on AppDatabase {
     );
   }
 
+  /// Dart prints a whole number as 80.0 natively and as 80 on the web.
+  String _textOnEveryPlatform(double? number) =>
+      '$number'.replaceFirst(RegExp(r'\.0$'), '');
+
   /// Identifies a week by its content, as its number changes when an earlier
   /// week is deleted.
   Future<String> weekState(String mesoId, int weekIdx) async {
@@ -910,11 +914,11 @@ extension MesoMutationQueries on AppDatabase {
               (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
             ))
             .get();
-    final schedules =
-        await (select(dayOverrides)..where(
-              (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
-            ))
-            .get();
+    final schedules = [
+      for (var day = 0; day < 7; day++)
+        await getDayOverride(mesoId, weekIdx, day) ??
+            await getDayOverride(mesoId, -1, day),
+    ].nonNulls;
     final sets =
         await (select(setEntries)..where(
               (t) => t.sessionId.isIn([
@@ -925,7 +929,14 @@ extension MesoMutationQueries on AppDatabase {
     final targets = await getWeekTargets(mesoId, weekIdx);
     final content = [
       for (final set in sets)
-        '${set.id}:${set.weight?.toStringAsFixed(3)}:${set.reps}:${set.rir}:${set.done}',
+        [
+          set.id,
+          _textOnEveryPlatform(set.weight),
+          set.reps,
+          set.rir,
+          set.done,
+          set.loggedAt?.millisecondsSinceEpoch,
+        ].join(':'),
       for (final session in sessions) session.id,
       for (final day in schedules) '${day.dayIdx}:${day.exerciseIdsCsv}',
       for (final target in targets.values)

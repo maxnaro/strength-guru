@@ -848,6 +848,38 @@ void main() {
     );
   });
 
+  test('a week is identified by what it shows and stores', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final slot = (await server.select(server.exerciseSlots).get()).first;
+    Future<void> log(double weight, DateTime at) => server.upsertSetEntry(
+      sessionId: session.id,
+      exerciseId: slot.exerciseId,
+      slotId: slot.id,
+      setIndex: 0,
+      weight: weight,
+      reps: 8,
+      rir: 2,
+      done: true,
+      loggedAt: at,
+    );
+    final at = DateTime.utc(2026, 12, 1);
+    await log(80, at);
+    await (server.delete(server.dayOverrides)
+          ..where((t) => t.weekIdx.equals(1))
+          ..where((t) => t.dayIdx.equals(0)))
+        .go();
+    final states = {await server.weekState(meso.id, 1)};
+    for (final change in [
+      () => log(80.0001, at),
+      () => log(80.0001, at.add(const Duration(minutes: 5))),
+      () => server.setDayOverride(meso.id, -1, 0, [slot.id, 'other']),
+    ]) {
+      await change();
+      expect(states.add(await server.weekState(meso.id, 1)), isTrue);
+    }
+  });
+
   test('the guidance setting leaves offline sets valid', () {
     expect(isPlanIndependentSetting('target_guidance'), isTrue);
     expect(isPlanIndependentSetting('supersets:meso:0'), isFalse);
