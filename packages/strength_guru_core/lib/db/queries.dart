@@ -508,10 +508,16 @@ extension WeekTargetQueries on AppDatabase {
             trainedHard.where((other) => other < week).lastOrNull ??
             trainedHard.firstOrNull ??
             trained.first;
-        final target = await getWeekTarget(mesoId, source, slotId);
-        await into(
-          weekTargets,
-        ).insertOnConflictUpdate(target!.copyWith(weekIdx: week));
+        final target = (await getWeekTarget(mesoId, source, slotId))!;
+        await into(weekTargets).insertOnConflictUpdate(
+          target.copyWith(
+            weekIdx: week,
+            rir: [
+              for (final rir in target.rir)
+                deloadWeeks.contains(week) ? 4 : rir,
+            ],
+          ),
+        );
       }
     });
   }

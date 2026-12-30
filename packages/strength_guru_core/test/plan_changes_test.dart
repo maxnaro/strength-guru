@@ -1234,6 +1234,19 @@ void main() {
     expect((await db.getWeekTarget(meso.id, 3, first))?.reps, [20]);
   });
 
+  test('a progression keeps a swapped deload easy', () async {
+    await db.toggleDeloadWeek(meso.id, 2);
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: 3,
+      slotId: slot.id,
+      sets: [(startReps: 8, endReps: 12, startRir: 3, endRir: 0)],
+      deloadWeeks: {2},
+      weeks: [0, 1],
+    );
+    expect((await db.getWeekTarget(meso.id, 2, slot.id))?.rir, [4]);
+  });
+
   test('saving a day for every week makes its swaps permanent', () async {
     for (final save in [
       (List<String> slots) =>
