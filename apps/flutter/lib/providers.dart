@@ -137,6 +137,15 @@ final allExercisesProvider = FutureProvider<List<Exercise>>((ref) {
   return ref.watch(dbProvider).allExercises();
 });
 
+void refreshSchedule(ProviderContainer container) => container
+  ..invalidate(dayPlanProvider)
+  ..invalidate(programDayExercisesProvider)
+  ..invalidate(dayGroupProvider)
+  ..invalidate(programDayProvider)
+  ..invalidate(weekTargetsProvider)
+  ..invalidate(sessionLogProvider)
+  ..invalidate(mesoSessionLogsProvider);
+
 final programDayProvider = StreamProvider.family<ProgramDay?, ProgramDayKey>((
   ref,
   k,
@@ -164,8 +173,10 @@ final todayKeyProvider = Provider<DayKey?>((ref) {
   );
 });
 
-DayKey? todayKeyFor(Mesocycle meso) {
-  final now = DateTime.now();
+final clockProvider = Provider<DateTime Function()>((_) => DateTime.now);
+
+DayKey? todayKeyFor(Mesocycle meso, {DateTime? at}) {
+  final now = at ?? DateTime.now();
   final start = meso.startDate;
   // Normalize to date-only (no time component) for day difference calc.
   final startDay = DateTime.utc(start.year, start.month, start.day);
@@ -191,7 +202,7 @@ final dayPlanProvider =
       ref,
       key,
     ) async {
-      final db = ref.read(dbProvider);
+      final db = ref.watch(dbProvider);
       var override = await db.getDayOverride(
         key.mesoId,
         key.weekIdx,
@@ -222,6 +233,41 @@ final dayPlanProvider =
       return [];
     });
 
+typedef TimelineExercise = ({ExerciseSlotWithExercise item, Set<int> weeks});
+
+/// Every exercise that a day of the active block has in any week, with the weeks that schedule it.
+final timelineDayProvider =
+    FutureProvider.family<List<TimelineExercise>, ProgramDayKey>((
+      ref,
+      day,
+    ) async {
+      final numWeeks = await ref.watch(
+        activeMesoProvider.selectAsync((meso) => meso?.numWeeks ?? 0),
+      );
+      final weeks = await Future.wait([
+        for (var week = 0; week < numWeeks; week++)
+          ref.watch(
+            dayPlanProvider(DayKey(day.mesoId, week, day.dayIdx)).future,
+          ),
+      ]);
+      final rows = <TimelineExercise>[];
+      for (final (week, items) in weeks.indexed) {
+        var next = 0;
+        for (final item in items) {
+          var index = rows.indexWhere(
+            (row) => row.item.slot.id == item.slot.id,
+          );
+          if (index < 0) {
+            index = next;
+            rows.insert(index, (item: item, weeks: {}));
+          }
+          rows[index].weeks.add(week);
+          next = index + 1;
+        }
+      }
+      return rows;
+    });
+
 final dayGroupProvider = FutureProvider.family<MuscleGroup, DayKey>((
   ref,
   key,
@@ -249,7 +295,7 @@ final programDayExercisesProvider =
       ref,
       k,
     ) async {
-      final db = ref.read(dbProvider);
+      final db = ref.watch(dbProvider);
       var ov = await db.getDayOverride(k.mesoId, -1, k.dayIdx);
       if (ov == null) {
         final allOvs = await db.getOverridesForDay(k.mesoId, k.dayIdx);
@@ -297,7 +343,7 @@ final sessionLogProvider = FutureProvider.family<SessionLog?, DayKey>((
   ref,
   key,
 ) async {
-  final db = ref.read(dbProvider);
+  final db = ref.watch(dbProvider);
   return db.getSessionLog(key.mesoId, key.weekIdx, key.dayIdx);
 });
 
@@ -324,7 +370,7 @@ final setsForDayProvider = FutureProvider.family<List<SetEntry>, DayKey>((
 
 final weekTargetsProvider =
     FutureProvider.family<Map<String, WeekTarget>, WeekKey>((ref, key) async {
-      final db = ref.read(dbProvider);
+      final db = ref.watch(dbProvider);
       return db.getWeekTargets(key.mesoId, key.weekIdx);
     });
 
@@ -344,7 +390,7 @@ final suggestedSetProvider = StreamProvider.family<SetEntry?, PrevSetKey>((
   ref,
   key,
 ) {
-  final db = ref.read(dbProvider);
+  final db = ref.watch(dbProvider);
   return db.watchPreviousSetEntry(
     exerciseId: key.exerciseId,
     setIndex: key.setIndex,
@@ -376,7 +422,7 @@ final suggestedWeightProvider = StreamProvider.family<double?, String>((
 
 final mesoSessionLogsProvider = FutureProvider.family<List<SessionLog>, String>(
   (ref, mesoId) async {
-    final db = ref.read(dbProvider);
+    final db = ref.watch(dbProvider);
     return (db.select(
       db.sessionLogs,
     )..where((t) => t.mesocycleId.equals(mesoId))).get();

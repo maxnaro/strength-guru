@@ -30,6 +30,22 @@ List<PlanRevisionChange> _dayChanges(
     if (before.label != after.label)
       (label: '$label · Label', before: before.label, after: after.label),
   ];
+  if (before.hasWeekPositions || after.hasWeekPositions) {
+    for (var week = 0; week < weeks; week++) {
+      final prior = _names(before.trainedIn(week));
+      final next = _names(after.trainedIn(week));
+      final added = next.any((name) => !prior.contains(name));
+      if (listEquals(_shared(prior, next), _shared(next, prior)) &&
+          !(added && after.hasOwnOrderIn(week))) {
+        continue;
+      }
+      changes.add((
+        label: '$label · Week ${week + 1} · Order',
+        before: prior.join(', '),
+        after: next.join(', '),
+      ));
+    }
+  }
   final matched = <int>{};
   for (final (position, exercise) in before.exercises.indexed) {
     final revised = after.exercises.indexed.where((entry) {
@@ -85,6 +101,13 @@ List<PlanRevisionChange> _dayChanges(
   }
   return changes;
 }
+
+List<String> _names(List<ImportExercise> exercises) => [
+  for (final exercise in exercises) exercise.name,
+];
+
+List<String> _shared(List<String> names, List<String> others) =>
+    names.where(others.contains).toList();
 
 String _exerciseSummary(ImportExercise exercise, int position, int weeks) => [
   'Exercise ${position + 1} · ${exercise.muscleGroup}',

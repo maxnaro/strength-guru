@@ -46,7 +46,7 @@ class TimelineCell extends StatelessWidget {
   final Color borderColor;
   final double borderWidth;
   final SGPalette palette;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool logged;
 
   const TimelineCell({
@@ -71,7 +71,7 @@ class TimelineCell extends StatelessWidget {
         ? palette.textDim
         : foreground;
     return Semantics(
-      button: true,
+      button: onTap != null,
       label: label,
       child: InkWell(
         borderRadius: BorderRadius.circular(SGRadius.card),
@@ -91,7 +91,9 @@ class TimelineCell extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (logged) Icon(SGIcons.check, size: 14, color: foreground),
-              if (reps == null)
+              if (onTap == null)
+                Text('–', style: SGText.body(12, color: secondary))
+              else if (reps == null)
                 Icon(Icons.add, size: 14, color: secondary)
               else ...[
                 Text(

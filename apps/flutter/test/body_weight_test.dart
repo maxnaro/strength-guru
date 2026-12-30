@@ -115,6 +115,26 @@ void main() {
     );
   });
 
+  test('turnOn keeps measurements saved by another tab', () async {
+    final store = memoryStore();
+    final first = ProviderContainer(
+      overrides: [bodyWeightStoreProvider.overrideWithValue(store)],
+    );
+    final second = ProviderContainer(
+      overrides: [bodyWeightStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+
+    await first.read(bodyWeightProvider.notifier).turnOn();
+    await first.read(bodyWeightProvider.notifier).save(secretMeasurement());
+
+    await second.read(bodyWeightProvider.notifier).turnOn();
+    final saved = await store.read();
+    expect(saved.enabled, isTrue);
+    expect(saved.measurements.single.value, secretWeight);
+  });
+
   test('the backed-up database holds no measurement', () async {
     final file = File('${documents.path}/strength_guru.sqlite');
     final db = AppDatabase(NativeDatabase(file));
@@ -185,10 +205,12 @@ void main() {
         overrides: [
           dbProvider.overrideWithValue(db),
           bodyWeightStoreProvider.overrideWithValue(store),
-          suggestedSetProvider(const PrevSetKey('dips', 0))
-              .overrideWith((ref) => Stream.value(previous)),
-          exerciseHistoryProvider(const PrevSetKey('dips', 0))
-              .overrideWith((ref) => Stream.value(const [])),
+          suggestedSetProvider(
+            const PrevSetKey('dips', 0),
+          ).overrideWith((ref) => Stream.value(previous)),
+          exerciseHistoryProvider(
+            const PrevSetKey('dips', 0),
+          ).overrideWith((ref) => Stream.value(const [])),
           guidanceDismissalStoreProvider.overrideWithValue(
             GuidanceDismissalStore(
               readValue: () async => null,
@@ -265,8 +287,9 @@ void main() {
         child: MaterialApp(
           theme: buildTheme(Brightness.dark),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
           home: BodyWeightScreen(share: share ?? (_, _, _) async {}),

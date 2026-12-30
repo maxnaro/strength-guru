@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,9 @@ import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/day_program_editor.dart';
+import 'package:strength_guru/widgets/exercise_picker.dart';
+import 'package:strength_guru/widgets/meso_edit_sheet.dart';
+import 'package:strength_guru/widgets/progression_wizard_sheet.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
 
 import 'workout_logger_test.dart' show seedWorkout;
@@ -311,6 +316,14 @@ void main() {
       final db = await showSeededPlan(tester, const Size(393, 850));
       final meso = await db.select(db.mesocycles).getSingle();
       await db.setMesoCurrentWeek(meso.id, 0);
+      final slot = (await db.select(db.exerciseSlots).get()).first;
+      await db.upsertWeekTarget(
+        mesoId: meso.id,
+        weekIdx: 1,
+        slotId: slot.id,
+        reps: [21],
+        rir: [1],
+      );
       await tester.tap(find.text(view));
       await tester.pumpAndSettle();
       Future<Mesocycle> saved() => db.select(db.mesocycles).getSingle();
@@ -344,12 +357,25 @@ void main() {
       await tester.pumpAndSettle();
       expect((await saved()).numWeeks, 2);
 
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MesoScreen)),
+      );
+      Future<Map<String, List<int>>> reps(int week) async => {
+        for (final MapEntry(:key, :value) in (await container.read(
+          weekTargetsProvider(WeekKey(meso.id, week)).future,
+        )).entries)
+          key: value.reps,
+      };
+      final secondWeek = await reps(1);
+      expect(await reps(0), isNot(secondWeek));
+
       await openWeek(tester, 'Week 1 options');
       await tester.tap(find.text('Delete week'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete week').last);
       await tester.pumpAndSettle();
       expect((await saved()).numWeeks, 1);
+      expect(await reps(0), secondWeek);
 
       await openWeek(tester, 'Week 1 options');
       expect(find.text('Delete week'), findsNothing);
@@ -358,6 +384,178 @@ void main() {
       await disposePlan(tester);
     });
   }
+
+  testWidgets('timeline shows and protects exercises of single weeks', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 2000));
+    final meso = await db.select(db.mesocycles).getSingle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MesoScreen)),
+    );
+    final [press, row, ...] = await container.read(
+      dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+    );
+    await db
+        .into(db.exercises)
+        .insert(press.exercise.copyWith(id: 'flye', name: 'Flye'));
+    container.invalidate(allExercisesProvider);
+    final once = await db.createExerciseSlot(meso.id, press.exercise.id);
+    await db.setDayOverride(
+      meso.id,
+      1,
+      0,
+      [once.id],
+      swappedOut: press.slot.id,
+      swappedIn: once.id,
+    );
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: once.id,
+      reps: [7],
+      rir: [1],
+    );
+    await db.setDayOverride(meso.id, 0, 3, []);
+    await db.setDayOverride(meso.id, 1, 3, [row.slot.id]);
+    refreshSchedule(container);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(RegExp('^DB press, week 2')),
+      findsNWidgets(2),
+    );
+    final unscheduled = find.bySemanticsLabel(
+      RegExp('^DB row, week 2, not scheduled'),
+    );
+    expect(unscheduled, findsOneWidget);
+    await tester.tap(unscheduled);
+    await tester.pumpAndSettle();
+    expect(find.byType(MesoEditSheet), findsNothing);
+
+    final others = await container.read(
+      dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+    );
+    final onceRow = find.ancestor(
+      of: find.bySemanticsLabel(RegExp('^DB press, week 1, not scheduled')),
+      matching: find.byType(Column),
+    );
+    await tester.tap(
+      find.descendant(of: onceRow.first, matching: find.text('DB press')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Swap exercise'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ExercisePicker),
+        matching: find.text('Flye'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (await container.read(
+        dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+      )).map((item) => item.slot.id),
+      others.map((item) => item.slot.id),
+    );
+    final swapped = (await db.getDayOverride(meso.id, 1, 0))!.exerciseIdsCsv;
+    expect(swapped, isNot(once.id));
+
+    await tester.tap(find.byTooltip('Day options').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate to…'));
+    await tester.pumpAndSettle();
+    Finder restDay(String name) => find.descendant(
+      of: find.byType(ListTile),
+      matching: find.text(name, findRichText: true),
+    );
+    expect(restDay('Thursday'), findsNothing);
+    await tester.tap(restDay('Friday'));
+    await tester.pumpAndSettle();
+    final copied = (await db.getDayOverride(meso.id, 1, 4))!.exerciseIdsCsv;
+    expect(copied, isNot(swapped));
+    final targets = container.read(weekTargetsProvider(WeekKey(meso.id, 1)));
+    expect(targets.value?[copied]?.reps, [7]);
+    await disposePlan(tester);
+  });
+
+  testWidgets('timeline rows stay while the schedule reloads', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await seedWorkout(db);
+    final row = ExerciseSlotWithExercise(
+      (await db.select(db.exerciseSlots).get()).first,
+      (await db.select(db.exercises).get()).first,
+    );
+    var loaded = Future<void>.value();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          dayPlanProvider.overrideWith((ref, key) async {
+            await loaded;
+            return [if (key.dayIdx == 0) row];
+          }),
+        ],
+        child: MaterialApp(home: MesoScreen(onOpenLog: (_) {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+    final name = find.text(row.name);
+    expect(name, findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MesoScreen)),
+    );
+    final meso = await db.select(db.mesocycles).getSingle();
+    for (final addsWeek in [false, true]) {
+      final reload = Completer<void>();
+      loaded = reload.future;
+      if (addsWeek) await db.setMesoNumWeeks(meso.id, meso.numWeeks + 1);
+      refreshSchedule(container);
+      await tester.pumpAndSettle();
+      expect(name, findsOneWidget, reason: 'adds a week: $addsWeek');
+      expect(find.text('Loading...'), findsNothing);
+      reload.complete();
+      await tester.pumpAndSettle();
+    }
+    await disposePlan(tester);
+  });
+
+  testWidgets('a progression starts from the first week that trains it', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 2000));
+    final meso = await db.select(db.mesocycles).getSingle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MesoScreen)),
+    );
+    final row = (await container.read(
+      dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+    ))[1];
+    await db.setDayOverride(meso.id, 0, 3, []);
+    await db.setDayOverride(meso.id, 1, 3, [row.slot.id]);
+    refreshSchedule(container);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('DB row').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set progression arc'));
+    await tester.pumpAndSettle();
+    final wizard = tester.widget<ExerciseProgressionSheet>(
+      find.byType(ExerciseProgressionSheet),
+    );
+    expect(wizard.weeks.first, 0);
+    expect(wizard.initialTarget?.weekIdx, 0);
+    await disposePlan(tester);
+  });
 
   testWidgets('a week of a plan that was just removed cannot be deleted', (
     tester,

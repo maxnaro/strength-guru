@@ -3,11 +3,58 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
+import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/generate_program_screen.dart';
+import 'package:strength_guru/screens/meso_import_screen.dart';
+import 'package:strength_guru/services/athlete_profile.dart';
 import 'package:strength_guru/services/browser_sync.dart';
+import 'package:strength_guru/services/llm_service.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/theme/sg_rolling_number.dart';
+
+class _DeletedBasisDrafts extends Fake implements BrowserSync {
+  @override
+  String generationDraftKey() => 'draft';
+
+  @override
+  Future<dynamic> readDraft(String key) async => <String, dynamic>{
+    'description': 'Upper/lower split',
+    'basis': 'deleted-meso-id',
+  };
+
+  @override
+  Future<void> writeDraft(String key, Object? value) async {}
+}
+
+class _FakeLlmService extends Fake implements LlmService {
+  MesoImportData? seenPrior;
+
+  @override
+  bool get runsInBackground => false;
+
+  @override
+  Future<MesoImportData> interpretDescription(
+    String description,
+    int numWeeks, {
+    required String apiUrl,
+    String experienceLevel = 'intermediate',
+    String goal = 'mix',
+    int? trainingDays,
+    String sportContext = '',
+    List<({String name, String group})> exerciseLibrary = const [],
+    MesoImportData? priorMeso,
+    String basisMode = 'inspiration',
+    JobView? view,
+  }) async {
+    seenPrior = priorMeso;
+    return MesoImportData(
+      name: 'Generated',
+      numWeeks: numWeeks,
+      days: [ImportDay(dayIdx: 0, label: 'Upper', exercises: [])],
+    );
+  }
+}
 
 class _SlowDrafts extends Fake implements BrowserSync {
   static const delay = Duration(milliseconds: 100);
@@ -78,5 +125,36 @@ void main() {
     await tester.enterText(description, 'Upper/lower split');
     await tester.pumpAndSettle();
     expect(error, findsNothing);
+  });
+
+  testWidgets('ignores a basis plan id that no longer exists', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final llm = _FakeLlmService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          syncClientProvider.overrideWithValue(_DeletedBasisDrafts()),
+          llmServiceProvider.overrideWithValue(llm),
+          athleteProfileStoreProvider.overrideWithValue(
+            AthleteProfileStore(
+              readValue: () async => null,
+              writeValue: (_) async {},
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: GenerateProgramScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final generate = find.widgetWithText(SGButton, 'Generate plan');
+    await tester.ensureVisible(generate);
+    await tester.pumpAndSettle();
+    await tester.tap(generate);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MesoImportScreen), findsOneWidget);
+    expect(llm.seenPrior, isNull);
   });
 }

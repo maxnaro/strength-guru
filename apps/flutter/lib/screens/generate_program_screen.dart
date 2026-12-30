@@ -191,7 +191,7 @@ class _GenerateProgramScreenState extends ConsumerState<GenerateProgramScreen> {
     final exercises = await db.allExercises();
 
     MesoImportData? priorMeso;
-    if (_basisMesoId != null) {
+    if (_basisMesoId != null && _mesocycles.any((m) => m.id == _basisMesoId)) {
       priorMeso = await db.exportMesoToImportData(_basisMesoId!);
     }
 

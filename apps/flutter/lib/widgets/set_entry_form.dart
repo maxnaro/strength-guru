@@ -527,7 +527,7 @@ class SetEntryFormState extends ConsumerState<SetEntryForm> {
     });
     try {
       await widget.onLogSet(
-        double.tryParse(_weight.text),
+        parseSetWeight(_weight.text),
         int.parse(_reps.text),
         int.parse(_rir.text),
       );

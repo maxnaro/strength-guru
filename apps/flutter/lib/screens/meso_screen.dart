@@ -302,9 +302,11 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   }
 
   Future<void> _addWeek() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final db = ref.read(dbProvider);
     await db.setMesoNumWeeks(widget.meso.id, widget.meso.numWeeks + 1);
-    ref.invalidate(activeMesoProvider);
+    refreshSchedule(container);
+    container.invalidate(activeMesoProvider);
   }
 
   @override
@@ -392,6 +394,10 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 onDismissed: (_) async {
                   final messenger = ScaffoldMessenger.of(this.context);
                   setState(() => _locallyDeletedWeeks.add(weekIdx));
+                  final container = ProviderScope.containerOf(
+                    this.context,
+                    listen: false,
+                  );
                   try {
                     await ref
                         .read(dbProvider)
@@ -400,6 +406,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                           weekIdx,
                           expectedState: _confirmedWeek,
                         );
+                    refreshSchedule(container);
                   } catch (error) {
                     if (mounted && widget.meso.id == mesoId) {
                       setState(() => _locallyDeletedWeeks.remove(weekIdx));
@@ -727,6 +734,7 @@ Future<void> _showWeekActions(
       if (current?.id != meso.id || current?.numWeeks != meso.numWeeks) return;
       try {
         await db.deleteWeek(meso.id, weekIdx, expectedState: state);
+        refreshSchedule(container);
       } catch (error) {
         _showDeleteWeekError(messenger, error);
       }
@@ -917,7 +925,7 @@ class _TimelineView extends ConsumerWidget {
           );
           final group = groupAsync.value ?? MuscleGroup.rest;
           final itemsAsync = ref.watch(
-            programDayExercisesProvider(ProgramDayKey(meso.id, dayIdx)),
+            timelineDayProvider(ProgramDayKey(meso.id, dayIdx)),
           );
           final daySettingsAsync = ref.watch(
             programDayProvider(ProgramDayKey(meso.id, dayIdx)),
@@ -944,12 +952,15 @@ class _TimelineView extends ConsumerWidget {
                 ),
                 const SizedBox(height: 2),
                 itemsAsync.when(
+                  skipLoadingOnReload: true,
                   data: (items) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: items.map((item) {
+                    children: items.map((row) {
+                      final (:item, :weeks) = row;
                       final exerciseGroup = MuscleGroupX.fromString(item.group);
                       return _TimelineRow(
                         item: item,
+                        scheduledWeeks: weeks,
                         mesoId: meso.id,
                         group: exerciseGroup,
                         numWeeks: meso.numWeeks,
@@ -969,7 +980,7 @@ class _TimelineView extends ConsumerWidget {
                           exerciseGroup,
                           item,
                           dayIdx,
-                          allTargets[0],
+                          allTargets,
                         ),
                         onCellTap: (weekIdx, target) => _editCell(
                           context,
@@ -1023,18 +1034,13 @@ class _TimelineView extends ConsumerWidget {
   }
 
   Future<void> _handleSwap(
-    WidgetRef ref,
+    ProviderContainer container,
     String mesoId,
     int dayA,
     int dayB,
   ) async {
-    final db = ref.read(dbProvider);
-    await db.swapDays(mesoId, dayA, dayB);
-    ref.invalidate(programDayExercisesProvider);
-    ref.invalidate(dayPlanProvider);
-    ref.invalidate(dayGroupProvider);
-    ref.invalidate(programDayProvider);
-    ref.invalidate(mesoSessionLogsProvider(mesoId));
+    await container.read(dbProvider).swapDays(mesoId, dayA, dayB);
+    refreshSchedule(container);
   }
 
   Future<void> _showSwapPicker(
@@ -1043,6 +1049,7 @@ class _TimelineView extends ConsumerWidget {
     String mesoId,
     int sourceIdx,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final p = pal(context);
     final targetIdx = await showSGSheet<int>(
       context,
@@ -1094,7 +1101,7 @@ class _TimelineView extends ConsumerWidget {
     );
 
     if (targetIdx != null) {
-      await _handleSwap(ref, mesoId, sourceIdx, targetIdx);
+      await _handleSwap(container, mesoId, sourceIdx, targetIdx);
     }
   }
 
@@ -1104,7 +1111,7 @@ class _TimelineView extends ConsumerWidget {
     MuscleGroup group,
     ExerciseSlotWithExercise item,
     int dayIdx,
-    Map<String, WeekTarget>? week0Targets,
+    Map<int, Map<String, WeekTarget>> targets,
   ) {
     final p = pal(context);
     showSGSheet(
@@ -1136,16 +1143,20 @@ class _TimelineView extends ConsumerWidget {
               'Define per-set reps & weekly change',
               style: SGText.body(12, color: p.textDim),
             ),
-            onTap: () {
+            onTap: () async {
+              final db = ref.read(dbProvider);
               Navigator.pop(context);
+              final weeks = await db.weeksTraining(meso.id, item.slot.id);
+              if (!context.mounted) return;
               showExerciseProgressionWizard(
                 context,
                 mesoId: meso.id,
                 numWeeks: meso.numWeeks,
+                weeks: weeks,
                 slotId: item.slot.id,
                 exerciseName: item.name,
                 group: group,
-                initialTarget: week0Targets?[item.slot.id],
+                initialTarget: targets[weeks.firstOrNull]?[item.slot.id],
                 deloadWeeks: meso.deloadWeeks
                     .split(',')
                     .where((s) => s.isNotEmpty)
@@ -1191,35 +1202,16 @@ class _TimelineView extends ConsumerWidget {
 
           final newSlot = await db.createExerciseSlot(meso.id, newEx.id);
 
-          final oldTarget = await db.getWeekTarget(meso.id, 0, item.slot.id);
-          if (oldTarget != null) {
-            await db.applyWeekTargetForward(
-              mesoId: meso.id,
-              fromWeekIdx: 0,
-              numWeeks: meso.numWeeks,
-              slotId: newSlot.id,
-              reps: oldTarget.reps,
-              rir: oldTarget.rir,
-            );
-          }
-
           await db.swapInSupersets(meso.id, dayIdx, item.slot.id, newSlot.id);
-
-          final current = await ref.read(
-            programDayExercisesProvider(key).future,
+          await db.replaceSlotForward(
+            mesoId: meso.id,
+            fromWeekIdx: 0,
+            numWeeks: meso.numWeeks,
+            dayIdx: dayIdx,
+            oldSlotId: item.slot.id,
+            newSlotId: newSlot.id,
+            promoteSwap: false,
           );
-          final slotIds = current
-              .map((e) => e.slot.id == item.slot.id ? newSlot.id : e.slot.id)
-              .toList();
-
-          await db.setWeekForwardOverride(
-            meso.id,
-            0,
-            meso.numWeeks,
-            dayIdx,
-            slotIds,
-          );
-          await db.setDayOverride(meso.id, -1, dayIdx, slotIds);
 
           ref.invalidate(programDayExercisesProvider(key));
           for (int w = 0; w < meso.numWeeks; w++) {
@@ -1264,6 +1256,7 @@ class _TimelineRow extends StatelessWidget {
   final MuscleGroup group;
   final int numWeeks;
   final Map<int, Map<String, WeekTarget>> allTargets;
+  final Set<int> scheduledWeeks;
   final Set<int> loggedWeeks;
   final SGPalette palette;
   final int? currentWeek;
@@ -1276,6 +1269,7 @@ class _TimelineRow extends StatelessWidget {
     required this.group,
     required this.numWeeks,
     required this.allTargets,
+    required this.scheduledWeeks,
     required this.loggedWeeks,
     required this.palette,
     required this.currentWeek,
@@ -1310,6 +1304,7 @@ class _TimelineRow extends StatelessWidget {
           ),
           Row(
             children: List.generate(numWeeks, (w) {
+              final scheduled = scheduledWeeks.contains(w);
               final target = allTargets[w]?[item.slot.id];
               return Consumer(
                 builder: (context, ref, _) {
@@ -1321,6 +1316,7 @@ class _TimelineRow extends StatelessWidget {
                   return TimelineCell(
                     label:
                         '${item.name}, week ${w + 1}'
+                        '${scheduled ? '' : ', not scheduled'}'
                         '${logged ? ', sets logged' : ''}'
                         '${isDeload ? ', deload' : ''}',
                     logged: logged,
@@ -1330,7 +1326,7 @@ class _TimelineRow extends StatelessWidget {
                     borderColor: isDeload ? palette.warn : palette.border,
                     borderWidth: isDeload ? 1 : 0.5,
                     palette: palette,
-                    onTap: () => onCellTap(w, target),
+                    onTap: scheduled ? () => onCellTap(w, target) : null,
                   );
                 },
               );
@@ -1446,6 +1442,7 @@ class _DayActionMenu extends ConsumerWidget {
     WidgetRef ref,
     String action,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final db = ref.read(dbProvider);
 
     if (action == 'swap') {
@@ -1473,11 +1470,7 @@ class _DayActionMenu extends ConsumerWidget {
       }
     }
 
-    ref.invalidate(programDayExercisesProvider);
-    ref.invalidate(dayPlanProvider);
-    ref.invalidate(dayGroupProvider);
-    ref.invalidate(programDayProvider);
-    ref.invalidate(mesoSessionLogsProvider(meso.id));
+    refreshSchedule(container);
   }
 
   Future<int?> _showTargetPicker(BuildContext context, WidgetRef ref) async {
@@ -1487,7 +1480,7 @@ class _DayActionMenu extends ConsumerWidget {
     for (int i = 0; i < 7; i++) {
       if (i == dayIdx) continue;
       final items = await ref.read(
-        programDayExercisesProvider(ProgramDayKey(meso.id, i)).future,
+        timelineDayProvider(ProgramDayKey(meso.id, i)).future,
       );
       if (items.isEmpty) restDays.add(i);
     }

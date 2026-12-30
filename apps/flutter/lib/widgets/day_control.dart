@@ -8,6 +8,7 @@ class DayControl extends StatelessWidget {
   const DayControl({
     super.key,
     required this.day,
+    required this.position,
     required this.numWeeks,
     this.deload = false,
     required this.onPrevious,
@@ -22,13 +23,12 @@ class DayControl extends StatelessWidget {
   );
 
   final DayKey day;
+  final int position;
   final int numWeeks;
   final bool deload;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onChoose;
-
-  int get _position => day.weekIdx * 7 + day.dayIdx;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -43,14 +43,14 @@ class DayControl extends StatelessWidget {
             style: _arrowStyle,
             tooltip: 'Previous day',
             icon: const Icon(Icons.chevron_left),
-            onPressed: _position == 0 ? null : onPrevious,
+            onPressed: position == 0 ? null : onPrevious,
           ),
           Expanded(child: _chooser(context)),
           IconButton(
             style: _arrowStyle,
             tooltip: 'Next day',
             icon: const Icon(Icons.chevron_right),
-            onPressed: _position == numWeeks * 7 - 1 ? null : onNext,
+            onPressed: position == numWeeks * 7 - 1 ? null : onNext,
           ),
         ],
       ),

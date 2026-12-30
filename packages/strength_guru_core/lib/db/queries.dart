@@ -174,6 +174,8 @@ extension MesoQueries on AppDatabase {
       await (delete(mesocycles)..where((t) => t.id.equals(id))).go();
       await _deleteSettings('supersets:$id:');
       await _deleteSettings('workout_supersets:$id:');
+      await _deleteSettings('swapped_slot:$id:');
+      await _deleteSettings('replaced_slot:$id:');
       await _storeSetting(deletedWeeksKey(id), null);
 
       if (meso.isActive) {
@@ -292,6 +294,16 @@ extension MesoQueries on AppDatabase {
             [for (final slotId in group) ?slotMap[slotId]],
         ]);
       }
+      for (final MapEntry(key: slotId, value: copiedId) in slotMap.entries) {
+        final original = slotMap[await getSetting(swappedSlotKey(id, slotId))];
+        if (original != null) {
+          await setSetting(swappedSlotKey(newId_, copiedId), original);
+        }
+        await _storeReplacedSlots(newId_, copiedId, [
+          for (final replaced in await _replacedSlots(id, slotId))
+            ?slotMap[replaced],
+        ]);
+      }
     });
   }
 
@@ -389,15 +401,41 @@ extension WeekTargetQueries on AppDatabase {
         'reps': reps,
         'rir': rir,
       });
-    for (var w = fromWeekIdx; w < numWeeks; w++) {
-      await upsertWeekTarget(
-        mesoId: mesoId,
-        weekIdx: w,
-        slotId: slotId,
-        reps: reps,
-        rir: rir,
-      );
+    await transaction(() async {
+      for (var w = fromWeekIdx; w < numWeeks; w++) {
+        await upsertWeekTarget(
+          mesoId: mesoId,
+          weekIdx: w,
+          slotId: slotId,
+          reps: reps,
+          rir: rir,
+        );
+      }
+      await _clearDefaultTarget(mesoId, slotId, fromWeekIdx, numWeeks);
+    });
+  }
+
+  /// Lets added weeks take the target edited from [fromWeekIdx] up to
+  /// [numWeeks], if that includes the training week they take after.
+  Future<void> _clearDefaultTarget(
+    String mesoId,
+    String slotId,
+    int fromWeekIdx,
+    int numWeeks,
+  ) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    if (numWeeks < meso.numWeeks || fromWeekIdx > _sourceWeeks(meso).last) {
+      return;
     }
+    await (delete(weekTargets)..where(
+          (t) =>
+              t.mesocycleId.equals(mesoId) &
+              t.weekIdx.equals(-1) &
+              t.slotId.equals(slotId),
+        ))
+        .go();
   }
 
   Future<void> applyExerciseProgression({
@@ -425,7 +463,17 @@ extension WeekTargetQueries on AppDatabase {
             .toList(),
         'deloadWeeks': deloadWeeks.toList(),
       });
-    final numActive = (numWeeks - deloadWeeks.length).clamp(1, numWeeks);
+    final scheduled = (await weeksTraining(
+      mesoId,
+      slotId,
+    )).where((week) => week < numWeeks).toList();
+    final trained = scheduled.isEmpty
+        ? [for (var week = 0; week < numWeeks; week++) week]
+        : scheduled;
+    final numActive = trained
+        .where((week) => !deloadWeeks.contains(week))
+        .length
+        .clamp(1, trained.length);
     // Even active-week indices advance reps; odd advance RIR.
     // numRirWeeks == 0 means only 1 active week — fall through to simultaneous lerp.
     final numRepsWeeks = (numActive + 1) ~/ 2;
@@ -450,9 +498,10 @@ extension WeekTargetQueries on AppDatabase {
 
     await transaction(() async {
       var progressionIdx = 0;
-      for (var w = 0; w < numWeeks; w++) {
+      for (final (index, w) in trained.indexed) {
         final isDeload = deloadWeeks.contains(w);
-        final prevWasDeload = w > 0 && deloadWeeks.contains(w - 1);
+        final prevWasDeload =
+            index > 0 && deloadWeeks.contains(trained[index - 1]);
         final preIdx = (progressionIdx - 1).clamp(0, numActive - 1);
 
         await upsertWeekTarget(
@@ -480,6 +529,33 @@ extension WeekTargetQueries on AppDatabase {
 
         if (!isDeload) progressionIdx++;
       }
+
+      final trainedHard = trained
+          .where((week) => !deloadWeeks.contains(week))
+          .toList();
+      for (var week = 0; week < numWeeks; week++) {
+        if (trained.contains(week)) continue;
+        final source =
+            trainedHard.where((other) => other < week).lastOrNull ??
+            trainedHard.firstOrNull ??
+            trained.first;
+        final target = (await getWeekTarget(mesoId, source, slotId))!;
+        await into(weekTargets).insertOnConflictUpdate(
+          target.copyWith(
+            weekIdx: week,
+            rir: [
+              for (final (index, set) in sets.indexed)
+                if (deloadWeeks.contains(week))
+                  4
+                else if (trainedHard.isEmpty)
+                  set.startRir.clamp(0, 5)
+                else
+                  target.rir[index],
+            ],
+          ),
+        );
+      }
+      await _clearDefaultTarget(mesoId, slotId, 0, numWeeks);
     });
   }
 }
@@ -544,16 +620,26 @@ extension DayOverrideQueries on AppDatabase {
     String mesoId,
     int weekIdx,
     int dayIdx,
-    List<String> slotIds,
-  ) {
+    List<String> slotIds, {
+    String? swappedOut,
+    String? swappedIn,
+  }) async {
     if (hasDispatcher)
       return dispatch<void>('setDayOverride', {
         'mesoId': mesoId,
         'weekIdx': weekIdx,
         'dayIdx': dayIdx,
         'slotIds': slotIds,
+        'swappedOut': ?swappedOut,
+        'swappedIn': ?swappedIn,
       });
-    return into(dayOverrides).insertOnConflictUpdate(
+    if (swappedOut != null && swappedIn != null) {
+      await setSetting(
+        swappedSlotKey(mesoId, swappedIn),
+        await getSetting(swappedSlotKey(mesoId, swappedOut)) ?? swappedOut,
+      );
+    }
+    await into(dayOverrides).insertOnConflictUpdate(
       DayOverridesCompanion.insert(
         mesocycleId: mesoId,
         weekIdx: weekIdx,
@@ -594,7 +680,169 @@ extension DayOverrideQueries on AppDatabase {
         }
         await setDayOverride(mesoId, w, dayIdx, slotIds);
       }
+      if (fromWeek == 0) await _keepSwaps(mesoId, slotIds);
     });
+  }
+
+  /// Returns the schedule that weeks added later use, after giving the weeks
+  /// before [fromWeek] their own copy so that changing it leaves them alone.
+  Future<List<String>?> _separateAddedWeeks(
+    String mesoId,
+    int fromWeek,
+    int dayIdx,
+  ) async {
+    final added = await _schedule(mesoId, -1, dayIdx);
+    if (added == null) return null;
+    for (var week = 0; week < fromWeek; week++) {
+      if (await getDayOverride(mesoId, week, dayIdx) == null) {
+        await setDayOverride(mesoId, week, dayIdx, added);
+      }
+    }
+    return added;
+  }
+
+  /// Replaces a slot from [fromWeekIdx] on. If the slot is a one-week swap,
+  /// [promoteSwap] also replaces the slot it stands in for.
+  Future<void> replaceSlotForward({
+    required String mesoId,
+    required int fromWeekIdx,
+    required int numWeeks,
+    required int dayIdx,
+    required String oldSlotId,
+    required String newSlotId,
+    bool promoteSwap = true,
+  }) async {
+    if (hasDispatcher)
+      return dispatch<void>('replaceSlotForward', {
+        'mesoId': mesoId,
+        'fromWeekIdx': fromWeekIdx,
+        'numWeeks': numWeeks,
+        'dayIdx': dayIdx,
+        'oldSlotId': oldSlotId,
+        'newSlotId': newSlotId,
+        if (!promoteSwap) 'promoteSwap': false,
+      });
+    await transaction(() async {
+      final planned = await _supersets(supersetsKey(mesoId, dayIdx));
+      final workouts = await _workoutSupersets(mesoId, dayIdx);
+      final defaults = await _separateAddedWeeks(mesoId, fromWeekIdx, dayIdx);
+      final schedules = <int, List<String>>{
+        -1: ?defaults,
+        for (var week = fromWeekIdx; week < numWeeks; week++)
+          week: ?await _schedule(mesoId, week, dayIdx) ?? defaults,
+      };
+      final standsFor = await getSetting(swappedSlotKey(mesoId, oldSlotId));
+      final original = promoteSwap ? standsFor : null;
+      if (!promoteSwap && standsFor != null) {
+        await setSetting(swappedSlotKey(mesoId, newSlotId), standsFor);
+      }
+      await _storeReplacedSlots(mesoId, newSlotId, [
+        oldSlotId,
+        ...await _replacedSlots(mesoId, oldSlotId),
+        if (original != null) ...[
+          original,
+          ...await _replacedSlots(mesoId, original),
+        ],
+      ]);
+      for (final MapEntry(key: week, value: schedule) in schedules.entries) {
+        for (final slotId in schedule) {
+          final standsInFor = await getSetting(swappedSlotKey(mesoId, slotId));
+          if (slotId == oldSlotId ||
+              standsInFor == null ||
+              standsInFor != oldSlotId && standsInFor != original) {
+            continue;
+          }
+          await setSetting(swappedSlotKey(mesoId, slotId), newSlotId);
+          await _copyWeekTarget(mesoId, week, standsInFor, newSlotId);
+        }
+        final replaced = schedule.contains(oldSlotId) ? oldSlotId : original;
+        if (!schedule.contains(replaced)) continue;
+        final updated = [
+          for (final id in schedule) id == replaced ? newSlotId : id,
+        ];
+        if (workouts.containsKey(week)) {
+          await _rebaseWorkout(
+            mesoId,
+            week,
+            dayIdx,
+            before: planned,
+            after: planned,
+            newSchedule: updated,
+          );
+        }
+        await setDayOverride(mesoId, week, dayIdx, updated);
+        await _copyWeekTarget(mesoId, week, replaced!, newSlotId);
+      }
+    });
+  }
+
+  /// Forgets what these slots stood in for, now that every week has them.
+  Future<void> _keepSwaps(String mesoId, List<String> slotIds) async {
+    for (final slotId in slotIds) {
+      await _storeSetting(swappedSlotKey(mesoId, slotId), null);
+    }
+  }
+
+  /// The slots that [slotId] took the place of for the rest of the plan.
+  Future<List<String>> _replacedSlots(String mesoId, String slotId) async =>
+      (await getSetting(replacedSlotsKey(mesoId, slotId)))?.split(',') ??
+      const [];
+
+  Future<void> _storeReplacedSlots(
+    String mesoId,
+    String slotId,
+    List<String> replaced,
+  ) => _storeSetting(
+    replacedSlotsKey(mesoId, slotId),
+    replaced.isEmpty ? null : replaced.join(','),
+  );
+
+  Future<void> _copyWeekTarget(
+    String mesoId,
+    int weekIdx,
+    String fromSlotId,
+    String toSlotId,
+  ) async {
+    final target = await getWeekTarget(mesoId, weekIdx, fromSlotId);
+    if (target == null) return;
+    await upsertWeekTarget(
+      mesoId: mesoId,
+      weekIdx: weekIdx,
+      slotId: toSlotId,
+      reps: target.reps,
+      rir: target.rir,
+    );
+  }
+
+  /// The weeks in which any day trains this slot.
+  Future<List<int>> weeksTraining(String mesoId, String slotId) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    final rows = await (select(
+      dayOverrides,
+    )..where((t) => t.mesocycleId.equals(mesoId))).get();
+    final schedules = {
+      for (final row in rows)
+        (row.weekIdx, row.dayIdx): row.exerciseIdsCsv.split(','),
+    };
+    return [
+      for (var week = 0; week < meso.numWeeks; week++)
+        if ([
+          for (var day = 0; day < 7; day++)
+            schedules[(week, day)] ?? schedules[(-1, day)] ?? const <String>[],
+        ].any((slots) => slots.contains(slotId)))
+          week,
+    ];
+  }
+
+  Future<List<String>?> _schedule(
+    String mesoId,
+    int weekIdx,
+    int dayIdx,
+  ) async {
+    final row = await getDayOverride(mesoId, weekIdx, dayIdx);
+    return row?.exerciseIdsCsv.split(',').where((id) => id.isNotEmpty).toList();
   }
 
   Future<void> clearProgramDay(String mesoId, int dayIdx) {
@@ -1279,6 +1527,20 @@ extension MesoSharingQueries on AppDatabase {
       )..where((t) => t.mesocycleId.equals(mesoId))).get())
         (row.weekIdx, row.dayIdx): row.exerciseIdsCsv,
     };
+    final addedSchedules = <int, String>{};
+    for (var day = 0; day < 7; day++) {
+      final added = overrides[(-1, day)] ?? await _addedSchedule(meso, day);
+      if (added == null) continue;
+      if (added == overrides[(_sourceWeeks(meso).last, day)] &&
+          !overrides.containsKey((-1, day))) {
+        continue;
+      }
+      addedSchedules[day] = added;
+    }
+    final addedTargets = await _addedTargets(meso);
+    await _addReplacedTargets(mesoId, [
+      for (final schedule in addedSchedules.values) ...schedule.split(','),
+    ], addedTargets);
     final targets = {
       for (final row in await (select(
         weekTargets,
@@ -1298,6 +1560,10 @@ extension MesoSharingQueries on AppDatabase {
       for (final slot in slots)
         if (library[slot.exerciseId] case final exercise?) slot.id: exercise,
     };
+    final originals = {
+      for (final slotId in slotExercises.keys)
+        slotId: ?await getSetting(swappedSlotKey(mesoId, slotId)),
+    };
 
     final supersets = [
       for (var day = 0; day < 7; day++)
@@ -1306,13 +1572,17 @@ extension MesoSharingQueries on AppDatabase {
 
     final slotsByName = <String, List<String>>{};
     final exerciseIdsByName = <String, Set<String>>{};
+    final standIns = <(ImportExercise, String)>[];
+
+    WeekTarget? target(int week, String slotId) =>
+        week < 0 ? addedTargets[slotId] : targets[(week, slotId)];
 
     ImportExercise shared(String slotId, List<int> weeks) {
       final exercise = slotExercises[slotId]!;
       final sameName = slotsByName.putIfAbsent(exercise.name, () => []);
       if (!sameName.contains(slotId)) sameName.add(slotId);
       (exerciseIdsByName[exercise.name] ??= {}).add(exercise.id);
-      return ImportExercise(
+      final result = ImportExercise(
         name: exercise.name,
         muscleGroup: exercise.group,
         slot: sameName.indexOf(slotId),
@@ -1320,15 +1590,21 @@ extension MesoSharingQueries on AppDatabase {
           for (final week in weeks)
             ImportWeekTarget(
               weekIdx: week,
-              reps: targets[(week, slotId)]?.reps ?? const [10, 10, 10],
-              rir: targets[(week, slotId)]?.rir ?? const [2, 2, 2],
+              reps: target(week, slotId)?.reps ?? const [10, 10, 10],
+              rir: target(week, slotId)?.rir ?? const [2, 2, 2],
             ),
         ],
       );
+      if (originals[slotId] case final original?) {
+        standIns.add((result, original));
+      }
+      return result;
     }
 
     List<String> scheduled(int week, int day) =>
-        (overrides[(week, day)] ?? overrides[(-1, day)] ?? '')
+        ((week < 0 ? addedSchedules[day] : overrides[(week, day)]) ??
+                overrides[(-1, day)] ??
+                '')
             .split(',')
             .where(slotExercises.containsKey)
             .toList();
@@ -1347,7 +1623,7 @@ extension MesoSharingQueries on AppDatabase {
       final weeks = [for (var w = 0; w < meso.numWeeks; w++) scheduled(w, day)];
       final base = weeks.first.join(',');
       final changed = [
-        if (overrides.containsKey((-1, day))) -1,
+        if (addedSchedules.containsKey(day)) -1,
         for (var w = 1; w < meso.numWeeks; w++)
           if (weeks[w].join(',') != base) w,
       ];
@@ -1391,6 +1667,12 @@ extension MesoSharingQueries on AppDatabase {
       ),
       days: [for (var day = 0; day < 7; day++) ?sharedDay(day)],
     );
+    for (final (exercise, original) in standIns) {
+      final name = slotExercises[original]?.name;
+      if (slotsByName[name]?.contains(original) ?? false) {
+        exercise.standsInFor = sharedSlot(original);
+      }
+    }
     return (
       data: data,
       notes: [
@@ -1443,6 +1725,16 @@ extension MesoImportQueries on AppDatabase {
               (await findOrCreateExerciseByName(ex.name, ex.muscleGroup)).id;
           slotIds[key] = (await createExerciseSlot(mesoId, exerciseId)).id;
         }
+      }
+
+      for (final exercise in data.days.expand((day) => day.everyExercise)) {
+        final original = exercise.standsInFor;
+        final originalId = slotIds[(original?.name, original?.slot)];
+        if (originalId == null) continue;
+        await setSetting(
+          swappedSlotKey(mesoId, slotIds[(exercise.name, exercise.slot)]!),
+          originalId,
+        );
       }
 
       // ProgramDays
@@ -1948,6 +2240,8 @@ extension WipeQueries on AppDatabase {
       for (final prefix in [
         'supersets:',
         'workout_supersets:',
+        'swapped_slot:',
+        'replaced_slot:',
         'deleted_weeks:',
         'history-import:',
         'weekly-review:',
@@ -2025,21 +2319,58 @@ extension DayMutationQueries on AppDatabase {
                 (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(fromIdx),
               ))
               .get();
+      final swaps = await _copyOneWeekSwaps(mesoId, overrides);
       for (final ov in overrides) {
         await into(dayOverrides).insertOnConflictUpdate(
           DayOverridesCompanion.insert(
             mesocycleId: mesoId,
             weekIdx: ov.weekIdx,
             dayIdx: toIdx,
-            exerciseIdsCsv: ov.exerciseIdsCsv,
+            exerciseIdsCsv: [
+              for (final id in ov.exerciseIdsCsv.split(',')) swaps[id] ?? id,
+            ].join(','),
           ),
         );
       }
+      final groups = await _supersets(supersetsKey(mesoId, fromIdx));
       await _storeSetting(
         supersetsKey(mesoId, toIdx),
-        await getSetting(supersetsKey(mesoId, fromIdx)),
+        groups.isEmpty
+            ? null
+            : jsonEncode([
+                for (final group in groups)
+                  [for (final id in group) swaps[id] ?? id],
+              ]),
       );
     });
+  }
+
+  /// Gives a copied day its own slots for one-week swaps, so that a later
+  /// replacement on one day leaves the other alone.
+  Future<Map<String, String>> _copyOneWeekSwaps(
+    String mesoId,
+    List<DayOverride> schedules,
+  ) async {
+    final copies = <String, String>{};
+    final slotIds = {
+      for (final schedule in schedules) ...schedule.exerciseIdsCsv.split(','),
+    };
+    for (final slot in await getSlotsByIds(slotIds.toList())) {
+      final standsInFor = await getSetting(swappedSlotKey(mesoId, slot.id));
+      if (standsInFor == null) continue;
+      final copy = await createExerciseSlot(mesoId, slot.exerciseId);
+      await setSetting(swappedSlotKey(mesoId, copy.id), standsInFor);
+      final targets = await (select(
+        weekTargets,
+      )..where((t) => t.slotId.equals(slot.id))).get();
+      for (final target in targets) {
+        await into(
+          weekTargets,
+        ).insertOnConflictUpdate(target.copyWith(slotId: copy.id));
+      }
+      copies[slot.id] = copy.id;
+    }
+    return copies;
   }
 
   Future<void> swapDays(String mesoId, int dayA, int dayB) async {
@@ -2157,6 +2488,7 @@ extension SupersetQueries on AppDatabase {
       for (var week = -1; week < meso.numWeeks; week++) {
         await setDayOverride(mesoId, week, dayIdx, newSchedule);
       }
+      await _keepSwaps(mesoId, newSchedule);
     });
   }
 
@@ -2304,8 +2636,152 @@ extension MesoMetadataQueries on AppDatabase {
         'id': id,
         'numWeeks': numWeeks,
       });
-    await (update(mesocycles)..where((t) => t.id.equals(id))).write(
-      MesocyclesCompanion(numWeeks: Value(numWeeks)),
-    );
+    await transaction(() async {
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(id))).getSingle();
+      if (numWeeks > meso.numWeeks && meso.numWeeks > 0) {
+        await _fillNewWeeks(meso, numWeeks);
+      }
+      await (update(mesocycles)..where((t) => t.id.equals(id))).write(
+        MesocyclesCompanion(numWeeks: Value(numWeeks)),
+      );
+    });
+  }
+
+  Future<List<String>> _withoutOneWeekSwaps(DayOverride source) async {
+    final scheduledElsewhere = {
+      for (final other in await getOverridesForDay(
+        source.mesocycleId,
+        source.dayIdx,
+      ))
+        if (other.weekIdx != source.weekIdx) ...other.exerciseIdsCsv.split(','),
+    };
+    return [
+      for (final id in source.exerciseIdsCsv.split(','))
+        if (scheduledElsewhere.contains(id))
+          id
+        else
+          await getSetting(swappedSlotKey(source.mesocycleId, id)) ?? id,
+    ];
+  }
+
+  /// Replacements for the rest of the plan made in the weeks after [source], up
+  /// to [lastWeek], as when they were made during a final deload.
+  Future<Map<String, String>> _laterReplacements(
+    DayOverride source,
+    int lastWeek,
+  ) async {
+    final mesoId = source.mesocycleId;
+    final sourceSlots = source.exerciseIdsCsv.split(',');
+    final plannedSlots = await _withoutOneWeekSwaps(source);
+    final replacements = <String, String>{};
+    for (var week = source.weekIdx + 1; week <= lastWeek; week++) {
+      final later = await getDayOverride(mesoId, week, source.dayIdx);
+      if (later == null) continue;
+      final laterSlots = await _withoutOneWeekSwaps(later);
+      final missing = plannedSlots.where((id) => !laterSlots.contains(id));
+      for (final slotId in laterSlots) {
+        if (sourceSlots.contains(slotId)) continue;
+        for (final replaced in [
+          ...await _replacedSlots(mesoId, slotId),
+          ...await _replacedAlongside(mesoId, slotId, missing),
+        ]) {
+          replacements[replaced] = slotId;
+        }
+      }
+    }
+    return replacements;
+  }
+
+  /// The slots among [candidates] that replaced the same slot as [slotId] in
+  /// other weeks.
+  Future<List<String>> _replacedAlongside(
+    String mesoId,
+    String slotId,
+    Iterable<String> candidates,
+  ) async {
+    final replaced = await _replacedSlots(mesoId, slotId);
+    return [
+      for (final other in candidates)
+        if ((await _replacedSlots(mesoId, other)).any(replaced.contains)) other,
+    ];
+  }
+
+  /// Gives each of [slotIds] without a target that of the slot it replaced, or
+  /// of another slot that replaced the same one.
+  Future<void> _addReplacedTargets(
+    String mesoId,
+    List<String> slotIds,
+    Map<String, WeekTarget> targets,
+  ) async {
+    for (final slotId in slotIds) {
+      if (targets.containsKey(slotId)) continue;
+      final target = [
+        ...await _replacedSlots(mesoId, slotId),
+        ...await _replacedAlongside(mesoId, slotId, targets.keys),
+      ].map((replaced) => targets[replaced]).nonNulls.firstOrNull;
+      if (target != null) targets[slotId] = target.copyWith(slotId: slotId);
+    }
+  }
+
+  /// The targets of an added week, from the default or the last training week
+  /// that has one.
+  Future<Map<String, WeekTarget>> _addedTargets(Mesocycle meso) async => {
+    for (final week in [..._sourceWeeks(meso), -1])
+      ...await getWeekTargets(meso.id, week),
+  };
+
+  /// The weeks that added weeks take after: all but deloads, unless there are
+  /// only deloads.
+  List<int> _sourceWeeks(Mesocycle meso) {
+    final deloads = meso.deloadWeeks.split(',').map(int.tryParse).toSet();
+    final training = [
+      for (var week = 0; week < meso.numWeeks; week++)
+        if (!deloads.contains(week)) week,
+    ];
+    return training.isEmpty ? [meso.numWeeks - 1] : training;
+  }
+
+  /// The slots of an added week on a day without a default schedule.
+  Future<String?> _addedSchedule(Mesocycle meso, int day) async {
+    if (await getDayOverride(meso.id, -1, day) != null) return null;
+    final source = await getDayOverride(meso.id, _sourceWeeks(meso).last, day);
+    if (source == null) return null;
+    final replacements = await _laterReplacements(source, meso.numWeeks - 1);
+    return [
+      for (final id in await _withoutOneWeekSwaps(source))
+        replacements[id] ?? id,
+    ].join(',');
+  }
+
+  Future<void> _fillNewWeeks(Mesocycle meso, int numWeeks) async {
+    final targets = await _addedTargets(meso);
+    for (var week = meso.numWeeks; week < numWeeks; week++) {
+      for (var day = 0; day < 7; day++) {
+        if (await getDayOverride(meso.id, week, day) != null) continue;
+        final added = await _addedSchedule(meso, day);
+        if (added == null) continue;
+        await into(dayOverrides).insert(
+          DayOverridesCompanion.insert(
+            mesocycleId: meso.id,
+            weekIdx: week,
+            dayIdx: day,
+            exerciseIdsCsv: added,
+          ),
+        );
+      }
+      await _addReplacedTargets(meso.id, [
+        for (var day = 0; day < 7; day++)
+          ...await _schedule(meso.id, week, day) ??
+              await _schedule(meso.id, -1, day) ??
+              const <String>[],
+      ], targets);
+      final existing = await getWeekTargets(meso.id, week);
+      for (final MapEntry(key: slotId, value: target) in targets.entries) {
+        if (existing.containsKey(slotId)) continue;
+        await into(weekTargets).insert(target.copyWith(weekIdx: week));
+      }
+    }
   }
 }

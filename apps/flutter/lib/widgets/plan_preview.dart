@@ -13,12 +13,17 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 
-DayKey firstSessionDay(String mesoId, Iterable<int> dayIdxs, DateTime now) {
+DayKey firstSessionDay(
+  String mesoId,
+  Iterable<int> dayIdxs,
+  DateTime now, {
+  int week = 0,
+}) {
   final today = now.weekday - 1;
   final wait = dayIdxs
       .map((day) => (day - today) % 7)
       .reduce((a, b) => a < b ? a : b);
-  return DayKey(mesoId, 0, (today + wait) % 7);
+  return DayKey(mesoId, week, (today + wait) % 7);
 }
 
 String weekdayName(int dayIdx) =>
@@ -32,13 +37,17 @@ void openNewBlock(
 ) {
   ref.invalidate(activeMesoProvider);
   ref.invalidate(allMesosProvider);
-  final trainingDays = data.days.where(
-    (day) => day.exercisesForWeek(0).isNotEmpty,
-  );
+  Iterable<ImportDay> trainingDays(int week) =>
+      data.days.where((day) => day.exercisesForWeek(week).isNotEmpty);
+  final week = Iterable<int>.generate(
+    data.numWeeks,
+  ).firstWhere((week) => trainingDays(week).isNotEmpty, orElse: () => 0);
+  final days = trainingDays(week);
   final first = firstSessionDay(
     meso.id,
-    (trainingDays.isEmpty ? data.days : trainingDays).map((day) => day.dayIdx),
+    (days.isEmpty ? data.days : days).map((day) => day.dayIdx),
     DateTime.now(),
+    week: week,
   );
   ref.read(workoutRequestProvider.notifier).state = WorkoutRoute.session(first);
   final messenger = ScaffoldMessenger.of(context);
@@ -125,27 +134,17 @@ class PlanSessions extends StatelessWidget {
       _WeeklySets(data),
       const PlanHeading('Sessions in week 1'),
       for (final day in data.days) _session(day, 0),
-      if (data.days.any(_hasChanges)) ...[
+      if (data.days.any((day) => day.changesOtherWeeks)) ...[
         const PlanHeading('Changes in other weeks'),
         for (var week = 1; week < data.numWeeks; week++)
           for (final day in data.days)
             if (day.changedWeeks.containsKey(week))
               _session(day, week, prefix: 'Week ${week + 1}'),
         for (final day in data.days)
-          if (_changesAddedWeeks(day)) _session(day, -1, prefix: 'Added weeks'),
+          if (day.changesAddedWeeks) _session(day, -1, prefix: 'Added weeks'),
       ],
     ],
   );
-
-  bool _hasChanges(ImportDay day) =>
-      day.changedWeeks.keys.any((week) => week > 0) || _changesAddedWeeks(day);
-
-  bool _changesAddedWeeks(ImportDay day) =>
-      day.changedWeeks.containsKey(-1) &&
-      _names(day.exercisesForWeek(-1)) != _names(day.exercises);
-
-  String _names(List<ImportExercise> exercises) =>
-      exercises.map((e) => e.name).join('\n');
 
   Widget _session(ImportDay day, int week, {String? prefix}) {
     final exercises = day.exercisesForWeek(week);

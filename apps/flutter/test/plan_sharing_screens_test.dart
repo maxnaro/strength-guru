@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/db/queries.dart';
+import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/services/plan_files.dart';
 import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru/theme/sg_atoms.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/widgets/meso_switcher.dart';
 import 'package:strength_guru_core/data/starter_plans.dart';
+import 'package:strength_guru_core/models/meso_import_data.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 import 'package:strength_guru_core/services/plan_file.dart';
 
@@ -123,6 +125,40 @@ void main() {
     expect(meso.deloadWeeks, '4');
     expect(await db.select(db.mesocycles).get(), hasLength(2));
     expect(tester.takeException(), isNull);
+    await close(tester, db);
+  });
+
+  testWidgets('a plan that starts empty opens on its first training week', (
+    tester,
+  ) async {
+    final source = plan.build();
+    final monday = source.days.firstWhere((day) => day.exercises.isNotEmpty);
+    final file = encodePlanFile(
+      MesoImportData(
+        name: 'Starts later',
+        numWeeks: source.numWeeks,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Push',
+            exercises: [],
+            changedWeeks: {1: monday.exercises},
+          ),
+        ],
+      ),
+    );
+    final db = await openSwitcher(tester, pick: () async => file);
+    await tapText(tester, 'Blocks');
+    await tapText(tester, 'Import shared plan');
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Import plan')),
+    );
+    Uri? opened;
+    container.listen(workoutRequestProvider, (_, next) => opened = next);
+    await tester.tap(find.text('Import plan'));
+    await tester.pumpAndSettle();
+    final meso = (await db.getActiveMesocycle())!;
+    expect(opened, WorkoutRoute.session(DayKey(meso.id, 1, 0)));
     await close(tester, db);
   });
 

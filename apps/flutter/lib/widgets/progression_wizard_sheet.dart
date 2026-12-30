@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +13,7 @@ void showExerciseProgressionWizard(
   BuildContext context, {
   required String mesoId,
   required int numWeeks,
+  required List<int> weeks,
   required String slotId,
   required String exerciseName,
   required MuscleGroup group,
@@ -25,6 +27,7 @@ void showExerciseProgressionWizard(
     child: ExerciseProgressionSheet(
       mesoId: mesoId,
       numWeeks: numWeeks,
+      weeks: weeks,
       slotId: slotId,
       exerciseName: exerciseName,
       group: group,
@@ -112,6 +115,7 @@ int _effectiveRir(
 class ExerciseProgressionSheet extends ConsumerStatefulWidget {
   final String mesoId;
   final int numWeeks;
+  final List<int> weeks;
   final String slotId;
   final String exerciseName;
   final MuscleGroup group;
@@ -122,6 +126,7 @@ class ExerciseProgressionSheet extends ConsumerStatefulWidget {
     super.key,
     required this.mesoId,
     required this.numWeeks,
+    required this.weeks,
     required this.slotId,
     required this.exerciseName,
     required this.group,
@@ -139,15 +144,37 @@ class _ExerciseProgressionSheetState
   late List<_SetConfig> _sets;
   bool _applying = false;
 
-  int get _numActive =>
-      (widget.numWeeks - widget.deloadWeeks.length).clamp(1, widget.numWeeks);
+  late final _deloadPositions = {
+    for (final (position, week) in widget.weeks.indexed)
+      if (widget.deloadWeeks.contains(week)) position,
+  };
 
-  int get _lastActiveWeek {
-    for (var w = widget.numWeeks - 1; w >= 0; w--) {
-      if (!widget.deloadWeeks.contains(w)) return w + 1;
-    }
-    return 1;
-  }
+  int get _numActive => (widget.weeks.length - _deloadPositions.length).clamp(
+    1,
+    widget.weeks.length,
+  );
+
+  int get _firstActiveWeek =>
+      widget.weeks.firstWhere(
+        (week) => !widget.deloadWeeks.contains(week),
+        orElse: () => widget.weeks.first,
+      ) +
+      1;
+
+  /// One active week has no finish of its own.
+  List<_SetConfig> get _arc => _numActive > 1
+      ? _sets
+      : [
+          for (final set in _sets)
+            _SetConfig(startReps: set.startReps, startRir: set.startRir),
+        ];
+
+  int get _lastActiveWeek =>
+      (widget.weeks.lastWhereOrNull(
+            (week) => !widget.deloadWeeks.contains(week),
+          ) ??
+          widget.weeks.first) +
+      1;
 
   @override
   void initState() {
@@ -174,7 +201,7 @@ class _ExerciseProgressionSheetState
         mesoId: widget.mesoId,
         numWeeks: widget.numWeeks,
         slotId: widget.slotId,
-        sets: _sets
+        sets: _arc
             .map(
               (s) => (
                 startReps: s.startReps,
@@ -225,6 +252,7 @@ class _ExerciseProgressionSheetState
                   _SetRow(
                     index: i,
                     config: _sets[i],
+                    firstActiveWeek: _firstActiveWeek,
                     lastActiveWeek: _lastActiveWeek,
                     groupColor: groupColor,
                     palette: p,
@@ -258,12 +286,12 @@ class _ExerciseProgressionSheetState
                 ),
                 const SizedBox(height: 8),
                 _ProgressionPreview(
-                  numWeeks: widget.numWeeks,
+                  weeks: widget.weeks,
                   numActive: _numActive,
-                  sets: _sets,
+                  sets: _arc,
                   groupColor: groupColor,
                   palette: p,
-                  deloadWeeks: widget.deloadWeeks,
+                  deloadPositions: _deloadPositions,
                 ),
                 const SizedBox(height: 20),
                 SGButton.solid(
@@ -285,6 +313,7 @@ class _ExerciseProgressionSheetState
 class _SetRow extends StatelessWidget {
   final int index;
   final _SetConfig config;
+  final int firstActiveWeek;
   final int lastActiveWeek;
   final Color groupColor;
   final SGPalette palette;
@@ -295,6 +324,7 @@ class _SetRow extends StatelessWidget {
   const _SetRow({
     required this.index,
     required this.config,
+    required this.firstActiveWeek,
     required this.lastActiveWeek,
     required this.groupColor,
     required this.palette,
@@ -329,7 +359,7 @@ class _SetRow extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          const SGSectionLabel('Start · W1'),
+          SGSectionLabel('Start · W$firstActiveWeek'),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -360,39 +390,40 @@ class _SetRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          SGSectionLabel('Finish · W$lastActiveWeek'),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: SGStepper(
-                  value: config.endReps,
-                  min: 1,
-                  max: 99,
-                  step: 1,
-                  label: 'REPS',
-                  accentColor: groupColor,
-                  onChanged: (v) =>
-                      onChanged(config.copyWith(endReps: v.toInt())),
+          if (firstActiveWeek != lastActiveWeek) ...[
+            const SizedBox(height: 10),
+            SGSectionLabel('Finish · W$lastActiveWeek'),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: SGStepper(
+                    value: config.endReps,
+                    min: 1,
+                    max: 99,
+                    step: 1,
+                    label: 'REPS',
+                    accentColor: groupColor,
+                    onChanged: (v) =>
+                        onChanged(config.copyWith(endReps: v.toInt())),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SGStepper(
-                  value: config.endRir,
-                  min: 0,
-                  max: 5,
-                  step: 1,
-                  label: 'RIR',
-                  accentColor: groupColor,
-                  onChanged: (v) =>
-                      onChanged(config.copyWith(endRir: v.toInt())),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SGStepper(
+                    value: config.endRir,
+                    min: 0,
+                    max: 5,
+                    step: 1,
+                    label: 'RIR',
+                    accentColor: groupColor,
+                    onChanged: (v) =>
+                        onChanged(config.copyWith(endRir: v.toInt())),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -400,20 +431,20 @@ class _SetRow extends StatelessWidget {
 }
 
 class _ProgressionPreview extends StatelessWidget {
-  final int numWeeks;
+  final List<int> weeks;
   final int numActive;
   final List<_SetConfig> sets;
   final Color groupColor;
   final SGPalette palette;
-  final Set<int> deloadWeeks;
+  final Set<int> deloadPositions;
 
   const _ProgressionPreview({
-    required this.numWeeks,
+    required this.weeks,
     required this.numActive,
     required this.sets,
     required this.groupColor,
     required this.palette,
-    this.deloadWeeks = const {},
+    required this.deloadPositions,
   });
 
   @override
@@ -421,8 +452,8 @@ class _ProgressionPreview extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
-        children: List.generate(numWeeks, (w) {
-          final isDeload = deloadWeeks.contains(w);
+        children: List.generate(weeks.length, (position) {
+          final isDeload = deloadPositions.contains(position);
           return Container(
             margin: const EdgeInsets.only(right: 6),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -443,7 +474,7 @@ class _ProgressionPreview extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'W${w + 1}',
+                      'W${weeks[position] + 1}',
                       style: SGText.mono(11, color: palette.textFaint),
                     ),
                     if (isDeload) ...[
@@ -457,12 +488,12 @@ class _ProgressionPreview extends StatelessWidget {
                   if (i > 0) const SizedBox(height: 2),
                   _WeekSetChip(
                     setIdx: i,
-                    weekIdx: w,
+                    weekIdx: position,
                     config: sets[i],
                     numActive: numActive,
                     groupColor: groupColor,
                     palette: palette,
-                    deloadWeeks: deloadWeeks,
+                    deloadWeeks: deloadPositions,
                   ),
                 ],
               ],

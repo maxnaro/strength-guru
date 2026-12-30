@@ -196,6 +196,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       }
       return;
     }
+    data.fillRestDays();
     await _matchExercises(data);
     if (mounted) {
       _nameController.text = data.name;
@@ -211,6 +212,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     if (data == null) return;
     final nameWasEdited = _nameController.text != data.name;
     if (nameWasEdited) data.name = _nameController.text;
+    data.numberDaysInOrder();
     final view = _openView('Fixing');
 
     setState(() {
@@ -239,6 +241,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
                   );
             }();
 
+      newData.fillRestDays();
       await _matchExercises(newData);
 
       if (mounted) {
@@ -267,9 +270,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
       'name': _nameController.text.trim(),
       'skippedDayLabels': data.skippedDayLabels,
     });
-    for (final (index, day) in original.days.indexed) {
-      day.dayIdx = index;
-    }
+    original.numberDaysInOrder();
     original.advisories.addAll(data.advisories);
 
     final requests = [...?saved?.requests];
@@ -344,6 +345,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     if (left) return;
     if (view.workflow case final id?) await llm.discardWorkflow(id);
     if (!mounted || revised == null) return;
+    revised.fillRestDays();
     _nameController.text = revised.name;
     setState(() => _data = revised);
   }
@@ -374,16 +376,14 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     data.name = _nameController.text.trim().isEmpty
         ? 'Imported plan'
         : _nameController.text.trim();
-    for (int i = 0; i < data.days.length; i++) {
-      data.days[i].dayIdx = i;
-    }
+    data.numberDaysInOrder();
 
     _saveFailed = false;
     setState(() => _phase = _Phase.importing);
     try {
       final db = ref.read(dbProvider);
       data.separateRepeatedExercises();
-      await db.importMesoFromPlan(data);
+      await db.importMesoFromPlan(data.asPrescribedEachWeek());
       if (mounted) {
         try {
           await ref.read(llmServiceProvider).completeImport(data);
@@ -1287,73 +1287,78 @@ class _AdvisoryCalloutState extends State<_AdvisoryCallout> {
                   ),
                 ),
               ),
-            ExpansionTile(
-              initiallyExpanded: visible.length <= 3,
-              tilePadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 2,
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              title: Row(
-                children: [
-                  Icon(
-                    hasWarn ? Icons.warning_amber_rounded : Icons.info_outline,
-                    color: p.text,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Plan advisories (${visible.length})',
-                      style: SGText.body(
-                        13,
-                        color: p.text,
-                        weight: FontWeight.w600,
+            Material(
+              type: MaterialType.transparency,
+              child: ExpansionTile(
+                initiallyExpanded: visible.length <= 3,
+                tilePadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 2,
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                title: Row(
+                  children: [
+                    Icon(
+                      hasWarn
+                          ? Icons.warning_amber_rounded
+                          : Icons.info_outline,
+                      color: p.text,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Plan advisories (${visible.length})',
+                        style: SGText.body(
+                          13,
+                          color: p.text,
+                          weight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                children: visible.map((record) {
+                  final (idx, a) = record;
+                  final isWarn = a.severity == AdvisorySeverity.warn;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Icon(
+                            isWarn
+                                ? Icons.warning_amber_rounded
+                                : Icons.info_outline,
+                            size: 12,
+                            color: p.text,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            a.message,
+                            style: SGText.mono(12, color: p.textDim),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Dismiss advisory',
+                          icon: Icon(Icons.close, size: 14, color: p.textFaint),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.only(left: 8),
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          onPressed: () => setState(() => _dismissed.add(idx)),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
               ),
-              children: visible.map((record) {
-                final (idx, a) = record;
-                final isWarn = a.severity == AdvisorySeverity.warn;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Icon(
-                          isWarn
-                              ? Icons.warning_amber_rounded
-                              : Icons.info_outline,
-                          size: 12,
-                          color: p.text,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          a.message,
-                          style: SGText.mono(12, color: p.textDim),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Dismiss advisory',
-                        icon: Icon(Icons.close, size: 14, color: p.textFaint),
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.only(left: 8),
-                        constraints: const BoxConstraints(
-                          minWidth: 32,
-                          minHeight: 32,
-                        ),
-                        onPressed: () => setState(() => _dismissed.add(idx)),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
             ),
           ],
         ),

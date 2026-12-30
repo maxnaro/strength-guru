@@ -333,7 +333,7 @@ void main() {
         numWeeks: 5,
         days: [
           _trainingDay(0, [chestA, back, quads]),
-          _trainingDay(1, [chestB]),
+          _trainingDay(1, [chestB, _exercise('Curl', 'biceps', 6, 10, 2)]),
           _trainingDay(2, [_exercise('Leg Press', 'quads', 8, 10, 2)]),
           _trainingDay(3, [_exercise('Pull-down', 'back', 8, 10, 2)]),
         ],
@@ -372,6 +372,58 @@ void main() {
       expect(backAdvisory!.message, contains('above MRV'));
       // Non-contiguous → comma list, not range
       expect(backAdvisory.message, contains('weeks 1, 3'));
+    });
+
+    test('a varying set count is reported as a range', () {
+      final data = MesoImportData(
+        name: 'Test',
+        numWeeks: 2,
+        days: [
+          _trainingDay(0, [
+            _exerciseMultiWeek('Bench', 'chest', [(2, 8, 2), (5, 8, 2)]),
+            _exerciseMultiWeek('Row', 'back', [(3, 8, 2), (3, 8, 2)]),
+          ]),
+        ],
+      );
+      final messages = {
+        for (final advisory in VolumeValidator.validate(
+          data,
+          experienceLevel: 'intermediate',
+          goal: 'mix',
+        ))
+          advisory.scope: advisory.message,
+      };
+      expect(messages['chest'], contains(': 2–5 sets'));
+      expect(messages['back'], contains(': 3 sets'));
+    });
+
+    test('exercise changes in later weeks are counted', () {
+      final bench = _exercise('Bench', 'chest', 5, 8, 2);
+      final data = MesoImportData(
+        name: 'Test',
+        numWeeks: 4,
+        days: [
+          for (var day = 0; day < 4; day++)
+            ImportDay(
+              dayIdx: day,
+              label: 'Upper',
+              exercises: [bench],
+              changedWeeks: {
+                1: [day == 0 ? bench : _exercise('Row', 'back', 5, 8, 2)],
+                2: [if (day == 0) bench],
+                3: [
+                  day == 0 ? bench : _exercise('Row', 'back', 0, 8, 2),
+                ],
+              },
+            ),
+        ],
+      );
+      final frequency = VolumeValidator.validate(
+        data,
+        experienceLevel: 'intermediate',
+        goal: 'mix',
+      ).where((advisory) => advisory.scope == 'chest_freq');
+      expect(frequency.single.message, contains('in week 2 '));
     });
   });
 }

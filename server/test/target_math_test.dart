@@ -84,4 +84,12 @@ void main() {
       expect(result[2].rir, [0]); // clamp at 0
     });
   });
+
+  test('a skipped week restarts the effort progression', () {
+    final targets = TargetMath.buildWeekTargets([
+      for (final week in [0, 2, 3, 4])
+        (weekIdx: week, sets: '1', reps: '8', rpe: '8'),
+    ]);
+    expect(targets.map((target) => target.rir.single), [2, 2, 2, 1]);
+  });
 }

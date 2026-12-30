@@ -122,4 +122,49 @@ void main() {
       expect(restored.days[1].exercises, isEmpty);
     });
   });
+
+  test('week positions follow a session moved to another day', () {
+    ImportDay day(int dayIdx, List<String> names, {bool reversed = false}) =>
+        ImportDay(
+          dayIdx: dayIdx,
+          label: 'Day',
+          exercises: [
+            for (final (index, name) in names.indexed)
+              ImportExercise(
+                name: name,
+                muscleGroup: 'chest',
+                weekTargets: [
+                  ImportWeekTarget(
+                    weekIdx: 0,
+                    reps: [8],
+                    rir: [2],
+                    position: reversed ? names.length - index : null,
+                  ),
+                ],
+              ),
+          ],
+        );
+    MesoImportData plan(List<ImportDay> days) =>
+        MesoImportData(name: 'Block', numWeeks: 1, days: days);
+    final revised = plan([
+      day(0, ['Row', 'Curl']),
+      day(1, ['Dips', 'Bench']),
+    ])..keepWeekPositionsOf(
+      plan([
+        day(0, ['Dips', 'Bench'], reversed: true),
+        day(1, ['Row', 'Curl']),
+      ]),
+      (name) => name,
+    );
+    expect(
+      [
+        for (final day in revised.asPrescribedEachWeek().days)
+          [for (final exercise in day.exercisesForWeek(0)) exercise.name],
+      ],
+      [
+        ['Row', 'Curl'],
+        ['Bench', 'Dips'],
+      ],
+    );
+  });
 }

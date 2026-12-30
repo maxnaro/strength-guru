@@ -48,6 +48,78 @@ class MesoImportData {
     'days': days.map((d) => d.toJson()).toList(),
   };
 
+  void numberDaysInOrder() {
+    for (final (index, day) in days.indexed) {
+      day.dayIdx = index;
+    }
+  }
+
+  void fillRestDays() {
+    if (days.isEmpty) return;
+    final indices = days.map((d) => d.dayIdx).toSet();
+    if (indices.length != days.length || indices.any((i) => i < 0)) return;
+    final last = indices.reduce((a, b) => a > b ? a : b);
+    if (last > 6) return;
+    for (var i = 0; i < last; i++) {
+      if (!indices.contains(i)) {
+        days.add(ImportDay(dayIdx: i, label: 'Rest', exercises: []));
+      }
+    }
+    days.sort((a, b) => a.dayIdx.compareTo(b.dayIdx));
+  }
+
+  bool get hasWeekPositions => days.any((day) => day.hasWeekPositions);
+
+  /// The day [day] came from: the one sharing most exercises, as a revision
+  /// can move whole sessions, otherwise the same weekday.
+  ImportDay? sessionBefore(ImportDay day, String Function(String) nameOf) {
+    Set<String> names(ImportDay day) => {
+      for (final exercise in day.exercises)
+        nameOf(exercise.name).trim().toLowerCase(),
+    };
+    final revised = names(day);
+    int shared(ImportDay prior) => names(prior).intersection(revised).length;
+    final sameDay = days.firstWhereOrNull(
+      (prior) => prior.dayIdx == day.dayIdx,
+    );
+    final closest = maxBy(days, shared);
+    if (closest == null) return null;
+    return sameDay != null && shared(sameDay) == shared(closest)
+        ? sameDay
+        : closest;
+  }
+
+  /// Keeps the order that exercises had in each week, except on days that are
+  /// [reordered] or list the same exercises in another order.
+  void keepWeekPositionsOf(
+    MesoImportData original,
+    String Function(String) nameOf, {
+    Set<int> reordered = const {},
+  }) {
+    if (!original.hasWeekPositions) return;
+    for (final day in days) {
+      final before = original.sessionBefore(day, nameOf);
+      if (before == null || reordered.contains(day.dayIdx)) continue;
+      final priors = day.exercisesBefore(before, nameOf);
+      final order = [
+        for (final exercise in day.exercises)
+          if (priors[exercise] case final prior?)
+            before.exercises.indexOf(prior),
+      ];
+      if (!order.isSorted((a, b) => a.compareTo(b))) continue;
+      priors.forEach((exercise, prior) => exercise._keepPositionsOf(prior));
+      day._placeAddedExercises(priors.keys.toSet());
+    }
+  }
+
+  MesoImportData asPrescribedEachWeek() => MesoImportData(
+    name: name,
+    numWeeks: numWeeks,
+    deloadWeeks: deloadWeeks,
+    skippedDayLabels: skippedDayLabels,
+    days: [for (final day in days) day._asPrescribedEachWeek(numWeeks)],
+  );
+
   void separateRepeatedExercises() {
     final usedSlots = <String, Set<int>>{};
     for (final day in days) {
@@ -138,6 +210,11 @@ bool _sameWeekTargets(ImportExercise a, ImportExercise b, int numWeeks) {
 
 typedef ImportSlot = ({String name, int slot});
 
+Map<String, Object> importSlotToJson(ImportSlot member) => {
+  'name': member.name,
+  if (member.slot != 0) 'slot': member.slot,
+};
+
 class ImportDay {
   int dayIdx;
   String label;
@@ -153,6 +230,95 @@ class ImportDay {
     this.supersets = const [],
   });
 
+  /// Pairs each exercise with the one it was in [before]: the same name if
+  /// there is one, otherwise the exercise it replaced in the same place.
+  Map<ImportExercise, ImportExercise> exercisesBefore(
+    ImportDay before,
+    String Function(String) nameOf,
+  ) {
+    String comparable(ImportExercise exercise) =>
+        nameOf(exercise.name).trim().toLowerCase();
+    final unmatched = [...before.exercises];
+    final pairs = <ImportExercise, ImportExercise>{};
+    for (final exercise in exercises) {
+      final prior = unmatched.firstWhereOrNull(
+        (prior) => comparable(prior) == comparable(exercise),
+      );
+      if (prior == null) continue;
+      unmatched.remove(prior);
+      pairs[exercise] = prior;
+    }
+    for (final (index, exercise) in exercises.indexed) {
+      if (pairs.containsKey(exercise)) continue;
+      final prior = before.exercises.elementAtOrNull(index);
+      if (unmatched.remove(prior)) pairs[exercise] = prior!;
+    }
+    return pairs;
+  }
+
+  /// Puts exercises that are not among [kept] after the one listed before them
+  /// in each week that has its own order.
+  void _placeAddedExercises(Set<ImportExercise> kept) {
+    if (exercises.every(kept.contains)) return;
+    final weeks = {
+      for (final exercise in exercises)
+        for (final target in exercise.weekTargets)
+          if (target.position != null) target.weekIdx,
+    };
+    for (final week in weeks) {
+      final order = trainedIn(week)
+          .where(kept.contains)
+          .sortedBy<num>(
+            (exercise) =>
+                exercise.targetForWeek(week).position ?? exercises.length,
+          );
+      for (final (index, exercise) in exercises.indexed) {
+        if (kept.contains(exercise)) continue;
+        final before = exercises.take(index).where(order.contains).lastOrNull;
+        order.insert(before == null ? 0 : order.indexOf(before) + 1, exercise);
+      }
+      for (final (position, exercise) in order.indexed) {
+        exercise._moveInWeek(week, position);
+      }
+    }
+  }
+
+  bool get hasWeekPositions => exercises.any(
+    (ex) => ex.weekTargets.any((target) => target.position != null),
+  );
+
+  /// The exercises of [week] in the order they are trained.
+  List<ImportExercise> trainedIn(int week) => exercisesForWeek(week)
+      .where((ex) => ex.targetForWeek(week).reps.isNotEmpty)
+      .sortedByCompare(
+        (ex) => ex.targetForWeek(week).position ?? exercises.length,
+        (a, b) => a.compareTo(b),
+      );
+
+  bool hasOwnOrderIn(int week) => !trainedIn(
+    week,
+  ).map(exercises.indexOf).isSorted((a, b) => a.compareTo(b));
+
+  ImportDay _asPrescribedEachWeek(int numWeeks) {
+    return ImportDay(
+      dayIdx: dayIdx,
+      label: label,
+      exercises: exercises,
+      supersets: supersets,
+      changedWeeks: {
+        ...changedWeeks,
+        for (var week = 0; week < numWeeks; week++)
+          if (!const ListEquality<ImportExercise>().equals(
+            trainedIn(week),
+            exercisesForWeek(week),
+          ))
+            week: [
+              for (final exercise in trainedIn(week)) exercise._inWeek(week),
+            ],
+      },
+    );
+  }
+
   static List<ImportExercise> _exercisesFrom(Object? json) =>
       (json as List<dynamic>? ?? [])
           .map((e) => ImportExercise.fromJson(e as Map<String, dynamic>))
@@ -160,6 +326,16 @@ class ImportDay {
 
   List<ImportExercise> exercisesForWeek(int weekIdx) =>
       changedWeeks[weekIdx] ?? exercises;
+
+  bool get changesAddedWeeks {
+    String names(List<ImportExercise> exercises) =>
+        exercises.map((exercise) => exercise.name).join('\n');
+    return changedWeeks.containsKey(-1) &&
+        names(exercisesForWeek(-1)) != names(exercises);
+  }
+
+  bool get changesOtherWeeks =>
+      changedWeeks.keys.any((week) => week > 0) || changesAddedWeeks;
 
   Iterable<ImportExercise> get everyExercise =>
       exercises.followedBy(changedWeeks.values.expand((week) => week));
@@ -200,10 +376,7 @@ class ImportDay {
 
   List<List<Map<String, Object>>> supersetsToJson() => [
     for (final group in supersets)
-      [
-        for (final (:name, :slot) in group)
-          {'name': name, if (slot != 0) 'slot': slot},
-      ],
+      [for (final member in group) importSlotToJson(member)],
   ];
 }
 
@@ -214,12 +387,16 @@ class ImportExercise {
   final List<ImportWeekTarget> weekTargets;
   bool isExistingInDb;
 
+  /// The planned exercise that this one replaces for one session.
+  ImportSlot? standsInFor;
+
   ImportExercise({
     required this.name,
     required this.muscleGroup,
     required this.weekTargets,
     this.slot = 0,
     this.isExistingInDb = false,
+    this.standsInFor,
   });
 
   factory ImportExercise.fromJson(Map<String, dynamic> json) {
@@ -249,6 +426,33 @@ class ImportExercise {
           'other',
       slot: (json['slot'] as int?) ?? 0,
       weekTargets: weekTargets,
+      standsInFor: switch (json['standsInFor']) {
+        {'name': final String name, 'slot': final int slot} => (
+          name: name,
+          slot: slot,
+        ),
+        {'name': final String name} => (name: name, slot: 0),
+        _ => null,
+      },
+    );
+  }
+
+  ImportExercise _inWeek(int week) {
+    final target = targetForWeek(week);
+    return ImportExercise(
+      name: name,
+      muscleGroup: muscleGroup,
+      slot: slot,
+      isExistingInDb: isExistingInDb,
+      standsInFor: standsInFor,
+      weekTargets: [
+        ImportWeekTarget(
+          weekIdx: week,
+          reps: target.reps,
+          rir: target.rir,
+          position: target.position,
+        ),
+      ],
     );
   }
 
@@ -263,10 +467,43 @@ class ImportExercise {
     );
   }
 
+  void _keepPositionsOf(ImportExercise prior) {
+    for (final (index, target) in weekTargets.indexed) {
+      weekTargets[index] = target.at(
+        prior.weekTargets
+            .firstWhereOrNull((before) => before.weekIdx == target.weekIdx)
+            ?.position,
+      );
+    }
+  }
+
+  void _moveInWeek(int week, int position) {
+    final index = weekTargets.indexWhere((target) => target.weekIdx == week);
+    if (index >= 0) weekTargets[index] = weekTargets[index].at(position);
+  }
+
+  /// Writes a target that repeats in every week out for each of them, so that
+  /// one week can change without the others.
+  void separateWeeks(int numWeeks) {
+    if (weekTargets.length != 1) return;
+    final target = weekTargets.single;
+    weekTargets
+      ..clear()
+      ..addAll([
+        for (var week = 0; week < numWeeks; week++)
+          ImportWeekTarget(
+            weekIdx: week,
+            reps: List.of(target.reps),
+            rir: List.of(target.rir),
+            position: target.position,
+          ),
+      ]);
+  }
+
   void setWeekTarget(ImportWeekTarget t) {
     final idx = weekTargets.indexWhere((e) => e.weekIdx == t.weekIdx);
     if (idx >= 0) {
-      weekTargets[idx] = t;
+      weekTargets[idx] = t.at(t.position ?? weekTargets[idx].position);
     } else {
       weekTargets.add(t);
       weekTargets.sort((a, b) => a.weekIdx.compareTo(b.weekIdx));
@@ -277,6 +514,8 @@ class ImportExercise {
     'name': name,
     'muscleGroup': muscleGroup,
     if (slot != 0) 'slot': slot,
+    if (standsInFor case final original?)
+      'standsInFor': importSlotToJson(original),
     'weekTargets': weekTargets.map((t) => t.toJson()).toList(),
   };
 }
@@ -286,11 +525,22 @@ class ImportWeekTarget {
   final List<int> reps;
   final List<int> rir;
 
+  /// Place in the day's order for this week, when it differs from the plan's.
+  final int? position;
+
   const ImportWeekTarget({
     required this.weekIdx,
     required this.reps,
     required this.rir,
+    this.position,
   });
+
+  ImportWeekTarget at(int? position) => ImportWeekTarget(
+    weekIdx: weekIdx,
+    reps: reps,
+    rir: rir,
+    position: position,
+  );
 
   factory ImportWeekTarget.fromJson(Map<String, dynamic> json) {
     if (json.containsKey('sets')) {
@@ -313,6 +563,7 @@ class ImportWeekTarget {
               ?.map((e) => (e as num).toInt())
               .toList() ??
           [2, 2, 2],
+      position: (json['position'] as num?)?.toInt(),
     );
   }
 
@@ -320,5 +571,6 @@ class ImportWeekTarget {
     'weekIdx': weekIdx,
     'reps': reps,
     'rir': rir,
+    if (position != null) 'position': position,
   };
 }

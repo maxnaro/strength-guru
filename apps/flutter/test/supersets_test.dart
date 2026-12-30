@@ -435,6 +435,22 @@ void main() {
     Future<Supersets> planned() async =>
         decodeSupersets(await db.getSetting(supersetsKey(meso.id, 0)));
 
+    Future<void> showEditor(WidgetTester tester, {bool isOpen = true}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [dbProvider.overrideWithValue(db)],
+          child: AppShell(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: isOpen ? DayProgramEditor(meso: meso, dayIdx: 0) : null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
     Future<void> openEditor(
       WidgetTester tester, {
       List<ImportExercise>? exercises,
@@ -458,25 +474,40 @@ void main() {
       tester.view.physicalSize = const Size(393, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [dbProvider.overrideWithValue(db)],
-          child: AppShell(
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: DayProgramEditor(meso: meso, dayIdx: 0),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await showEditor(tester);
     }
 
     Future<void> tap(WidgetTester tester, Finder finder) async {
       await tester.tap(finder);
       await tester.pumpAndSettle();
     }
+
+    testWidgets('a reopened day editor shows what changed meanwhile', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      expect(find.text('Curls'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold)),
+      );
+      await showEditor(tester, isOpen: false);
+      final [dips, rows, _] = await slots(0);
+      await db.setSupersets(
+        meso.id,
+        0,
+        [
+          [dips, rows],
+        ],
+        newSchedule: [dips, rows],
+      );
+      refreshSchedule(container);
+      await tester.pumpAndSettle();
+      await showEditor(tester);
+      expect(find.text('Curls'), findsNothing);
+      expect(find.text('A2'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('neighbours are joined and separated in the day editor', (
       tester,
@@ -602,6 +633,15 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
+
+    testWidgets('does not offer Reset to default without confirmation', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      expect(find.text('Reset to default'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets('a swapped exercise keeps its place in the group', (
@@ -617,6 +657,33 @@ void main() {
       find.text('Next: A2 Barbell Shoulder Press, no rest'),
       findsOneWidget,
     );
+    await harness.close();
+  });
+
+  testWidgets('a swap for one session can later cover the rest of the plan', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open();
+    final original = await harness.slotOf('Dips');
+    Future<List<String>> schedule(int week) async =>
+        (await harness.db.getDayOverride(
+          harness.day.mesoId,
+          week,
+          0,
+        ))!.exerciseIdsCsv.split(',');
+
+    await harness.chooseAction('Dips', 'Swap Dips');
+    await harness.tap(find.text('This session'));
+    await harness.tap(find.text('Barbell Row').first);
+    expect(await schedule(0), isNot(contains(original)));
+    expect(await schedule(1), contains(original));
+
+    await harness.chooseAction('Barbell Row', 'Swap Barbell Row');
+    await harness.tap(find.text('Rest of plan'));
+    await harness.tap(find.text('Dips').first);
+    expect(await schedule(1), isNot(contains(original)));
+    expect((await schedule(1)).first, (await schedule(0)).first);
     await harness.close();
   });
 

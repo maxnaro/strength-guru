@@ -31,9 +31,15 @@ SetDraft parseSetDescription(String description) {
   );
 }
 
+double? parseSetWeight(String text) {
+  final normalized = text.trim().replaceAll(',', '.');
+  if (normalized.isEmpty) return null;
+  return double.tryParse(normalized);
+}
+
 String? validateSetWeight(String text) {
   if (text.trim().isEmpty) return null;
-  final value = double.tryParse(text);
+  final value = parseSetWeight(text);
   return value == null || !value.isFinite || value < 0 || value > 500
       ? 'Enter a weight between 0 and 500 kg.'
       : null;

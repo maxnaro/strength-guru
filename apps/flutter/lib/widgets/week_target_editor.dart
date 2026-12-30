@@ -209,7 +209,9 @@ class _WeekTargetEditorState extends State<WeekTargetEditor> {
             label: 'Apply from week ${widget.weekIdx + 1}',
             color: p.textDim,
             fullWidth: true,
-            onTap: _saving ? null : () => _apply(forward: true),
+            onTap: _saving || _reps.isEmpty
+                ? null
+                : () => _apply(forward: true),
           ),
           const SizedBox(height: 10),
         ],

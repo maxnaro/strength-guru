@@ -63,6 +63,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     );
 
     if (!_initialized &&
+        !asyncExs.isLoading &&
         asyncExs.hasValue &&
         daySettingsAsync.hasValue &&
         supersets.hasValue) {
@@ -101,23 +102,7 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
           hint: 'Chest & shoulders',
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Exercise order',
-                style: SGText.display(15, color: p.text),
-              ),
-            ),
-            TextButton(
-              onPressed: _resetToDefault,
-              child: Text(
-                'Reset to default',
-                style: SGText.body(12, color: p.warn),
-              ),
-            ),
-          ],
-        ),
+        Text('Exercise order', style: SGText.display(15, color: p.text)),
         Text(
           'Link an exercise with the one below it to make a superset.',
           style: SGText.body(12, color: p.textDim),
@@ -231,13 +216,6 @@ class _DayProgramEditorState extends ConsumerState<DayProgramEditor> {
     for (final group in _supersets.toList()) {
       if (group.length == 1) group.single.superset = null;
     }
-  }
-
-  void _resetToDefault() async {
-    final db = ref.read(dbProvider);
-    await db.clearProgramDay(widget.meso.id, widget.dayIdx);
-    _invalidate();
-    if (mounted) Navigator.pop(context);
   }
 
   void _showPicker() {

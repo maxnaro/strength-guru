@@ -77,7 +77,12 @@ jobs:
           name: strength-guru-web
           path: apps/flutter/build/web
       - run: npm ci
-      - run: npx playwright install --with-deps "$TEST_BROWSER"
+      - name: Install the browser, retrying when the download hangs
+        run: |
+          for attempt in 1 2 3; do
+            timeout --kill-after=30s 5m npx playwright install --with-deps "$TEST_BROWSER" && exit 0
+          done
+          exit 1
       - run: npm run test:browser -- --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

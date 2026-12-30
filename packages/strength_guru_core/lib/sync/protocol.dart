@@ -297,6 +297,8 @@ Future<dynamic> executeCommand(
         n('weekIdx'),
         n('dayIdx'),
         strings('slotIds'),
+        swappedOut: p['swappedOut'] as String?,
+        swappedIn: p['swappedIn'] as String?,
       );
     case 'setWeekForwardOverride':
       await db.setWeekForwardOverride(
@@ -305,6 +307,16 @@ Future<dynamic> executeCommand(
         n('numWeeks'),
         n('dayIdx'),
         strings('slotIds'),
+      );
+    case 'replaceSlotForward':
+      await db.replaceSlotForward(
+        mesoId: s('mesoId'),
+        fromWeekIdx: n('fromWeekIdx'),
+        numWeeks: n('numWeeks'),
+        dayIdx: n('dayIdx'),
+        oldSlotId: s('oldSlotId'),
+        newSlotId: s('newSlotId'),
+        promoteSwap: p['promoteSwap'] as bool? ?? true,
       );
     case 'clearProgramDay':
       await db.clearProgramDay(s('mesoId'), n('dayIdx'));
