@@ -401,7 +401,7 @@ void main() {
       final bench = _exercise('Bench', 'chest', 5, 8, 2);
       final data = MesoImportData(
         name: 'Test',
-        numWeeks: 2,
+        numWeeks: 3,
         days: [
           for (var day = 0; day < 4; day++)
             ImportDay(
@@ -409,7 +409,8 @@ void main() {
               label: 'Upper',
               exercises: [bench],
               changedWeeks: {
-                1: [if (day == 0) bench],
+                1: [day == 0 ? bench : _exercise('Row', 'back', 5, 8, 2)],
+                2: [if (day == 0) bench],
               },
             ),
         ],
@@ -419,7 +420,7 @@ void main() {
         experienceLevel: 'intermediate',
         goal: 'mix',
       ).where((advisory) => advisory.scope == 'chest_freq');
-      expect(frequency.single.message, contains('in week 2'));
+      expect(frequency.single.message, contains('in week 2 '));
     });
   });
 }

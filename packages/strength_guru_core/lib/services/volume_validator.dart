@@ -136,9 +136,12 @@ class VolumeValidator {
     final weekSets = [for (var w = 0; w < numWeeks; w++) setsForWeek(data, w)];
     final weekDays = [for (var w = 0; w < numWeeks; w++) _daysForWeek(data, w)];
 
-    final trainingDayCount = data.days
-        .where((d) => d.everyExercise.isNotEmpty)
-        .length;
+    final frequentWeeks = [
+      for (var w = 0; w < numWeeks; w++)
+        if (data.days.where((d) => d.exercisesForWeek(w).isNotEmpty).length >=
+            4)
+          w,
+    ];
 
     for (final g in _mev.keys) {
       final mev = (_mev[g]! * scale).round();
@@ -207,10 +210,10 @@ class VolumeValidator {
       }
     }
 
-    if (trainingDayCount >= 4) {
+    if (frequentWeeks.isNotEmpty) {
       for (final g in _majorMuscles) {
         final lowFreqWeeks = <int>{};
-        for (var w = 0; w < numWeeks; w++) {
+        for (final w in frequentWeeks) {
           final sets = weekSets[w][g] ?? 0;
           final dayCount = weekDays[w][g]?.length ?? 0;
           if (sets > 0 && dayCount < 2) lowFreqWeeks.add(w);
