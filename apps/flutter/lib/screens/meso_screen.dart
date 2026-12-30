@@ -282,6 +282,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   static const _dayIndices = [0, 1, 2, 3, 4, 5, 6];
 
   final Set<int> _locallyDeletedWeeks = {};
+  String? _confirmedWeek;
   int _mesoNumWeeks = 0;
 
   @override
@@ -376,8 +377,13 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                   if (numWeeks <= 1 || _locallyDeletedWeeks.isNotEmpty) {
                     return false;
                   }
-                  final confirmed = await _confirmDeleteWeek(context, weekIdx);
-                  return confirmed &&
+                  _confirmedWeek = await _confirmDeleteWeek(
+                    context,
+                    ref.read(dbProvider),
+                    mesoId,
+                    weekIdx,
+                  );
+                  return _confirmedWeek != null &&
                       mounted &&
                       widget.meso.id == mesoId &&
                       widget.meso.numWeeks == numWeeks &&
@@ -391,7 +397,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                         .deleteWeek(
                           mesoId,
                           weekIdx,
-                          expectedNumWeeks: numWeeks,
+                          expectedState: _confirmedWeek,
                         );
                   } catch (error) {
                     if (mounted && widget.meso.id == mesoId) {
@@ -650,7 +656,15 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
 String _weekOptionsLabel(int weekIdx, bool isDeload) =>
     'Week ${weekIdx + 1} options${isDeload ? ', deload' : ''}';
 
-Future<bool> _confirmDeleteWeek(BuildContext context, int weekIdx) async {
+/// Returns the state of the week that the user agreed to delete.
+Future<String?> _confirmDeleteWeek(
+  BuildContext context,
+  AppDatabase db,
+  String mesoId,
+  int weekIdx,
+) async {
+  final state = await db.weekState(mesoId, weekIdx);
+  if (!context.mounted) return null;
   final confirmed = await showSGConfirmation(
     context,
     title: 'Delete week ${weekIdx + 1}?',
@@ -658,7 +672,7 @@ Future<bool> _confirmDeleteWeek(BuildContext context, int weekIdx) async {
         'This removes the week from this plan, including its planned targets and logged session data.',
     confirmLabel: 'Delete week',
   );
-  return confirmed == true;
+  return confirmed == true ? state : null;
 }
 
 void _showDeleteWeekError(BuildContext context, Object error) {
@@ -696,13 +710,13 @@ Future<void> _showWeekActions(
       container.invalidate(activeMesoProvider);
       container.invalidate(todayKeyProvider);
     case _WeekAction.delete:
-      if (!context.mounted || !await _confirmDeleteWeek(context, weekIdx)) {
-        return;
-      }
+      if (!context.mounted) return;
+      final state = await _confirmDeleteWeek(context, db, meso.id, weekIdx);
+      if (state == null) return;
       final current = container.read(activeMesoProvider).value;
       if (current?.id != meso.id || current?.numWeeks != meso.numWeeks) return;
       try {
-        await db.deleteWeek(meso.id, weekIdx, expectedNumWeeks: meso.numWeeks);
+        await db.deleteWeek(meso.id, weekIdx, expectedState: state);
       } catch (error) {
         if (context.mounted) _showDeleteWeekError(context, error);
       }

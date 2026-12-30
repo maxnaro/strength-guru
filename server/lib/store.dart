@@ -186,6 +186,13 @@ class Store {
     final revision = await revisionFor(db, resource);
     if (type != 'getOrCreateSessionLog' &&
         body['expectedRevision'] != revision) {
+      if (resource.startsWith('setting:weekly-effort:')) {
+        throw const ProtocolException(
+          'plan_changed',
+          'The rating or the weeks of this plan changed. Open the weekly review and rate the week again.',
+          409,
+        );
+      }
       throw const ProtocolException(
         'conflict',
         'This record changed on another device. Your local edit has been retained.',

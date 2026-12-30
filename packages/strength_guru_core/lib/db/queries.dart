@@ -898,17 +898,46 @@ extension MesoMutationQueries on AppDatabase {
     );
   }
 
+  /// Identifies a week by its content, as its number changes when an earlier
+  /// week is deleted.
+  Future<String> weekState(String mesoId, int weekIdx) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    final sessions =
+        await (select(sessionLogs)..where(
+              (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
+            ))
+            .get();
+    final schedules =
+        await (select(dayOverrides)..where(
+              (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
+            ))
+            .get();
+    final targets = await getWeekTargets(mesoId, weekIdx);
+    final content = [
+      for (final session in sessions) session.id,
+      for (final day in schedules) '${day.dayIdx}:${day.exerciseIdsCsv}',
+      for (final target in targets.values)
+        '${target.slotId}:${target.reps}:${target.rir}',
+    ]..sort();
+    return const Uuid().v5(
+      Namespace.url.value,
+      '${meso.numWeeks};${content.join(';')}',
+    );
+  }
+
   Future<void> deleteWeek(
     String mesoId,
     int weekIdx, {
-    int? expectedNumWeeks,
+    String? expectedState,
   }) async {
     _requireAllowedOnHistory('deleteWeek', mesoId);
     if (hasDispatcher)
       return dispatch<void>('deleteWeek', {
         'mesoId': mesoId,
         'weekIdx': weekIdx,
-        'expectedNumWeeks': ?expectedNumWeeks,
+        'expectedState': ?expectedState,
       });
     await transaction(() async {
       final meso = await (select(
@@ -917,7 +946,8 @@ extension MesoMutationQueries on AppDatabase {
       if (weekIdx < 0 ||
           weekIdx >= meso.numWeeks ||
           meso.numWeeks == 1 ||
-          (expectedNumWeeks ?? meso.numWeeks) != meso.numWeeks) {
+          expectedState != null &&
+              expectedState != await weekState(mesoId, weekIdx)) {
         throw const ProtocolException(
           'plan_changed',
           'The weeks of this plan have changed. Check the plan and try again.',

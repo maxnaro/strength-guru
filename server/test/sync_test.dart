@@ -725,16 +725,28 @@ void main() {
     final meso = (await server.getActiveMesocycle())!;
     final other = await device();
     final stale = await device();
-    await other.db.deleteWeek(meso.id, 0, expectedNumWeeks: meso.numWeeks);
+    await server.getOrCreateSessionLog(meso.id, 1, 0);
+    await stale.synchronize();
+    final shown = await stale.db.weekState(meso.id, 1);
+    await other.db.deleteWeek(
+      meso.id,
+      0,
+      expectedState: await other.db.weekState(meso.id, 0),
+    );
+    await other.db.setMesoNumWeeks(meso.id, meso.numWeeks);
     final before = await trainingSnapshot(server);
-    Future<void> remove(int week, {int? expected}) =>
-        stale.db.deleteWeek(meso.id, week, expectedNumWeeks: expected);
     await expectLater(
-      remove(0, expected: meso.numWeeks),
-      throwsA(anything),
+      stale.db.deleteWeek(meso.id, 1, expectedState: shown),
+      throwsA(isA<ProtocolException>()),
     );
     expect(await trainingSnapshot(server), before);
-    for (final week in [-1, meso.numWeeks - 1]) {
+    await stale.db.deleteWeek(
+      meso.id,
+      1,
+      expectedState: await stale.db.weekState(meso.id, 1),
+    );
+    await server.setMesoNumWeeks(meso.id, meso.numWeeks);
+    for (final week in [-1, meso.numWeeks]) {
       await expectLater(
         server.deleteWeek(meso.id, week),
         throwsA(isA<ProtocolException>()),
@@ -750,6 +762,7 @@ void main() {
   test('a week deletion refused by the server leaves nothing pending', () async {
     final meso = (await server.getActiveMesocycle())!;
     final stale = await device();
+    final shown = await stale.db.weekState(meso.id, 0);
     await server.deleteWeek(meso.id, 0);
     await store.command({
       'operationId': 'other-device',
@@ -759,7 +772,7 @@ void main() {
       'expectedRevision': await revisionFor(server, 'program'),
     });
     await expectLater(
-      stale.db.deleteWeek(meso.id, 0, expectedNumWeeks: meso.numWeeks),
+      stale.db.deleteWeek(meso.id, 0, expectedState: shown),
       throwsA(isA<ProtocolException>().having((e) => e.code, 'code', 'refused')),
     );
     expect(stale.conflicts, 0);
@@ -782,7 +795,7 @@ void main() {
     await expectLater(
       command('setSetting', {'key': key, 'value': 'harder'}),
       throwsA(
-        isA<ProtocolException>().having((e) => e.code, 'code', 'conflict'),
+        isA<ProtocolException>().having((e) => e.code, 'code', 'plan_changed'),
       ),
     );
     expect(await server.getSetting(key), 'easier');
