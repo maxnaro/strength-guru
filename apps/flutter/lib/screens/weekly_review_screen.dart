@@ -348,7 +348,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                 widget.meso.id,
                 _week,
                 value == review.guidance.effort ? '' : value!.stored,
-                expectedState: review.weekState,
+                expectedState: review.weekState!,
               ),
         );
       },

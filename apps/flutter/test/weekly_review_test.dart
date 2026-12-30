@@ -269,6 +269,7 @@ void main() {
     final db = await reportDatabase();
     final meso = await db.select(db.mesocycles).getSingle();
     final review = await loadWeeklyReview(db, meso, 2);
+    expect(review.weekState, isNull);
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(

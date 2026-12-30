@@ -426,7 +426,7 @@ final activateUpdateProvider = Provider<void Function()>(
 );
 
 final weeklyReviewProvider = FutureProvider.autoDispose
-    .family<WeeklyReview, (Mesocycle, int)>((ref, key) {
+    .family<WeeklyReview, (Mesocycle, int)>((ref, key) async {
       final (meso, weekIdx) = key;
       final db = ref.watch(dbProvider);
       final logs = ref.watch(mesoSessionLogsProvider(meso.id)).value ?? [];
@@ -435,5 +435,6 @@ final weeklyReviewProvider = FutureProvider.autoDispose
       }
       ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
       ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
-      return loadWeeklyReview(db, meso, weekIdx);
+      final state = await db.weekState(meso.id, weekIdx);
+      return loadWeeklyReview(db, meso, weekIdx, weekState: state);
     });

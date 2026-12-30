@@ -137,7 +137,9 @@ class WeeklyReview {
   final Map<String, String> feedback;
   final FatigueGuidance guidance;
   final Map<String, String> slotNames;
-  final String weekState;
+
+  /// Identifies the week shown, for a review whose week can be rated.
+  final String? weekState;
 }
 
 bool _isWeighted(List<ReviewSet> sets) =>
@@ -340,9 +342,9 @@ String reviewFeedbackKey(String mesoId, int week, String slotId) =>
 Future<WeeklyReview> loadWeeklyReview(
   AppDatabase db,
   Mesocycle meso,
-  int week,
-) async {
-  final weekState = await db.weekState(meso.id, week);
+  int week, {
+  String? weekState,
+}) async {
   final deloads = meso.deloadWeeks
       .split(',')
       .map(int.tryParse)
