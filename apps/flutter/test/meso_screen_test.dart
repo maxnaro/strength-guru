@@ -311,6 +311,14 @@ void main() {
       final db = await showSeededPlan(tester, const Size(393, 850));
       final meso = await db.select(db.mesocycles).getSingle();
       await db.setMesoCurrentWeek(meso.id, 0);
+      final slot = (await db.select(db.exerciseSlots).get()).first;
+      await db.upsertWeekTarget(
+        mesoId: meso.id,
+        weekIdx: 1,
+        slotId: slot.id,
+        reps: [21],
+        rir: [1],
+      );
       await tester.tap(find.text(view));
       await tester.pumpAndSettle();
       Future<Mesocycle> saved() => db.select(db.mesocycles).getSingle();
@@ -344,12 +352,25 @@ void main() {
       await tester.pumpAndSettle();
       expect((await saved()).numWeeks, 2);
 
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MesoScreen)),
+      );
+      Future<Map<String, List<int>>> reps(int week) async => {
+        for (final MapEntry(:key, :value) in (await container.read(
+          weekTargetsProvider(WeekKey(meso.id, week)).future,
+        )).entries)
+          key: value.reps,
+      };
+      final secondWeek = await reps(1);
+      expect(await reps(0), isNot(secondWeek));
+
       await openWeek(tester, 'Week 1 options');
       await tester.tap(find.text('Delete week'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete week').last);
       await tester.pumpAndSettle();
       expect((await saved()).numWeeks, 1);
+      expect(await reps(0), secondWeek);
 
       await openWeek(tester, 'Week 1 options');
       expect(find.text('Delete week'), findsNothing);

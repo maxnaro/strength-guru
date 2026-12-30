@@ -385,8 +385,13 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                 },
                 onDismissed: (_) async {
                   setState(() => _locallyDeletedWeeks.add(weekIdx));
+                  final container = ProviderScope.containerOf(
+                    this.context,
+                    listen: false,
+                  );
                   try {
                     await ref.read(dbProvider).deleteWeek(mesoId, weekIdx);
+                    refreshSchedule(container);
                   } catch (error) {
                     if (mounted && widget.meso.id == mesoId) {
                       setState(() => _locallyDeletedWeeks.remove(weekIdx));
@@ -697,6 +702,7 @@ Future<void> _showWeekActions(
       if (current?.id != meso.id || current?.numWeeks != meso.numWeeks) return;
       try {
         await db.deleteWeek(meso.id, weekIdx);
+        refreshSchedule(container);
       } catch (error) {
         if (context.mounted) _showDeleteWeekError(context, error);
       }
@@ -993,18 +999,13 @@ class _TimelineView extends ConsumerWidget {
   }
 
   Future<void> _handleSwap(
-    WidgetRef ref,
+    ProviderContainer container,
     String mesoId,
     int dayA,
     int dayB,
   ) async {
-    final db = ref.read(dbProvider);
-    await db.swapDays(mesoId, dayA, dayB);
-    ref.invalidate(programDayExercisesProvider);
-    ref.invalidate(dayPlanProvider);
-    ref.invalidate(dayGroupProvider);
-    ref.invalidate(programDayProvider);
-    ref.invalidate(mesoSessionLogsProvider(mesoId));
+    await container.read(dbProvider).swapDays(mesoId, dayA, dayB);
+    refreshSchedule(container);
   }
 
   Future<void> _showSwapPicker(
@@ -1013,6 +1014,7 @@ class _TimelineView extends ConsumerWidget {
     String mesoId,
     int sourceIdx,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final p = pal(context);
     final targetIdx = await showSGSheet<int>(
       context,
@@ -1064,7 +1066,7 @@ class _TimelineView extends ConsumerWidget {
     );
 
     if (targetIdx != null) {
-      await _handleSwap(ref, mesoId, sourceIdx, targetIdx);
+      await _handleSwap(container, mesoId, sourceIdx, targetIdx);
     }
   }
 

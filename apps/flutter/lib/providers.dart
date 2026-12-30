@@ -135,6 +135,15 @@ final allExercisesProvider = FutureProvider<List<Exercise>>((ref) {
   return ref.watch(dbProvider).allExercises();
 });
 
+void refreshSchedule(ProviderContainer container) => container
+  ..invalidate(dayPlanProvider)
+  ..invalidate(programDayExercisesProvider)
+  ..invalidate(dayGroupProvider)
+  ..invalidate(programDayProvider)
+  ..invalidate(weekTargetsProvider)
+  ..invalidate(sessionLogProvider)
+  ..invalidate(mesoSessionLogsProvider);
+
 final programDayProvider = StreamProvider.family<ProgramDay?, ProgramDayKey>((
   ref,
   k,
@@ -189,7 +198,7 @@ final dayPlanProvider =
       ref,
       key,
     ) async {
-      final db = ref.read(dbProvider);
+      final db = ref.watch(dbProvider);
       var override = await db.getDayOverride(
         key.mesoId,
         key.weekIdx,
@@ -247,7 +256,7 @@ final programDayExercisesProvider =
       ref,
       k,
     ) async {
-      final db = ref.read(dbProvider);
+      final db = ref.watch(dbProvider);
       var ov = await db.getDayOverride(k.mesoId, -1, k.dayIdx);
       if (ov == null) {
         final allOvs = await db.getOverridesForDay(k.mesoId, k.dayIdx);
@@ -295,7 +304,7 @@ final sessionLogProvider = FutureProvider.family<SessionLog?, DayKey>((
   ref,
   key,
 ) async {
-  final db = ref.read(dbProvider);
+  final db = ref.watch(dbProvider);
   return db.getSessionLog(key.mesoId, key.weekIdx, key.dayIdx);
 });
 
@@ -322,7 +331,7 @@ final setsForDayProvider = FutureProvider.family<List<SetEntry>, DayKey>((
 
 final weekTargetsProvider =
     FutureProvider.family<Map<String, WeekTarget>, WeekKey>((ref, key) async {
-      final db = ref.read(dbProvider);
+      final db = ref.watch(dbProvider);
       return db.getWeekTargets(key.mesoId, key.weekIdx);
     });
 
@@ -342,7 +351,7 @@ final suggestedSetProvider = StreamProvider.family<SetEntry?, PrevSetKey>((
   ref,
   key,
 ) {
-  final db = ref.read(dbProvider);
+  final db = ref.watch(dbProvider);
   return db.watchPreviousSetEntry(
     exerciseId: key.exerciseId,
     setIndex: key.setIndex,
@@ -374,7 +383,7 @@ final suggestedWeightProvider = StreamProvider.family<double?, String>((
 
 final mesoSessionLogsProvider = FutureProvider.family<List<SessionLog>, String>(
   (ref, mesoId) async {
-    final db = ref.read(dbProvider);
+    final db = ref.watch(dbProvider);
     return (db.select(
       db.sessionLogs,
     )..where((t) => t.mesocycleId.equals(mesoId))).get();
