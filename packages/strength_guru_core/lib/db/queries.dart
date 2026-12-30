@@ -927,6 +927,7 @@ extension MesoMutationQueries on AppDatabase {
             ))
             .get();
     final targets = await getWeekTargets(mesoId, weekIdx);
+    final effort = await getSetting(weekEffortKey(mesoId, weekIdx));
     final content = [
       for (final set in sets)
         [
@@ -944,11 +945,11 @@ extension MesoMutationQueries on AppDatabase {
     ]..sort();
     return const Uuid().v5(
       Namespace.url.value,
-      '${meso.numWeeks};${content.join(';')}',
+      '${meso.numWeeks};${effort ?? ''};${content.join(';')}',
     );
   }
 
-  /// Covers everything that deleting a week removes, including its ratings,
+  /// Covers everything that deleting a week removes, including its rating,
   /// review decisions, workout supersets and deload.
   Future<String> weekDeletionState(String mesoId, int weekIdx) async {
     final meso = await (select(
@@ -982,7 +983,14 @@ extension MesoMutationQueries on AppDatabase {
         'effort': effort,
         'expectedState': expectedState,
       });
-    if (expectedState != await weekState(mesoId, weekIdx)) throw weekChanged;
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    if (weekIdx < 0 ||
+        weekIdx >= meso.numWeeks ||
+        expectedState != await weekState(mesoId, weekIdx)) {
+      throw weekChanged;
+    }
     await setSetting(weekEffortKey(mesoId, weekIdx), effort);
   }
 

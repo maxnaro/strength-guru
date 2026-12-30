@@ -880,6 +880,30 @@ void main() {
     }
   });
 
+  test('a rating is refused for another rating or a missing week', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    Future<String> state(int week) => server.weekState(meso.id, week);
+    final shown = await state(1);
+    await server.rateWeek(meso.id, 1, 'harder', expectedState: shown);
+    await expectLater(
+      server.rateWeek(meso.id, 1, 'easier', expectedState: shown),
+      throwsA(isA<ProtocolException>()),
+    );
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), 'harder');
+    for (final week in [-1, meso.numWeeks]) {
+      await expectLater(
+        server.rateWeek(
+          meso.id,
+          week,
+          'harder',
+          expectedState: await state(week),
+        ),
+        throwsA(isA<ProtocolException>()),
+      );
+      expect(await server.getSetting(weekEffortKey(meso.id, week)), isNull);
+    }
+  });
+
   test('the guidance setting leaves offline sets valid', () {
     expect(isPlanIndependentSetting('target_guidance'), isTrue);
     expect(isPlanIndependentSetting('supersets:meso:0'), isFalse);
