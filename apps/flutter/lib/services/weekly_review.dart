@@ -10,7 +10,14 @@ import 'fatigue_guidance.dart';
 
 enum ReviewSignal { fatigue, plateau, progression }
 
-typedef ReviewSet = ({int week, double? weight, int reps, int? rir, int index});
+typedef ReviewSet = ({
+  int week,
+  int day,
+  double? weight,
+  int reps,
+  int? rir,
+  int index,
+});
 
 class ReviewRecommendation {
   const ReviewRecommendation({
@@ -190,8 +197,11 @@ bool declinedTwice(List<ReviewSet> sets, int week, Set<int> deloads) {
       now != null &&
       previous < earlier &&
       now < previous &&
-      now < earlier * 0.97;
+      _fellOver3Percent(earlier, now);
 }
+
+bool _fellOver3Percent(double before, double now) =>
+    now < before * (0.97 - 1e-9);
 
 bool isPlateau(List<double> bests) =>
     bests.reduce(math.max) <= bests.reduce(math.min) * 1.02;
@@ -201,6 +211,7 @@ ReviewRecommendation? reviewExercise({
   required String name,
   required MuscleGroup group,
   required int week,
+  required Set<int> scheduledDays,
   required List<ReviewSet> sets,
   required Set<int> deloads,
   required WeekTarget? current,
@@ -217,26 +228,32 @@ ReviewRecommendation? reviewExercise({
       values.isEmpty ? null : values[math.min(index, values.length - 1)];
   final [previous, now] = bests([week - 1, week]);
   final threeWeeks = bests([week - 2, week - 1, week]).nonNulls.toList();
-  final hardMisses = latest.where((set) {
-    final target = current == null ? null : at(current.reps, set.index);
-    return target != null && set.reps < target && (set.rir ?? 99) <= 1;
-  }).length;
+  final targetReps = current?.reps ?? const <int>[];
+  final prescribed = latest
+      .where((set) => set.index < targetReps.length)
+      .toList();
+  final hardMisses = prescribed
+      .where((set) => set.reps < targetReps[set.index] && (set.rir ?? 99) <= 1)
+      .length;
   final fatigue =
       hardMisses >= 2 &&
       previous != null &&
       now != null &&
-      now < previous * 0.97;
+      _fellOver3Percent(previous, now);
   final plateau = threeWeeks.length == 3 && isPlateau(threeWeeks);
   final progression =
       current != null &&
-      current.reps.isNotEmpty &&
+      targetReps.isNotEmpty &&
       current.rir.isNotEmpty &&
-      current.reps.asMap().keys.every(
-        (index) => latest.any((set) => set.index == index),
+      scheduledDays.every(
+        (day) => targetReps.asMap().keys.every(
+          (index) =>
+              prescribed.any((set) => set.day == day && set.index == index),
+        ),
       ) &&
-      latest.every(
+      prescribed.every(
         (set) =>
-            set.reps >= at(current.reps, set.index)! &&
+            set.reps >= targetReps[set.index] &&
             set.rir != null &&
             set.rir! > at(current.rir, set.index)!,
       );
@@ -275,7 +292,7 @@ ReviewRecommendation? reviewExercise({
     reps: [
       for (final (index, reps) in (target?.reps ?? <int>[]).indexed)
         switch (signal) {
-          ReviewSignal.progression => math.min(99, reps + 1),
+          ReviewSignal.progression => math.max(reps, math.min(99, reps + 1)),
           ReviewSignal.plateau => math.min(
             reps,
             at(current?.reps ?? [], index) ?? reps,
@@ -397,6 +414,10 @@ Future<WeeklyReview> loadWeeklyReview(
     }
   }
   final nextTargets = await db.getWeekTargets(meso.id, week + 1);
+  Set<int> scheduledDaysOf(String slotId, int week) => {
+    for (var day = 0; day < 7; day++)
+      if (slotIds(week, day).contains(slotId)) day,
+  };
   final scheduledNext = {
     for (var day = 0; day < 7; day++) ...slotIds(week + 1, day),
   };
@@ -453,8 +474,10 @@ Future<WeeklyReview> loadWeeklyReview(
       continue;
     }
     if (entry.reps == null || entry.reps! <= 0 || entry.setIndex < 0) continue;
+    if (scheduledDaysOf(slotId, session.weekIdx).isEmpty) continue;
     (reviewSets[slotId] ??= []).add((
       week: session.weekIdx,
+      day: session.dayIdx,
       weight: entry.weight,
       reps: entry.reps!,
       rir: entry.rir,
@@ -477,6 +500,7 @@ Future<WeeklyReview> loadWeeklyReview(
       name: name,
       group: group(slot.exerciseId),
       week: week,
+      scheduledDays: scheduledDaysOf(slot.id, week),
       sets: reviewSets[slot.id] ?? [],
       deloads: deloads,
       current: currentTargets[slot.id],
