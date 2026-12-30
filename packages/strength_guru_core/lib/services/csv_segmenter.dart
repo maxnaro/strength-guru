@@ -43,6 +43,11 @@ class CsvSegmenter {
         !_prescribesSets(otherCells);
   }
 
+  static int weekCount(String csv) => csv
+      .split('\n')
+      .where((line) => _weekHeader.hasMatch(line.split(',').first.trim()))
+      .length;
+
   static List<RawDaySegment> segment(String csv) {
     final lines = csv.split('\n');
     final segments = <RawDaySegment>[];

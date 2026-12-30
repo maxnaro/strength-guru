@@ -473,6 +473,10 @@ void main() {
       <String>[],
       ['Squat'],
     ]);
+    expect(await weeks('Week 1\nDAY 1\nxa\nWeek 2\n'), [
+      ['Squat'],
+      <String>[],
+    ]);
     expect(
       await weeks(
         'Week 1\nDAY 1\nxa\nDAY 2\nxb\n'

@@ -770,6 +770,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       [...results, if (results.isNotEmpty) ...unreadRests],
       skipped,
       unread,
+      CsvSegmenter.weekCount(csvContent),
     );
   }
 
@@ -1620,6 +1621,7 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
     List<(int, int, RawExtractedDay)> results,
     List<String> skipped,
     Set<(int, int)> unread,
+    int declaredWeeks,
   ) {
     final byDay = <int, Map<int, RawExtractedDay>>{};
     for (final (weekIdx, dayIdx, day) in results) {
@@ -1628,6 +1630,7 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
 
     final lastWeek = [
       0,
+      declaredWeeks - 1,
       for (final (weekIdx, _, _) in results) weekIdx,
       for (final (weekIdx, _) in unread) weekIdx,
     ].max;
