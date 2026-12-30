@@ -171,7 +171,14 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
             (item) => item.slot.id == widget.slotId ? newSlot.id : item.slot.id,
           )
           .toList();
-      await db.setDayOverride(key.mesoId, key.weekIdx, key.dayIdx, newSlotIds);
+      await db.setDayOverride(
+        key.mesoId,
+        key.weekIdx,
+        key.dayIdx,
+        newSlotIds,
+        swappedOut: widget.slotId,
+        swappedIn: newSlot.id,
+      );
 
       ref.invalidate(dayPlanProvider(key));
       ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, key.weekIdx)));

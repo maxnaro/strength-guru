@@ -241,6 +241,8 @@ Future<dynamic> executeCommand(
         n('weekIdx'),
         n('dayIdx'),
         strings('slotIds'),
+        swappedOut: p['swappedOut'] as String?,
+        swappedIn: p['swappedIn'] as String?,
       );
     case 'setWeekForwardOverride':
       await db.setWeekForwardOverride(

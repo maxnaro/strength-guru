@@ -173,6 +173,7 @@ extension MesoQueries on AppDatabase {
       await (delete(mesocycles)..where((t) => t.id.equals(id))).go();
       await _deleteSettings('supersets:$id:');
       await _deleteSettings('workout_supersets:$id:');
+      await _deleteSettings('swapped_slot:$id:');
 
       if (meso.isActive) {
         final newestFirst = select(mesocycles)
@@ -289,6 +290,11 @@ extension MesoQueries on AppDatabase {
           for (final group in await _supersets(supersetsKey(id, day)))
             [for (final slotId in group) ?slotMap[slotId]],
         ]);
+      }
+      for (final MapEntry(key: slotId, value: copiedId) in slotMap.entries) {
+        final original = slotMap[await getSetting(swappedSlotKey(id, slotId))];
+        if (original == null) continue;
+        await setSetting(swappedSlotKey(newId_, copiedId), original);
       }
     });
   }
@@ -534,16 +540,26 @@ extension DayOverrideQueries on AppDatabase {
     String mesoId,
     int weekIdx,
     int dayIdx,
-    List<String> slotIds,
-  ) {
+    List<String> slotIds, {
+    String? swappedOut,
+    String? swappedIn,
+  }) async {
     if (hasDispatcher)
       return dispatch<void>('setDayOverride', {
         'mesoId': mesoId,
         'weekIdx': weekIdx,
         'dayIdx': dayIdx,
         'slotIds': slotIds,
+        'swappedOut': ?swappedOut,
+        'swappedIn': ?swappedIn,
       });
-    return into(dayOverrides).insertOnConflictUpdate(
+    if (swappedOut != null && swappedIn != null) {
+      await setSetting(
+        swappedSlotKey(mesoId, swappedIn),
+        await getSetting(swappedSlotKey(mesoId, swappedOut)) ?? swappedOut,
+      );
+    }
+    await into(dayOverrides).insertOnConflictUpdate(
       DayOverridesCompanion.insert(
         mesocycleId: mesoId,
         weekIdx: weekIdx,
@@ -630,34 +646,9 @@ extension DayOverrideQueries on AppDatabase {
         for (var week = fromWeekIdx; week < numWeeks; week++)
           week: ?await _schedule(mesoId, week, dayIdx) ?? defaults,
       };
-      final current = schedules[fromWeekIdx] ?? const <String>[];
-      final elsewhere = {
-        for (final MapEntry(key: week, value: ids) in schedules.entries)
-          if (week != fromWeekIdx) ...ids,
-      };
-      final onlyThisWeek = current.where((id) => !elsewhere.contains(id));
-      final swappedOnce = onlyThisWeek.contains(oldSlotId);
-      final swappedOut = swappedOnce
-          ? (await _targetedButUnscheduled(
-              mesoId,
-              fromWeekIdx,
-            )).intersection(elsewhere)
-          : const <String>{};
-      final original = onlyThisWeek.length == 1 && swappedOut.length == 1
-          ? swappedOut.single
-          : null;
+      final original = await getSetting(swappedSlotKey(mesoId, oldSlotId));
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
-        final replaced = swappedOnce
-            ? schedule.contains(oldSlotId)
-                  ? oldSlotId
-                  : original ??
-                        _atSamePosition(
-                          oldSlotId,
-                          current,
-                          schedule,
-                          swappedOut,
-                        )
-            : oldSlotId;
+        final replaced = schedule.contains(oldSlotId) ? oldSlotId : original;
         if (!schedule.contains(replaced)) continue;
         final updated = [
           for (final id in schedule) id == replaced ? newSlotId : id,
@@ -693,33 +684,6 @@ extension DayOverrideQueries on AppDatabase {
   ) async {
     final row = await getDayOverride(mesoId, weekIdx, dayIdx);
     return row?.exerciseIdsCsv.split(',').where((id) => id.isNotEmpty).toList();
-  }
-
-  /// Swapping an exercise in one week leaves the original's target behind.
-  Future<Set<String>> _targetedButUnscheduled(
-    String mesoId,
-    int weekIdx,
-  ) async {
-    final slots = (await getWeekTargets(mesoId, weekIdx)).keys.toSet();
-    for (var day = 0; day < 7; day++) {
-      slots.removeAll(
-        await _schedule(mesoId, weekIdx, day) ??
-            await _schedule(mesoId, -1, day) ??
-            const [],
-      );
-    }
-    return slots;
-  }
-
-  String? _atSamePosition(
-    String slotId,
-    List<String> current,
-    List<String> schedule,
-    Set<String> candidates,
-  ) {
-    if (schedule.length != current.length) return null;
-    final candidate = schedule[current.indexOf(slotId)];
-    return candidates.contains(candidate) ? candidate : null;
   }
 
   Future<void> clearProgramDay(String mesoId, int dayIdx) {
@@ -1945,6 +1909,7 @@ extension WipeQueries on AppDatabase {
       for (final prefix in [
         'supersets:',
         'workout_supersets:',
+        'swapped_slot:',
         'history-import:',
         'weekly-review:',
         'weekly-effort:',
@@ -2322,8 +2287,8 @@ extension MesoMetadataQueries on AppDatabase {
         ].lastOrNull ??
         meso.numWeeks - 1;
     final targets = {
-      ...await getWeekTargets(meso.id, -1),
       ...await getWeekTargets(meso.id, sourceWeek),
+      ...await getWeekTargets(meso.id, -1),
     };
     for (var week = meso.numWeeks; week < numWeeks; week++) {
       for (var day = 0; day < 7; day++) {

@@ -629,6 +629,33 @@ void main() {
     await harness.close();
   });
 
+  testWidgets('a swap for one session can later cover the rest of the plan', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open();
+    final original = await harness.slotOf('Dips');
+    Future<List<String>> schedule(int week) async =>
+        (await harness.db.getDayOverride(
+          harness.day.mesoId,
+          week,
+          0,
+        ))!.exerciseIdsCsv.split(',');
+
+    await harness.chooseAction('Dips', 'Swap Dips');
+    await harness.tap(find.text('This session'));
+    await harness.tap(find.text('Barbell Row').first);
+    expect(await schedule(0), isNot(contains(original)));
+    expect(await schedule(1), contains(original));
+
+    await harness.chooseAction('Barbell Row', 'Swap Barbell Row');
+    await harness.tap(find.text('Rest of plan'));
+    await harness.tap(find.text('Dips').first);
+    expect(await schedule(1), isNot(contains(original)));
+    expect((await schedule(1)).first, (await schedule(0)).first);
+    await harness.close();
+  });
+
   testWidgets('the wide layout shows groups, notes and the next exercise', (
     tester,
   ) async {
