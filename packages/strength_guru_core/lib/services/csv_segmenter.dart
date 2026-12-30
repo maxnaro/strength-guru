@@ -34,18 +34,6 @@ class CsvSegmenter {
     caseSensitive: false,
   );
 
-  /// A header below merged cells, where notes about other weeks also appear.
-  static const _split =
-      r'(REST|UPPER|LOWER|FULL\s*BODY|PUSH|PULL|LEGS?)(\s+[A-Z\d])?';
-  static final _marker = RegExp(
-    r'^(WEEK\s*\d+\s*(\(.*\)|[-–:]?\s*(DELOAD|'
-    '$_split'
-    r'))?|DAY\s*\d+\s*(\(.*\)|[-–:]?\s*'
-    '$_split'
-    r'|[-–:]\s*(?!(go|add|felt|same)\b)[a-z]+(\s*[&/+]\s*[a-z]+|\s+[a-z\d]+)?)?)$',
-    caseSensitive: false,
-  );
-
   /// Stricter than a day header, as week rows also hold notes such as
   /// "Week 4 - Lower volume".
   static final _dayInWeek = RegExp(
@@ -70,7 +58,8 @@ class CsvSegmenter {
   );
 
   static final _date = RegExp(
-    r'\b(\d{4}-\d\d?-\d\d?|\d\d?[/.-]\d\d?[/.-](\d{4}|[23]\d))\b',
+    r'\b(\d{4}-\d\d?-\d\d?|\d\d?[/.-]\d\d?[/.-]\d{4}'
+    r'|((0?\d|1[0-2])/\d\d?|\d\d?/(0?\d|1[0-2]))/(2[4-9]|3\d))\b',
   );
 
   /// A cell that starts with an amount other than the length of a plan.
@@ -127,18 +116,29 @@ class CsvSegmenter {
   /// Empty for a row with nothing but the week, and null for exercises, targets
   /// and remarks.
   static String? _workoutInWeekRow(String afterWeek, List<String> otherCells) {
-    if (otherCells.any(_amount.hasMatch)) return null;
     final besides = otherCells.where((cell) => cell.trim().isNotEmpty);
     final hasText = afterWeek.contains(RegExp(r'\w'));
     if (!hasText && besides.isEmpty) return '';
-    if (!hasText && besides.length > 1) return null;
+    if (!hasText &&
+        (besides.length > 1 ||
+            _amount.hasMatch(besides.single) ||
+            besides.single.trim().split(RegExp(r'\s+')).length > 3)) {
+      return null;
+    }
     return _workoutName.firstMatch(hasText ? afterWeek : besides.single)?[2];
   }
 
-  /// Skips the blank cells that a merged week or day leaves in the rows below.
-  static List<String> _withoutMergedCells(List<String> cells) {
+  /// Skips the blank cells before a header in files that have no such header in
+  /// the first column. In other files the cell is a note.
+  static List<String> _withoutMergedCells(
+    List<String> cells, {
+    required bool weeksLead,
+    required bool daysLead,
+  }) {
     final filled = cells.skipWhile((cell) => cell.trim().isEmpty).toList();
-    bool marks(String cell) => _marker.hasMatch(cell.trim());
+    bool marks(String cell) =>
+        !weeksLead && _weekHeader.hasMatch(cell) ||
+        !daysLead && _dayNumber.hasMatch(cell.trim());
     return filled.where(marks).length == 1 && marks(filled.first)
         ? filled
         : cells;
@@ -205,8 +205,17 @@ class CsvSegmenter {
     }
 
     var weekRepeated = false;
-    for (final line in csv.split('\n')) {
-      final cells = _withoutMergedCells(line.replaceAll(_date, '').split(','));
+    var hasExercisePerRow = false;
+    final lines = csv.split('\n');
+    final firstCells = [for (final line in lines) line.split(',').first.trim()];
+    final weeksLead = firstCells.any(_weekHeader.hasMatch);
+    final daysLead = firstCells.any(_dayNumber.hasMatch);
+    for (final line in lines) {
+      final cells = _withoutMergedCells(
+        line.replaceAll(_date, '').split(','),
+        weeksLead: weeksLead,
+        daysLead: daysLead,
+      );
       final firstCell = cells.first.trim();
       final otherCells = cells.sublist(1);
 
@@ -225,7 +234,13 @@ class CsvSegmenter {
         } else if (_prescribesSets(otherCells) && !otherCells.any(_isName)) {
           hasNamelessTargets = true;
         } else {
-          final workout = _workoutInWeekRow(afterWeek, otherCells);
+          hasExercisePerRow |=
+              otherCells.any(_isName) && otherCells.any(_amount.hasMatch);
+          final mayBeExercise =
+              hasExercisePerRow && !afterWeek.contains(RegExp(r'\w'));
+          final workout = mayBeExercise
+              ? null
+              : _workoutInWeekRow(afterWeek, otherCells);
           if (workout != null &&
               weekRepeated &&
               (dayLabel.isEmpty || isDayFromWeekRow) &&

@@ -218,6 +218,8 @@ Fly,3,8
         ('3xAMRAP', '4xAMRAP'),
         ('5/3/1', '5/5/5'),
         ('12-10-8', '10-8-6'),
+        ('10-15-20', '15/20/25'),
+        ('30-30-30', '12-15-20'),
       ]) {
         final csv = 'Week 1\nSquat,$first\nWeek 2\nSquat,$second';
         expect(positions(csv), [(0, 0), (1, 0)], reason: first);
@@ -266,6 +268,7 @@ Fly,3,8
         ('Week 1 Session 1', 'Week 1 Session 2'),
         ('Week 1 - Workout A,Sets,Reps', 'Week 1 - Workout B,Sets,Reps'),
         ('Week 1,Workout A,,', 'Week 1,Workout B,,'),
+        ('Week 1 - Workout A,60 min', 'Week 1 - Workout B,60 min'),
         ('Week 1 - Total Body A', 'Week 1 - Total Body B'),
       ]) {
         final week = '$first\nBench,3,8\n$second\nSquat,3,5\n';
@@ -338,6 +341,8 @@ Fly,3,8
         ',Day 2 - legs may be sore',
         ',Day 2: go lighter',
         ',Week 2: Lower the reps',
+        ',Week 2 - deload',
+        ',Day 2 - optional',
       ]) {
         final result = CsvSegmenter.split(
           'Week 1\n${days.replaceAll('NOTE', note)}',
@@ -383,6 +388,9 @@ Fly,3,8
         ('Day 1 - Chest & Back', 'Day 2 - Legs'),
         ('Day 1 Upper', 'Day 2 Lower'),
         ('Day 1: Monday', 'Day 2: Thursday'),
+        ('Day 1 - Chest/Shoulders/Triceps', 'Day 2 - Legs'),
+        ('Day 1 - Squat & Bench Focus', 'Day 2 Chest'),
+        ('Day 1 - Push (heavy)', 'Day 2 - Pull (light)'),
       ]) {
         final days = CsvSegmenter.segment(
           ',$first,,\n,Bench,3,8\n,$second,,\n,Squat,3,5',
@@ -408,8 +416,21 @@ Fly,3,8
       expect(days.last.csvLines, contains('Plank'));
     });
 
+    test('exercises without numbers stay in their week rows', () {
+      final day = CsvSegmenter.segment(
+        'Week 1,Bench,3,8\nWeek 1,Plank,,\nWeek 1,Squat,3,5',
+      ).single;
+      expect(day.csvLines, contains('Plank'));
+      expect(day.csvLines, contains('Squat'));
+    });
+
     test('a remark in the middle of a week does not split it', () {
-      for (final remark in ['continued', '- felt good']) {
+      for (final remark in [
+        'continued',
+        '- felt good',
+        ',Legs should be sore',
+        ',Rest 2 min between sets',
+      ]) {
         expect(
           positions('Week 1\nBench,3,8\nWeek 1 $remark\nSquat,3,5'),
           [(0, 0)],
