@@ -307,7 +307,9 @@ class ImportDay {
             trainedIn(week),
             exercisesForWeek(week),
           ))
-            week: trainedIn(week),
+            week: [
+              for (final exercise in trainedIn(week)) exercise._inWeek(week),
+            ],
       },
     );
   }
@@ -408,6 +410,24 @@ class ImportExercise {
           'other',
       slot: (json['slot'] as int?) ?? 0,
       weekTargets: weekTargets,
+    );
+  }
+
+  ImportExercise _inWeek(int week) {
+    final target = targetForWeek(week);
+    return ImportExercise(
+      name: name,
+      muscleGroup: muscleGroup,
+      slot: slot,
+      isExistingInDb: isExistingInDb,
+      weekTargets: [
+        ImportWeekTarget(
+          weekIdx: week,
+          reps: target.reps,
+          rir: target.rir,
+          position: target.position,
+        ),
+      ],
     );
   }
 
