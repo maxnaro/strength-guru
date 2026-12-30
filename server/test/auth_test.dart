@@ -1,3 +1,6 @@
+import 'package:shelf/shelf.dart';
+import 'package:strength_guru_server/accounts.dart';
+import 'package:strength_guru_server/application.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -200,15 +203,18 @@ void main() {
     reopened.close();
   });
 
-  test('an authenticated identity gets a private account without an invitation', () async {
-    subject = 'new-subject';
-    final login = await finish(await begin());
+  test(
+    'an authenticated identity gets a private account without an invitation',
+    () async {
+      subject = 'new-subject';
+      final login = await finish(await begin());
 
-    expect(login.account.owner, isFalse);
-    expect(login.account.legacyOwner, isFalse);
-    expect(login.account.id, isNot(registry.owner!.id));
-    expect((await finish(await begin())).account.id, login.account.id);
-  });
+      expect(login.account.owner, isFalse);
+      expect(login.account.legacyOwner, isFalse);
+      expect(login.account.id, isNot(registry.owner!.id));
+      expect((await finish(await begin())).account.id, login.account.id);
+    },
+  );
 
   test('only an unknown identity consumes an invitation', () async {
     final invitation = registry.invite(registry.owner!);
@@ -286,4 +292,57 @@ void main() {
       await expectLater(finish(start), failure('sign_in_failed'));
     },
   );
+
+  test('overlapping sign-ins from two tabs both succeed', () async {
+    const origin = 'https://app.example';
+    final accounts = Accounts(directory, registry, null, 'test');
+    addTearDown(accounts.close);
+    final handler = application(
+      accounts: accounts,
+      auth: registry,
+      origin: origin,
+      webRoot: directory.path,
+    );
+    final jar = <String, String>{};
+    Future<Response> send(String method, String path, {String? body}) async {
+      final response = await handler(
+        Request(
+          method,
+          Uri.parse('${origin}/api/v1/auth/$path'),
+          headers: {
+            'origin': origin,
+            'content-type': 'application/json',
+            'cookie': [
+              for (final MapEntry(:key, :value) in jar.entries) '$key=$value',
+            ].join('; '),
+          },
+          body: body,
+        ),
+      );
+      for (final header in response.headersAll['set-cookie'] ?? <String>[]) {
+        final [name, value] = header.split(';').first.split('=');
+        value.isEmpty ? jar.remove(name) : jar[name] = value;
+      }
+      return response;
+    }
+
+    Future<Map<String, String>> login() async => Uri.parse(
+      jsonDecode(
+            await (await send('POST', 'login', body: '{}')).readAsString(),
+          )['authorizationUrl']
+          as String,
+    ).queryParameters;
+    Future<String?> callback(String? state) async => (await send(
+      'GET',
+      'callback?state=$state&code=code',
+    )).headers['location'];
+
+    final first = await login();
+    final second = await login();
+    expect(await callback('unknown'), contains('authError'));
+    for (final attempt in [first, second]) {
+      query = attempt;
+      expect(await callback(attempt['state']), '/');
+    }
+  });
 }
