@@ -59,6 +59,12 @@ class CsvSegmenter {
     bool foundAnyMarker = false;
 
     void flushSegment() {
+      if (dayIdx < 0 &&
+          weekIdx >= 0 &&
+          currentLines.any((line) => line.contains(RegExp(r'\d')))) {
+        dayIdx = 0;
+        dayLabel = '';
+      }
       if (dayIdx >= 0 && currentLines.isNotEmpty) {
         segments.add(
           RawDaySegment(
@@ -85,6 +91,7 @@ class CsvSegmenter {
       }
 
       if (_isDayHeader(firstCell, cells.skip(1))) {
+        if (dayIdx < 0) currentLines.clear();
         flushSegment();
         dayIdx++;
         dayLabel = firstCell;
@@ -94,9 +101,7 @@ class CsvSegmenter {
         continue;
       }
 
-      if (dayIdx >= 0) {
-        currentLines.add(line);
-      }
+      if (dayIdx >= 0 || weekIdx >= 0) currentLines.add(line);
     }
 
     flushSegment();

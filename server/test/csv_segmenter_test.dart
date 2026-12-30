@@ -126,6 +126,26 @@ Fly,3,8
       ]);
     });
 
+    test('weeks without day headers each become one session', () {
+      final segments = CsvSegmenter.segment(
+        'Exercise,Sets,Reps\n'
+        'Week 1\nSquat,3,5\nWeek 2\nExercise,Sets,Reps\n'
+        'Week 3\nExercise,Sets,Reps\nSquat,4,5\n'
+        'Week 4\nExercise,Sets,Reps\nDAY 1\nBench,3,5',
+      );
+      expect(
+        [
+          for (final segment in segments)
+            (segment.weekIdx, segment.dayIdx, segment.csvLines),
+        ],
+        [
+          (0, 0, 'Squat,3,5'),
+          (2, 0, 'Exercise,Sets,Reps\nSquat,4,5'),
+          (3, 0, 'DAY 1\nBench,3,5'),
+        ],
+      );
+    });
+
     test('numbered days keep their place in weeks that leave some out', () {
       List<List<(String, int)>> weeks(List<List<String>> labels) {
         final segments = CsvSegmenter.segment([
