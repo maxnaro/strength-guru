@@ -732,6 +732,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     final segments = CsvSegmenter.segment(csvContent);
     final results = <(int, int, RawExtractedDay)>[];
     final skipped = <String>[];
+    final unread = <(int, int)>{};
 
     for (int i = 0; i < segments.length; i++) {
       final seg = segments[i];
@@ -749,13 +750,14 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         results.add((seg.weekIdx, seg.dayIdx, _parseCsvDay(text, rest)));
       } on LlmException {
         skipped.add(seg.label.isEmpty ? 'Day ${seg.dayIdx + 1}' : seg.label);
+        unread.add((seg.weekIdx, seg.dayIdx));
       }
     }
 
     if (strictOutputs && results.isEmpty) {
       throw LlmException('No CSV day passed validation.');
     }
-    return _merge(results, skipped);
+    return _merge(results, skipped, unread);
   }
 
   Future<String> _chat(
@@ -1586,6 +1588,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
   MesoImportData _merge(
     List<(int, int, RawExtractedDay)> results,
     List<String> skipped,
+    Set<(int, int)> unread,
   ) {
     final byDay = <int, Map<int, RawExtractedDay>>{};
     int maxWeek = 0;
@@ -1594,6 +1597,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       if (weekIdx > maxWeek) maxWeek = weekIdx;
     }
 
+    final weeks = {for (final (weekIdx, _, _) in results) weekIdx};
     final days = <ImportDay>[];
     for (final dayIdx in byDay.keys.toList()..sort()) {
       final weekMap = byDay[dayIdx]!;
@@ -1602,7 +1606,10 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
           ? 'Day ${dayIdx + 1}'
           : firstDay.label;
 
-      final exercises = _exercisesAcrossWeeks(weekMap);
+      final exercises = _exercisesAcrossWeeks(weekMap, [
+        for (final week in weeks)
+          if (!unread.contains((week, dayIdx))) week,
+      ]);
 
       days.add(ImportDay(dayIdx: dayIdx, label: label, exercises: exercises));
     }
@@ -1617,6 +1624,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
 
   List<ImportExercise> _exercisesAcrossWeeks(
     Map<int, RawExtractedDay> weekMap,
+    List<int> plannedWeeks,
   ) {
     final weeks = weekMap.keys.toList()..sort();
     final byKey = <(String, int), Map<int, RawExtractedExercise>>{};
@@ -1642,7 +1650,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     };
     return [
       for (final key in order)
-        _exerciseAcrossWeeks(byKey[key]!, weeks, {
+        _exerciseAcrossWeeks(byKey[key]!, plannedWeeks, {
           for (final MapEntry(key: week, value: weekOrder) in reordered.entries)
             week: weekOrder.indexOf(key),
         }),

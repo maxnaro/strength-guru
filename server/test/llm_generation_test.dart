@@ -355,6 +355,52 @@ void main() {
     ]);
   });
 
+  test('a CSV session missing from a week is a rest day that week', () async {
+    Future<MesoImportData> import({String? failing}) =>
+        LlmService(
+          client: MockClient((request) async {
+            if (failing != null && request.body.contains(failing)) {
+              return _completion('unreadable');
+            }
+            return _completion(
+              jsonEncode({
+                'label': 'Day',
+                'exercises': [
+                  {
+                    'name': 'Squat',
+                    'group': 'quads',
+                    'sets': '3',
+                    'reps': '5',
+                    'rpe': '8',
+                  },
+                ],
+              }),
+            );
+          }),
+        ).interpretPlan(
+          'Week 1\nDAY 1\nxa\nDAY 2\nxb\nWeek 2\nDAY 1\nya\n'
+          '${failing == null ? '' : 'DAY 2\n$failing\n'}',
+          apiUrl: _url,
+        );
+    List<List<int>> trainingWeeks(MesoImportData plan) => [
+      for (final day in plan.asPrescribedEachWeek().days)
+        [
+          for (var week = 0; week < 2; week++)
+            if (day.exercisesForWeek(week).isNotEmpty) week,
+        ],
+    ];
+    expect(trainingWeeks(await import()), [
+      [0, 1],
+      [0],
+    ]);
+    final partial = await import(failing: 'yb');
+    expect(partial.skippedDayLabels, hasLength(1));
+    expect(trainingWeeks(partial), [
+      [0, 1],
+      [0, 1],
+    ]);
+  });
+
   test(
     'generation keeps explicit catalog matches and preserves new variations',
     () async {
