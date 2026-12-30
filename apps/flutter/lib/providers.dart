@@ -231,6 +231,39 @@ final dayPlanProvider =
       return [];
     });
 
+typedef TimelineExercise = ({ExerciseSlotWithExercise item, Set<int> weeks});
+
+/// Every exercise that a day has in any week, with the weeks that schedule it.
+final timelineDayProvider =
+    FutureProvider.family<List<TimelineExercise>, (ProgramDayKey, int)>((
+      ref,
+      key,
+    ) async {
+      final (day, numWeeks) = key;
+      final weeks = await Future.wait([
+        for (var week = 0; week < numWeeks; week++)
+          ref.watch(
+            dayPlanProvider(DayKey(day.mesoId, week, day.dayIdx)).future,
+          ),
+      ]);
+      final rows = <TimelineExercise>[];
+      for (final (week, items) in weeks.indexed) {
+        var next = 0;
+        for (final item in items) {
+          var index = rows.indexWhere(
+            (row) => row.item.slot.id == item.slot.id,
+          );
+          if (index < 0) {
+            index = next;
+            rows.insert(index, (item: item, weeks: {}));
+          }
+          rows[index].weeks.add(week);
+          next = index + 1;
+        }
+      }
+      return rows;
+    });
+
 final dayGroupProvider = FutureProvider.family<MuscleGroup, DayKey>((
   ref,
   key,

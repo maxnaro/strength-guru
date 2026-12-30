@@ -10,6 +10,7 @@ import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/day_program_editor.dart';
+import 'package:strength_guru/widgets/meso_edit_sheet.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
 
 import 'workout_logger_test.dart' show seedWorkout;
@@ -379,6 +380,69 @@ void main() {
       await disposePlan(tester);
     });
   }
+
+  testWidgets('timeline shows and protects exercises of single weeks', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 2000));
+    final meso = await db.select(db.mesocycles).getSingle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MesoScreen)),
+    );
+    final [press, row, ...] = await container.read(
+      dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+    );
+    final once = await db.createExerciseSlot(meso.id, press.exercise.id);
+    await db.setDayOverride(
+      meso.id,
+      1,
+      0,
+      [once.id],
+      swappedOut: press.slot.id,
+      swappedIn: once.id,
+    );
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: once.id,
+      reps: [7],
+      rir: [1],
+    );
+    await db.setDayOverride(meso.id, 0, 3, []);
+    await db.setDayOverride(meso.id, 1, 3, [row.slot.id]);
+    refreshSchedule(container);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(RegExp('^DB press, week 2')),
+      findsNWidgets(2),
+    );
+    final unscheduled = find.bySemanticsLabel(
+      RegExp('^DB row, week 2, not scheduled'),
+    );
+    expect(unscheduled, findsOneWidget);
+    await tester.tap(unscheduled);
+    await tester.pumpAndSettle();
+    expect(find.byType(MesoEditSheet), findsNothing);
+
+    await tester.tap(find.byTooltip('Day options').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate to…'));
+    await tester.pumpAndSettle();
+    Finder restDay(String name) => find.descendant(
+      of: find.byType(ListTile),
+      matching: find.text(name, findRichText: true),
+    );
+    expect(restDay('Thursday'), findsNothing);
+    await tester.tap(restDay('Friday'));
+    await tester.pumpAndSettle();
+    final copied = (await db.getDayOverride(meso.id, 1, 4))!.exerciseIdsCsv;
+    expect(copied, isNot(once.id));
+    final targets = container.read(weekTargetsProvider(WeekKey(meso.id, 1)));
+    expect(targets.value?[copied]?.reps, [7]);
+    await disposePlan(tester);
+  });
 
   testWidgets('day headers stay in view with full titles and 44 px actions', (
     tester,

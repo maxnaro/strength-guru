@@ -893,7 +893,10 @@ class _TimelineView extends ConsumerWidget {
           );
           final group = groupAsync.value ?? MuscleGroup.rest;
           final itemsAsync = ref.watch(
-            programDayExercisesProvider(ProgramDayKey(meso.id, dayIdx)),
+            timelineDayProvider((
+              ProgramDayKey(meso.id, dayIdx),
+              meso.numWeeks,
+            )),
           );
           final daySettingsAsync = ref.watch(
             programDayProvider(ProgramDayKey(meso.id, dayIdx)),
@@ -922,10 +925,12 @@ class _TimelineView extends ConsumerWidget {
                 itemsAsync.when(
                   data: (items) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: items.map((item) {
+                    children: items.map((row) {
+                      final (:item, :weeks) = row;
                       final exerciseGroup = MuscleGroupX.fromString(item.group);
                       return _TimelineRow(
                         item: item,
+                        scheduledWeeks: weeks,
                         mesoId: meso.id,
                         group: exerciseGroup,
                         numWeeks: meso.numWeeks,
@@ -945,7 +950,7 @@ class _TimelineView extends ConsumerWidget {
                           exerciseGroup,
                           item,
                           dayIdx,
-                          allTargets[0],
+                          allTargets[weeks.first],
                         ),
                         onCellTap: (weekIdx, target) => _editCell(
                           context,
@@ -1076,7 +1081,7 @@ class _TimelineView extends ConsumerWidget {
     MuscleGroup group,
     ExerciseSlotWithExercise item,
     int dayIdx,
-    Map<String, WeekTarget>? week0Targets,
+    Map<String, WeekTarget>? firstTargets,
   ) {
     final p = pal(context);
     showSGSheet(
@@ -1117,7 +1122,7 @@ class _TimelineView extends ConsumerWidget {
                 slotId: item.slot.id,
                 exerciseName: item.name,
                 group: group,
-                initialTarget: week0Targets?[item.slot.id],
+                initialTarget: firstTargets?[item.slot.id],
                 deloadWeeks: meso.deloadWeeks
                     .split(',')
                     .where((s) => s.isNotEmpty)
@@ -1216,6 +1221,7 @@ class _TimelineRow extends StatelessWidget {
   final MuscleGroup group;
   final int numWeeks;
   final Map<int, Map<String, WeekTarget>> allTargets;
+  final Set<int> scheduledWeeks;
   final Set<int> loggedWeeks;
   final SGPalette palette;
   final int? currentWeek;
@@ -1228,6 +1234,7 @@ class _TimelineRow extends StatelessWidget {
     required this.group,
     required this.numWeeks,
     required this.allTargets,
+    required this.scheduledWeeks,
     required this.loggedWeeks,
     required this.palette,
     required this.currentWeek,
@@ -1262,6 +1269,7 @@ class _TimelineRow extends StatelessWidget {
           ),
           Row(
             children: List.generate(numWeeks, (w) {
+              final scheduled = scheduledWeeks.contains(w);
               final target = allTargets[w]?[item.slot.id];
               return Consumer(
                 builder: (context, ref, _) {
@@ -1273,6 +1281,7 @@ class _TimelineRow extends StatelessWidget {
                   return TimelineCell(
                     label:
                         '${item.name}, week ${w + 1}'
+                        '${scheduled ? '' : ', not scheduled'}'
                         '${logged ? ', sets logged' : ''}'
                         '${isDeload ? ', deload' : ''}',
                     logged: logged,
@@ -1282,7 +1291,7 @@ class _TimelineRow extends StatelessWidget {
                     borderColor: isDeload ? palette.warn : palette.border,
                     borderWidth: isDeload ? 1 : 0.5,
                     palette: palette,
-                    onTap: () => onCellTap(w, target),
+                    onTap: scheduled ? () => onCellTap(w, target) : null,
                   );
                 },
               );
@@ -1398,6 +1407,7 @@ class _DayActionMenu extends ConsumerWidget {
     WidgetRef ref,
     String action,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final db = ref.read(dbProvider);
 
     if (action == 'swap') {
@@ -1425,11 +1435,7 @@ class _DayActionMenu extends ConsumerWidget {
       }
     }
 
-    ref.invalidate(programDayExercisesProvider);
-    ref.invalidate(dayPlanProvider);
-    ref.invalidate(dayGroupProvider);
-    ref.invalidate(programDayProvider);
-    ref.invalidate(mesoSessionLogsProvider(meso.id));
+    refreshSchedule(container);
   }
 
   Future<int?> _showTargetPicker(BuildContext context, WidgetRef ref) async {
@@ -1439,7 +1445,7 @@ class _DayActionMenu extends ConsumerWidget {
     for (int i = 0; i < 7; i++) {
       if (i == dayIdx) continue;
       final items = await ref.read(
-        programDayExercisesProvider(ProgramDayKey(meso.id, i)).future,
+        timelineDayProvider((ProgramDayKey(meso.id, i), meso.numWeeks)).future,
       );
       if (items.isEmpty) restDays.add(i);
     }
