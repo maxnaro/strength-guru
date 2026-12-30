@@ -431,6 +431,58 @@ Fly,3,8
       );
     });
 
+    test('a repeated week copies the week it names', () {
+      const light = 'Day 1\nBench,3,8\nDay 2\nSquat,3,8';
+      const heavy = 'Day 1\nBench,5,5\nDay 2\nSquat,5,5';
+      List<(int, String)> weeks(String csv) => [
+        for (final day in CsvSegmenter.segment(csv))
+          (day.weekIdx, day.csvLines.trim().split('\n').last),
+      ];
+      const lightDays = ['Bench,3,8', 'Squat,3,8'];
+      const heavyDays = ['Bench,5,5', 'Squat,5,5'];
+      List<(int, String)> expected(List<List<String>> byWeek) => [
+        for (final (week, days) in byWeek.indexed)
+          for (final day in days) (week, day),
+      ];
+      for (final row in [
+        'Week 2',
+        'Week 2 - Heavy',
+        'Week 2,Heavy week',
+        'Week 2,RPE 9',
+        'Week 2,Jan 12',
+      ]) {
+        for (final note in [
+          'Week 3: same as last week',
+          'Week 3\nRepeat previous week',
+          'Week 3: same as week 2',
+        ]) {
+          expect(
+            weeks('Week 1\n$light\n$row\n$heavy\n$note'),
+            expected([lightDays, heavyDays, heavyDays]),
+            reason: '$row / $note',
+          );
+        }
+      }
+      for (final range in [
+        'Week 2-4: same as week 1',
+        'Weeks 2-4: same as week 1',
+        'Weeks 2 to 4\nSame as week 1',
+      ]) {
+        expect(
+          weeks('Week 1\n$light\n$range'),
+          expected(List.filled(4, lightDays)),
+          reason: range,
+        );
+      }
+      expect(
+        weeks(
+          'Week 1\nDay 1\nBench,3,8\nWeek 1\nDay 2\nSquat,3,8\n'
+          'Week 2: same as week 1',
+        ),
+        expected([lightDays, lightDays]),
+      );
+    });
+
     test('a date or note beside the day in a week row adds no day', () {
       for (final note in ['January 5', 'Jan 5', '5 Jan', '5th January', 'Gym']) {
         for (final day in ['Monday', 'Day 1']) {

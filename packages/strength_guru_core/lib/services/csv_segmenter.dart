@@ -101,6 +101,10 @@ class CsvSegmenter {
     r')(?!\w)',
     caseSensitive: false,
   );
+  static final _weekSpan = RegExp(
+    r'^[\s,]*weeks?\s*(\d+)(?:\s*(?:[-–]|to)\s*(\d+))?',
+    caseSensitive: false,
+  );
   static final _repeatsWeek = RegExp(
     r'^\W*(same\s+as|repeat|as(\s+in)?)\s+'
     r'(week\s*(\d+)|(the\s+)?(last|previous)\s+week)\b',
@@ -565,41 +569,60 @@ class CsvSegmenter {
         .replaceAll(separator, ',');
   }
 
-  /// [csv] with the sessions of the named week below each week that only says
-  /// to repeat it.
+  /// [csv] with the sessions of the named week below each week, or range of
+  /// weeks, that only says to repeat it.
   static String _withRepeatedWeeks(String csv) {
     final lines = csv.split('\n');
     final starts = [
       for (final (index, line) in lines.indexed)
-        if (_isWeekRow(line)) index,
+        if (_weekSpan.hasMatch(line)) index,
     ];
     final sessions = <int, List<String>>{};
     final result = lines.take(starts.firstOrNull ?? lines.length).toList();
     int? previous;
     for (final (index, start) in starts.indexed) {
       final end = starts.elementAtOrNull(index + 1) ?? lines.length;
-      final row = lines[start].replaceFirst(_leadingBlanks, '');
-      final number = int.parse(_weekHeader.firstMatch(row)![1]!);
+      final row = lines[start];
+      final span = _weekSpan.firstMatch(row)!;
+      final first = int.parse(span[1]!);
+      final last = int.tryParse(span[2] ?? '') ?? first;
       final body = lines.sublist(start + 1, end);
-      final notes = [_weekNote(row), ...body].whereNot(_isBlank).toList();
+      final notes = [
+        row.substring(span.end),
+        ...body,
+      ].whereNot(_isBlank).toList();
       final repeat = notes.length == 1
           ? _repeatsWeek.firstMatch(notes.single)
           : null;
-      final source =
-          sessions[int.tryParse(repeat?[4] ?? '') ?? previous ?? number];
-      if (repeat != null && source != null) {
-        result.addAll(['Week $number', ...source]);
-        sessions[number] = source;
-      } else {
-        result.addAll([lines[start], ...body]);
-        if (_isBlank(_weekNote(row)) && _mayHoldExercises(body.join('\n'))) {
-          sessions[number] = body;
+      final source = sessions[int.tryParse(repeat?[4] ?? '') ?? previous];
+      if (repeat != null && source != null && last >= first && last <= 52) {
+        for (var week = first; week <= last; week++) {
+          result.addAll(['Week $week', ...source]);
+          sessions[week] = source;
         }
+        previous = last;
+        continue;
       }
-      if (sessions.containsKey(number)) previous = number;
+      result.addAll([row, ...body]);
+      final isWhole = previous != first || sessions.containsKey(first);
+      final earlier = previous == first ? sessions.remove(first) : null;
+      if (isWhole && _onlyRemarks(row) && _mayHoldExercises(body.join('\n'))) {
+        sessions[first] = [...?earlier, ...body];
+      }
+      previous = first;
     }
     return result.join('\n');
   }
+
+  /// Whether a week row holds neither a day nor an exercise.
+  static bool _onlyRemarks(String row) =>
+      !_mayHoldExercises(row) &&
+      !row
+          .split(',')
+          .map((cell) => cell.trim())
+          .any(
+            (cell) => _dayNumber.hasMatch(cell) || _dayInWeek.hasMatch(cell),
+          );
 
   static CsvPlan _undivided(String csv) => (
     days: [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)],
