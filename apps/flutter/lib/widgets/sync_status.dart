@@ -216,8 +216,7 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
                         spacing: 8,
                         children: [
                           if (row['state'] == 'conflict' &&
-                              row['code'] != 'result_unconfirmed' &&
-                              row['code'] != 'dataset_changed')
+                              !_unrepeatable.contains(row['code']))
                             SGButton.ghost(
                               label: 'Keep my edit',
                               color: p.accent,
@@ -270,6 +269,13 @@ Future<void> showSyncReview(BuildContext parentContext, WidgetRef ref) async {
     ),
   );
 }
+
+const _unrepeatable = {
+  'result_unconfirmed',
+  'dataset_changed',
+  'program_changed',
+  'deleted_reference',
+};
 
 String _pendingResourceLabel(Map<String, dynamic> row) {
   final resource = row['resource'] as String? ?? '';
