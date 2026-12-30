@@ -1,5 +1,5 @@
 import { AccountApiError, AccountConnection, accountApi, cachedSession, type CachedSession } from "./lib/data/account";
-import { exportLegacyReplica, Training, type TrainingState } from "./lib/data/index";
+import { exportLegacyReplica, RefusedChange, Training, type TrainingState } from "./lib/data/index";
 import { accountDrafts, adoptLegacyDrafts, legacyDrafts } from "./lib/domain/drafts";
 
 const logoutKey = "strength-guru-logout-pending";
@@ -86,7 +86,13 @@ export function open(
     },
     async command(type: string, payload: string) {
       assertActive();
-      return JSON.stringify((await replica.command(type, JSON.parse(payload))) ?? null);
+      try {
+        const result = await replica.command(type, JSON.parse(payload));
+        return JSON.stringify({ result: result ?? null });
+      } catch (error) {
+        if (!(error instanceof RefusedChange)) throw error;
+        return JSON.stringify({ refusal: error.message });
+      }
     },
     async exportPending() {
       assertActive();
