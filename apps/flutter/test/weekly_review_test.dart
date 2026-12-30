@@ -9,10 +9,12 @@ import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/services/block_records.dart';
+import 'package:strength_guru/services/fatigue_guidance.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/weekly_volume_bars.dart';
+import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 
 const current = WeekTarget(
@@ -324,6 +326,27 @@ void main() {
       expect(review.recommendations, isEmpty);
     },
   );
+
+  test('a rating from another device refreshes the open review', () async {
+    final db = await reportDatabase();
+    final container = ProviderContainer(
+      overrides: [dbProvider.overrideWithValue(db)],
+    );
+    addTearDown(db.close);
+    addTearDown(container.dispose);
+    final meso = await db.select(db.mesocycles).getSingle();
+    final shown = weeklyReviewProvider((meso, 2));
+    final open = container.listen(shown, (_, _) {});
+    final before = await container.read(shown.future);
+    await pumpEventQueue();
+
+    await db.setSetting(weekEffortKey(meso.id, 2), 'harder');
+    await pumpEventQueue();
+    await container.read(shown.future);
+    final after = open.read().requireValue;
+    expect(after.guidance.effort, WeekEffort.harder);
+    expect(after.weekState, isNot(before.weekState));
+  });
 
   testWidgets('a refused rating is reported after leaving the review', (
     tester,

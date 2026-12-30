@@ -13,6 +13,7 @@ import 'platform/lifecycle.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:strength_guru_core/sync/deload.dart' show weekEffortKey;
 
 import 'db/database.dart';
 import 'db/queries.dart';
@@ -425,6 +426,16 @@ final activateUpdateProvider = Provider<void Function()>(
   (ref) => activateUpdate,
 );
 
+final _weekEffortProvider = StreamProvider.autoDispose.family<String?, WeekKey>(
+  (ref, key) {
+    final db = ref.watch(dbProvider);
+    final effortKey = weekEffortKey(key.mesoId, key.weekIdx);
+    return (db.select(db.settings)..where((row) => row.key.equals(effortKey)))
+        .watchSingleOrNull()
+        .map((row) => row?.value);
+  },
+);
+
 final weeklyReviewProvider = FutureProvider.autoDispose
     .family<WeeklyReview, (Mesocycle, int)>((ref, key) async {
       final (meso, weekIdx) = key;
@@ -435,6 +446,7 @@ final weeklyReviewProvider = FutureProvider.autoDispose
       }
       ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
       ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
+      ref.watch(_weekEffortProvider(WeekKey(meso.id, weekIdx)));
       final state = await db.weekState(meso.id, weekIdx);
       return loadWeeklyReview(db, meso, weekIdx, weekState: state);
     });
