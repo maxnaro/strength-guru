@@ -483,6 +483,60 @@ Fly,3,8
       );
     });
 
+    test('repeated weeks understand notes, dates, ranges and week rows', () {
+      List<String> weeks(String csv) {
+        final plan = CsvSegmenter.split(csv);
+        return [
+          for (var week = 0; week < plan.weeks; week++)
+            [
+              for (final day in plan.days)
+                if (day.weekIdx == week)
+                  '${day.dayIdx}:${RegExp(r'(Bench|Squat|Row),\d,\d').allMatches(day.csvLines).map((m) => m[0]).join('+')}',
+            ].join(' '),
+        ];
+      }
+
+      const light = 'Day 1\nBench,3,8\nDay 2\nSquat,3,5';
+      const heavy = 'Day 1\nBench,5,5\nDay 2\nSquat,5,3';
+      const a = '0:Bench,3,8 1:Squat,3,5';
+      const b = '0:Bench,5,5 1:Squat,5,3';
+      for (final csv in [
+        'Week 1\n$light\nWeek 2\nSame as week 1\nAdd 2.5kg to each lift\n'
+            'Week 3\n$heavy',
+        'Week 1\n$light\nWeek 2: Same as week 1\n\nPhase 2\nWeek 3\n$heavy',
+        'Week 1,Jan 5\n$light\nWeek 2,Jan 12,Same as week 1\n'
+            'Week 3,Jan 19\n$heavy',
+        'Week 1,70%\n$light\nWeek 2: same as week 1\nWeek 3,80%\n$heavy',
+      ]) {
+        expect(weeks(csv), [a, a, b], reason: csv);
+      }
+      for (final range in [
+        'Week 3-4: Repeat week 1-2',
+        'Weeks 3-4\nRepeat weeks 1 to 2',
+      ]) {
+        expect(
+          weeks('Week 1\n$light\nWeek 2\n$heavy\n$range'),
+          [a, b, a, b],
+          reason: range,
+        );
+      }
+      for (final day in ['Week 1 Day', 'Week 1 - Day', 'Week 1,Day']) {
+        const days = '0:Bench,3,8 1:Squat,3,5 2:Row,3,5';
+        expect(
+          weeks(
+            '$day 1\nBench,3,8\n$day 2\nSquat,3,5\n$day 3\nRow,3,5\n'
+            'Week 2: same as week 1',
+          ),
+          [days, days],
+          reason: day,
+        );
+      }
+      expect(
+        weeks('Week 1\n$light\nWeek 2\nSame as week 1 but\n$heavy'),
+        [a, b],
+      );
+    });
+
     test('a date or note beside the day in a week row adds no day', () {
       for (final note in ['January 5', 'Jan 5', '5 Jan', '5th January', 'Gym']) {
         for (final day in ['Monday', 'Day 1']) {
