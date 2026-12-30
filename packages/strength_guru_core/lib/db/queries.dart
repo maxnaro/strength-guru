@@ -915,9 +915,10 @@ extension MesoMutationQueries on AppDatabase {
     );
   }
 
-  /// Dart prints a whole number as 80.0 natively and as 80 on the web.
-  String _textOnEveryPlatform(double? number) =>
-      '$number'.replaceFirst(RegExp(r'\.0$'), '');
+  /// Synced copies of a weight can differ in their last digits, and Dart prints
+  /// whole doubles differently on the web.
+  int? _milligrams(double? kilograms) =>
+      kilograms == null ? null : (kilograms * 1000000).round();
 
   /// Identifies a week by its content and the number of weeks deleted so far, as
   /// its number changes when an earlier week is deleted.
@@ -950,7 +951,7 @@ extension MesoMutationQueries on AppDatabase {
       for (final set in sets)
         [
           set.id,
-          _textOnEveryPlatform(set.weight),
+          _milligrams(set.weight),
           set.reps,
           set.rir,
           set.done,
