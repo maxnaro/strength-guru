@@ -88,9 +88,23 @@ class CsvSegmenter {
     caseSensitive: false,
   );
 
+  static const _month =
+      r'(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|'
+      r'aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b\.?';
   static final _date = RegExp(
     r'\b(\d{4}-\d\d?-\d\d?|\d\d?[/.-]\d\d?[/.-]\d{4}'
-    r'|((0?\d|1[0-2])/\d\d?|\d\d?/(0?\d|1[0-2]))/(2[4-9]|3\d))\b',
+    r'|((0?\d|1[0-2])/\d\d?|\d\d?/(0?\d|1[0-2]))/(2[4-9]|3\d)'
+    '|$_month'
+    r'\s+\d\d?(st|nd|rd|th)?'
+    r'|\d\d?(st|nd|rd|th)?\s+'
+    '$_month'
+    r')(?!\w)',
+    caseSensitive: false,
+  );
+  static final _repeatsWeek = RegExp(
+    r'^\W*(same\s+as|repeat|as(\s+in)?)\s+'
+    r'(week\s*(\d+)|(the\s+)?(last|previous)\s+week)\b',
+    caseSensitive: false,
   );
 
   /// A cell that starts with an amount, other than the length of a plan or an
@@ -134,8 +148,18 @@ class CsvSegmenter {
           !_mayHoldExercises(lines.first) &&
           lines.skip(1).every(_isBlank);
 
+  /// Whether [header] names a workout, rather than its place in the week.
+  static bool _isNamedWorkout(String header) =>
+      !_dayNumber.hasMatch(header) &&
+      !_rest.hasMatch(header) &&
+      !_weekday.hasMatch(header);
+
   static bool _namesWorkBesideHeader(String line) {
-    final cells = line.split(',').map((cell) => cell.trim()).toList();
+    final cells = line
+        .replaceAll(_date, '')
+        .split(',')
+        .map((cell) => cell.trim())
+        .toList();
     final header = cells.lastIndexWhere(
       (cell) =>
           _weekHeader.hasMatch(cell) ||
@@ -510,7 +534,7 @@ class CsvSegmenter {
   /// The sessions of [csv] and the number of weeks it names. The sessions of a
   /// template are the same in every week.
   static CsvPlan split(String table) {
-    final csv = _withCommas(table);
+    final csv = _withRepeatedWeeks(_withCommas(table));
     final plan = _split(csv);
     return _missesExercises(csv.split('\n'), plan.days)
         ? _undivided(csv)
@@ -539,6 +563,42 @@ class CsvSegmenter {
         .replaceAllMapped(_decimalComma, (match) => '${match[1]}.${match[2]}')
         .replaceAll(',', ' ')
         .replaceAll(separator, ',');
+  }
+
+  /// [csv] with the sessions of the named week below each week that only says
+  /// to repeat it.
+  static String _withRepeatedWeeks(String csv) {
+    final lines = csv.split('\n');
+    final starts = [
+      for (final (index, line) in lines.indexed)
+        if (_isWeekRow(line)) index,
+    ];
+    final sessions = <int, List<String>>{};
+    final result = lines.take(starts.firstOrNull ?? lines.length).toList();
+    int? previous;
+    for (final (index, start) in starts.indexed) {
+      final end = starts.elementAtOrNull(index + 1) ?? lines.length;
+      final row = lines[start].replaceFirst(_leadingBlanks, '');
+      final number = int.parse(_weekHeader.firstMatch(row)![1]!);
+      final body = lines.sublist(start + 1, end);
+      final notes = [_weekNote(row), ...body].whereNot(_isBlank).toList();
+      final repeat = notes.length == 1
+          ? _repeatsWeek.firstMatch(notes.single)
+          : null;
+      final source =
+          sessions[int.tryParse(repeat?[4] ?? '') ?? previous ?? number];
+      if (repeat != null && source != null) {
+        result.addAll(['Week $number', ...source]);
+        sessions[number] = source;
+      } else {
+        result.addAll([lines[start], ...body]);
+        if (_isBlank(_weekNote(row)) && _mayHoldExercises(body.join('\n'))) {
+          sessions[number] = body;
+        }
+      }
+      if (sessions.containsKey(number)) previous = number;
+    }
+    return result.join('\n');
   }
 
   static CsvPlan _undivided(String csv) => (
@@ -683,7 +743,8 @@ class CsvSegmenter {
         dayHeaders.add((index, firstCell));
         if (isDayFromWeekRow &&
             _isOnlyHeader(currentLines) &&
-            !currentLines.take(1).any(_namesWorkBesideHeader)) {
+            (_isNamedWorkout(firstCell) ||
+                !currentLines.take(1).any(_namesWorkBesideHeader))) {
           currentLines.clear();
           dayIdx--;
           isDayFromWeekRow = false;

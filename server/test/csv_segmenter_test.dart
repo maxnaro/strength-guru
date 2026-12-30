@@ -403,6 +403,58 @@ Fly,3,8
       );
     });
 
+    test('a week that repeats another trains its sessions', () {
+      const first = 'Day 1\nBench,3,8\nDay 2\nSquat,3,8';
+      const third = 'Day 1\nBench,4,8\nDay 2\nSquat,4,8';
+      for (final (repeated, bench) in [
+        ('Week 2\nSame as week 1', 'Bench,3,8'),
+        ('Week 2,Same as week 1,', 'Bench,3,8'),
+        ('Week 2: repeat last week +2.5kg', 'Bench,3,8'),
+      ]) {
+        final days = CsvSegmenter.segment(
+          'Week 1\n$first\n$repeated\nWeek 3\n$third\nWeek 4: as week 1',
+        );
+        expect(
+          [for (final day in days) (day.weekIdx, day.dayIdx)],
+          [
+            for (var week = 0; week < 4; week++)
+              for (final day in [0, 1]) (week, day),
+          ],
+          reason: repeated,
+        );
+        expect(days[2].csvLines, contains(bench));
+        expect(days[6].csvLines, contains('Bench,3,8'));
+      }
+      expect(
+        positions('Week 1\n$first\nWeek 2\nWeek 3\n$third'),
+        [(0, 0), (0, 1), (2, 0), (2, 1)],
+      );
+    });
+
+    test('a date or note beside the day in a week row adds no day', () {
+      for (final note in ['January 5', 'Jan 5', '5 Jan', '5th January', 'Gym']) {
+        for (final day in ['Monday', 'Day 1']) {
+          expect(
+            places(
+              'Week 1,$day,$note\nPush,,\nBench,3,8\nPull,,\nRow,3,8\n'
+              'Week 2,$day,$note\nPush,,\nBench,3,8\nPull,,\nRow,3,8',
+            ),
+            [
+              for (final week in [0, 1]) ...[
+                (week, 0, 'Push'),
+                (week, 1, 'Pull'),
+              ],
+            ],
+            reason: '$day $note',
+          );
+        }
+      }
+      expect(
+        positions('Day 1\nDecline 3x8\nDay 2\nMarch 3x20'),
+        [(0, 0), (0, 1)],
+      );
+    });
+
     test('semicolons and tabs separate cells like commas', () {
       const table =
           'Week,Day,Exercise,Sets,Reps,Weight\n'
