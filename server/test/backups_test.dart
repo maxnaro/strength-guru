@@ -125,6 +125,21 @@ void main() {
     recovery.close();
   });
 
+  test('a restore refused while data keeps changing can be repeated', () async {
+    final busy = _BusyBackups(Store(db), Directory('${dir.path}/busy'));
+    final token =
+        (await busy.inspect(await backups.export()))['token'] as String;
+    busy.beforeReplacing = [
+      for (var change = 0; change < 5; change++)
+        () => db.setSetting('marker', '$change'),
+    ];
+    await expectLater(busy.restore(token), refused('restore_busy'));
+    expect(await db.getSetting('marker'), '4');
+    await busy.restore(token);
+    expect(await db.getSetting('marker'), isNull);
+    expect(busy.directory.listSync(), hasLength(1));
+  });
+
   test('a preview cannot replace a backup restored after it', () async {
     final backup = await backups.export();
     final first = await backups.inspect(backup);

@@ -173,6 +173,7 @@ class Backups {
   Future<void> _restore(String token, String? expectedEpoch) async {
     final preview = _previews.remove(token);
     if (preview == null) throw _expired;
+    var retryable = false;
     try {
       if (_now().difference(preview.time) > _previewLifetime) throw _expired;
       final source = sqlite3.open(preview.file.path, mode: OpenMode.readOnly);
@@ -181,8 +182,11 @@ class Backups {
       } finally {
         source.close();
       }
+    } on ProtocolException catch (error) {
+      retryable = error.code == 'restore_busy';
+      rethrow;
     } finally {
-      await preview.file.delete();
+      retryable ? _previews[token] = preview : await preview.file.delete();
     }
     await onRestored?.call();
   }
