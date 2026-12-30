@@ -435,6 +435,53 @@ void main() {
     ]);
   });
 
+  test('unread CSV sessions keep rest days and the last week', () async {
+    Future<List<List<String>>> weeks(String csv) async {
+      final plan = await LlmService(
+        client: MockClient(
+          (request) async => _completion(
+            request.body.contains('unread')
+                ? 'nothing'
+                : jsonEncode({
+                    'label': 'Day',
+                    'exercises': [
+                      {
+                        'name': 'Squat',
+                        'group': 'quads',
+                        'sets': '3',
+                        'reps': '5',
+                        'rpe': '8',
+                      },
+                    ],
+                  }),
+          ),
+        ),
+      ).interpretPlan(csv, apiUrl: _url);
+      final day = plan.asPrescribedEachWeek().days.first;
+      return [
+        for (var week = 0; week < plan.numWeeks; week++)
+          [for (final exercise in day.exercisesForWeek(week)) exercise.name],
+      ];
+    }
+
+    expect(await weeks('Week 1\nDAY 1\nxa\nWeek 2\nDAY 1\nunread'), [
+      ['Squat'],
+      ['Squat'],
+    ]);
+    expect(
+      await weeks(
+        'Week 1\nDAY 1\nxa\nDAY 2\nxb\n'
+        'Week 2\nDAY 1 - Rest\nunread\nDAY 2\nxb\n'
+        'Week 3\nDAY 1\nunread\nDAY 2\nxb',
+      ),
+      [
+        ['Squat'],
+        <String>[],
+        ['Squat'],
+      ],
+    );
+  });
+
   test('an unread CSV session repeats the session before it', () async {
     final plan =
         await LlmService(

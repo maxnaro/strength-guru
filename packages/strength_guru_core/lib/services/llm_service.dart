@@ -733,12 +733,13 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     final results = <(int, int, RawExtractedDay)>[];
     final skipped = <String>[];
     final unread = <(int, int)>{};
+    final unreadRests = <(int, int, RawExtractedDay)>[];
 
     for (int i = 0; i < segments.length; i++) {
       final seg = segments[i];
       onProgress?.call(i + 1, segments.length);
+      final rest = _csvRestDay.hasMatch(seg.label);
       try {
-        final rest = _csvRestDay.hasMatch(seg.label);
         final text = await _chat(
           url,
           _chunkInstructions(seg.csvLines),
@@ -750,14 +751,26 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         results.add((seg.weekIdx, seg.dayIdx, _parseCsvDay(text, rest)));
       } on LlmException {
         skipped.add(seg.label.isEmpty ? 'Day ${seg.dayIdx + 1}' : seg.label);
-        unread.add((seg.weekIdx, seg.dayIdx));
+        if (rest) {
+          unreadRests.add((
+            seg.weekIdx,
+            seg.dayIdx,
+            RawExtractedDay(label: seg.label, exercises: []),
+          ));
+        } else {
+          unread.add((seg.weekIdx, seg.dayIdx));
+        }
       }
     }
 
     if (strictOutputs && results.isEmpty) {
       throw LlmException('No CSV day passed validation.');
     }
-    return _merge(results, skipped, unread);
+    return _merge(
+      [...results, if (results.isNotEmpty) ...unreadRests],
+      skipped,
+      unread,
+    );
   }
 
   Future<String> _chat(
@@ -1609,16 +1622,13 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
     Set<(int, int)> unread,
   ) {
     final byDay = <int, Map<int, RawExtractedDay>>{};
-    int maxWeek = 0;
     for (final (weekIdx, dayIdx, day) in results) {
       byDay.putIfAbsent(dayIdx, () => {})[weekIdx] = day;
-      if (weekIdx > maxWeek) maxWeek = weekIdx;
     }
 
     final weeks = {
       for (final (weekIdx, _, _) in results) weekIdx,
-      for (final (weekIdx, _) in unread)
-        if (weekIdx < maxWeek) weekIdx,
+      for (final (weekIdx, _) in unread) weekIdx,
     };
     final days = <ImportDay>[];
     for (final dayIdx in byDay.keys.toList()..sort()) {
@@ -1628,11 +1638,16 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
           ? 'Day ${dayIdx + 1}'
           : firstDay.label;
 
-      for (final week in weeks.sorted((a, b) => a - b)) {
-        if (weekMap.containsKey(week) || !unread.contains((week, dayIdx))) {
-          continue;
-        }
-        weekMap[week] = weekMap[week - 1] ?? firstDay;
+      final trainedWeeks = [
+        for (final MapEntry(key: week, value: day) in weekMap.entries)
+          if (day.exercises.isNotEmpty) week,
+      ]..sort();
+      for (final (week, unreadDay) in unread) {
+        if (unreadDay != dayIdx || weekMap.containsKey(week)) continue;
+        final repeated =
+            trainedWeeks.lastWhereOrNull((trained) => trained < week) ??
+            trainedWeeks.firstOrNull;
+        weekMap[week] = weekMap[repeated] ?? firstDay;
       }
       final exercises = _exercisesAcrossWeeks(weekMap, weeks);
 
@@ -1641,7 +1656,7 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
 
     return MesoImportData(
       name: 'Imported Block',
-      numWeeks: maxWeek + 1,
+      numWeeks: (weeks.maxOrNull ?? 0) + 1,
       days: days,
       skippedDayLabels: skipped,
     );
