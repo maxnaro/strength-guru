@@ -264,6 +264,9 @@ Fly,3,8
         ('Week 1,Monday', 'Week 1,Thursday'),
         ('Week 1 - Workout A', 'Week 1 - Workout B'),
         ('Week 1 Session 1', 'Week 1 Session 2'),
+        ('Week 1 - Workout A,Sets,Reps', 'Week 1 - Workout B,Sets,Reps'),
+        ('Week 1,Workout A,,', 'Week 1,Workout B,,'),
+        ('Week 1 - Total Body A', 'Week 1 - Total Body B'),
       ]) {
         final week = '$first\nBench,3,8\n$second\nSquat,3,5\n';
         expect(
@@ -332,6 +335,9 @@ Fly,3,8
         ',,,Week 4 is a deload',
         ',Week 2: add 5 lb',
         ',Day 2 should feel easier',
+        ',Day 2 - legs may be sore',
+        ',Day 2: go lighter',
+        ',Week 2: Lower the reps',
       ]) {
         final result = CsvSegmenter.split(
           'Week 1\n${days.replaceAll('NOTE', note)}',
@@ -343,7 +349,13 @@ Fly,3,8
     });
 
     test('exercise and sets may share a cell', () {
-      for (final sets in ['5 @ 80%', '8/8/8']) {
+      for (final sets in [
+        '5 @ 80%',
+        '8/8/8',
+        '100kg x 5',
+        '5 reps',
+        '5 5 5',
+      ]) {
         expect(
           positions('Week 1\nSquat $sets\nWeek 2\nSquat $sets'),
           [(0, 0), (1, 0)],
@@ -364,6 +376,53 @@ Fly,3,8
         expect(result.weeks, 2, reason: row);
         expect(result.days, hasLength(2), reason: row);
       }
+    });
+
+    test('days named after a blank cell are separate', () {
+      for (final (first, second) in [
+        ('Day 1 - Chest & Back', 'Day 2 - Legs'),
+        ('Day 1 Upper', 'Day 2 Lower'),
+        ('Day 1: Monday', 'Day 2: Thursday'),
+      ]) {
+        final days = CsvSegmenter.segment(
+          ',$first,,\n,Bench,3,8\n,$second,,\n,Squat,3,5',
+        );
+        expect(days, hasLength(2), reason: first);
+        expect(days.first.csvLines, contains('Bench'), reason: first);
+      }
+    });
+
+    test('an exercise table may show a maximum beside each name', () {
+      const csv =
+          'Squat,1RM 140\nWeek 1,3,5\nWeek 2,4,5\n'
+          'Bench,1RM 100\nWeek 1,3,8\nWeek 2,4,8';
+      expect(CsvSegmenter.segment(csv).single.csvLines, csv);
+    });
+
+    test('a workout without numbers is kept', () {
+      final days = CsvSegmenter.segment(
+        'Week 1 - Workout A\nBench,3,8\n'
+        'Week 1 - Workout B\nPlank,hold\nDips,BW',
+      );
+      expect(days, hasLength(2));
+      expect(days.last.csvLines, contains('Plank'));
+    });
+
+    test('a remark in the middle of a week does not split it', () {
+      for (final remark in ['continued', '- felt good']) {
+        expect(
+          positions('Week 1\nBench,3,8\nWeek 1 $remark\nSquat,3,5'),
+          [(0, 0)],
+          reason: remark,
+        );
+      }
+    });
+
+    test('a dated title is not a session', () {
+      expect(
+        places('Upper Lower Program,1/5/26\nWeek 1\nDAY 1\nSquat,3,5'),
+        [(0, 0, 'DAY 1')],
+      );
     });
 
     test('a day header may hold a date and a duration', () {
