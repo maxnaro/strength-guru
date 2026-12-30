@@ -103,8 +103,11 @@ Future<void> accept(AppDatabase db) async => executeCommand(
   deloadPayload('meso', 3, (await guidance(db)).changes),
 );
 
-Future<void> undo(AppDatabase db) =>
-    executeCommand(db, 'undoDeload', {'mesoId': 'meso', 'weekIdx': 3});
+Future<void> undo(AppDatabase db, {String? deletedWeeks}) => executeCommand(
+  db,
+  'undoDeload',
+  {'mesoId': 'meso', 'weekIdx': 3, 'deletedWeeks': ?deletedWeeks},
+);
 
 Future<List<List<List<int>>>> targets(AppDatabase db, int week) async => [
   for (final slot in ['bench', 'squat'])
@@ -278,23 +281,77 @@ void main() {
     await expectLater(undo(edited), refused('has changed'));
   });
 
-  test('undo follows week insertions and deletions safely', () async {
-    for (final week in [0, 3]) {
-      final db = await block();
+  test('undo follows the deload through week changes', () async {
+    for (final (deleted, week) in [(0, 2), (5, 3)]) {
+      final db = await block(deloads: '1,4');
+      await db.toggleDeloadWeek('meso', 1);
       await accept(db);
-      await db.deleteWeek('meso', week);
-      await db.setMesoNumWeeks('meso', 6);
-      final shifted = await targets(db, 3);
-      await expectLater(undo(db), refused('has changed'));
-      expect(await targets(db, 3), shifted);
+      await db.deleteWeek('meso', deleted);
+      await executeCommand(db, 'undoDeload', {
+        'mesoId': 'meso',
+        'weekIdx': week,
+        'deletedWeeks': '1',
+      });
+      expect((await targets(db, week)).first.first, [8, 8, 8, 8]);
+      expect((await mesoOf(db)).deloadWeeks, deleted == 0 ? '3' : '4');
     }
+  });
+
+  test('deleting an accepted deload week forgets it', () async {
     final db = await block();
     await accept(db);
-    await db.setMesoNumWeeks('meso', 7);
-    await db.deleteWeek('meso', 5);
-    await undo(db);
-    expect((await targets(db, 3)).first.first, [8, 8, 8, 8]);
+    await db.deleteWeek('meso', 3);
+    await db.setMesoNumWeeks('meso', 6);
+    final shifted = await targets(db, 3);
+    await expectLater(
+      undo(db, deletedWeeks: '1'),
+      refused('no deload to undo'),
+    );
+    expect(await targets(db, 3), shifted);
   });
+
+  test(
+    'decisions do not reach a week that took the place of another',
+    () async {
+      final db = await block();
+      final payload = deloadPayload('meso', 3, (await guidance(db)).changes);
+      await accept(db);
+      await db.deleteWeek('meso', 0);
+      await db.deleteWeek('meso', 1);
+      await executeCommand(db, 'undoDeload', {
+        'mesoId': 'meso',
+        'weekIdx': 1,
+        'deletedWeeks': '2',
+      });
+      for (final deletedWeeks in ['0', '1']) {
+        for (final command in [
+          'acceptDeload',
+          'undoDeload',
+          'saveWeeklyReview',
+        ]) {
+          await expectLater(
+            executeCommand(db, command, {
+              ...payload,
+              'deletedWeeks': deletedWeeks,
+            }),
+            refused('This week has changed'),
+            reason: command,
+          );
+        }
+      }
+      for (final command in [
+        'acceptDeload',
+        'undoDeload',
+        'saveWeeklyReview',
+      ]) {
+        await expectLater(
+          executeCommand(db, command, payload),
+          refused('Update your app'),
+          reason: command,
+        );
+      }
+    },
+  );
 
   testWidgets('review previews, accepts and undoes a deload', (tester) async {
     final db = await block();

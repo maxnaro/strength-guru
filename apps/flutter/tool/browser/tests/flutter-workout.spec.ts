@@ -149,7 +149,7 @@ test('owners create, copy, and revoke invitations and an invited guest opens a s
   const guest = await browser.newContext({ baseURL });
   try {
     await guest.route('**/authorize?*', async route => {
-      await expect.poll(async () => (await guest.cookies(baseURL)).map(({ name }) => name)).toContain('sg_oidc');
+      await expect.poll(async () => (await guest.cookies(baseURL)).map(({ name }) => name.replace(/_[0-9a-f]+$/, ''))).toContain('sg_oidc');
       const destination = new URL(route.request().url());
       destination.searchParams.set('test_subject', 'flutter-invited-guest');
       return route.continue({ url: destination.toString() });

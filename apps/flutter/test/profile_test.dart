@@ -196,6 +196,35 @@ void main() {
     expect(find.text('Workout setting · Pending'), findsNWidgets(2));
   });
 
+  testWidgets('only conflicts that can be repeated offer to keep the edit', (
+    tester,
+  ) async {
+    final sync = _FakeSync()
+      ..conflicts = 5
+      ..rows = [
+        for (final code in [
+          'conflict',
+          'program_changed',
+          'deleted_reference',
+          'plan_changed',
+          'upgrade_required',
+        ])
+          {'id': code, 'resource': code, 'state': 'conflict', 'code': code},
+      ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [syncClientProvider.overrideWithValue(sync)],
+        child: AppShell(
+          home: const Scaffold(body: Center(child: SyncStatus())),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(SyncStatus));
+    await tester.pumpAndSettle();
+    expect(find.text('Use server version'), findsNWidgets(5));
+    expect(find.text('Keep my edit'), findsOneWidget);
+  });
+
   Finder stepButton(String label) => find.byWidgetPredicate(
     (widget) => widget is WorkoutAction && widget.label == label,
   );

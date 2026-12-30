@@ -203,6 +203,7 @@ class SyncClient {
       'epoch': await readMeta(db, 'epoch'),
       'type': type,
       'payload': payload,
+      'resource': resource,
       'expectedRevision': await revisionFor(db, resource),
     };
     _assertActive();
@@ -214,7 +215,7 @@ class SyncClient {
     await refreshStatus();
     await synchronize();
     final result = await readMeta(db, 'result:${body['operationId']}');
-    if (result == null && previewCommands.contains(type)) {
+    if (result == null && refusableCommands.contains(type)) {
       await _throwRefusal(body['operationId'] as String);
     }
     if (result == null)

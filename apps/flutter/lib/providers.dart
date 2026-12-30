@@ -13,6 +13,8 @@ import 'platform/lifecycle.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:strength_guru_core/sync/deload.dart'
+    show deletedWeeksKey, weekEffortKey;
 
 import 'db/database.dart';
 import 'db/queries.dart';
@@ -425,8 +427,18 @@ final activateUpdateProvider = Provider<void Function()>(
   (ref) => activateUpdate,
 );
 
+final _weekEffortProvider = StreamProvider.autoDispose.family<String?, WeekKey>(
+  (ref, key) {
+    final db = ref.watch(dbProvider);
+    final effortKey = weekEffortKey(key.mesoId, key.weekIdx);
+    return (db.select(db.settings)..where((row) => row.key.equals(effortKey)))
+        .watchSingleOrNull()
+        .map((row) => row?.value);
+  },
+);
+
 final weeklyReviewProvider = FutureProvider.autoDispose
-    .family<WeeklyReview, (Mesocycle, int)>((ref, key) {
+    .family<WeeklyReview, (Mesocycle, int)>((ref, key) async {
       final (meso, weekIdx) = key;
       final db = ref.watch(dbProvider);
       final logs = ref.watch(mesoSessionLogsProvider(meso.id)).value ?? [];
@@ -435,5 +447,13 @@ final weeklyReviewProvider = FutureProvider.autoDispose
       }
       ref.watch(calendarDayGroupsProvider((meso.id, meso.numWeeks)));
       ref.watch(weekTargetsProvider(WeekKey(meso.id, weekIdx)));
-      return loadWeeklyReview(db, meso, weekIdx);
+      ref.watch(_weekEffortProvider(WeekKey(meso.id, weekIdx)));
+      final deletedWeeks = await db.getSetting(deletedWeeksKey(meso.id));
+      return loadWeeklyReview(
+        db,
+        meso,
+        weekIdx,
+        weekState: await db.weekState(meso.id, weekIdx),
+        deletedWeeks: deletedWeeks ?? '0',
+      );
     });

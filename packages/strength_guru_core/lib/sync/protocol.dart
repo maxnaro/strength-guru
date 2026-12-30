@@ -15,7 +15,13 @@ const loggingCommands = {
   'setWorkoutSupersets',
 };
 
-const previewCommands = {'acceptDeload', 'undoDeload'};
+const refusableCommands = {
+  'acceptDeload',
+  'undoDeload',
+  'deleteWeek',
+  'rateWeek',
+  'saveWeeklyReview',
+};
 
 class ProtocolException implements Exception {
   final String code;
@@ -26,8 +32,21 @@ class ProtocolException implements Exception {
   String toString() => message;
 }
 
+const weekChanged = ProtocolException(
+  'plan_changed',
+  'This week has changed. Check it and try again.',
+  409,
+);
+
+const weekNeedsUpdate = ProtocolException(
+  'upgrade_required',
+  'Update your app to rate or delete weeks. '
+      'Choose "Use server version" to remove this change.',
+);
+
 bool isPlanIndependentSetting(String key) =>
     key.startsWith('rest_') ||
+    key == 'target_guidance' ||
     key.startsWith('exercise_kind:') ||
     isExerciseNoteKey(key);
 
@@ -53,9 +72,29 @@ Future<String> commandResource(
       p['weekIdx'] as int,
       p['dayIdx'] as int,
     );
+  if (type == 'rateWeek')
+    return 'setting:${weekEffortKey(p['mesoId'] as String, p['weekIdx'] as int)}';
   if (type == 'setSetting' && isPlanIndependentSetting(p['key'] as String))
     return 'setting:${p['key']}';
   return 'program';
+}
+
+const _reviewCommands = {'saveWeeklyReview', 'acceptDeload', 'undoDeload'};
+
+/// Refuses a review decision made before a week was deleted, as another week
+/// may have taken the place of the one shown. Older apps do not say what they
+/// showed.
+Future<void> _requireSameWeeks(AppDatabase db, Map<String, dynamic> p) async {
+  final shown = p['deletedWeeks'];
+  final key = deletedWeeksKey(p['mesoId'] as String);
+  final deleted = await db.getSetting(key) ?? '0';
+  if (deleted == (shown ?? '0')) return;
+  if (shown != null) throw weekChanged;
+  throw const ProtocolException(
+    'upgrade_required',
+    'Update your app to review this block. '
+        'Choose "Use server version" to remove this change.',
+  );
 }
 
 Future<dynamic> executeCommand(
@@ -63,6 +102,7 @@ Future<dynamic> executeCommand(
   String type,
   Map<String, dynamic> p,
 ) => db.local(() async {
+  if (_reviewCommands.contains(type)) await _requireSameWeeks(db, p);
   String s(String k) => p[k] as String;
   int n(String k) => (p[k] as num).toInt();
   List<int> ints(String k) =>
@@ -206,6 +246,13 @@ Future<dynamic> executeCommand(
         }
         await db.setSetting(key, decision);
       });
+    case 'rateWeek':
+      await db.rateWeek(
+        s('mesoId'),
+        n('weekIdx'),
+        s('effort'),
+        expectedState: s('expectedState'),
+      );
     case 'acceptDeload':
       await acceptDeload(db, p);
     case 'undoDeload':
@@ -314,7 +361,12 @@ Future<dynamic> executeCommand(
     case 'toggleDeloadWeek':
       await db.toggleDeloadWeek(s('mesoId'), n('weekIdx'));
     case 'deleteWeek':
-      await db.deleteWeek(s('mesoId'), n('weekIdx'));
+      if (p['expectedState'] == null) throw weekNeedsUpdate;
+      await db.deleteWeek(
+        s('mesoId'),
+        n('weekIdx'),
+        expectedState: s('expectedState'),
+      );
     case 'importMesoFromPlan':
       return (await db.importMesoFromPlan(
         MesoImportData.fromJson(Map<String, dynamic>.from(p['data'] as Map)),
@@ -335,6 +387,7 @@ Future<dynamic> executeCommand(
       await Seeder.forceReseed(db);
     case 'setSetting':
       if (s('key').startsWith('llm_')) return null;
+      if (s('key').startsWith('weekly-effort:')) throw weekNeedsUpdate;
       await db.setSetting(s('key'), s('value'));
     case 'clearDay':
       await db.clearDay(s('mesoId'), n('dayIdx'));

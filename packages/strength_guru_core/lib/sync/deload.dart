@@ -14,6 +14,8 @@ typedef DeloadChange = ({
   List<int> rir,
 });
 
+String deletedWeeksKey(String mesoId) => 'deleted_weeks:$mesoId';
+
 String weekEffortKey(String mesoId, int week) => 'weekly-effort:$mesoId:$week';
 
 String deloadRecordKey(String mesoId, int week) =>

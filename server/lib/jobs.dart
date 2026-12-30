@@ -368,6 +368,13 @@ class Jobs {
     if (_activeId == id) _activeClient?.close();
   }
 
+  Future<void> stopCancelled() async {
+    final id = _activeId;
+    if (id != null && (await get(id))['state'] == 'cancelled') {
+      if (_activeId == id) _activeClient?.close();
+    }
+  }
+
   Future<bool> _runNext() async {
     if (_closed || baseUrl == null) return false;
     try {
