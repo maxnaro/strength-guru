@@ -1117,6 +1117,33 @@ void main() {
     expect((await db.getWeekTarget(meso.id, 3, added.id))?.reps, [9, 9, 9]);
   });
 
+  test('added weeks keep a replacement that the last deload omits', () async {
+    await db.setMesoNumWeeks(meso.id, 4);
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    await db.toggleDeloadWeek(meso.id, 2);
+    await db.toggleDeloadWeek(meso.id, 3);
+    final added = await db.createExerciseSlot(meso.id, slot.exerciseId);
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 2,
+      numWeeks: 4,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: added.id,
+    );
+    await db.setDayOverride(meso.id, 3, 0, [second]);
+    await db.setMesoNumWeeks(meso.id, 5);
+
+    expect(
+      (await db.getDayOverride(meso.id, 4, 0))!.exerciseIdsCsv,
+      '${added.id},$second',
+    );
+  });
+
   test('added weeks look past one-week swaps in a final deload', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

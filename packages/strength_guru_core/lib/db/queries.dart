@@ -2375,27 +2375,26 @@ extension MesoMetadataQueries on AppDatabase {
     ];
   }
 
-  /// Replacements for the rest of the plan that the last week has but [source]
-  /// does not, as when they were made during a final deload.
+  /// Replacements for the rest of the plan made in the weeks after [source], up
+  /// to [lastWeek], as when they were made during a final deload.
   Future<Map<String, String>> _laterReplacements(
     DayOverride source,
     int lastWeek,
   ) async {
-    final last = await getDayOverride(
-      source.mesocycleId,
-      lastWeek,
-      source.dayIdx,
-    );
-    if (last == null) return const {};
-    return {
-      for (final slotId in await _withoutOneWeekSwaps(last))
-        if (!source.exerciseIdsCsv.split(',').contains(slotId))
-          for (final replaced in await _replacedSlots(
-            source.mesocycleId,
-            slotId,
-          ))
-            replaced: slotId,
-    };
+    final mesoId = source.mesocycleId;
+    final sourceSlots = source.exerciseIdsCsv.split(',');
+    final replacements = <String, String>{};
+    for (var week = source.weekIdx + 1; week <= lastWeek; week++) {
+      final later = await getDayOverride(mesoId, week, source.dayIdx);
+      if (later == null) continue;
+      for (final slotId in await _withoutOneWeekSwaps(later)) {
+        if (sourceSlots.contains(slotId)) continue;
+        for (final replaced in await _replacedSlots(mesoId, slotId)) {
+          replacements[replaced] = slotId;
+        }
+      }
+    }
+    return replacements;
   }
 
   /// Gives each slot in [week] without a target that of the slot it replaced.
