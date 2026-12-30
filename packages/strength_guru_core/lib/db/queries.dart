@@ -305,9 +305,16 @@ extension MesoQueries on AppDatabase {
         'targetWeekIdx': targetWeekIdx,
         'startDate': _startOfBlockIn(targetWeekIdx).toUtc().toIso8601String(),
       });
+    final expected = _startOfBlockIn(targetWeekIdx);
+    final start = startDate ?? expected;
+    // Another time zone can be in the next week, and a retry can arrive late.
+    if (start.isAfter(expected.add(const Duration(days: 8))) ||
+        start.isBefore(expected.subtract(const Duration(days: 60)))) {
+      throw const ProtocolException('invalid_value', 'Invalid startDate.');
+    }
 
     await (update(mesocycles)..where((t) => t.id.equals(id))).write(
-      MesocyclesCompanion(startDate: Value(startDate ?? _startOfBlockIn(targetWeekIdx))),
+      MesocyclesCompanion(startDate: Value(start)),
     );
   }
 }

@@ -31,20 +31,29 @@ void main() {
   });
 
   test('the server stores the date it is given', () async {
-    await executeCommand(db, 'setMesoCurrentWeek', {
-      'id': meso.id,
-      'targetWeekIdx': 2,
-      'startDate': '2026-11-30T17:00:00.000Z',
-    });
-    expect((await startDate()).toUtc(), DateTime.utc(2026, 11, 30, 17));
-    await expectLater(
-      executeCommand(db, 'setMesoCurrentWeek', {
-        'id': meso.id,
-        'targetWeekIdx': 2,
-        'startDate': 'yesterday',
-      }),
-      throwsA(isA<ProtocolException>()),
-    );
+    final now = DateTime.now().toUtc();
+    DateTime noon(int days) =>
+        DateTime.utc(now.year, now.month, now.day - 14 + days, 12);
+    Future<void> send(String startDate) =>
+        executeCommand(db, 'setMesoCurrentWeek', {
+          'id': meso.id,
+          'targetWeekIdx': 2,
+          'startDate': startDate,
+        });
+    for (final days in [-30, -7, 1]) {
+      await send(noon(days).toIso8601String());
+      expect((await startDate()).toUtc(), noon(days));
+    }
+    final before = await startDate();
+    for (final invalid in [
+      'yesterday',
+      '${now.year}-02-31T12:00:00.000Z',
+      noon(9).toIso8601String(),
+      noon(-400).toIso8601String(),
+    ]) {
+      await expectLater(send(invalid), throwsA(isA<ProtocolException>()));
+    }
+    expect(await startDate(), before);
   });
 
   test('an older app without a date still sets the week', () async {

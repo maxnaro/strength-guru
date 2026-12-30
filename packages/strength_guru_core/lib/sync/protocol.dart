@@ -103,8 +103,9 @@ Future<dynamic> executeCommand(
     case 'duplicateMeso':
       await db.duplicateMeso(s('id'), s('newName'));
     case 'setMesoCurrentWeek':
-      final startDate = DateTime.tryParse(p['startDate'] as String? ?? '');
-      if (startDate == null && p['startDate'] != null) {
+      final sent = p['startDate'] as String?;
+      final startDate = DateTime.tryParse(sent ?? '');
+      if (startDate?.toIso8601String() != sent) {
         throw const ProtocolException('invalid_value', 'Invalid startDate.');
       }
       await db.setMesoCurrentWeek(
