@@ -939,6 +939,56 @@ void main() {
     expect((await db.getWeekTarget(meso.id, 3, lasting))?.reps, [9]);
   });
 
+  test('a duplicated day keeps its own one-week swaps', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final once = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    final lasting = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 2,
+      slotId: once,
+      reps: [7],
+      rir: [1],
+    );
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once, second],
+      swappedOut: first,
+      swappedIn: once,
+    );
+    await db.duplicateDay(meso.id, 0, 3);
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 1,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: lasting,
+    );
+    await db.setMesoNumWeeks(meso.id, 4);
+
+    Future<List<String>> schedule(int week, int day) async =>
+        (await db.getDayOverride(
+          meso.id,
+          week,
+          day,
+        ))!.exerciseIdsCsv.split(',');
+    expect(await schedule(3, 0), [lasting, second]);
+    expect(await schedule(3, 3), [first, second]);
+    final copied = (await schedule(2, 3)).first;
+    expect(
+      (await db.getSlotsByIds([copied])).single.exerciseId,
+      slot.exerciseId,
+    );
+    expect((await db.getWeekTarget(meso.id, 2, copied))?.reps, [7]);
+  });
+
   test('an exercise used on another day is not taken for a swap', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

@@ -2005,13 +2005,16 @@ extension DayMutationQueries on AppDatabase {
                 (t) => t.mesocycleId.equals(mesoId) & t.dayIdx.equals(fromIdx),
               ))
               .get();
+      final swaps = await _copyOneWeekSwaps(mesoId, overrides);
       for (final ov in overrides) {
         await into(dayOverrides).insertOnConflictUpdate(
           DayOverridesCompanion.insert(
             mesocycleId: mesoId,
             weekIdx: ov.weekIdx,
             dayIdx: toIdx,
-            exerciseIdsCsv: ov.exerciseIdsCsv,
+            exerciseIdsCsv: [
+              for (final id in ov.exerciseIdsCsv.split(',')) swaps[id] ?? id,
+            ].join(','),
           ),
         );
       }
@@ -2020,6 +2023,29 @@ extension DayMutationQueries on AppDatabase {
         await getSetting(supersetsKey(mesoId, fromIdx)),
       );
     });
+  }
+
+  /// Gives a copied day its own slots for one-week swaps, so that a later
+  /// replacement on one day leaves the other alone.
+  Future<Map<String, String>> _copyOneWeekSwaps(
+    String mesoId,
+    List<DayOverride> schedules,
+  ) async {
+    final copies = <String, String>{};
+    final slotIds = {
+      for (final schedule in schedules) ...schedule.exerciseIdsCsv.split(','),
+    };
+    for (final slot in await getSlotsByIds(slotIds.toList())) {
+      final standsInFor = await getSetting(swappedSlotKey(mesoId, slot.id));
+      if (standsInFor == null) continue;
+      final copy = await createExerciseSlot(mesoId, slot.exerciseId);
+      await setSetting(swappedSlotKey(mesoId, copy.id), standsInFor);
+      for (final schedule in schedules) {
+        await _copyWeekTarget(mesoId, schedule.weekIdx, slot.id, copy.id);
+      }
+      copies[slot.id] = copy.id;
+    }
+    return copies;
   }
 
   Future<void> swapDays(String mesoId, int dayA, int dayB) async {
