@@ -372,6 +372,24 @@ Fly,3,8
       ]);
     });
 
+    test('merged exercise cells beside a week or day column stay whole', () {
+      const weeks = [
+        'Week 1,3,8,',
+        'Week 2,3,9,',
+        'Week 3,4,8,',
+        'Week 4,2,8,Deload',
+      ];
+      for (final table in [
+        'Exercise,Week,Sets,Reps,Notes\n'
+            '${[for (final name in ['Squat', 'Bench', 'Row']) '$name,${weeks.join('\n,')}'].join('\n')}',
+        'Bench,Week 1,3,8\n,Week 2,3,9\nRow,Week 1,3,8\n,Week 2,3,9',
+        'Exercise,Day,Sets,Reps\nSquat,Day 1,3,5\n,Day 3,3,8\n'
+            'Bench,Day 1,3,5\n,Day 2,3,8',
+      ]) {
+        expect(CsvSegmenter.segment(table).single.csvLines, table);
+      }
+    });
+
     test('merged week and day cells still separate days', () {
       expect(
         positions(

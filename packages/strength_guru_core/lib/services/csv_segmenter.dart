@@ -204,6 +204,22 @@ class CsvSegmenter {
         : cells;
   }
 
+  /// Whether a cell that [header] matches stands directly beside a name, as in
+  /// a table with one row for each exercise and week or day.
+  static bool _followsName(List<String> lines, RegExp header) =>
+      lines.any((line) {
+        final cells = line.split(',').map((cell) => cell.trim()).toList();
+        return cells.indexed
+            .skip(1)
+            .any(
+              (cell) =>
+                  header.hasMatch(cell.$2) &&
+                  _isName(cells[cell.$1 - 1]) &&
+                  !_weekHeader.hasMatch(cells[cell.$1 - 1]) &&
+                  !_dayNumber.hasMatch(cells[cell.$1 - 1]),
+            );
+      });
+
   static List<RawDaySegment> segment(String csv) => split(csv).days;
 
   static bool _isWeekRow(String line) =>
@@ -454,8 +470,11 @@ class CsvSegmenter {
     var weekRepeated = false;
     var hasExercisePerRow = false;
     final firstCells = [for (final line in lines) line.split(',').first.trim()];
-    final weeksLead = firstCells.any(_weekHeader.hasMatch);
-    final daysLead = firstCells.any(_dayNumber.hasMatch);
+    final weeksLead =
+        firstCells.any(_weekHeader.hasMatch) ||
+        _followsName(lines, _weekHeader);
+    final daysLead =
+        firstCells.any(_dayNumber.hasMatch) || _followsName(lines, _dayNumber);
     final exercisesFollowDay = lines.any(_continuesDay);
     for (final (index, line) in lines.indexed) {
       lineIdx = index;
