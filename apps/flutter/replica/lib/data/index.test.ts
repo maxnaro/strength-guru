@@ -1499,6 +1499,35 @@ describe("durable online commands", () => {
     expect(cancelled).toHaveLength(1);
   });
 
+  it("keeps an unsettled restore until the server confirms it is over", async () => {
+    const { tables } = offlineWorkout();
+    const restored: string[] = [];
+    const cancelled: string[] = [];
+    let failing = true;
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      const { token } = JSON.parse(String(options?.body));
+      if (path.endsWith("backups/restore")) {
+        restored.push(token);
+        throw new TypeError("offline");
+      }
+      if (failing)
+        return Response.json(
+          { code: "request_failed", message: "Not completed." },
+          { status: 500 },
+        );
+      cancelled.push(token);
+      return Response.json({ ok: true });
+    });
+    const training = await started();
+    await expect(training.restore("first")).rejects.toThrow("offline");
+    await expect(training.restore("second")).rejects.toThrow("Not completed.");
+    expect(restored).toEqual(["first"]);
+    failing = false;
+    await training.sync();
+    expect(cancelled).toEqual(["first"]);
+  });
+
   it("can discard a change the server failed to process", async () => {
     const { tables } = offlineWorkout();
     vi.stubGlobal("fetch", async (path: string) =>

@@ -702,12 +702,7 @@ export class Training {
   private async settleRestore(): Promise<void> {
     const { restorePending, restoreToken } = await this.read();
     if (!restorePending || !restoreToken) return;
-    try {
-      await this.request("backups/cancel", "POST", { token: restoreToken });
-    } catch (e) {
-      if (e instanceof ApiError && e.code !== "account_changed") return;
-      throw e;
-    }
+    await this.request("backups/cancel", "POST", { token: restoreToken });
     await this.pullAndCommit();
     await this.lock(async () => {
       const r = await this.read();

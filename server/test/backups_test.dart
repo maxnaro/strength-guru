@@ -225,6 +225,18 @@ void main() {
     expect(recovery.existsSync(), isTrue);
   });
 
+  test('a repeated restore request joins the one already running', () async {
+    final epoch = await readMeta(db, 'epoch');
+    final token =
+        (await backups.inspect(await backups.export()))['token'] as String;
+    final first = backups.restore(token);
+    final repeated = backups.restore(token).catchError((_) {});
+    await Future<void>.delayed(Duration.zero);
+    await backups.cancelRestore(token);
+    expect(await readMeta(db, 'epoch'), isNot(epoch));
+    await [first, repeated].wait;
+  });
+
   test('a cancelled restore can no longer happen', () async {
     final epoch = await readMeta(db, 'epoch');
     final backup = await backups.export();

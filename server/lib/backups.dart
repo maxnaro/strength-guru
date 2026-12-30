@@ -158,9 +158,11 @@ class Backups {
   }
 
   Future<void> restore(String token, {String? expectedEpoch}) {
-    final running = _restore(token, expectedEpoch);
-    _restoring[token] = running;
-    return running.whenComplete(() => _restoring.remove(token));
+    final running = _restoring[token];
+    if (running != null) return running;
+    final restoring = _restore(token, expectedEpoch);
+    _restoring[token] = restoring;
+    return restoring.whenComplete(() => _restoring.remove(token));
   }
 
   /// Settles a restore whose response was lost: afterwards it has either
