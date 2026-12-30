@@ -645,7 +645,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
                   : null,
               maxTokens: revisionRequest == null
                   ? _replyTokens
-                  : _tokensToRewrite(planJson),
+                  : _tokensToRewrite(batch),
               validate: (text) => _parseFixedPlan(
                 text,
                 batch,
@@ -1107,8 +1107,18 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
 
   static const _replyTokens = 4096;
 
-  static int _tokensToRewrite(String planJson) =>
-      max(_replyTokens, planJson.length ~/ 2);
+  /// Leaves room to list every week of an exercise that has one target.
+  static int _tokensToRewrite(MesoImportData plan) {
+    final json = _editablePlan(plan);
+    for (final day in json['days'] as List) {
+      for (final exercise in day['exercises'] as List) {
+        final targets = exercise['weekTargets'] as List;
+        if (targets.length != 1) continue;
+        exercise['weekTargets'] = List.filled(plan.numWeeks, targets.single);
+      }
+    }
+    return max(_replyTokens, jsonEncode(json).length ~/ 2);
+  }
 
   static const _repeatedTargetNote = '''
 

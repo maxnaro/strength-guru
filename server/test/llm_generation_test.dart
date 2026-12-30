@@ -445,6 +445,41 @@ void main() {
     }
   });
 
+  test('a revision leaves room to list every week of repeated targets', () async {
+    final limits = <int>[];
+    final input = MesoImportData(
+      name: 'Block',
+      numWeeks: 8,
+      days: [
+        for (var day = 0; day < 5; day++)
+          ImportDay(
+            dayIdx: day,
+            label: 'Day $day',
+            exercises: [
+              for (var index = 0; index < 6; index++)
+                planned('Exercise $day $index', [3]),
+            ],
+          ),
+      ],
+    );
+    await LlmService(
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (limits.isEmpty) {
+          limits.add(body['max_tokens'] as int);
+          return _completion(jsonEncode(input.toJson()));
+        }
+        return _completion('{"advisories":[]}');
+      }),
+    ).fixPlanAdvisories(
+      input,
+      [],
+      apiUrl: _url,
+      revisionRequest: 'Make week 8 a deload',
+    );
+    expect(limits.single, greaterThan(5964));
+  });
+
   test('a revision can move, remove or skip exercises in single weeks', () async {
     MesoImportData input() => MesoImportData(
       name: 'Block',
