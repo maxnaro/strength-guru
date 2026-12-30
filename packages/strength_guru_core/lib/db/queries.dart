@@ -174,6 +174,7 @@ extension MesoQueries on AppDatabase {
       await (delete(mesocycles)..where((t) => t.id.equals(id))).go();
       await _deleteSettings('supersets:$id:');
       await _deleteSettings('workout_supersets:$id:');
+      await _storeSetting(deletedWeeksKey(id), null);
 
       if (meso.isActive) {
         final newestFirst = select(mesocycles)
@@ -918,8 +919,8 @@ extension MesoMutationQueries on AppDatabase {
   String _textOnEveryPlatform(double? number) =>
       '$number'.replaceFirst(RegExp(r'\.0$'), '');
 
-  /// Identifies a week by its content, as its number changes when an earlier
-  /// week is deleted.
+  /// Identifies a week by its content and the number of weeks deleted so far, as
+  /// its number changes when an earlier week is deleted.
   Future<String> weekState(String mesoId, int weekIdx) async {
     final meso = await (select(
       mesocycles,
@@ -944,6 +945,7 @@ extension MesoMutationQueries on AppDatabase {
     final targets = await getWeekTargets(mesoId, weekIdx);
     final effort = await getSetting(weekEffortKey(mesoId, weekIdx));
     final isDeload = meso.deloadWeeks.split(',').contains('$weekIdx');
+    final deletedWeeks = await getSetting(deletedWeeksKey(mesoId)) ?? '0';
     final content = [
       for (final set in sets)
         [
@@ -954,14 +956,14 @@ extension MesoMutationQueries on AppDatabase {
           set.done,
           set.loggedAt?.millisecondsSinceEpoch,
         ].join(':'),
-      for (final session in sessions) session.id,
+      for (final session in sessions) '${session.dayIdx}:${session.id}',
       for (final day in schedules) '${day.dayIdx}:${day.exerciseIdsCsv}',
       for (final target in targets.values)
         '${target.slotId}:${target.reps}:${target.rir}',
     ]..sort();
     return const Uuid().v5(
       Namespace.url.value,
-      '${meso.numWeeks};$isDeload;${effort ?? ''};${content.join(';')}',
+      '${meso.numWeeks};$deletedWeeks;$isDeload;${effort ?? ''};${content.join(';')}',
     );
   }
 
@@ -1091,6 +1093,11 @@ extension MesoMutationQueries on AppDatabase {
       await _shiftWeekSettings('weekly-effort:$mesoId:', weekIdx);
       await _shiftWeekSettings('weekly-review:$mesoId:', weekIdx);
       await _shiftDeloadRecords(mesoId, weekIdx);
+      final deletedWeeks = await getSetting(deletedWeeksKey(mesoId)) ?? '0';
+      await setSetting(
+        deletedWeeksKey(mesoId),
+        '${int.parse(deletedWeeks) + 1}',
+      );
 
       // 3. Update Mesocycle metadata
       await (update(mesocycles)..where((t) => t.id.equals(mesoId))).write(
@@ -1937,6 +1944,7 @@ extension WipeQueries on AppDatabase {
       for (final prefix in [
         'supersets:',
         'workout_supersets:',
+        'deleted_weeks:',
         'history-import:',
         'weekly-review:',
         'weekly-effort:',

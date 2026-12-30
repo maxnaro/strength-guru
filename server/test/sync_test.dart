@@ -913,6 +913,27 @@ void main() {
     expect(await server.getSetting(weekEffortKey(meso.id, 0)), isNull);
   });
 
+  test('a week is not mistaken for an identical one', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    await server.delete(server.weekTargets).go();
+    await server.delete(server.dayOverrides).go();
+    final shown = await server.weekDeletionState(meso.id, 1);
+    await server.deleteWeek(meso.id, 0);
+    await server.setMesoNumWeeks(meso.id, meso.numWeeks);
+    await expectLater(
+      server.deleteWeek(meso.id, 1, expectedState: shown),
+      throwsA(isA<ProtocolException>()),
+    );
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final before = await server.weekState(meso.id, 1);
+    await server.swapDays(meso.id, 0, 1);
+    expect(
+      (await server.select(server.sessionLogs).get()).single.id,
+      session.id,
+    );
+    expect(await server.weekState(meso.id, 1), isNot(before));
+  });
+
   test('simultaneous ratings of one week cannot both be saved', () async {
     final meso = (await server.getActiveMesocycle())!;
     final shown = await server.weekState(meso.id, 1);
