@@ -494,6 +494,14 @@ Fly,3,8
       expect(days.first.csvLines, contains('Plank'));
     });
 
+    test('a day header right after a workout name takes its place', () {
+      expect(
+        places('Week 1\nBench,3,8\nWeek 1 - Workout B\nDAY 2\nSquat,3,5')
+            .map((day) => day.$2),
+        [0, 1],
+      );
+    });
+
     test('day names in week rows ignore case', () {
       final result = CsvSegmenter.split(
         'Week 1,Day 1,Bench,3,8\nWeek 1,DAY 1,Row,3,8',

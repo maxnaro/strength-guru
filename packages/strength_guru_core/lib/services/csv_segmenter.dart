@@ -93,6 +93,13 @@ class CsvSegmenter {
 
   static bool _isBlank(String line) => !line.contains(RegExp(r'\w'));
 
+  /// Whether a day named in a week row has neither exercises nor rest.
+  static bool _isOnlyHeader(List<String> lines) =>
+      lines.every(_isBlank) ||
+      !_restInRow.hasMatch(lines.first) &&
+          !_mayHoldExercises(lines.first) &&
+          lines.skip(1).every(_isBlank);
+
   static bool _isName(String cell) =>
       cell.contains(_letters) && !_amount.hasMatch(cell);
 
@@ -262,12 +269,10 @@ class CsvSegmenter {
       }
 
       if (_isDayHeader(firstCell, otherCells)) {
-        if (isDayFromWeekRow &&
-            !currentLines.any(_restInRow.hasMatch) &&
-            !_mayHoldExercises(currentLines.first) &&
-            currentLines.skip(1).every(_isBlank)) {
+        if (isDayFromWeekRow && _isOnlyHeader(currentLines)) {
           currentLines.clear();
           dayIdx--;
+          isDayFromWeekRow = false;
         }
         startDay(firstCell, repeatsWeek: weekRepeated);
         weekRepeated = false;
