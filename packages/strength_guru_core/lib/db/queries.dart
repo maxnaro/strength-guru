@@ -998,6 +998,9 @@ extension MesoMutationQueries on AppDatabase {
         'effort': effort,
         'expectedState': expectedState,
       });
+    if (!const {'easier', 'as_planned', 'harder', ''}.contains(effort)) {
+      throw const ProtocolException('invalid_value', 'Invalid effort.');
+    }
     await transaction(() async {
       final meso = await (select(
         mesocycles,
