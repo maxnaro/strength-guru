@@ -372,6 +372,37 @@ Fly,3,8
       ]);
     });
 
+    test('rest days and sessions without amounts stay above week notes', () {
+      List<String> labels(String csv) => [
+        for (final day in CsvSegmenter.segment(csv)) day.label,
+      ];
+      expect(
+        labels(
+          'Push\nBench,3,8\nRest Day\nPull\nRow,3,8\n\nWeek 4 is a deload',
+        ),
+        ['Push', 'Rest Day', 'Pull'],
+      );
+      const weeks = 'Week 1: RPE 7\nWeek 2: RPE 8';
+      expect(
+        labels(
+          'Day 1\nSquat,3,5\nRest Day\nDay 2\nBench,3,5\nRest Day\n'
+          'Progression\n$weeks',
+        ),
+        ['Day 1', 'Rest Day', 'Day 2', 'Rest Day'],
+      );
+      expect(
+        labels(
+          'Day 1\nSquat,3,5\nDay 2: Cardio\nEasy run\nDay 3\nBench,3,5\n'
+          '$weeks',
+        ),
+        ['Day 1', 'Day 2: Cardio', 'Day 3'],
+      );
+      expect(
+        labels('Push Pull Legs Program\nWeek 1\nPush\nBench,3,8'),
+        ['Push'],
+      );
+    });
+
     test('a table or warm-up beside a plan does not merge its days', () {
       const maxes = 'Lift,Current Max,Goal Max\nSquat,140,150\nBench,100,110';
       const warmUp = 'Warm Up\nRowing,1,5 min\nBird Dog,2,10';
@@ -400,6 +431,7 @@ Fly,3,8
             '1/7/2026,,Day 2,Squat,3,8',
         'Base,1,Day 1,Bench,3,8\n,,,OHP,3,8\n,,Day 2,Squat,3,8',
         'Day 1\nWeek 1,Bench,3,8\nDay 2\nWeek 1,Squat,3,8',
+        'Monday\nBench,3,8\nRest Day\nWednesday\nSquat,3,8',
       ]) {
         final sent = CsvSegmenter.segment(
           table,

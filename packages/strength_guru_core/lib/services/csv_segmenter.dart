@@ -252,6 +252,21 @@ class CsvSegmenter {
     return null;
   }
 
+  /// Removes the headings above the first session. Later days without exercises
+  /// are part of the plan.
+  static void _removeTitles(List<RawDaySegment> days) {
+    if (!days.any((day) => _mayHoldExercises(day.csvLines))) {
+      return days.clear();
+    }
+    final first = days.indexWhere(
+      (day) =>
+          _mayHoldExercises(day.csvLines) ||
+          _rest.hasMatch(day.label) ||
+          _dayNumber.hasMatch(day.label),
+    );
+    days.removeRange(0, first);
+  }
+
   /// Whether [line] names its week or day in a column before the exercise.
   static bool _namesSession(String line) {
     final columns = _exerciseColumns(line);
@@ -266,14 +281,16 @@ class CsvSegmenter {
   }
 
   /// Whether [days] miss a row that names its session and has an exercise in
-  /// the same columns as theirs.
+  /// the same columns as theirs. When only rest days were recognised, any such
+  /// row belongs to a session.
   static bool _missesExercises(List<String> lines, List<RawDaySegment> days) {
     final kept = days.expand((day) => day.csvLines.split('\n')).toSet();
     final columns = kept.map(_exerciseColumns).nonNulls.toSet();
+    final onlyRest = days.every((day) => _rest.hasMatch(day.label));
     return lines.any(
       (line) =>
           !kept.contains(line) &&
-          _namesSession(line) &&
+          (onlyRest || _namesSession(line)) &&
           columns.contains(_exerciseColumns(line)),
     );
   }
@@ -516,9 +533,7 @@ class CsvSegmenter {
 
     void startWeek(int number) {
       flushSegment();
-      if (weekIdx < 0) {
-        segments.removeWhere((title) => !_mayHoldExercises(title.csvLines));
-      }
+      if (weekIdx < 0) _removeTitles(segments);
       weekIdx++;
       weeks.add((number: number, line: lineIdx, row: lines[lineIdx]));
       (dayIdx, dayLabel, lastDayNumber) = (-1, '', 0);
