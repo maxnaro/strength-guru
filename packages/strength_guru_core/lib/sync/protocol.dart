@@ -243,6 +243,7 @@ Future<dynamic> executeCommand(
             )
             .toList(),
         deloadWeeks: ints('deloadWeeks').toSet(),
+        weeks: p['weeks'] == null ? null : ints('weeks'),
       );
     case 'setDayOverride':
       await db.setDayOverride(
@@ -269,6 +270,7 @@ Future<dynamic> executeCommand(
         dayIdx: n('dayIdx'),
         oldSlotId: s('oldSlotId'),
         newSlotId: s('newSlotId'),
+        promoteSwap: p['promoteSwap'] as bool? ?? true,
       );
     case 'clearProgramDay':
       await db.clearProgramDay(s('mesoId'), n('dayIdx'));

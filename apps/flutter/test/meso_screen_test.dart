@@ -10,6 +10,7 @@ import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/sg_motion.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/day_program_editor.dart';
+import 'package:strength_guru/widgets/exercise_picker.dart';
 import 'package:strength_guru/widgets/meso_edit_sheet.dart';
 import 'package:strength_guru/widgets/timeline_cell.dart';
 
@@ -392,6 +393,10 @@ void main() {
     final [press, row, ...] = await container.read(
       dayPlanProvider(DayKey(meso.id, 0, 0)).future,
     );
+    await db
+        .into(db.exercises)
+        .insert(press.exercise.copyWith(id: 'flye', name: 'Flye'));
+    container.invalidate(allExercisesProvider);
     final once = await db.createExerciseSlot(meso.id, press.exercise.id);
     await db.setDayOverride(
       meso.id,
@@ -426,6 +431,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MesoEditSheet), findsNothing);
 
+    final others = await container.read(
+      dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+    );
+    final onceRow = find.ancestor(
+      of: find.bySemanticsLabel(RegExp('^DB press, week 1, not scheduled')),
+      matching: find.byType(Column),
+    );
+    await tester.tap(
+      find.descendant(of: onceRow.first, matching: find.text('DB press')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Swap exercise'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ExercisePicker),
+        matching: find.text('Flye'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (await container.read(
+        dayPlanProvider(DayKey(meso.id, 0, 0)).future,
+      )).map((item) => item.slot.id),
+      others.map((item) => item.slot.id),
+    );
+    final swapped = (await db.getDayOverride(meso.id, 1, 0))!.exerciseIdsCsv;
+    expect(swapped, isNot(once.id));
+
     await tester.tap(find.byTooltip('Day options').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Duplicate to…'));
@@ -438,7 +472,7 @@ void main() {
     await tester.tap(restDay('Friday'));
     await tester.pumpAndSettle();
     final copied = (await db.getDayOverride(meso.id, 1, 4))!.exerciseIdsCsv;
-    expect(copied, isNot(once.id));
+    expect(copied, isNot(swapped));
     final targets = container.read(weekTargetsProvider(WeekKey(meso.id, 1)));
     expect(targets.value?[copied]?.reps, [7]);
     await disposePlan(tester);

@@ -950,6 +950,7 @@ class _TimelineView extends ConsumerWidget {
                           exerciseGroup,
                           item,
                           dayIdx,
+                          weeks.toList(),
                           allTargets[weeks.first],
                         ),
                         onCellTap: (weekIdx, target) => _editCell(
@@ -1081,6 +1082,7 @@ class _TimelineView extends ConsumerWidget {
     MuscleGroup group,
     ExerciseSlotWithExercise item,
     int dayIdx,
+    List<int> weeks,
     Map<String, WeekTarget>? firstTargets,
   ) {
     final p = pal(context);
@@ -1119,6 +1121,7 @@ class _TimelineView extends ConsumerWidget {
                 context,
                 mesoId: meso.id,
                 numWeeks: meso.numWeeks,
+                weeks: weeks,
                 slotId: item.slot.id,
                 exerciseName: item.name,
                 group: group,
@@ -1176,6 +1179,7 @@ class _TimelineView extends ConsumerWidget {
             dayIdx: dayIdx,
             oldSlotId: item.slot.id,
             newSlotId: newSlot.id,
+            promoteSwap: false,
           );
 
           ref.invalidate(programDayExercisesProvider(key));

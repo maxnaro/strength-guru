@@ -1144,6 +1144,65 @@ void main() {
     );
   });
 
+  test('replacing a one-week swap can leave other weeks alone', () async {
+    Future<List<String>> schedule(int week) async =>
+        (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv.split(',');
+    Future<String> newSlot() async =>
+        (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    final [first, second] = await schedule(2);
+    final once = await newSlot();
+    final next = await newSlot();
+    await db.setDayOverride(
+      meso.id,
+      1,
+      0,
+      [once, second],
+      swappedOut: first,
+      swappedIn: once,
+    );
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 0,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: once,
+      newSlotId: next,
+      promoteSwap: false,
+    );
+
+    expect(await schedule(1), [next, second]);
+    expect(await schedule(2), [first, second]);
+    expect(await db.getSetting(swappedSlotKey(meso.id, next)), first);
+  });
+
+  test('a progression covers only the weeks of its exercise', () async {
+    await db.setMesoNumWeeks(meso.id, 5);
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: 5,
+      slotId: slot.id,
+      sets: [(startReps: 6, endReps: 10, startRir: 3, endRir: 1)],
+      deloadWeeks: {0, 3},
+      weeks: [2, 3, 4],
+    );
+    final partial = [
+      for (final week in [2, 3, 4])
+        await db.getWeekTarget(meso.id, week, slot.id),
+    ].map((target) => (target!.reps, target.rir)).toList();
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: 3,
+      slotId: slot.id,
+      sets: [(startReps: 6, endReps: 10, startRir: 3, endRir: 1)],
+      deloadWeeks: {1},
+    );
+    final whole = [
+      for (final week in [0, 1, 2])
+        await db.getWeekTarget(meso.id, week, slot.id),
+    ].map((target) => (target!.reps, target.rir)).toList();
+    expect('$partial', '$whole');
+  });
+
   test('added weeks look past one-week swaps in a final deload', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

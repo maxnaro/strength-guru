@@ -417,6 +417,7 @@ extension WeekTargetQueries on AppDatabase {
     required List<({int startReps, int startRir, int endReps, int endRir})>
     sets,
     Set<int> deloadWeeks = const {},
+    List<int>? weeks,
   }) async {
     if (hasDispatcher)
       return dispatch<void>('applyExerciseProgression', {
@@ -434,8 +435,14 @@ extension WeekTargetQueries on AppDatabase {
             )
             .toList(),
         'deloadWeeks': deloadWeeks.toList(),
+        'weeks': ?weeks,
       });
-    final numActive = (numWeeks - deloadWeeks.length).clamp(1, numWeeks);
+    final trained = weeks ?? [for (var week = 0; week < numWeeks; week++) week];
+    if (trained.isEmpty) return;
+    final numActive = trained
+        .where((week) => !deloadWeeks.contains(week))
+        .length
+        .clamp(1, trained.length);
     // Even active-week indices advance reps; odd advance RIR.
     // numRirWeeks == 0 means only 1 active week — fall through to simultaneous lerp.
     final numRepsWeeks = (numActive + 1) ~/ 2;
@@ -460,9 +467,10 @@ extension WeekTargetQueries on AppDatabase {
 
     await transaction(() async {
       var progressionIdx = 0;
-      for (var w = 0; w < numWeeks; w++) {
+      for (final (index, w) in trained.indexed) {
         final isDeload = deloadWeeks.contains(w);
-        final prevWasDeload = w > 0 && deloadWeeks.contains(w - 1);
+        final prevWasDeload =
+            index > 0 && deloadWeeks.contains(trained[index - 1]);
         final preIdx = (progressionIdx - 1).clamp(0, numActive - 1);
 
         await upsertWeekTarget(
@@ -634,6 +642,8 @@ extension DayOverrideQueries on AppDatabase {
     return added;
   }
 
+  /// Replaces a slot from [fromWeekIdx] on. If the slot is a one-week swap,
+  /// [promoteSwap] also replaces the slot it stands in for.
   Future<void> replaceSlotForward({
     required String mesoId,
     required int fromWeekIdx,
@@ -641,6 +651,7 @@ extension DayOverrideQueries on AppDatabase {
     required int dayIdx,
     required String oldSlotId,
     required String newSlotId,
+    bool promoteSwap = true,
   }) async {
     if (hasDispatcher)
       return dispatch<void>('replaceSlotForward', {
@@ -650,6 +661,7 @@ extension DayOverrideQueries on AppDatabase {
         'dayIdx': dayIdx,
         'oldSlotId': oldSlotId,
         'newSlotId': newSlotId,
+        if (!promoteSwap) 'promoteSwap': false,
       });
     await transaction(() async {
       final planned = await _supersets(supersetsKey(mesoId, dayIdx));
@@ -660,7 +672,11 @@ extension DayOverrideQueries on AppDatabase {
         for (var week = fromWeekIdx; week < numWeeks; week++)
           week: ?await _schedule(mesoId, week, dayIdx) ?? defaults,
       };
-      final original = await getSetting(swappedSlotKey(mesoId, oldSlotId));
+      final standsFor = await getSetting(swappedSlotKey(mesoId, oldSlotId));
+      final original = promoteSwap ? standsFor : null;
+      if (!promoteSwap && standsFor != null) {
+        await setSetting(swappedSlotKey(mesoId, newSlotId), standsFor);
+      }
       await _storeReplacedSlots(mesoId, newSlotId, [
         oldSlotId,
         ...await _replacedSlots(mesoId, oldSlotId),
