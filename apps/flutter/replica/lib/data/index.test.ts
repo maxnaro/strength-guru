@@ -1667,6 +1667,55 @@ describe("durable online commands", () => {
     expect(new Set(operations).size).toBe(1);
   });
 
+  it.each([
+    ["createExerciseSlot", { mesoId: "meso", exerciseId: "bench" }, null],
+    ["importMesoFromPlan", { data: {} }, {}],
+    ["importHistory", { data: {} }, null],
+  ])("repeats %s when its record is missing", async (type, payload, result) => {
+    const { tables } = offlineWorkout();
+    const operations: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      operations.push(JSON.parse(String(options?.body)).operationId);
+      return Response.json({
+        result: operations.length === 1 ? result : { id: "created" },
+        revision: 1,
+      });
+    });
+    const training = await started();
+    await expect(training.command(type, payload)).rejects.toThrow(
+      "reply was incomplete",
+    );
+    expect(await training.command(type, payload)).toEqual({ id: "created" });
+    expect(new Set(operations).size).toBe(1);
+  });
+
+  it("keeps an unconfirmed rating when its week has moved", async () => {
+    const { tables } = offlineWorkout();
+    let loseReply = true;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json({ result: null, revision: 1 });
+    });
+    const training = await started();
+    const rate = (effort: string) =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx: 2,
+        effort,
+        expectedState: `before ${effort}`,
+      });
+    await expect(rate("harder")).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    tables.settings = [{ key: "deleted_weeks:meso", value: "1" }] as any;
+    await rate("easier");
+    expect(stateOf(training).conflicts).toHaveLength(1);
+  });
+
   it("sends a rating again once the effort has changed", async () => {
     const { tables } = offlineWorkout();
     const key = "weekly-effort:meso:1";

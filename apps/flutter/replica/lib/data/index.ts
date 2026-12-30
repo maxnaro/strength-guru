@@ -36,6 +36,7 @@ type Replica = {
   resultSignatures?: Record<string, string>;
   resultEpochs?: Record<string, string>;
   resultBodies?: Record<string, CommandBody>;
+  resultDeletedWeeks?: Record<string, string>;
   tableGeneration?: number;
   legacyAdopted?: boolean;
 };
@@ -332,6 +333,12 @@ function removeResult(r: Replica, id: string) {
   delete r.resultSignatures?.[id];
   delete r.resultEpochs?.[id];
   delete r.resultBodies?.[id];
+  delete r.resultDeletedWeeks?.[id];
+}
+/** Changes when a week is deleted, which moves the weeks after it. */
+function deletedWeeks(r: Replica, mesoId: string): string {
+  const key = `deleted_weeks:${mesoId}`;
+  return r.tables.settings.find((row) => row.key === key)?.value ?? "";
 }
 function removeEarlierRatings(r: Replica, rating: CommandBody) {
   const key = savedSetting(rating.type, rating.payload)?.key;
@@ -339,7 +346,9 @@ function removeEarlierRatings(r: Replica, rating: CommandBody) {
     if (
       body.type === "rateWeek" &&
       r.resultEpochs?.[id] === rating.epoch &&
-      savedSetting(body.type, body.payload)?.key === key
+      savedSetting(body.type, body.payload)?.key === key &&
+      (r.resultDeletedWeeks?.[id] ?? "") ===
+        deletedWeeks(r, rating.payload.mesoId)
     )
       removeResult(r, id);
 }
@@ -351,12 +360,20 @@ function isCompletePage(page: Row) {
         Object.keys(keys).every((table) => Array.isArray(page.snapshot[table]))
     : Array.isArray(page.changes);
 }
+const returnsRecord = new Set([
+  "createExerciseSlot",
+  "createMeso",
+  "findOrCreateExerciseByName",
+  "findOrCreateExerciseSlot",
+  "getOrCreateSessionLog",
+  "importMesoFromPlan",
+]);
 function isCompleteResponse(type: string, response: Row) {
   return (
     typeof response.revision === "number" &&
     "result" in response &&
-    (type !== "getOrCreateSessionLog" ||
-      typeof response.result?.id === "string")
+    (!returnsRecord.has(type) || typeof response.result?.id === "string") &&
+    (type !== "importHistory" || !!response.result)
   );
 }
 function applyPage(r: Replica, page: Row) {
@@ -795,6 +812,11 @@ export class Training {
           };
           r.resultEpochs = { ...(r.resultEpochs || {}), [q.id]: q.body.epoch };
           r.resultBodies = { ...(r.resultBodies || {}), [q.id]: q.body };
+          if (q.body.type === "rateWeek")
+            r.resultDeletedWeeks = {
+              ...(r.resultDeletedWeeks || {}),
+              [q.id]: deletedWeeks(r, q.body.payload.mesoId),
+            };
         }
         r.outbox = r.outbox.filter((x) => x.id !== q.id);
       }
