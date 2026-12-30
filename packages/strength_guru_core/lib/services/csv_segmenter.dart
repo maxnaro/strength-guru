@@ -30,7 +30,13 @@ class RawDaySegment {
   );
 }
 
-typedef CsvPlan = ({List<RawDaySegment> days, int weeks, bool isTemplate});
+/// The sessions of a CSV plan. [unclearWeeks] have a note but no sessions.
+typedef CsvPlan = ({
+  List<RawDaySegment> days,
+  int weeks,
+  bool isTemplate,
+  List<String> unclearWeeks,
+});
 
 typedef _Week = ({int number, int line, String row});
 
@@ -104,14 +110,17 @@ class CsvSegmenter {
     caseSensitive: false,
   );
   static final _weekRange = RegExp(
-    r'^[\s,]*weeks?\s*(\d+)\s*(?:[-–]|to)\s*(\d+)\b'
+    r'^[\s,]*weeks?\s*(\d+)\s*(?:[-–&+]|to|and)\s*(\d+)\b'
     r'(?!\s*(?:%|x\b|reps?\b|sets?\b|kg\b|lbs?\b))',
     caseSensitive: false,
   );
   static final _repeatsWeek = RegExp(
-    r'^\W*(?:deload(?:\s+week)?\W+)?(?:same\s+as|repeat|as(?:\s+in)?)\s+'
-    r'(?:weeks?\s*(\d+)(?:\s*(?:[-–]|to|and|&)\s*(\d+))?'
-    r'|(?:the\s+)?(?:last|previous)\s+week)\b',
+    r'^\W*(?:deload(?:\s+week)?\W+)?(?:'
+    r'(?:same(?:\s+(?:workouts?|sessions?|exercises|days|plan))?\s+as'
+    r'|repeat|copy(?:\s+of)?|as(?:\s+in)?)\s+'
+    r'(?:(?:weeks?|wk|w)\s*(\d+)(?:\s*(?:[-–]|to|and|&)\s*(\d+))?'
+    r'|(?:the\s+)?(?:last|previous)\s+week|above)\b'
+    r'|(?:same|repeat|ditto)\W*$)',
     caseSensitive: false,
   );
 
@@ -434,6 +443,7 @@ class CsvSegmenter {
       days: _alignDays([for (final day in days) day._inWeek(0)]),
       weeks: isTemplate ? list.length : weeks.take(1).length,
       isTemplate: isTemplate,
+      unclearWeeks: const [],
     );
   }
 
@@ -459,6 +469,14 @@ class CsvSegmenter {
         ]),
         weeks: planned.length,
         isTemplate: isTemplate,
+        unclearWeeks: [
+          if (!isTemplate)
+            for (final index in planned)
+              if (!sessions.any((day) => day.weekIdx == index) &&
+                  !_isBlank(_weekNote(weeks[index].row)) &&
+                  !_isRestWeek(weeks[index].row))
+                weeks[index].row.replaceAll(RegExp(r'^[\s,]+|[\s,]+$'), ''),
+        ],
       );
     }
 
@@ -621,6 +639,13 @@ class CsvSegmenter {
     return result.join('\n');
   }
 
+  static bool _spansWeek(String row, int number) {
+    final range = _weekRange.firstMatch(row);
+    return range != null &&
+        int.parse(range[1]!) <= number &&
+        number <= int.parse(range[2]!);
+  }
+
   /// Gives each week that only says to repeat another the sessions of that one.
   /// Week numbers that start again without sessions belong to a list of notes.
   static void _repeatWeeks(
@@ -635,7 +660,7 @@ class CsvSegmenter {
         blockStart = index;
       }
       final repeat = [
-        ..._weekNote(week.row.replaceAll(_date, '')).split(','),
+        ..._weekNote(week.row.replaceAll(_date, '')).split(RegExp('[,(]')),
         ...lines.take(end).skip(week.line + 1).whereNot(_isBlank).take(1),
       ].map(_repeatsWeek.firstMatch).nonNulls.firstOrNull;
       final written = segments.where((day) => day.weekIdx == index);
@@ -654,15 +679,17 @@ class CsvSegmenter {
         continue;
       }
       final number = int.tryParse(repeat[1] ?? '');
-      final source = segments
-          .where(
-            (day) =>
-                day.weekIdx >= 0 &&
-                day.weekIdx < index &&
-                (number == null || weeks[day.weekIdx].number == number),
-          )
+      final trained = segments
           .map((day) => day.weekIdx)
-          .maxOrNull;
+          .where((earlier) => earlier >= 0 && earlier < index);
+      final source = number == null
+          ? trained.maxOrNull
+          : trained
+                    .where((earlier) => weeks[earlier].number == number)
+                    .maxOrNull ??
+                trained
+                    .where((earlier) => _spansWeek(weeks[earlier].row, number))
+                    .maxOrNull;
       if (source == null || number == null && source != index - 1) continue;
       final copies = [
         for (final day in segments)
@@ -681,6 +708,7 @@ class CsvSegmenter {
     days: [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)],
     weeks: 0,
     isTemplate: false,
+    unclearWeeks: const [],
   );
 
   static CsvPlan _split(String csv) {
@@ -849,7 +877,12 @@ class CsvSegmenter {
         (!segments.any((day) => _mayHoldExercises(day.csvLines)) ||
             dayHeaders.last.$1 > targetLines.first &&
                 weeks.every((week) => targetLines.contains(week.line)))) {
-      return (days: _tableDays(lines, dayHeaders), weeks: 0, isTemplate: false);
+      return (
+        days: _tableDays(lines, dayHeaders),
+        weeks: 0,
+        isTemplate: false,
+        unclearWeeks: const [],
+      );
     }
     _repeatWeeks(segments, weeks, lines);
     var (above, below) = (

@@ -729,11 +729,10 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     String url,
     void Function(int done, int total)? onProgress,
   ) async {
-    final (days: segments, :weeks, :isTemplate) = CsvSegmenter.split(
-      csvContent,
-    );
+    final (days: segments, :weeks, :isTemplate, :unclearWeeks) =
+        CsvSegmenter.split(csvContent);
     final results = <(int, int, RawExtractedDay)>[];
-    final skipped = <String>[];
+    final skipped = [...unclearWeeks];
     final unread = <(int, int)>{};
     final unreadRests = <(int, int, RawExtractedDay)>[];
 

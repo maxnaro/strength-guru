@@ -535,6 +535,38 @@ Fly,3,8
         weeks('Week 1\n$light\nWeek 2\nSame as week 1 but\n$heavy'),
         [a, b],
       );
+      for (final note in [
+        'Week 2: Same as above',
+        'Week 2\nSame as above',
+        'Week 2: Repeat',
+        'Week 2: Same',
+        'Week 2,Same workouts as week 1',
+        'Week 2: Same as W1',
+        'Week 2: Copy of week 1',
+        'Week 2: Build (same as week 1)',
+      ]) {
+        expect(
+          weeks('Week 1\n$light\n$note\nWeek 3\n$heavy'),
+          [a, a, b],
+          reason: note,
+        );
+      }
+      for (final range in ['Week 2 & 3', 'Weeks 2 and 3', 'Week 2+3']) {
+        expect(
+          weeks('Week 1\n$light\n$range: same as week 1'),
+          [a, a, a],
+          reason: range,
+        );
+      }
+      expect(
+        weeks('Week 1-2\n$light\nWeek 3-4\n$heavy\nWeek 5: same as week 4'),
+        [a, b, b],
+      );
+      final unclear = CsvSegmenter.split(
+        'Week 1\n$light\nWeek 2: Add 2.5kg to every lift\nWeek 3\n$heavy\n'
+        'Week 4: Rest\nWeek 5\nWeek 6\n$heavy',
+      );
+      expect(unclear.unclearWeeks, ['Week 2: Add 2.5kg to every lift']);
       for (final deload in [
         'Week 3 (Deload): same as week 1 at 60%',
         'Week 3 - Deload,Same as week 1',

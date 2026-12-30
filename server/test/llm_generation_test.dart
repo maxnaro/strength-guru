@@ -357,6 +357,23 @@ void main() {
     );
   }
 
+  test('a CSV week that cannot be read is reported as skipped', () async {
+    final plan =
+        await LlmService(
+          client: MockClient(
+            (_) async => _completion(
+              '{"label":"Day 1","exercises":[{"name":"Bench","muscleGroup":'
+              '"chest","sets":"3","reps":"8"}]}',
+            ),
+          ),
+        ).interpretPlan(
+          'Week 1\nDay 1\nBench,3,8\nWeek 2: Add 2.5kg\nWeek 3\nDay 1\nBench,3,8',
+          apiUrl: _url,
+        );
+    expect(plan.numWeeks, 3);
+    expect(plan.skippedDayLabels, ['Week 2: Add 2.5kg']);
+  });
+
   test('a revision keeps a repeated target or lists every week', () async {
     MesoImportData input() => MesoImportData(
       name: 'Block',
