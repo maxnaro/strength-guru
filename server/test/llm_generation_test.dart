@@ -372,10 +372,14 @@ void main() {
       ],
     );
     final prompts = <String>[];
-    Future<MesoImportData> reviseWeeks(List<int> weeks, {String name = 'Bench'}) {
+    Future<MesoImportData> reviseWeeks(
+      List<int> weeks, {
+      String name = 'Bench',
+      String? request = 'Only one set in week 4',
+    }) {
       return LlmService(
         client: MockClient((request) async {
-          if (request.body.contains('advisories')) {
+          if (!request.body.contains('CURRENT PLAN JSON')) {
             return _completion('{"advisories":[]}');
           }
           prompts.add(request.body);
@@ -411,7 +415,7 @@ void main() {
         input(),
         [],
         apiUrl: _url,
-        revisionRequest: 'Only one set in week 4',
+        revisionRequest: request,
       );
     }
 
@@ -428,17 +432,23 @@ void main() {
     ]);
     expect(prompts.first, contains('applies to every week'));
     expect(prompts.first, isNot(contains('weekIdx\\\\":1')));
-    for (final name in ['Bench', 'Flyes']) {
+    for (final (name, request) in [
+      ('Bench', 'Only one set in week 4'),
+      ('Flyes', 'Only one set in week 4'),
+      ('Bench', null),
+      ('Flyes', null),
+    ]) {
       expect(
-        repsOf(await reviseWeeks([0], name: name)),
+        repsOf(await reviseWeeks([0], name: name, request: request)),
         List.filled(4, [8, 8, 8]),
       );
+      expect(prompts.last, contains('applies to every week'));
       for (final weeks in [
         [0, 3],
         [3],
       ]) {
         await expectLater(
-          reviseWeeks(weeks, name: name),
+          reviseWeeks(weeks, name: name, request: request),
           throwsA(isA<LlmException>()),
         );
       }

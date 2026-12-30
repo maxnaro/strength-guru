@@ -624,7 +624,7 @@ Return the COMPLETE plan. All ${batch.days.length} days MUST appear in the respo
 - Adjust sets/reps to fix volume issues.
 - Preserve unaffected effort targets. When correcting effort, progress RIR mainly on demanding lifts and keep low-fatigue accessories at 0–1 RIR outside deloads unless constraints require otherwise.
 - Change exercises if necessary to address balance or SAID principle issues.
-
+${_repeatsTargets(batch) ? _repeatedTargetNote : ''}
 Respond with JSON only — no markdown, no commentary.
 SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label":"...","exercises":${strictOutputs ? '[{"name":"<name>","muscleGroup":"<group>","weekTargets":[{"weekIdx":0,"reps":[8,8],"rir":[3,3]}]}]' : '[]'}}]}''';
 
@@ -643,9 +643,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               schema: strictOutputs
                   ? _fixSchema(batch, revising: revisionRequest != null)
                   : null,
-              maxTokens: revisionRequest == null
-                  ? _replyTokens
-                  : _tokensToRewrite(batch),
+              maxTokens: _tokensToRewrite(batch),
               validate: (text) => _parseFixedPlan(
                 text,
                 batch,
@@ -1360,15 +1358,13 @@ ${_ownWeekOrders(plan).join('\n')}
         };
         final coversWeeks =
             weeks.length == original.numWeeks ||
-            revising &&
-                _repeatsTargets(original) &&
-                _repeatsTarget(original, exercise) ||
+            _repeatsTargets(original) && _repeatsTarget(original, exercise) ||
             before.exercises.any(
               (prior) =>
                   catalog.canonicalName(prior.name).trim().toLowerCase() ==
                       name &&
                   prior.weekTargets.isNotEmpty &&
-                  !(revising && _repeatsTarget(original, prior)) &&
+                  !_repeatsTarget(original, prior) &&
                   prior.weekTargets.every(
                     (target) => weeks.contains(target.weekIdx),
                   ),
