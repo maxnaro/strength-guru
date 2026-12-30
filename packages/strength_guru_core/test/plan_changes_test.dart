@@ -1448,6 +1448,58 @@ void main() {
     expect(await names(3), ['Dips', 'Rows']);
   });
 
+  test('sharing a swapped week leaves earlier rest weeks alone', () async {
+    final once = await db.createExerciseSlot(meso.id, slot.exerciseId);
+    await db.setDayOverride(meso.id, 2, 4, [slot.id]);
+    await db.setDayOverride(
+      meso.id,
+      2,
+      4,
+      [once.id],
+      swappedOut: slot.id,
+      swappedIn: once.id,
+    );
+    final shared = await db.exportMesoForSharing(meso.id);
+    final day = shared.data.days.singleWhere((day) => day.dayIdx == 4);
+    expect(day.exercisesForWeek(0), isEmpty);
+    expect(day.exercisesForWeek(1), isEmpty);
+    expect(day.exercisesForWeek(-1), hasLength(1));
+  });
+
+  test('sharing keeps targets of a replacement made in a deload', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: first,
+      reps: [7, 7],
+      rir: [1, 1],
+    );
+    await db.toggleDeloadWeek(meso.id, 2);
+    final next = await db.createExerciseSlot(meso.id, slot.exerciseId);
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 2,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: next.id,
+    );
+    final shared = await db.exportMesoForSharing(meso.id);
+    final added = shared.data.days.first.exercisesForWeek(-1);
+    expect(added.first.targetForWeek(-1).reps, [7, 7]);
+    await db.setMesoNumWeeks(meso.id, 4);
+    expect(
+      (await db.getDayOverride(meso.id, 3, 0))!.exerciseIdsCsv,
+      '${next.id},$second',
+    );
+    expect((await db.getWeekTarget(meso.id, 3, next.id))?.reps, [7, 7]);
+  });
+
   test('added weeks look past one-week swaps in a final deload', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,
