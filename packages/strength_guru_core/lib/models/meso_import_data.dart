@@ -59,6 +59,7 @@ class MesoImportData {
     final indices = days.map((d) => d.dayIdx).toSet();
     if (indices.length != days.length || indices.any((i) => i < 0)) return;
     final last = indices.reduce((a, b) => a > b ? a : b);
+    if (last > 6) return;
     for (var i = 0; i < last; i++) {
       if (!indices.contains(i)) {
         days.add(ImportDay(dayIdx: i, label: 'Rest', exercises: []));

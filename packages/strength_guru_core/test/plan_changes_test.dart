@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/db/queries.dart';
 import 'package:strength_guru_core/models/meso_import_data.dart';
+import 'package:strength_guru_core/services/supersets.dart';
 import 'package:strength_guru_core/sync/deload.dart';
 import 'package:test/test.dart';
 
@@ -987,6 +990,45 @@ void main() {
       slot.exerciseId,
     );
     expect((await db.getWeekTarget(meso.id, 2, copied))?.reps, [7]);
+  });
+
+  test('a duplicated day keeps the superset of its one-week swap', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final once = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once, second],
+      swappedOut: first,
+      swappedIn: once,
+    );
+    await db.setSetting(
+      supersetsKey(meso.id, 0),
+      jsonEncode([
+        [once, second],
+      ]),
+    );
+    await db.duplicateDay(meso.id, 0, 3);
+    expect(decodeSupersets(await db.getSetting(supersetsKey(meso.id, 3))), [
+      (await db.getDayOverride(meso.id, 2, 3))!.exerciseIdsCsv.split(','),
+    ]);
+  });
+
+  test('a day outside the week adds no rest days', () {
+    final plan = MesoImportData(
+      name: 'Block',
+      numWeeks: 1,
+      days: [
+        ImportDay(dayIdx: 0, label: 'Push', exercises: []),
+        ImportDay(dayIdx: 100, label: 'Pull', exercises: []),
+      ],
+    )..fillRestDays();
+    expect(plan.days, hasLength(2));
   });
 
   test('an exercise used on another day is not taken for a swap', () async {

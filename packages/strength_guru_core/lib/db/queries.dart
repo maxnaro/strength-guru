@@ -2018,9 +2018,15 @@ extension DayMutationQueries on AppDatabase {
           ),
         );
       }
+      final groups = await _supersets(supersetsKey(mesoId, fromIdx));
       await _storeSetting(
         supersetsKey(mesoId, toIdx),
-        await getSetting(supersetsKey(mesoId, fromIdx)),
+        groups.isEmpty
+            ? null
+            : jsonEncode([
+                for (final group in groups)
+                  [for (final id in group) swaps[id] ?? id],
+              ]),
       );
     });
   }
