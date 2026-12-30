@@ -103,7 +103,16 @@ Future<dynamic> executeCommand(
     case 'duplicateMeso':
       await db.duplicateMeso(s('id'), s('newName'));
     case 'setMesoCurrentWeek':
-      await db.setMesoCurrentWeek(s('id'), n('targetWeekIdx'));
+      final sent = p['startDate'] as String?;
+      final startDate = DateTime.tryParse(sent ?? '');
+      if (startDate?.toIso8601String() != sent) {
+        throw const ProtocolException('invalid_value', 'Invalid startDate.');
+      }
+      await db.setMesoCurrentWeek(
+        s('id'),
+        n('targetWeekIdx'),
+        startDate: startDate,
+      );
     case 'setMesoNumWeeks':
       await db.setMesoNumWeeks(s('id'), n('numWeeks'));
     case 'saveWeeklyReview':

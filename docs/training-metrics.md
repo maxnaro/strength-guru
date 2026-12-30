@@ -56,13 +56,13 @@ Deload weeks are marked D. Their planned and completed sets, sessions, averages 
 
 ## Training signals
 
-Weekly review looks at completed, scheduled exercises with at least two sets with reps in the selected week. Performance is the best estimated 1RM for loaded sets of up to 12 reps, or the most reps without load.
+Weekly review looks at completed, scheduled exercises with at least two sets with reps in the selected week. Extra sets beyond the prescription count toward performance only. Performance is the best estimated 1RM for loaded sets of up to 12 reps, or the most reps without load.
 
 RIR counts toward these estimates only when every set in the compared weeks has it. Otherwise the comparison uses load and reps alone, so a gap in logging does not look like a change in strength. The same load and reps with less in reserve is a fall in performance. The plateau check during a workout follows the same rule across its three sessions.
 
 - **Possible fatigue**: performance fell more than 3% from the previous week, and at least two sets missed the rep target with 0 or 1 RIR.
 - **Possible plateau**: performance stayed within 2% across three consecutive weeks.
-- **Ready to progress**: every prescribed set met its rep target with more RIR than planned.
+- **Ready to progress**: every prescribed set, on every scheduled day, met its rep target with more RIR than planned.
 
 ## Deload proposal
 

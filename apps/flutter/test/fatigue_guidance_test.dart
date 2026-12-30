@@ -139,6 +139,30 @@ void main() {
     expect([0, 3, 4, 5].map(deloadRir), [2, 4, 4, 5]);
   });
 
+  test('an exercise swapped out of the week gives no signal', () async {
+    final db = await block();
+    final before = await loadWeeklyReview(db, await mesoOf(db), 2);
+    await db.setDayOverride('meso', 2, 0, ['squat']);
+    final after = await loadWeeklyReview(db, await mesoOf(db), 2);
+    expect(before.guidance.reason, contains('Bench press'));
+    expect(after.guidance.reason, isNull);
+    expect(after.sets, before.sets);
+  });
+
+  test(
+    'sets from a day the exercise was swapped out of give no signal',
+    () async {
+      final db = await block();
+      await db.setDayOverride('meso', -1, 3, ['bench']);
+      final before = await loadWeeklyReview(db, await mesoOf(db), 2);
+      await db.setDayOverride('meso', 2, 0, ['squat']);
+      final after = await loadWeeklyReview(db, await mesoOf(db), 2);
+      expect(before.guidance.reason, contains('Bench press'));
+      expect(after.guidance.reason, isNull);
+      expect(after.sets, before.sets);
+    },
+  );
+
   test('noisy, missing and deload data do not trigger', () async {
     for (final db in [
       await block(squat: null),
