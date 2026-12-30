@@ -1082,6 +1082,24 @@ void main() {
     expect(await server.weekState(meso.id, 1), isNot(before));
   });
 
+  test('a confirmed week cannot stand in for an identical one', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    await server.delete(server.weekTargets).go();
+    await server.delete(server.dayOverrides).go();
+    expect(
+      await server.weekState(meso.id, 0),
+      isNot(await server.weekState(meso.id, 1)),
+    );
+    await expectLater(
+      server.deleteWeek(
+        meso.id,
+        1,
+        expectedState: await server.weekDeletionState(meso.id, 0),
+      ),
+      throwsA(isA<ProtocolException>()),
+    );
+  });
+
   test('simultaneous ratings of one week cannot both be saved', () async {
     final meso = (await server.getActiveMesocycle())!;
     final shown = await server.weekState(meso.id, 1);

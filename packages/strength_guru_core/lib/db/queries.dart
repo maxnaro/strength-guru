@@ -964,7 +964,7 @@ extension MesoMutationQueries on AppDatabase {
     ]..sort();
     return const Uuid().v5(
       Namespace.url.value,
-      '${meso.numWeeks};$deletedWeeks;$isDeload;${effort ?? ''};${content.join(';')}',
+      '$mesoId;$weekIdx;${meso.numWeeks};$deletedWeeks;$isDeload;${effort ?? ''};${content.join(';')}',
     );
   }
 
