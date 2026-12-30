@@ -153,7 +153,7 @@ function overlay(tables: Tables, q: Queued): any {
     );
     if (!r) {
       r = {
-        id: q.sessionId ?? unusedSessionId(p, tables.session_logs),
+        id: q.sessionId ?? idForSession(p),
         mesocycle_id: p.mesoId,
         week_idx: p.weekIdx,
         day_idx: p.dayIdx,
@@ -675,7 +675,7 @@ export class Training {
           const old = q.sessionId ?? idForSession(q.body.payload),
             actual = response.result.id;
           if (old !== actual)
-            for (const next of r.outbox) {
+            for (const next of r.outbox.slice(r.outbox.indexOf(q) + 1)) {
               if (
                 next.state === "pending" &&
                 !next.sent &&
@@ -863,6 +863,8 @@ export class Training {
         state: "pending",
         sent: false,
       };
+      if (type === "getOrCreateSessionLog")
+        q.sessionId = unusedSessionId(p, tables.session_logs);
       const result = overlay(tables, q);
       if (type === "getOrCreateSessionLog" && result?.id)
         q.sessionId = result.id;
