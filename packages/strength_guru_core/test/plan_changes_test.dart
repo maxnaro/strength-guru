@@ -441,4 +441,47 @@ void main() {
       expect(plan.days.map((d) => d.exercises.single.slot).toList(), [0, 1, 1]);
     },
   );
+
+  test(
+    'separateRepeatedExercises shares a slot when single and explicit targets match',
+    () {
+      final plan = MesoImportData(
+        name: 'Two Weeks',
+        numWeeks: 2,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Day 1',
+            exercises: [
+              ImportExercise(
+                name: 'Squat',
+                muscleGroup: 'quads',
+                weekTargets: [
+                  const ImportWeekTarget(weekIdx: 0, reps: [8, 8], rir: [2, 2]),
+                ],
+              ),
+            ],
+          ),
+          ImportDay(
+            dayIdx: 3,
+            label: 'Day 4',
+            exercises: [
+              ImportExercise(
+                name: 'Squat',
+                muscleGroup: 'quads',
+                weekTargets: [
+                  const ImportWeekTarget(weekIdx: 0, reps: [8, 8], rir: [2, 2]),
+                  const ImportWeekTarget(weekIdx: 1, reps: [8, 8], rir: [2, 2]),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      plan.separateRepeatedExercises();
+
+      expect(plan.days.map((d) => d.exercises.single.slot).toList(), [0, 0]);
+    },
+  );
 }

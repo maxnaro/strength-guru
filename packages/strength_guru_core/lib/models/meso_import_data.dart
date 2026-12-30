@@ -67,7 +67,7 @@ class MesoImportData {
     }
 
     final allocated =
-        <ImportSlot, List<({int slot, List<ImportWeekTarget> targets})>>{};
+        <ImportSlot, List<({int slot, ImportExercise exercise})>>{};
     for (final day in days) {
       if (day.changedWeeks.isNotEmpty) continue;
       final inDay = <ImportSlot>{};
@@ -76,21 +76,16 @@ class MesoImportData {
       for (final ex in day.exercises) {
         final key = (name: ex.name, slot: ex.slot);
         final candidates = allocated.putIfAbsent(key, () => []);
-        final reusable = _reusableSlot(
-          candidates,
-          ex.name,
-          ex.weekTargets,
-          inDay,
-        );
+        final reusable = _reusableSlot(candidates, ex, inDay, numWeeks);
         final int chosen;
         if (reusable != null) {
           chosen = reusable;
         } else if (candidates.isEmpty && !inDay.contains(key)) {
           chosen = ex.slot;
-          candidates.add((slot: chosen, targets: ex.weekTargets));
+          candidates.add((slot: chosen, exercise: ex));
         } else {
           chosen = nextFreeSlot(ex.name);
-          candidates.add((slot: chosen, targets: ex.weekTargets));
+          candidates.add((slot: chosen, exercise: ex));
         }
         if (chosen != ex.slot) {
           renamed[key] = chosen;
@@ -114,29 +109,31 @@ class MesoImportData {
 }
 
 int? _reusableSlot(
-  List<({int slot, List<ImportWeekTarget> targets})> candidates,
-  String name,
-  List<ImportWeekTarget> targets,
+  List<({int slot, ImportExercise exercise})> candidates,
+  ImportExercise exercise,
   Set<ImportSlot> inDay,
+  int numWeeks,
 ) {
   for (final candidate in candidates) {
-    if (!inDay.contains((name: name, slot: candidate.slot)) &&
-        _sameWeekTargets(candidate.targets, targets)) {
+    if (!inDay.contains((name: exercise.name, slot: candidate.slot)) &&
+        _sameWeekTargets(candidate.exercise, exercise, numWeeks)) {
       return candidate.slot;
     }
   }
   return null;
 }
 
-bool _sameWeekTargets(List<ImportWeekTarget> a, List<ImportWeekTarget> b) {
+bool _sameWeekTargets(ImportExercise a, ImportExercise b, int numWeeks) {
   const sameValues = ListEquality<int>();
-  return a.length == b.length &&
-      IterableZip([a, b]).every(
-        (pair) =>
-            pair[0].weekIdx == pair[1].weekIdx &&
-            sameValues.equals(pair[0].reps, pair[1].reps) &&
-            sameValues.equals(pair[0].rir, pair[1].rir),
-      );
+  for (var week = 0; week < numWeeks; week++) {
+    final targetA = a.targetForWeek(week);
+    final targetB = b.targetForWeek(week);
+    if (!sameValues.equals(targetA.reps, targetB.reps) ||
+        !sameValues.equals(targetA.rir, targetB.rir)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 typedef ImportSlot = ({String name, int slot});
