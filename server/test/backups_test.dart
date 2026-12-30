@@ -246,6 +246,22 @@ void main() {
     expect(recovery.existsSync(), isTrue);
   });
 
+  test('simultaneous inspections can remove the same old previews', () async {
+    final timed = Backups(
+      Store(db),
+      Directory('${dir.path}/shared'),
+      now: () => DateTime.now().add(const Duration(hours: 2)),
+    );
+    final backup = await timed.export();
+    for (var i = 0; i < 20; i++) {
+      File('${timed.directory.path}/import-$i.sqlite').writeAsStringSync('');
+    }
+    await Future.wait([
+      for (var i = 0; i < 4; i++) timed.removeAbandonedPreviews(),
+    ]);
+    expect((await timed.inspect(backup))['token'], isNotNull);
+  });
+
   test('a repeated restore request joins the one already running', () async {
     final epoch = await readMeta(db, 'epoch');
     final token =

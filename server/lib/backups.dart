@@ -79,7 +79,11 @@ class Backups {
           file.uri.pathSegments.last.startsWith('import-') &&
           !kept.contains(file.path) &&
           (await file.stat()).modified.isBefore(oldest)) {
-        await file.delete();
+        try {
+          await file.delete();
+        } on PathNotFoundException {
+          continue;
+        }
       }
     }
   }
