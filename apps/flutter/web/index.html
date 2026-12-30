@@ -112,8 +112,17 @@
         window.addEventListener('flutter-first-frame', () => recordLoadedFiles().catch(console.error), {once: true});
       }
       // Let the initial replica download finish before precaching the offline app.
-      else window.addEventListener('sg-replica-ready',
-        () => recordLoadedFiles().catch(console.error).then(register), {once: true});
+      else window.addEventListener('sg-replica-ready', () => {
+        const install = () => recordLoadedFiles().catch(console.error).then(register);
+        const retryFailedInstall = async () => {
+          if (!await navigator.serviceWorker.getRegistration(scope)) await install();
+        };
+        window.addEventListener('online', retryFailedInstall);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') retryFailedInstall();
+        });
+        install();
+      }, {once: true});
       let updateCheckedAt = Date.now();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || Date.now() - updateCheckedAt < 3_600_000) return;
@@ -127,11 +136,18 @@
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (window.sgApplyUpdate) location.reload();
       });
-      window.sgActivateUpdate = () => {
+      const installed = async worker => {
+        while (worker.state === 'installing') {
+          await new Promise(done => worker.addEventListener('statechange', done, {once: true}));
+        }
+        return worker.state === 'installed';
+      };
+      window.sgActivateUpdate = async () => {
         window.sgApplyUpdate = true;
-        navigator.serviceWorker.getRegistration(scope).then(reg => {
-          if (reg?.waiting) reg.waiting.postMessage('activate'); else location.reload();
-        });
+        const reg = await navigator.serviceWorker.getRegistration(scope);
+        if (!reg?.waiting) await reg?.update().catch(console.error);
+        const worker = reg?.waiting ?? reg?.installing;
+        if (worker && await installed(worker)) worker.postMessage('activate'); else location.reload();
       };
     }
   </script>

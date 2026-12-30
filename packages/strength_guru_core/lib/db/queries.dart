@@ -293,20 +293,28 @@ extension MesoQueries on AppDatabase {
     });
   }
 
-  Future<void> setMesoCurrentWeek(String id, int targetWeekIdx) async {
+  Future<void> setMesoCurrentWeek(
+    String id,
+    int targetWeekIdx, {
+    DateTime? startDate,
+  }) async {
     _requireAllowedOnHistory('setMesoCurrentWeek', id);
     if (hasDispatcher)
       return dispatch<void>('setMesoCurrentWeek', {
         'id': id,
         'targetWeekIdx': targetWeekIdx,
+        'startDate': _startOfBlockIn(targetWeekIdx).toUtc().toIso8601String(),
       });
-    final now = DateTime.now();
-    final todayDayIdx = (now.weekday - 1) % 7;
-    final daysSince = (targetWeekIdx * 7) + todayDayIdx;
-    final newStartDate = DateTime(now.year, now.month, now.day - daysSince);
+    final expected = _startOfBlockIn(targetWeekIdx);
+    final start = startDate ?? expected;
+    // Another time zone can be in the next week, and a retry can arrive late.
+    if (start.isAfter(expected.add(const Duration(days: 8))) ||
+        start.isBefore(expected.subtract(const Duration(days: 60)))) {
+      throw const ProtocolException('invalid_value', 'Invalid startDate.');
+    }
 
     await (update(mesocycles)..where((t) => t.id.equals(id))).write(
-      MesocyclesCompanion(startDate: Value(newStartDate)),
+      MesocyclesCompanion(startDate: Value(start)),
     );
   }
 }
@@ -872,6 +880,13 @@ extension ProgramDayQueries on AppDatabase {
 }
 
 // ── Meso mutation queries ─────────────────────────────────────────────────────
+
+/// Noon keeps the calendar date the same on a server in a nearby time zone.
+DateTime _startOfBlockIn(int weekIdx) {
+  final now = DateTime.now();
+  final daysSince = weekIdx * 7 + now.weekday - DateTime.monday;
+  return DateTime(now.year, now.month, now.day - daysSince, 12);
+}
 
 extension MesoMutationQueries on AppDatabase {
   Future<void> toggleDeloadWeek(String mesoId, int weekIdx) async {

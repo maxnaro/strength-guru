@@ -1,0 +1,26 @@
+name: Publish missed main commits
+
+# GitHub starts no push workflow for merges made with the workflow token, such as Dependabot auto-merges.
+on:
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'maxnaro/strength-guru' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start Web and API when the latest main commit has no run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          runs=$(gh api "repos/$GH_REPO/actions/workflows/test.yml/runs?branch=main&head_sha=$head" --jq .total_count)
+          [[ "$runs" != 0 ]] || gh workflow run test.yml --ref main
