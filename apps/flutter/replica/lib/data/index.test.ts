@@ -1587,6 +1587,27 @@ describe("durable online commands", () => {
     expect(stateOf(training).pending).toBe(0);
   });
 
+  it("still returns what a kept command created", async () => {
+    const { tables } = offlineWorkout();
+    let requests = 0;
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.startsWith("/api/v1/sync")
+        ? page(tables)
+        : requests++ === 0
+          ? Response.json(
+              { code: "conflict", message: "Changed elsewhere." },
+              { status: 409 },
+            )
+          : Response.json({ result: { id: "created" }, revision: 1 }),
+    );
+    const training = await started();
+    const create = () => training.command("createMeso", { name: "Block" });
+    await expect(create()).rejects.toThrow();
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(await create()).toEqual({ id: "created" });
+    expect(requests).toBe(2);
+  });
+
   it("combines abort signals in browsers without AbortSignal.any", async () => {
     vi.stubGlobal(
       "AbortSignal",

@@ -779,31 +779,47 @@ void main() {
     expect(stale.pending, 0);
   });
 
-  test('an effort rating from before a week deletion is refused', () async {
+  test('a rating or deletion of a week that changed is refused', () async {
     final meso = (await server.getActiveMesocycle())!;
-    final key = weekEffortKey(meso.id, 1);
-    Future<void> command(String type, Map<String, dynamic> payload) async =>
-        store.command({
-          'operationId': '$type-${payload['value']}',
-          'epoch': await readMeta(server, 'epoch'),
-          'type': type,
-          'payload': payload,
-          'expectedRevision': 0,
-        });
-    await server.setSetting(weekEffortKey(meso.id, 2), 'easier');
-    await command('deleteWeek', {'mesoId': meso.id, 'weekIdx': 0});
-    await expectLater(
-      command('setSetting', {'key': key, 'value': 'harder'}),
-      throwsA(
-        isA<ProtocolException>().having((e) => e.code, 'code', 'plan_changed'),
-      ),
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final slot = (await server.select(server.exerciseSlots).get()).first;
+    final stale = await device();
+    final other = await device();
+    final shown = await stale.db.weekState(meso.id, 1);
+    Future<void> expectRefused() async {
+      for (final change in [
+        () => stale.db.rateWeek(meso.id, 1, 'harder', expectedState: shown),
+        () => stale.db.deleteWeek(meso.id, 1, expectedState: shown),
+      ]) {
+        await expectLater(change(), throwsA(isA<ProtocolException>()));
+        expect(stale.conflicts, 0);
+      }
+    }
+
+    await stale.db.rateWeek(meso.id, 1, 'easier', expectedState: shown);
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), 'easier');
+    expect(await revisionFor(server, 'program'), 0);
+    await other.db.upsertSetEntry(
+      sessionId: session.id,
+      exerciseId: slot.exerciseId,
+      slotId: slot.id,
+      setIndex: 0,
+      weight: 80,
+      reps: 8,
+      rir: 2,
+      done: true,
     );
-    expect(await server.getSetting(key), 'easier');
+    await other.synchronize();
+    await expectRefused();
+    await other.db.deleteWeek(meso.id, 0);
+    await other.db.setMesoNumWeeks(meso.id, meso.numWeeks);
+    await expectRefused();
+    expect(await server.getSetting(weekEffortKey(meso.id, 0)), 'easier');
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), isNull);
   });
 
-  test('guidance and effort settings leave offline sets valid', () {
+  test('the guidance setting leaves offline sets valid', () {
     expect(isPlanIndependentSetting('target_guidance'), isTrue);
-    expect(isPlanIndependentSetting('weekly-effort:meso:0'), isTrue);
     expect(isPlanIndependentSetting('supersets:meso:0'), isFalse);
   });
 }

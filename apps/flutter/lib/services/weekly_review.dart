@@ -103,6 +103,7 @@ class WeeklyReview {
     required this.feedback,
     required this.guidance,
     required this.slotNames,
+    required this.weekState,
   });
 
   final int sets;
@@ -129,6 +130,7 @@ class WeeklyReview {
   final Map<String, String> feedback;
   final FatigueGuidance guidance;
   final Map<String, String> slotNames;
+  final String weekState;
 }
 
 bool _isWeighted(List<ReviewSet> sets) =>
@@ -323,6 +325,7 @@ Future<WeeklyReview> loadWeeklyReview(
   Mesocycle meso,
   int week,
 ) async {
+  final weekState = await db.weekState(meso.id, week);
   final deloads = meso.deloadWeeks
       .split(',')
       .map(int.tryParse)
@@ -508,6 +511,7 @@ Future<WeeklyReview> loadWeeklyReview(
     ),
   );
   return WeeklyReview(
+    weekState: weekState,
     sets: count,
     plannedSets: plannedSets,
     sessions: sessions.length,

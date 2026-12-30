@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:strength_guru_core/db/database.dart';
 import 'package:strength_guru_core/services/supersets.dart';
-import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 import 'package:strength_guru_core/sync/storage.dart';
 import 'package:uuid/uuid.dart';
@@ -186,13 +185,6 @@ class Store {
     final revision = await revisionFor(db, resource);
     if (type != 'getOrCreateSessionLog' &&
         body['expectedRevision'] != revision) {
-      if (resource.startsWith('setting:weekly-effort:')) {
-        throw const ProtocolException(
-          'plan_changed',
-          'The rating or the weeks of this plan changed. Open the weekly review and rate the week again.',
-          409,
-        );
-      }
       throw const ProtocolException(
         'conflict',
         'This record changed on another device. Your local edit has been retained.',
@@ -222,9 +214,6 @@ class Store {
       'resource': resource,
       'revision': revision + 1,
     });
-    if (type == 'deleteWeek') {
-      await _outdateEffortRatings(p['mesoId'] as String, p['weekIdx'] as int);
-    }
     final response = {
       'result': result,
       'resource': resource,
@@ -236,21 +225,6 @@ class Store {
     );
     return response;
   });
-
-  /// Deleting a week renumbers the later ones, so a rating sent for an old
-  /// number must not be accepted for the week that has it now.
-  Future<void> _outdateEffortRatings(String mesoId, int deletedWeekIdx) async {
-    final meso = await (db.select(
-      db.mesocycles,
-    )..where((t) => t.id.equals(mesoId))).getSingle();
-    for (var week = deletedWeekIdx; week <= meso.numWeeks; week++) {
-      final resource = 'setting:${weekEffortKey(mesoId, week)}';
-      await upsertRawRow(db, 'sg_revisions', {
-        'resource': resource,
-        'revision': await revisionFor(db, resource) + 1,
-      });
-    }
-  }
 
   void _validate(String type, Map<String, dynamic> p) {
     for (final k in [

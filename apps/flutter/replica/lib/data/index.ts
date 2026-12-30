@@ -69,7 +69,12 @@ const logging = new Set([
   "deleteSetEntry",
   "setWorkoutSupersets",
 ]);
-const refusable = new Set(["acceptDeload", "undoDeload", "deleteWeek"]);
+const refusable = new Set([
+  "acceptDeload",
+  "undoDeload",
+  "deleteWeek",
+  "rateWeek",
+]);
 const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
 const emptyTables = (): Tables =>
   Object.fromEntries(Object.keys(keys).map((k) => [k, []]));
@@ -147,8 +152,8 @@ const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
 const isPlanIndependentSetting = (key: string) =>
   key === "target_guidance" ||
-  ["rest_", "exercise_kind:", "exercise_note:", "weekly-effort:"].some(
-    (prefix) => key.startsWith(prefix),
+  ["rest_", "exercise_kind:", "exercise_note:"].some((prefix) =>
+    key.startsWith(prefix),
   );
 const workoutSupersetsKey = (p: Row) =>
   `workout_supersets:${p.mesoId}:${p.weekIdx}:${p.dayIdx}`;
@@ -164,6 +169,8 @@ function resource(type: string, p: Row, tables: Tables): string {
       : p.resource || `deleted:${p.id}`;
   }
   if (type === "setWorkoutSupersets") return workoutSupersetsKey(p);
+  if (type === "rateWeek")
+    return `setting:weekly-effort:${p.mesoId}:${p.weekIdx}`;
   if (type === "setSetting" && isPlanIndependentSetting(p.key))
     return `setting:${p.key}`;
   return "program";
@@ -1193,7 +1200,7 @@ export class Training {
     await this.sync();
     await this.lock(async () => {
       const r = await this.read();
-      if (!Object.hasOwn(r.results || {}, retried)) return;
+      if (r.resultBodies?.[retried]?.type !== "setSetting") return;
       removeResult(r, retried);
       await this.changed(r);
     });

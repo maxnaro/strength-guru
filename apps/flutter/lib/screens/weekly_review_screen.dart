@@ -238,7 +238,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                     style: SGText.body(13, color: palette.textDim),
                   ),
                   const SizedBox(height: 10),
-                  if (review.sets > 0) ..._effortChoice(review.guidance.effort),
+                  if (review.sets > 0) ..._effortChoice(review),
                   if (review.guidance.accepted ||
                       review.guidance.reason != null)
                     _deloadCard(review),
@@ -328,7 +328,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     child: Text(title, style: SGText.display(18, color: pal(context).text)),
   );
 
-  List<Widget> _effortChoice(WeekEffort? effort) => [
+  List<Widget> _effortChoice(WeeklyReview review) => [
     Text(
       'How did week ${_week + 1} feel? Optional.',
       style: SGText.body(14, color: pal(context).text),
@@ -340,15 +340,17 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         (WeekEffort.asPlanned, 'As planned', 'effort'),
         (WeekEffort.harder, 'Harder', 'than planned'),
       ],
-      value: effort,
+      value: review.guidance.effort,
       onChanged: (value) {
         if (_saving) return;
         _changeBlock(
           () => ref
               .read(dbProvider)
-              .setSetting(
-                weekEffortKey(widget.meso.id, _week),
-                value == effort ? '' : value!.stored,
+              .rateWeek(
+                widget.meso.id,
+                _week,
+                value == review.guidance.effort ? '' : value!.stored,
+                expectedState: review.weekState,
               ),
         );
       },

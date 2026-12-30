@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../models/history_import_data.dart';
 import '../models/meso_import_data.dart';
 import '../services/supersets.dart';
+import '../sync/deload.dart';
 import '../sync/protocol.dart';
 import '../util/ids.dart';
 import 'package:uuid/uuid.dart';
@@ -914,8 +915,17 @@ extension MesoMutationQueries on AppDatabase {
               (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),
             ))
             .get();
+    final sets =
+        await (select(setEntries)..where(
+              (t) => t.sessionId.isIn([
+                for (final session in sessions) session.id,
+              ]),
+            ))
+            .get();
     final targets = await getWeekTargets(mesoId, weekIdx);
     final content = [
+      for (final set in sets)
+        '${set.id}:${set.weight}:${set.reps}:${set.rir}:${set.done}',
       for (final session in sessions) session.id,
       for (final day in schedules) '${day.dayIdx}:${day.exerciseIdsCsv}',
       for (final target in targets.values)
@@ -925,6 +935,33 @@ extension MesoMutationQueries on AppDatabase {
       Namespace.url.value,
       '${meso.numWeeks};${content.join(';')}',
     );
+  }
+
+  Future<void> _requireWeekState(
+    String mesoId,
+    int weekIdx,
+    String? expected,
+  ) async {
+    if (expected != null && expected != await weekState(mesoId, weekIdx)) {
+      throw weekChanged;
+    }
+  }
+
+  Future<void> rateWeek(
+    String mesoId,
+    int weekIdx,
+    String effort, {
+    required String expectedState,
+  }) async {
+    if (hasDispatcher)
+      return dispatch<void>('rateWeek', {
+        'mesoId': mesoId,
+        'weekIdx': weekIdx,
+        'effort': effort,
+        'expectedState': expectedState,
+      });
+    await _requireWeekState(mesoId, weekIdx, expectedState);
+    await setSetting(weekEffortKey(mesoId, weekIdx), effort);
   }
 
   Future<void> deleteWeek(
@@ -943,17 +980,10 @@ extension MesoMutationQueries on AppDatabase {
       final meso = await (select(
         mesocycles,
       )..where((t) => t.id.equals(mesoId))).getSingle();
-      if (weekIdx < 0 ||
-          weekIdx >= meso.numWeeks ||
-          meso.numWeeks == 1 ||
-          expectedState != null &&
-              expectedState != await weekState(mesoId, weekIdx)) {
-        throw const ProtocolException(
-          'plan_changed',
-          'The weeks of this plan have changed. Check the plan and try again.',
-          409,
-        );
+      if (weekIdx < 0 || weekIdx >= meso.numWeeks || meso.numWeeks == 1) {
+        throw weekChanged;
       }
+      await _requireWeekState(mesoId, weekIdx, expectedState);
       // 1. Delete data for the target week
       await (delete(weekTargets)..where(
             (t) => t.mesocycleId.equals(mesoId) & t.weekIdx.equals(weekIdx),

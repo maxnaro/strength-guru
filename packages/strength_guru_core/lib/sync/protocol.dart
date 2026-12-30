@@ -15,7 +15,12 @@ const loggingCommands = {
   'setWorkoutSupersets',
 };
 
-const refusableCommands = {'acceptDeload', 'undoDeload', 'deleteWeek'};
+const refusableCommands = {
+  'acceptDeload',
+  'undoDeload',
+  'deleteWeek',
+  'rateWeek',
+};
 
 class ProtocolException implements Exception {
   final String code;
@@ -26,11 +31,16 @@ class ProtocolException implements Exception {
   String toString() => message;
 }
 
+const weekChanged = ProtocolException(
+  'plan_changed',
+  'This week has changed. Check it and try again.',
+  409,
+);
+
 bool isPlanIndependentSetting(String key) =>
     key.startsWith('rest_') ||
     key == 'target_guidance' ||
     key.startsWith('exercise_kind:') ||
-    key.startsWith('weekly-effort:') ||
     isExerciseNoteKey(key);
 
 Future<String> commandResource(
@@ -55,6 +65,8 @@ Future<String> commandResource(
       p['weekIdx'] as int,
       p['dayIdx'] as int,
     );
+  if (type == 'rateWeek')
+    return 'setting:${weekEffortKey(p['mesoId'] as String, p['weekIdx'] as int)}';
   if (type == 'setSetting' && isPlanIndependentSetting(p['key'] as String))
     return 'setting:${p['key']}';
   return 'program';
@@ -199,6 +211,13 @@ Future<dynamic> executeCommand(
         }
         await db.setSetting(key, decision);
       });
+    case 'rateWeek':
+      await db.rateWeek(
+        s('mesoId'),
+        n('weekIdx'),
+        s('effort'),
+        expectedState: s('expectedState'),
+      );
     case 'acceptDeload':
       await acceptDeload(db, p);
     case 'undoDeload':
