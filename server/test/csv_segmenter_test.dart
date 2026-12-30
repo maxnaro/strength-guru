@@ -185,6 +185,36 @@ Fly,3,8
           [('DAY 8', 0), ('DAY 9', 1)],
         ],
       );
+      expect(
+        weeks([
+          ['DAY 1', 'DAY 2'],
+          ['DAY 3', 'DAY 4'],
+        ]),
+        [
+          [('DAY 1', 0), ('DAY 2', 1)],
+          [('DAY 3', 0), ('DAY 4', 1)],
+        ],
+      );
+      expect(
+        weeks([
+          ['DAY 3'],
+          ['DAY 1'],
+        ]),
+        [
+          [('DAY 3', 1)],
+          [('DAY 1', 0)],
+        ],
+      );
+      expect(
+        weeks([
+          ['DAY 1'],
+          ['DAY 3'],
+        ]),
+        [
+          [('DAY 1', 0)],
+          [('DAY 3', 1)],
+        ],
+      );
       final rests = weeks([
         ['DAY 1', 'REST DAY', 'DAY 2', 'REST DAY', 'DAY 3', 'REST DAY', 'REST DAY'],
         ['DAY 1', 'DAY 2', 'REST DAY', 'REST DAY', 'DAY 3', 'REST DAY', 'REST DAY'],

@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 class RawDaySegment {
   final int weekIdx;
   final int dayIdx;
@@ -132,10 +134,15 @@ class CsvSegmenter {
     }
     final order = places.toSet().toList()
       ..sort((a, b) => a.$1 == b.$1 ? a.$2 - b.$2 : a.$1 - b.$1);
-    final numbered = places.where((place) => place.$2 == 0);
+    final numbers = [
+      for (final (number, offset) in places)
+        if (offset == 0) number,
+    ];
     final numbersContinue =
         weeksWithNumbers.length > 1 &&
-        numbered.toSet().length == numbered.length;
+        numbers.isSorted((a, b) => a - b) &&
+        numbers.toSet().length == numbers.length &&
+        (numbers.last > 7 || numbers.last - numbers.first < numbers.length);
     if (order.length > 7 || numbersContinue) return segments;
     return [
       for (final (index, segment) in segments.indexed)
