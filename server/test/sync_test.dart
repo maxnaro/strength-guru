@@ -903,6 +903,16 @@ void main() {
     expect((await server.getActiveMesocycle())!.numWeeks, meso.numWeeks);
   });
 
+  test('a rating from an old app version is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final phone = await device();
+    await expectLater(
+      phone.db.setSetting(weekEffortKey(meso.id, 0), 'harder'),
+      throwsA(isA<ProtocolException>()),
+    );
+    expect(await server.getSetting(weekEffortKey(meso.id, 0)), isNull);
+  });
+
   test('simultaneous ratings of one week cannot both be saved', () async {
     final meso = (await server.getActiveMesocycle())!;
     final shown = await server.weekState(meso.id, 1);

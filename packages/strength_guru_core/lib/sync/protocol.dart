@@ -360,6 +360,7 @@ Future<dynamic> executeCommand(
       await Seeder.forceReseed(db);
     case 'setSetting':
       if (s('key').startsWith('llm_')) return null;
+      if (s('key').startsWith('weekly-effort:')) throw weekChanged;
       await db.setSetting(s('key'), s('value'));
     case 'clearDay':
       await db.clearDay(s('mesoId'), n('dayIdx'));
