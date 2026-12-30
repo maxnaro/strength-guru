@@ -68,7 +68,7 @@ class MesoImportData {
     days.sort((a, b) => a.dayIdx.compareTo(b.dayIdx));
   }
 
-  bool get _hasWeekPositions => days.any(
+  bool get hasWeekPositions => days.any(
     (day) => day.exercises.any(
       (ex) => ex.weekTargets.any((target) => target.position != null),
     ),
@@ -93,17 +93,25 @@ class MesoImportData {
         : closest;
   }
 
+  /// Keeps the order that exercises had in each week, except on days that are
+  /// [reordered] or list the same exercises in another order.
   void keepWeekPositionsOf(
     MesoImportData original,
-    String Function(String) nameOf,
-  ) {
-    if (!original._hasWeekPositions) return;
+    String Function(String) nameOf, {
+    Set<int> reordered = const {},
+  }) {
+    if (!original.hasWeekPositions) return;
     for (final day in days) {
       final before = original.sessionBefore(day, nameOf);
-      if (before == null) continue;
-      day
-          .exercisesBefore(before, nameOf)
-          .forEach((exercise, prior) => exercise._keepPositionsOf(prior));
+      if (before == null || reordered.contains(day.dayIdx)) continue;
+      final priors = day.exercisesBefore(before, nameOf);
+      final order = [
+        for (final exercise in day.exercises)
+          if (priors[exercise] case final prior?)
+            before.exercises.indexOf(prior),
+      ];
+      if (!order.isSorted((a, b) => a.compareTo(b))) continue;
+      priors.forEach((exercise, prior) => exercise._keepPositionsOf(prior));
     }
   }
 

@@ -602,7 +602,7 @@ where it requires changes. Preserve all other names, labels, exercises and week
 targets. Keep numWeeks at ${data.numWeeks} and return all ${data.days.length}
 days in dayIdx order ($dayIdxList). You may add, remove, or replace exercises
 when requested. Return one target per relevant week with matching reps and RIR
-arrays. Respond only with JSON.'''
+arrays.${batch.hasWeekPositions ? _weekOrderNote : ''} Respond only with JSON.'''
             : '''You are an evidence-based S&C coach fixing a mesocycle plan.
 The current draft plan has the following validation advisories:
 $advisoryText${catalogAware ? '\nPlan constraints: $description\nSport/context: $sportContext' : ''}
@@ -982,8 +982,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
                         as String?) ??
                     '';
           return content;
-        } on FormatException {
-        }
+        } on FormatException {}
       }
       if (!strictOutputs &&
           !compactGeneration &&
@@ -1071,9 +1070,17 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
   static int _tokensToRewrite(String planJson) =>
       max(_replyTokens, planJson.length ~/ 2);
 
+  static const _weekOrderNote = '''
+
+Some weeks use another exercise order than the one listed, and keep it. If the
+request sets the order of a day for every week, list its exercises in that order
+and set its sameOrderEveryWeek to true. Otherwise leave it false.
+''';
+
   static Map<String, dynamic> _editablePlan(MesoImportData plan) {
     final json = plan.toJson()..remove('deloadWeeks');
     for (final day in json['days'] as List) {
+      if (plan.hasWeekPositions) day['sameOrderEveryWeek'] = false;
       for (final exercise in day['exercises'] as List) {
         for (final target in exercise['weekTargets'] as List) {
           (target as Map).remove('position');
@@ -1098,6 +1105,10 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       _objectSchema({
         'dayIdx': _integerSchema,
         'label': _textSchema,
+        if (data.hasWeekPositions)
+          'sameOrderEveryWeek': {
+            'enum': [true, false],
+          },
         'exercises': _arraySchema(
           _objectSchema({
             'name': _textSchema,
@@ -1212,7 +1223,14 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         catalog.canonicalize(exercise);
       }
     }
-    fixed.keepWeekPositionsOf(original, catalog.canonicalName);
+    fixed.keepWeekPositionsOf(
+      original,
+      catalog.canonicalName,
+      reordered: {
+        for (final day in (output['days'] as List).whereType<Map>())
+          if (day['sameOrderEveryWeek'] == true) ?day['dayIdx'] as int?,
+      },
+    );
     if (!strictOutputs && !revising) return fixed;
     if (fixed.numWeeks != original.numWeeks ||
         fixed.days.length != original.days.length) {
@@ -1739,7 +1757,8 @@ $csvLines''';
         'STRENGTH — maximal force; prioritise heavy compound movements',
       'hypertrophy' =>
         'HYPERTROPHY — muscle size; moderate–high volume, varied rep ranges',
-      _ => 'MIX — balanced strength + hypertrophy; compounds heavy, accessories moderate volume',
+      _ =>
+        'MIX — balanced strength + hypertrophy; compounds heavy, accessories moderate volume',
     };
 
     final sportSection = sportContext.trim().isEmpty
@@ -1994,9 +2013,7 @@ Primary compound(s) for this day: $primaryStr''';
         final w0 =
             ex.weekTargets.where((t) => t.weekIdx == 0).firstOrNull ??
             ex.weekTargets.firstOrNull;
-        final setsReps = w0 != null
-            ? _effortSummary(w0)
-            : '';
+        final setsReps = w0 != null ? _effortSummary(w0) : '';
         sb.writeln(
           '  ${ex.name} (${ex.muscleGroup})${setsReps.isNotEmpty ? " — W1: $setsReps" : ""}',
         );
@@ -2115,7 +2132,6 @@ $schemaExample''';
     }
     return {};
   }
-
 
   List<_DayBrief> _parseBriefs(
     Map<String, dynamic> outlineJson,
@@ -2360,10 +2376,7 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
       sb.writeln('${day.label}:');
       for (final ex in day.exercises) {
         final targets = ex.weekTargets
-            .map(
-              (t) =>
-                  'W${t.weekIdx + 1}: ${_effortSummary(t)}',
-            )
+            .map((t) => 'W${t.weekIdx + 1}: ${_effortSummary(t)}')
             .join(', ');
         sb.writeln('  ${ex.name} (${ex.muscleGroup}) — $targets');
       }
@@ -2471,8 +2484,7 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
                   .replaceAllMapped(RegExp(r',\s*([\]}])'), (m) => m.group(1)!);
               try {
                 results.add(jsonDecode(chunk) as Map<String, dynamic>);
-              } on FormatException {
-              }
+              } on FormatException {}
               start = -1;
             }
           }
@@ -2511,8 +2523,7 @@ STRICT: max 5 items. Do NOT add any field other than severity, scope, message.''
 
       try {
         results.add(jsonDecode(chunk) as Map<String, dynamic>);
-      } on FormatException {
-      }
+      } on FormatException {}
     }
 
     return results;

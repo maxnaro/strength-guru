@@ -245,6 +245,86 @@ void main() {
     expect(names(1), ['Bench Press', 'Push-Up']);
   });
 
+  test('a revision can change the order an exercise has each week', () async {
+    MesoImportData input() => MesoImportData(
+      name: 'Block',
+      numWeeks: 2,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'Push',
+          exercises: [
+            for (final (name, positions) in [
+              ('Dips', [0, 1]),
+              ('Bench Press', [1, 0]),
+            ])
+              ImportExercise(
+                name: name,
+                muscleGroup: 'chest',
+                weekTargets: [
+                  for (final (week, position) in positions.indexed)
+                    ImportWeekTarget(
+                      weekIdx: week,
+                      reps: [8],
+                      rir: [2],
+                      position: position,
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    Future<List<List<String>>> revise(
+      void Function(Map<String, dynamic> day) change,
+    ) async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        if (requests++ > 0) return _completion('{"advisories":[]}');
+        final prompt =
+            jsonDecode(request.body)['messages'][0]['content'] as String;
+        final plan =
+            jsonDecode(
+                  prompt.split('CURRENT PLAN JSON:\n').last.split('\n').first,
+                )
+                as Map<String, dynamic>;
+        change((plan['days'] as List).single as Map<String, dynamic>);
+        return _completion(jsonEncode(plan));
+      });
+      final revised = await LlmService(client: client, strictOutputs: true)
+          .fixPlanAdvisories(
+            input(),
+            [],
+            apiUrl: _url,
+            revisionRequest: 'Change the order',
+          );
+      final day = revised.asPrescribedEachWeek().days.single;
+      return [
+        for (var week = 0; week < 2; week++)
+          [for (final exercise in day.exercisesForWeek(week)) exercise.name],
+      ];
+    }
+
+    expect(await revise((_) {}), [
+      ['Dips', 'Bench Press'],
+      ['Bench Press', 'Dips'],
+    ]);
+    expect(await revise((day) => day['sameOrderEveryWeek'] = true), [
+      ['Dips', 'Bench Press'],
+      ['Dips', 'Bench Press'],
+    ]);
+    expect(
+      await revise(
+        (day) =>
+            day['exercises'] = (day['exercises'] as List).reversed.toList(),
+      ),
+      [
+        ['Bench Press', 'Dips'],
+        ['Bench Press', 'Dips'],
+      ],
+    );
+  });
+
   test('a replacement can keep the weeks its exercise skipped', () async {
     final input = MesoImportData(
       name: 'Block',
