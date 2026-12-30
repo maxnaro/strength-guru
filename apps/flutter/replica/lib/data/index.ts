@@ -97,6 +97,20 @@ const idForSet = (p: Row) =>
     `strength-guru/set/${p.sessionId}/${p.slotId}/${p.setIndex}`,
     namespace,
   );
+function redirectToSession(q: Queued, old: string, actual: string, r: Replica) {
+  const [kind, sessionId, slotId, setIndex] = q.resource.split(":");
+  if (kind !== "set" || sessionId !== old) return;
+  const p = q.body.payload;
+  q.resource = `set:${actual}:${slotId}:${setIndex}`;
+  if (q.body.type === "deleteSetEntry") {
+    if (p.id === idForSet({ sessionId, slotId, setIndex }))
+      p.id = idForSet({ sessionId: actual, slotId, setIndex });
+    p.resource = q.resource;
+  } else {
+    p.sessionId = actual;
+  }
+  q.body.expectedRevision = r.revisions[q.resource] || 0;
+}
 const seconds = (date: string) => Math.floor(new Date(date).getTime() / 1000);
 const rowSession = (r: Row) => ({
   id: r.id,
@@ -675,21 +689,9 @@ export class Training {
           const old = q.sessionId ?? idForSession(q.body.payload),
             actual = response.result.id;
           if (old !== actual)
-            for (const next of r.outbox.slice(r.outbox.indexOf(q) + 1)) {
-              if (
-                next.state === "pending" &&
-                !next.sent &&
-                next.body.payload.sessionId === old
-              ) {
-                next.body.payload.sessionId = actual;
-                next.resource = resource(
-                  next.body.type,
-                  next.body.payload,
-                  view(r),
-                );
-                next.body.expectedRevision = r.revisions[next.resource] || 0;
-              }
-            }
+            for (const next of r.outbox.slice(r.outbox.indexOf(q) + 1))
+              if (next.state === "pending" && !next.sent)
+                redirectToSession(next, old, actual, r);
         }
         for (const next of r.outbox)
           if (

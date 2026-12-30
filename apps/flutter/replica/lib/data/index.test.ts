@@ -1261,6 +1261,8 @@ describe("durable online commands", () => {
         started_at: 0,
       },
     ];
+    const setId = (sessionId: string) =>
+      uuidv5(`strength-guru/set/${sessionId}/slot/1`, namespace);
     const makeSet = (id: string, setIndex: number) => ({
       id,
       resource: `set:${baseId}:slot:${setIndex}`,
@@ -1315,6 +1317,17 @@ describe("durable online commands", () => {
             sent: false,
           },
           makeSet("set-after", 1),
+          {
+            ...makeSet("delete-after", 1),
+            body: {
+              ...makeSet("delete-after", 1).body,
+              type: "deleteSetEntry",
+              payload: {
+                id: setId(baseId),
+                resource: `set:${baseId}:slot:1`,
+              },
+            },
+          },
         ],
       }),
     );
@@ -1326,6 +1339,7 @@ describe("durable online commands", () => {
       visibilityState: "visible",
     });
     const sentSets: Array<{ operationId: string; sessionId: string }> = [];
+    const deleted: any[] = [];
     vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
       if (path.startsWith("/api/v1/sync"))
         return Response.json({
@@ -1356,6 +1370,14 @@ describe("durable online commands", () => {
           },
         });
       }
+      if (type === "deleteSetEntry") {
+        deleted.push(payload);
+        return Response.json({
+          revision: 2,
+          resource: payload.resource,
+          result: null,
+        });
+      }
       sentSets.push({ operationId, sessionId: payload.sessionId });
       return Response.json({
         revision: 1,
@@ -1368,6 +1390,9 @@ describe("durable online commands", () => {
     await training.sync();
     expect(sentSets).toEqual([
       { operationId: "set-after", sessionId: suffixedId },
+    ]);
+    expect(deleted).toEqual([
+      { id: setId(suffixedId), resource: `set:${suffixedId}:slot:1` },
     ]);
     const kept = JSON.parse(await training.exportPending());
     expect(kept.map((q: any) => q.body.payload.sessionId)).toEqual([
