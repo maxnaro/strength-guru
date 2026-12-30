@@ -1177,21 +1177,30 @@ void main() {
 
   test('a progression covers only the weeks of its exercise', () async {
     await db.setMesoNumWeeks(meso.id, 5);
+    Future<void> trainOnly(Set<int> weeks) async {
+      for (var week = 0; week < 5; week++) {
+        await db.setDayOverride(meso.id, week, 0, [
+          if (weeks.contains(week)) slot.id,
+        ]);
+      }
+    }
+
+    await trainOnly({2, 3, 4});
     await db.applyExerciseProgression(
       mesoId: meso.id,
       numWeeks: 5,
       slotId: slot.id,
       sets: [(startReps: 6, endReps: 10, startRir: 3, endRir: 1)],
       deloadWeeks: {0, 3},
-      weeks: [2, 3, 4],
     );
     final partial = [
       for (final week in [2, 3, 4])
         await db.getWeekTarget(meso.id, week, slot.id),
     ].map((target) => (target!.reps, target.rir)).toList();
+    await trainOnly({0, 1, 2});
     await db.applyExerciseProgression(
       mesoId: meso.id,
-      numWeeks: 3,
+      numWeeks: 5,
       slotId: slot.id,
       sets: [(startReps: 6, endReps: 10, startRir: 3, endRir: 1)],
       deloadWeeks: {1},
@@ -1223,7 +1232,6 @@ void main() {
       numWeeks: 3,
       slotId: first,
       sets: [(startReps: 20, endReps: 20, startRir: 1, endRir: 1)],
-      weeks: [0, 1],
     );
     await db.setMesoNumWeeks(meso.id, 4);
     expect((await db.getWeekTarget(meso.id, 2, first))?.reps, [20]);
@@ -1234,15 +1242,69 @@ void main() {
     expect((await db.getWeekTarget(meso.id, 3, first))?.reps, [20]);
   });
 
+  test('a progression follows every day that trains the exercise', () async {
+    await db.setDayOverride(meso.id, -1, 3, [slot.id]);
+    await db.setDayOverride(meso.id, 1, 0, []);
+    await db.setDayOverride(meso.id, 2, 0, []);
+    await db.setDayOverride(meso.id, 2, 3, []);
+    expect(await db.weeksTraining(meso.id, slot.id), [0, 1]);
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: 3,
+      slotId: slot.id,
+      sets: [(startReps: 8, endReps: 12, startRir: 3, endRir: 0)],
+    );
+    Future<WeekTarget?> target(int week) =>
+        db.getWeekTarget(meso.id, week, slot.id);
+    expect((await target(0))?.reps, [12]);
+    expect((await target(0))?.rir, [3]);
+    expect((await target(1))?.rir, [0]);
+    expect((await target(2))?.rir, [0]);
+  });
+
+  test('an imported week stores only its own targets', () {
+    final plan = MesoImportData(
+      name: 'Block',
+      numWeeks: 3,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'Push',
+          exercises: [
+            for (final (name, skipped) in [('Dips', 1), ('Rows', 2)])
+              ImportExercise(
+                name: name,
+                muscleGroup: 'chest',
+                weekTargets: [
+                  for (var week = 0; week < 3; week++)
+                    ImportWeekTarget(
+                      weekIdx: week,
+                      reps: [if (week != skipped) 8 + week],
+                      rir: [if (week != skipped) 2],
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    ).asPrescribedEachWeek();
+    final changed = plan.days.single.changedWeeks;
+    expect(changed.keys, unorderedEquals([1, 2]));
+    for (final MapEntry(key: week, value: exercises) in changed.entries) {
+      expect(exercises.single.weekTargets.single.weekIdx, week);
+      expect(exercises.single.weekTargets.single.reps, [8 + week]);
+    }
+  });
+
   test('a progression keeps a swapped deload easy', () async {
     await db.toggleDeloadWeek(meso.id, 2);
+    await db.setDayOverride(meso.id, 2, 0, []);
     await db.applyExerciseProgression(
       mesoId: meso.id,
       numWeeks: 3,
       slotId: slot.id,
       sets: [(startReps: 8, endReps: 12, startRir: 3, endRir: 0)],
       deloadWeeks: {2},
-      weeks: [0, 1],
     );
     expect((await db.getWeekTarget(meso.id, 2, slot.id))?.rir, [4]);
   });

@@ -197,7 +197,6 @@ class _ExerciseProgressionSheetState
             )
             .toList(),
         deloadWeeks: widget.deloadWeeks,
-        weeks: widget.weeks,
       );
       for (var w = 0; w < widget.numWeeks; w++) {
         ref.invalidate(weekTargetsProvider(WeekKey(widget.mesoId, w)));

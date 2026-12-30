@@ -952,7 +952,6 @@ class _TimelineView extends ConsumerWidget {
                           exerciseGroup,
                           item,
                           dayIdx,
-                          weeks.toList(),
                           allTargets[weeks.first],
                         ),
                         onCellTap: (weekIdx, target) => _editCell(
@@ -1084,7 +1083,6 @@ class _TimelineView extends ConsumerWidget {
     MuscleGroup group,
     ExerciseSlotWithExercise item,
     int dayIdx,
-    List<int> weeks,
     Map<String, WeekTarget>? firstTargets,
   ) {
     final p = pal(context);
@@ -1117,8 +1115,11 @@ class _TimelineView extends ConsumerWidget {
               'Define per-set reps & weekly change',
               style: SGText.body(12, color: p.textDim),
             ),
-            onTap: () {
+            onTap: () async {
+              final db = ref.read(dbProvider);
               Navigator.pop(context);
+              final weeks = await db.weeksTraining(meso.id, item.slot.id);
+              if (!context.mounted) return;
               showExerciseProgressionWizard(
                 context,
                 mesoId: meso.id,

@@ -417,7 +417,6 @@ extension WeekTargetQueries on AppDatabase {
     required List<({int startReps, int startRir, int endReps, int endRir})>
     sets,
     Set<int> deloadWeeks = const {},
-    List<int>? weeks,
   }) async {
     if (hasDispatcher)
       return dispatch<void>('applyExerciseProgression', {
@@ -435,10 +434,14 @@ extension WeekTargetQueries on AppDatabase {
             )
             .toList(),
         'deloadWeeks': deloadWeeks.toList(),
-        'weeks': ?weeks,
       });
-    final trained = weeks ?? [for (var week = 0; week < numWeeks; week++) week];
-    if (trained.isEmpty) return;
+    final scheduled = (await weeksTraining(
+      mesoId,
+      slotId,
+    )).where((week) => week < numWeeks).toList();
+    final trained = scheduled.isEmpty
+        ? [for (var week = 0; week < numWeeks; week++) week]
+        : scheduled;
     final numActive = trained
         .where((week) => !deloadWeeks.contains(week))
         .length
@@ -775,6 +778,28 @@ extension DayOverrideQueries on AppDatabase {
       reps: target.reps,
       rir: target.rir,
     );
+  }
+
+  /// The weeks in which any day trains this slot.
+  Future<List<int>> weeksTraining(String mesoId, String slotId) async {
+    final meso = await (select(
+      mesocycles,
+    )..where((t) => t.id.equals(mesoId))).getSingle();
+    final rows = await (select(
+      dayOverrides,
+    )..where((t) => t.mesocycleId.equals(mesoId))).get();
+    final schedules = {
+      for (final row in rows)
+        (row.weekIdx, row.dayIdx): row.exerciseIdsCsv.split(','),
+    };
+    return [
+      for (var week = 0; week < meso.numWeeks; week++)
+        if ([
+          for (var day = 0; day < 7; day++)
+            schedules[(week, day)] ?? schedules[(-1, day)] ?? const <String>[],
+        ].any((slots) => slots.contains(slotId)))
+          week,
+    ];
   }
 
   Future<List<String>?> _schedule(

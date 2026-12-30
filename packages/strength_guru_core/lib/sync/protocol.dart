@@ -243,7 +243,6 @@ Future<dynamic> executeCommand(
             )
             .toList(),
         deloadWeeks: ints('deloadWeeks').toSet(),
-        weeks: p['weeks'] == null ? null : ints('weeks'),
       );
     case 'setDayOverride':
       await db.setDayOverride(
