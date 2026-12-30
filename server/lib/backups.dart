@@ -194,7 +194,8 @@ class Backups {
     while (_restoring.containsKey(token)) {
       await _restoring[token]!.catchError((_) {});
     }
-    await _previews.remove(token)?.file.delete();
+    final preview = _previews.remove(token);
+    if (preview != null) await _deletePreview(preview.file);
   }
 
   Future<void> _restore(String token, String? expectedEpoch) async {
@@ -215,7 +216,7 @@ class Backups {
     } finally {
       if (!retryable) {
         _previews.remove(token);
-        await preview.file.delete();
+        await _deletePreview(preview.file);
       }
     }
     await onRestored?.call();

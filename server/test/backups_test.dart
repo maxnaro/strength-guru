@@ -161,6 +161,26 @@ void main() {
     expect(restored, isTrue);
   });
 
+  test('a restore completes when its file cannot be removed', () async {
+    var restored = false;
+    final folder = Directory('${dir.path}/kept');
+    final busy = _BusyBackups(
+      Store(db),
+      folder,
+      onRestored: () async => restored = true,
+    );
+    final token =
+        (await busy.inspect(await backups.export()))['token'] as String;
+    addTearDown(() => Process.run('chmod', ['700', folder.path]));
+    busy.beforeReplacing = [
+      () async {
+        await Process.run('chmod', ['500', folder.path]);
+      },
+    ];
+    await busy.restore(token);
+    expect(restored, isTrue);
+  });
+
   test('a preview cannot replace a backup restored after it', () async {
     final backup = await backups.export();
     final first = await backups.inspect(backup);
