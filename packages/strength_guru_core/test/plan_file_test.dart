@@ -153,6 +153,8 @@ void main() {
     final db = await library();
     final meso = await db.importMesoFromPlan(variedPlan());
     await db.setMesoNumWeeks(meso.id, 4);
+    final emptied = (await shared(db, meso.id)).days.last.dayIdx;
+    await db.setDayOverride(meso.id, 3, emptied, []);
     final data = await shared(db, meso.id);
     expect(data.days.last.exercisesForWeek(3), isEmpty);
     expect(data.days.first.exercisesForWeek(3).single.name, 'Dips');

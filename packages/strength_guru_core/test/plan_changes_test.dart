@@ -484,4 +484,254 @@ void main() {
       expect(plan.days.map((d) => d.exercises.single.slot).toList(), [0, 0]);
     },
   );
+
+  test(
+    'replaceSlotForward preserves per-week schedules, copies per-week and deload targets, and creates no -1 row',
+    () async {
+      final curls = await db.findOrCreateExerciseByName('Curls', 'biceps');
+      final press = await db.findOrCreateExerciseByName('Press', 'chest');
+      final curlsSlot = await db.createExerciseSlot(meso.id, curls.id);
+      final pressSlot = await db.createExerciseSlot(meso.id, press.id);
+
+      final week0Slots = (await db.getDayOverride(
+        meso.id,
+        0,
+        0,
+      ))!.exerciseIdsCsv.split(',');
+      final oldSlotId = week0Slots[0];
+      final otherSlotId = week0Slots[1];
+
+      await db.setDayOverride(meso.id, 1, 0, [oldSlotId, curlsSlot.id]);
+      await db.setDayOverride(meso.id, 2, 0, [otherSlotId]);
+
+      await db.toggleDeloadWeek(meso.id, 1);
+      await db.upsertWeekTarget(
+        mesoId: meso.id,
+        weekIdx: 0,
+        slotId: oldSlotId,
+        reps: [8, 8],
+        rir: [2, 2],
+      );
+      await db.upsertWeekTarget(
+        mesoId: meso.id,
+        weekIdx: 1,
+        slotId: oldSlotId,
+        reps: [6, 6],
+        rir: [4, 4],
+      );
+      await db.upsertWeekTarget(
+        mesoId: meso.id,
+        weekIdx: 2,
+        slotId: oldSlotId,
+        reps: [10, 10],
+        rir: [1, 1],
+      );
+
+      expect(await db.getDayOverride(meso.id, -1, 0), isNull);
+
+      await db.replaceSlotForward(
+        mesoId: meso.id,
+        fromWeekIdx: 0,
+        numWeeks: 3,
+        dayIdx: 0,
+        oldSlotId: oldSlotId,
+        newSlotId: pressSlot.id,
+      );
+
+      expect(
+        (await db.getDayOverride(meso.id, 0, 0))!.exerciseIdsCsv.split(','),
+        [pressSlot.id, otherSlotId],
+      );
+      expect(
+        (await db.getDayOverride(meso.id, 1, 0))!.exerciseIdsCsv.split(','),
+        [pressSlot.id, curlsSlot.id],
+      );
+      expect(
+        (await db.getDayOverride(meso.id, 2, 0))!.exerciseIdsCsv.split(','),
+        [otherSlotId],
+      );
+      expect(await db.getDayOverride(meso.id, -1, 0), isNull);
+
+      final w0Target = await db.getWeekTarget(meso.id, 0, pressSlot.id);
+      expect(w0Target?.reps, [8, 8]);
+      expect(w0Target?.rir, [2, 2]);
+      final w1Target = await db.getWeekTarget(meso.id, 1, pressSlot.id);
+      expect(w1Target?.reps, [6, 6]);
+      expect(w1Target?.rir, [4, 4]);
+      expect(await db.getWeekTarget(meso.id, 2, pressSlot.id), isNull);
+    },
+  );
+
+  test(
+    'replaceSlotForward updates existing -1 default only when fromWeekIdx is 0',
+    () async {
+      final press = await db.findOrCreateExerciseByName('Press', 'chest');
+      final pressSlot = await db.createExerciseSlot(meso.id, press.id);
+      final week0Slots = (await db.getDayOverride(
+        meso.id,
+        0,
+        0,
+      ))!.exerciseIdsCsv.split(',');
+      final oldSlotId = week0Slots[0];
+      final otherSlotId = week0Slots[1];
+      await db.setDayOverride(meso.id, -1, 0, [oldSlotId, otherSlotId]);
+
+      await db.replaceSlotForward(
+        mesoId: meso.id,
+        fromWeekIdx: 1,
+        numWeeks: 3,
+        dayIdx: 0,
+        oldSlotId: oldSlotId,
+        newSlotId: pressSlot.id,
+      );
+      expect(
+        (await db.getDayOverride(meso.id, -1, 0))!.exerciseIdsCsv.split(','),
+        [oldSlotId, otherSlotId],
+      );
+
+      await db.replaceSlotForward(
+        mesoId: meso.id,
+        fromWeekIdx: 0,
+        numWeeks: 3,
+        dayIdx: 0,
+        oldSlotId: oldSlotId,
+        newSlotId: pressSlot.id,
+      );
+      expect(
+        (await db.getDayOverride(meso.id, -1, 0))!.exerciseIdsCsv.split(','),
+        [pressSlot.id, otherSlotId],
+      );
+    },
+  );
+
+  test(
+    'setMesoNumWeeks copies last non-deload week override and targets on imported plans',
+    () async {
+      final plan = MesoImportData(
+        name: 'Deloaded',
+        numWeeks: 3,
+        deloadWeeks: {2},
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Push',
+            exercises: [
+              ImportExercise(
+                name: 'Dips',
+                muscleGroup: 'chest',
+                weekTargets: [
+                  const ImportWeekTarget(weekIdx: 0, reps: [8, 8], rir: [2, 2]),
+                  const ImportWeekTarget(
+                    weekIdx: 1,
+                    reps: [10, 10],
+                    rir: [1, 1],
+                  ),
+                  const ImportWeekTarget(weekIdx: 2, reps: [6, 6], rir: [4, 4]),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final imported = await db.importMesoFromPlan(plan);
+      final slotId = (await db.getDayOverride(
+        imported.id,
+        1,
+        0,
+      ))!.exerciseIdsCsv;
+      expect(await db.getDayOverride(imported.id, -1, 0), isNull);
+
+      await db.setMesoNumWeeks(imported.id, 5);
+
+      for (final week in [3, 4]) {
+        expect(
+          (await db.getDayOverride(imported.id, week, 0))?.exerciseIdsCsv,
+          slotId,
+        );
+        final target = await db.getWeekTarget(imported.id, week, slotId);
+        expect(target?.reps, [10, 10]);
+        expect(target?.rir, [1, 1]);
+      }
+    },
+  );
+
+  test(
+    'setMesoNumWeeks uses last week when all earlier weeks are deloads',
+    () async {
+      final plan = MesoImportData(
+        name: 'All Deload',
+        numWeeks: 2,
+        deloadWeeks: {0, 1},
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Push',
+            exercises: [
+              ImportExercise(
+                name: 'Dips',
+                muscleGroup: 'chest',
+                weekTargets: [
+                  const ImportWeekTarget(weekIdx: 0, reps: [5, 5], rir: [4, 4]),
+                  const ImportWeekTarget(weekIdx: 1, reps: [6, 6], rir: [4, 4]),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final imported = await db.importMesoFromPlan(plan);
+      final slotId = (await db.getDayOverride(
+        imported.id,
+        1,
+        0,
+      ))!.exerciseIdsCsv;
+
+      await db.setMesoNumWeeks(imported.id, 3);
+
+      expect(
+        (await db.getDayOverride(imported.id, 2, 0))?.exerciseIdsCsv,
+        slotId,
+      );
+      final target = await db.getWeekTarget(imported.id, 2, slotId);
+      expect(target?.reps, [6, 6]);
+      expect(target?.rir, [4, 4]);
+    },
+  );
+
+  test('a swap made for one week can be extended to the rest', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      0,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final once = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    final forward = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.setDayOverride(meso.id, 0, 0, [once, second]);
+
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 0,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: once,
+      newSlotId: forward,
+    );
+
+    for (var week = 0; week < 3; week++) {
+      expect(
+        (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv,
+        '$forward,$second',
+      );
+    }
+    expect((await db.getWeekTarget(meso.id, 1, forward))?.reps, [8, 8]);
+    expect(first, isNot(forward));
+  });
+
+  test('a new week on a plan with a default schedule gets targets', () async {
+    await db.setDayOverride(meso.id, -1, 0, [slot.id]);
+    await db.setMesoNumWeeks(meso.id, 4);
+
+    expect(await db.getDayOverride(meso.id, 3, 0), isNull);
+    expect((await db.getWeekTarget(meso.id, 3, slot.id))?.reps, [8, 8]);
+  });
 }

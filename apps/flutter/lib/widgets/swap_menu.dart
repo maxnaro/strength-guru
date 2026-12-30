@@ -147,13 +147,15 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
 
     final newSlot = await db.createExerciseSlot(widget.meso.id, newExercise.id);
 
-    final oldTarget = await db.getWeekTarget(
-      widget.meso.id,
-      key.weekIdx,
-      widget.slotId,
-    );
-    if (oldTarget != null) {
-      if (scope == SwapScope.sessionOnly) {
+    await db.swapInSupersets(key.mesoId, key.dayIdx, widget.slotId, newSlot.id);
+
+    if (scope == SwapScope.sessionOnly) {
+      final oldTarget = await db.getWeekTarget(
+        widget.meso.id,
+        key.weekIdx,
+        widget.slotId,
+      );
+      if (oldTarget != null) {
         await db.upsertWeekTarget(
           mesoId: widget.meso.id,
           weekIdx: key.weekIdx,
@@ -161,51 +163,28 @@ class _SwapMenuState extends ConsumerState<SwapMenu> {
           reps: oldTarget.reps,
           rir: oldTarget.rir,
         );
-      } else {
-        await db.applyWeekTargetForward(
-          mesoId: widget.meso.id,
-          fromWeekIdx: key.weekIdx,
-          numWeeks: widget.meso.numWeeks,
-          slotId: newSlot.id,
-          reps: oldTarget.reps,
-          rir: oldTarget.rir,
-        );
       }
-    }
 
-    await db.swapInSupersets(
-      key.mesoId,
-      key.dayIdx,
-      widget.slotId,
-      newSlot.id,
-    );
-
-    final currentItems = await ref.read(dayPlanProvider(key).future);
-    final newSlotIds = currentItems
-        .map(
-          (item) => item.slot.id == widget.slotId ? newSlot.id : item.slot.id,
-        )
-        .toList();
-
-    if (scope == SwapScope.sessionOnly) {
+      final currentItems = await ref.read(dayPlanProvider(key).future);
+      final newSlotIds = currentItems
+          .map(
+            (item) => item.slot.id == widget.slotId ? newSlot.id : item.slot.id,
+          )
+          .toList();
       await db.setDayOverride(key.mesoId, key.weekIdx, key.dayIdx, newSlotIds);
-    } else {
-      await db.setWeekForwardOverride(
-        key.mesoId,
-        key.weekIdx,
-        widget.meso.numWeeks,
-        key.dayIdx,
-        newSlotIds,
-      );
-      if (key.weekIdx == 0) {
-        await db.setDayOverride(key.mesoId, -1, key.dayIdx, newSlotIds);
-      }
-    }
 
-    if (scope == SwapScope.sessionOnly) {
       ref.invalidate(dayPlanProvider(key));
       ref.invalidate(weekTargetsProvider(WeekKey(key.mesoId, key.weekIdx)));
     } else {
+      await db.replaceSlotForward(
+        mesoId: key.mesoId,
+        fromWeekIdx: key.weekIdx,
+        numWeeks: widget.meso.numWeeks,
+        dayIdx: key.dayIdx,
+        oldSlotId: widget.slotId,
+        newSlotId: newSlot.id,
+      );
+
       ref.invalidate(
         programDayExercisesProvider(ProgramDayKey(key.mesoId, key.dayIdx)),
       );

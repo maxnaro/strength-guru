@@ -250,6 +250,15 @@ Future<dynamic> executeCommand(
         n('dayIdx'),
         strings('slotIds'),
       );
+    case 'replaceSlotForward':
+      await db.replaceSlotForward(
+        mesoId: s('mesoId'),
+        fromWeekIdx: n('fromWeekIdx'),
+        numWeeks: n('numWeeks'),
+        dayIdx: n('dayIdx'),
+        oldSlotId: s('oldSlotId'),
+        newSlotId: s('newSlotId'),
+      );
     case 'clearProgramDay':
       await db.clearProgramDay(s('mesoId'), n('dayIdx'));
     case 'getOrCreateSessionLog':

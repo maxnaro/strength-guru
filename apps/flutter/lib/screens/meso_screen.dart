@@ -1161,35 +1161,15 @@ class _TimelineView extends ConsumerWidget {
 
           final newSlot = await db.createExerciseSlot(meso.id, newEx.id);
 
-          final oldTarget = await db.getWeekTarget(meso.id, 0, item.slot.id);
-          if (oldTarget != null) {
-            await db.applyWeekTargetForward(
-              mesoId: meso.id,
-              fromWeekIdx: 0,
-              numWeeks: meso.numWeeks,
-              slotId: newSlot.id,
-              reps: oldTarget.reps,
-              rir: oldTarget.rir,
-            );
-          }
-
           await db.swapInSupersets(meso.id, dayIdx, item.slot.id, newSlot.id);
-
-          final current = await ref.read(
-            programDayExercisesProvider(key).future,
+          await db.replaceSlotForward(
+            mesoId: meso.id,
+            fromWeekIdx: 0,
+            numWeeks: meso.numWeeks,
+            dayIdx: dayIdx,
+            oldSlotId: item.slot.id,
+            newSlotId: newSlot.id,
           );
-          final slotIds = current
-              .map((e) => e.slot.id == item.slot.id ? newSlot.id : e.slot.id)
-              .toList();
-
-          await db.setWeekForwardOverride(
-            meso.id,
-            0,
-            meso.numWeeks,
-            dayIdx,
-            slotIds,
-          );
-          await db.setDayOverride(meso.id, -1, dayIdx, slotIds);
 
           ref.invalidate(programDayExercisesProvider(key));
           for (int w = 0; w < meso.numWeeks; w++) {
