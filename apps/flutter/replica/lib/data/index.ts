@@ -17,6 +17,7 @@ type Queued = {
   body: CommandBody;
   state: "pending" | "conflict" | "accepted";
   sent: boolean;
+  sessionId?: string;
   error?: string;
   code?: string;
   response?: { result: any; resource: string; revision: number };
@@ -77,11 +78,20 @@ const emptyReplica = (): Replica => ({
   outbox: [],
 });
 const clone = <T>(v: T): T => structuredClone(v);
-const idForSession = (p: Row) =>
+const idForSession = (p: Row, suffix = 0) =>
   uuidv5(
-    `strength-guru/session/${p.mesoId}/${p.weekIdx}/${p.dayIdx}`,
+    `strength-guru/session/${p.mesoId}/${p.weekIdx}/${p.dayIdx}${
+      suffix === 0 ? "" : `/${suffix}`
+    }`,
     namespace,
   );
+function unusedSessionId(p: Row, sessionLogs: Row[]): string {
+  const taken = new Set(sessionLogs.map((r) => r.id));
+  for (let suffix = 0; ; suffix++) {
+    const id = idForSession(p, suffix);
+    if (!taken.has(id)) return id;
+  }
+}
 const idForSet = (p: Row) =>
   uuidv5(
     `strength-guru/set/${p.sessionId}/${p.slotId}/${p.setIndex}`,
@@ -143,7 +153,7 @@ function overlay(tables: Tables, q: Queued): any {
     );
     if (!r) {
       r = {
-        id: idForSession(p),
+        id: q.sessionId ?? unusedSessionId(p, tables.session_logs),
         mesocycle_id: p.mesoId,
         week_idx: p.weekIdx,
         day_idx: p.dayIdx,
@@ -662,7 +672,7 @@ export class Training {
         if (!response)
           throw new Error("Missing acknowledgement for pending change.");
         if (q.body.type === "getOrCreateSessionLog" && response.result?.id) {
-          const old = idForSession(q.body.payload),
+          const old = q.sessionId ?? idForSession(q.body.payload),
             actual = response.result.id;
           if (old !== actual)
             for (const next of r.outbox) {
@@ -725,7 +735,8 @@ export class Training {
                 (x) =>
                   x.state === "conflict" &&
                   x.body.type === "getOrCreateSessionLog" &&
-                  idForSession(x.body.payload) === item.body.payload.sessionId,
+                  (x.sessionId ?? idForSession(x.body.payload)) ===
+                    item.body.payload.sessionId,
               )
             )
               continue;
@@ -853,6 +864,8 @@ export class Training {
         sent: false,
       };
       const result = overlay(tables, q);
+      if (type === "getOrCreateSessionLog" && result?.id)
+        q.sessionId = result.id;
       r.outbox.push(q);
       await this.changed(r);
       return { id: q.id, result };
