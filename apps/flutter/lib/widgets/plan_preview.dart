@@ -13,12 +13,17 @@ import '../theme/sg_atoms.dart';
 import '../theme/sg_list.dart';
 import '../theme/tokens.dart';
 
-DayKey firstSessionDay(String mesoId, Iterable<int> dayIdxs, DateTime now) {
+DayKey firstSessionDay(
+  String mesoId,
+  Iterable<int> dayIdxs,
+  DateTime now, {
+  int week = 0,
+}) {
   final today = now.weekday - 1;
   final wait = dayIdxs
       .map((day) => (day - today) % 7)
       .reduce((a, b) => a < b ? a : b);
-  return DayKey(mesoId, 0, (today + wait) % 7);
+  return DayKey(mesoId, week, (today + wait) % 7);
 }
 
 String weekdayName(int dayIdx) =>
@@ -32,13 +37,17 @@ void openNewBlock(
 ) {
   ref.invalidate(activeMesoProvider);
   ref.invalidate(allMesosProvider);
-  final trainingDays = data.days.where(
-    (day) => day.exercisesForWeek(0).isNotEmpty,
-  );
+  Iterable<ImportDay> trainingDays(int week) =>
+      data.days.where((day) => day.exercisesForWeek(week).isNotEmpty);
+  final week = Iterable<int>.generate(
+    data.numWeeks,
+  ).firstWhere((week) => trainingDays(week).isNotEmpty, orElse: () => 0);
+  final days = trainingDays(week);
   final first = firstSessionDay(
     meso.id,
-    (trainingDays.isEmpty ? data.days : trainingDays).map((day) => day.dayIdx),
+    (days.isEmpty ? data.days : days).map((day) => day.dayIdx),
     DateTime.now(),
+    week: week,
   );
   ref.read(workoutRequestProvider.notifier).state = WorkoutRoute.session(first);
   final messenger = ScaffoldMessenger.of(context);
