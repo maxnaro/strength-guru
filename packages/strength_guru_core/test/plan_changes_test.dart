@@ -362,4 +362,83 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'deleteWeek shifts targets and overrides stored beyond numWeeks',
+    () async {
+      final block = await db.createMeso('Shortened');
+      await db.setMesoNumWeeks(block.id, 3);
+      final exercise = await db.findOrCreateExerciseByName('Bench', 'chest');
+      final blockSlot = await db.createExerciseSlot(block.id, exercise.id);
+
+      await db.upsertWeekTarget(
+        mesoId: block.id,
+        weekIdx: 2,
+        slotId: blockSlot.id,
+        reps: [8],
+        rir: [2],
+      );
+      await db.setDayOverride(block.id, 2, 0, [blockSlot.id]);
+      await db.setMesoNumWeeks(block.id, 2);
+
+      await db.deleteWeek(block.id, 0);
+
+      expect((await db.getWeekTarget(block.id, 1, blockSlot.id))?.reps, [8]);
+      expect(await db.getWeekTarget(block.id, 2, blockSlot.id), isNull);
+      expect(
+        (await db.getDayOverride(block.id, 1, 0))?.exerciseIdsCsv,
+        blockSlot.id,
+      );
+      expect(await db.getDayOverride(block.id, 2, 0), isNull);
+    },
+  );
+
+  test(
+    'separateRepeatedExercises reuses the same new slot for matching targets',
+    () {
+      ImportExercise squat(List<int> reps) => ImportExercise(
+        name: 'Squat',
+        muscleGroup: 'quads',
+        weekTargets: [
+          ImportWeekTarget(
+            weekIdx: 0,
+            reps: reps,
+            rir: List.filled(reps.length, 2),
+          ),
+        ],
+      );
+
+      final plan = MesoImportData(
+        name: 'Three Days',
+        numWeeks: 1,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Day 1',
+            exercises: [
+              squat([5, 5, 5]),
+            ],
+          ),
+          ImportDay(
+            dayIdx: 2,
+            label: 'Day 3',
+            exercises: [
+              squat([10, 10]),
+            ],
+          ),
+          ImportDay(
+            dayIdx: 4,
+            label: 'Day 5',
+            exercises: [
+              squat([10, 10]),
+            ],
+          ),
+        ],
+      );
+
+      plan.separateRepeatedExercises();
+
+      expect(plan.days.map((d) => d.exercises.single.slot).toList(), [0, 1, 1]);
+    },
+  );
 }

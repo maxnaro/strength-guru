@@ -920,13 +920,9 @@ extension MesoMutationQueries on AppDatabase {
           ))
           .go();
 
-      final meso = await (select(
-        mesocycles,
-      )..where((t) => t.id.equals(mesoId))).getSingle();
-
       // 2. Shift subsequent weeks down
-      await _shiftWeeksDown(weekTargets, mesoId, weekIdx, meso.numWeeks);
-      await _shiftWeeksDown(dayOverrides, mesoId, weekIdx, meso.numWeeks);
+      await _shiftWeeksDown(weekTargets, mesoId, weekIdx);
+      await _shiftWeeksDown(dayOverrides, mesoId, weekIdx);
 
       // Shifting session logs requires care due to unique index on (mesocycle_id, week_idx, day_idx).
       // We update them in ascending order to free each lower index first.
@@ -971,6 +967,9 @@ extension MesoMutationQueries on AppDatabase {
       await _shiftWeekSettings('weekly-review:$mesoId:', weekIdx);
 
       // 3. Update Mesocycle metadata
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(mesoId))).getSingle();
       final oldDeloads = meso.deloadWeeks
           .split(',')
           .where((s) => s.isNotEmpty)
@@ -999,13 +998,21 @@ extension MesoMutationQueries on AppDatabase {
     TableInfo table,
     String mesoId,
     int deletedWeekIdx,
-    int numWeeks,
   ) async {
-    for (var week = deletedWeekIdx + 1; week < numWeeks; week++) {
+    final rows = await customSelect(
+      'SELECT DISTINCT week_idx FROM ${table.actualTableName} '
+      'WHERE mesocycle_id = ? AND week_idx > ? '
+      'ORDER BY week_idx ASC',
+      variables: [Variable<String>(mesoId), Variable<int>(deletedWeekIdx)],
+    ).get();
+    for (final row in rows) {
       await customUpdate(
         'UPDATE ${table.actualTableName} SET week_idx = week_idx - 1 '
         'WHERE mesocycle_id = ? AND week_idx = ?',
-        variables: [Variable<String>(mesoId), Variable<int>(week)],
+        variables: [
+          Variable<String>(mesoId),
+          Variable<int>(row.read<int>('week_idx')),
+        ],
         updates: {table},
       );
     }

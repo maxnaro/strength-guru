@@ -66,7 +66,8 @@ class MesoImportData {
       return slot;
     }
 
-    final seenTargets = <ImportSlot, List<ImportWeekTarget>>{};
+    final allocated =
+        <ImportSlot, List<({int slot, List<ImportWeekTarget> targets})>>{};
     for (final day in days) {
       if (day.changedWeeks.isNotEmpty) continue;
       final inDay = <ImportSlot>{};
@@ -74,20 +75,28 @@ class MesoImportData {
 
       for (final ex in day.exercises) {
         final key = (name: ex.name, slot: ex.slot);
-        final earlier = seenTargets[key];
-        final differs =
-            earlier != null && !_sameWeekTargets(earlier, ex.weekTargets);
-        if (inDay.contains(key) || differs) {
-          final newSlot = nextFreeSlot(ex.name);
-          renamed[key] = newSlot;
-          ex.slot = newSlot;
-          final newKey = (name: ex.name, slot: newSlot);
-          seenTargets[newKey] = ex.weekTargets;
-          inDay.add(newKey);
+        final candidates = allocated.putIfAbsent(key, () => []);
+        final reusable = _reusableSlot(
+          candidates,
+          ex.name,
+          ex.weekTargets,
+          inDay,
+        );
+        final int chosen;
+        if (reusable != null) {
+          chosen = reusable;
+        } else if (candidates.isEmpty && !inDay.contains(key)) {
+          chosen = ex.slot;
+          candidates.add((slot: chosen, targets: ex.weekTargets));
         } else {
-          seenTargets.putIfAbsent(key, () => ex.weekTargets);
-          inDay.add(key);
+          chosen = nextFreeSlot(ex.name);
+          candidates.add((slot: chosen, targets: ex.weekTargets));
         }
+        if (chosen != ex.slot) {
+          renamed[key] = chosen;
+          ex.slot = chosen;
+        }
+        inDay.add((name: ex.name, slot: chosen));
       }
 
       if (renamed.isNotEmpty) {
@@ -102,6 +111,21 @@ class MesoImportData {
       }
     }
   }
+}
+
+int? _reusableSlot(
+  List<({int slot, List<ImportWeekTarget> targets})> candidates,
+  String name,
+  List<ImportWeekTarget> targets,
+  Set<ImportSlot> inDay,
+) {
+  for (final candidate in candidates) {
+    if (!inDay.contains((name: name, slot: candidate.slot)) &&
+        _sameWeekTargets(candidate.targets, targets)) {
+      return candidate.slot;
+    }
+  }
+  return null;
 }
 
 bool _sameWeekTargets(List<ImportWeekTarget> a, List<ImportWeekTarget> b) {
