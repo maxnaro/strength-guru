@@ -72,9 +72,12 @@ class CsvSegmenter {
     r'|((0?\d|1[0-2])/\d\d?|\d\d?/(0?\d|1[0-2]))/(2[4-9]|3\d))\b',
   );
 
-  /// A cell that starts with an amount other than the length of a plan.
+  /// A cell that starts with an amount, other than the length of a plan or an
+  /// exercise such as "45 Degree Leg Press".
   static final _amount = RegExp(
-    r'^\W*(?!\d+\s*(weeks?|days?)\b)(\d|(amrap|max|failure|hold|bw|bodyweight)\b)',
+    r'^\W*(?!\d+\s*(weeks?|days?)\b)'
+    r'(?!\d+[\s°-]*(degrees?|deg|arm|leg|point|board|way|inch|count)\s+[a-z])'
+    r'(\d|(amrap|max|failure)\b|(hold|bw|bodyweight)\W*$)',
     caseSensitive: false,
   );
   static final _setsInText = RegExp(
@@ -325,12 +328,14 @@ class CsvSegmenter {
   static List<RawDaySegment> _alignNamedDays(List<RawDaySegment> segments) {
     if (segments.isEmpty) return segments;
     if (segments.every((day) => _weekday.hasMatch(day.label))) {
-      return [
+      final byWeekday = [
         for (final day in segments)
           day._at(
             _weekdays.indexOf(day.label.trim().substring(0, 3).toLowerCase()),
           ),
       ];
+      final places = {for (final day in byWeekday) (day.weekIdx, day.dayIdx)};
+      if (places.length == byWeekday.length) return byWeekday;
     }
     String name(RawDaySegment day) => day.label.trim().toLowerCase();
     final weeks = segments.groupListsBy((day) => day.weekIdx).values;

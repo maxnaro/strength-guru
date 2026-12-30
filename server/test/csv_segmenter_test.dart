@@ -513,6 +513,29 @@ Fly,3,8
       );
     });
 
+    test('two sessions on one weekday stay separate', () {
+      expect(
+        positions('Week 1,Monday A,Bench,3,8\nWeek 1,Monday B,Squat,3,5'),
+        [(0, 0), (0, 1)],
+      );
+    });
+
+    test('exercise names may start like an amount', () {
+      for (final name in [
+        'Bodyweight Squat',
+        'BW Lunges',
+        'Hold and Press',
+        '45 Degree Leg Press',
+        '1-Arm Row',
+      ]) {
+        expect(
+          positions('Week 1\n$name,3,10\nWeek 2\nBench,3,8'),
+          [(0, 0), (1, 0)],
+          reason: name,
+        );
+      }
+    });
+
     test('day names in week rows ignore case', () {
       final result = CsvSegmenter.split(
         'Week 1,Day 1,Bench,3,8\nWeek 1,DAY 1,Row,3,8',
