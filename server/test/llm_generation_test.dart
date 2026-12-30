@@ -357,6 +357,81 @@ void main() {
     );
   }
 
+  test('a revision sees and keeps a repeated target in every week', () async {
+    MesoImportData input() => MesoImportData(
+      name: 'Block',
+      numWeeks: 4,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'A',
+          exercises: [
+            planned('Bench', [3]),
+          ],
+        ),
+      ],
+    );
+    final prompts = <String>[];
+    Future<MesoImportData> reviseWeeks(List<int> weeks) {
+      return LlmService(
+        client: MockClient((request) async {
+          if (request.body.contains('advisories')) {
+            return _completion('{"advisories":[]}');
+          }
+          prompts.add(request.body);
+          return _completion(
+            jsonEncode({
+              'name': 'Block',
+              'numWeeks': 4,
+              'days': [
+                {
+                  'dayIdx': 0,
+                  'label': 'A',
+                  'exercises': [
+                    {
+                      'name': 'Bench',
+                      'muscleGroup': 'chest',
+                      'weekTargets': [
+                        for (final week in weeks)
+                          {
+                            'weekIdx': week,
+                            'reps': week == 3 ? [8] : [8, 8, 8],
+                            'rir': week == 3 ? [2] : [2, 2, 2],
+                          },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          );
+        }),
+        strictOutputs: true,
+      ).fixPlanAdvisories(
+        input(),
+        [],
+        apiUrl: _url,
+        revisionRequest: 'Only one set in week 4',
+      );
+    }
+
+    final revised = await reviseWeeks([0, 1, 2, 3]);
+    for (var week = 0; week < 4; week++) {
+      expect(prompts.first, contains('weekIdx\\":$week'));
+    }
+    final bench = revised.days.single.exercises.single;
+    expect(
+      [for (var week = 0; week < 4; week++) bench.targetForWeek(week).reps],
+      [
+        [8, 8, 8],
+        [8, 8, 8],
+        [8, 8, 8],
+        [8],
+      ],
+    );
+    await expectLater(reviseWeeks([0, 3]), throwsA(isA<LlmException>()));
+  });
+
   test('a revision can move, remove or skip exercises in single weeks', () async {
     MesoImportData input() => MesoImportData(
       name: 'Block',

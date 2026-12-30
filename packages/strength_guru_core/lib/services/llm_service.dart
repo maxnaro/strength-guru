@@ -686,7 +686,9 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         return result!;
       }
 
-      final returned = await fixBatch(data);
+      final returned = await fixBatch(
+        revisionRequest == null ? data : data.withTargetsForEachWeek(),
+      );
       final fixed = revisionRequest == null
           ? _mergeFixedDays(data, returned)
           : MesoImportData(
