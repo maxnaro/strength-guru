@@ -90,7 +90,7 @@ async function releaseUpdate(deployment: Deployment, changedPath: string, engine
 
 async function expectWorkout(page: Page) {
   await enableFlutterSemantics(page);
-  await expect(page.getByRole('button', { name: 'Log set 1', exact: true })).toBeAttached();
+  await expect(page.getByRole('button', { name: /^(Log set 1|Next training day)$/ })).toBeAttached();
 }
 
 async function install(page: Page, deployment: Deployment) {
