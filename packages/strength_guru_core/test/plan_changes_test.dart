@@ -1031,6 +1031,61 @@ void main() {
     expect(plan.days, hasLength(2));
   });
 
+  test('added weeks keep a replacement made during a final deload', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: first,
+      reps: [9, 9, 9],
+      rir: [1, 1, 1],
+    );
+    await db.toggleDeloadWeek(meso.id, 2);
+    Future<String> replace(String oldSlotId) async {
+      final added = await db.createExerciseSlot(meso.id, slot.exerciseId);
+      await db.replaceSlotForward(
+        mesoId: meso.id,
+        fromWeekIdx: 2,
+        numWeeks: 3,
+        dayIdx: 0,
+        oldSlotId: oldSlotId,
+        newSlotId: added.id,
+      );
+      return added.id;
+    }
+
+    final lasting = await replace(await replace(first));
+    await db.duplicateMeso(meso.id, 'Copy');
+    await db.setMesoNumWeeks(meso.id, 5);
+
+    for (final week in [3, 4]) {
+      expect(
+        (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv,
+        '$lasting,$second',
+      );
+      expect((await db.getWeekTarget(meso.id, week, lasting))?.reps, [9, 9, 9]);
+    }
+    final copy = (await db.select(db.mesocycles).get()).firstWhere(
+      (other) => other.id != meso.id,
+    );
+    await db.setMesoNumWeeks(copy.id, 4);
+    Future<String> copied(int week) async =>
+        (await db.getDayOverride(copy.id, week, 0))!.exerciseIdsCsv;
+    expect(await copied(3), await copied(2));
+    await db.deleteMeso(copy.id);
+    await db.deleteMeso(meso.id);
+    expect(
+      (await db.select(db.settings).get()).where(
+        (row) => row.key.contains('_slot:'),
+      ),
+      isEmpty,
+    );
+  });
+
   test('an exercise used on another day is not taken for a swap', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

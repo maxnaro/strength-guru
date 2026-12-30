@@ -18,6 +18,9 @@ String workoutSupersetsKey(String mesoId, int weekIdx, int dayIdx) =>
 String swappedSlotKey(String mesoId, String slotId) =>
     'swapped_slot:$mesoId:$slotId';
 
+String replacedSlotsKey(String mesoId, String slotId) =>
+    'replaced_slot:$mesoId:$slotId';
+
 String exerciseNoteKey(String exerciseId) => '$_exerciseNotePrefix$exerciseId';
 
 bool fitsExerciseNote(String note) =>

@@ -174,6 +174,7 @@ extension MesoQueries on AppDatabase {
       await _deleteSettings('supersets:$id:');
       await _deleteSettings('workout_supersets:$id:');
       await _deleteSettings('swapped_slot:$id:');
+      await _deleteSettings('replaced_slot:$id:');
 
       if (meso.isActive) {
         final newestFirst = select(mesocycles)
@@ -293,8 +294,13 @@ extension MesoQueries on AppDatabase {
       }
       for (final MapEntry(key: slotId, value: copiedId) in slotMap.entries) {
         final original = slotMap[await getSetting(swappedSlotKey(id, slotId))];
-        if (original == null) continue;
-        await setSetting(swappedSlotKey(newId_, copiedId), original);
+        if (original != null) {
+          await setSetting(swappedSlotKey(newId_, copiedId), original);
+        }
+        await _storeReplacedSlots(newId_, copiedId, [
+          for (final replaced in await _replacedSlots(id, slotId))
+            ?slotMap[replaced],
+        ]);
       }
     });
   }
@@ -647,6 +653,11 @@ extension DayOverrideQueries on AppDatabase {
           week: ?await _schedule(mesoId, week, dayIdx) ?? defaults,
       };
       final original = await getSetting(swappedSlotKey(mesoId, oldSlotId));
+      await _storeReplacedSlots(mesoId, newSlotId, [
+        oldSlotId,
+        ?original,
+        ...await _replacedSlots(mesoId, oldSlotId),
+      ]);
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
         for (final slotId in schedule) {
           final standsInFor = await getSetting(swappedSlotKey(mesoId, slotId));
@@ -678,6 +689,20 @@ extension DayOverrideQueries on AppDatabase {
       }
     });
   }
+
+  /// The slots that [slotId] took the place of for the rest of the plan.
+  Future<List<String>> _replacedSlots(String mesoId, String slotId) async =>
+      (await getSetting(replacedSlotsKey(mesoId, slotId)))?.split(',') ??
+      const [];
+
+  Future<void> _storeReplacedSlots(
+    String mesoId,
+    String slotId,
+    List<String> replaced,
+  ) => _storeSetting(
+    replacedSlotsKey(mesoId, slotId),
+    replaced.isEmpty ? null : replaced.join(','),
+  );
 
   Future<void> _copyWeekTarget(
     String mesoId,
@@ -1929,6 +1954,7 @@ extension WipeQueries on AppDatabase {
         'supersets:',
         'workout_supersets:',
         'swapped_slot:',
+        'replaced_slot:',
         'history-import:',
         'weekly-review:',
         'weekly-effort:',
@@ -2346,6 +2372,28 @@ extension MesoMetadataQueries on AppDatabase {
     ];
   }
 
+  /// Replacements for the rest of the plan that the last week has but [source]
+  /// does not, as when they were made during a final deload.
+  Future<Map<String, String>> _laterReplacements(
+    DayOverride source,
+    int lastWeek,
+  ) async {
+    final schedule = await _schedule(
+      source.mesocycleId,
+      lastWeek,
+      source.dayIdx,
+    );
+    return {
+      for (final slotId in schedule ?? const <String>[])
+        if (!source.exerciseIdsCsv.split(',').contains(slotId))
+          for (final replaced in await _replacedSlots(
+            source.mesocycleId,
+            slotId,
+          ))
+            replaced: slotId,
+    };
+  }
+
   Future<void> _fillNewWeeks(Mesocycle meso, int numWeeks) async {
     final deloads = meso.deloadWeeks.split(',').map(int.tryParse).toSet();
     final sourceWeek =
@@ -2364,12 +2412,25 @@ extension MesoMetadataQueries on AppDatabase {
         if (await getDayOverride(meso.id, week, day) != null) continue;
         final source = await getDayOverride(meso.id, sourceWeek, day);
         if (source == null) continue;
+        final replacements = await _laterReplacements(
+          source,
+          meso.numWeeks - 1,
+        );
         await into(dayOverrides).insert(
           source.copyWith(
             weekIdx: week,
-            exerciseIdsCsv: (await _withoutOneWeekSwaps(source)).join(','),
+            exerciseIdsCsv: [
+              for (final id in await _withoutOneWeekSwaps(source))
+                replacements[id] ?? id,
+            ].join(','),
           ),
         );
+        for (final MapEntry(key: replaced, value: slotId)
+            in replacements.entries) {
+          if (targets[replaced] case final target?) {
+            targets.putIfAbsent(slotId, () => target.copyWith(slotId: slotId));
+          }
+        }
       }
       final existing = await getWeekTargets(meso.id, week);
       for (final MapEntry(key: slotId, value: target) in targets.entries) {
