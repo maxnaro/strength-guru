@@ -2278,6 +2278,23 @@ extension MesoMetadataQueries on AppDatabase {
     });
   }
 
+  Future<List<String>> _withoutOneWeekSwaps(DayOverride source) async {
+    final scheduledElsewhere = {
+      for (final other in await getOverridesForDay(
+        source.mesocycleId,
+        source.dayIdx,
+      ))
+        if (other.weekIdx != source.weekIdx) ...other.exerciseIdsCsv.split(','),
+    };
+    return [
+      for (final id in source.exerciseIdsCsv.split(','))
+        if (scheduledElsewhere.contains(id))
+          id
+        else
+          await getSetting(swappedSlotKey(source.mesocycleId, id)) ?? id,
+    ];
+  }
+
   Future<void> _fillNewWeeks(Mesocycle meso, int numWeeks) async {
     final deloads = meso.deloadWeeks.split(',').map(int.tryParse).toSet();
     final sourceWeek =
@@ -2296,7 +2313,12 @@ extension MesoMetadataQueries on AppDatabase {
         if (await getDayOverride(meso.id, week, day) != null) continue;
         final source = await getDayOverride(meso.id, sourceWeek, day);
         if (source == null) continue;
-        await into(dayOverrides).insert(source.copyWith(weekIdx: week));
+        await into(dayOverrides).insert(
+          source.copyWith(
+            weekIdx: week,
+            exerciseIdsCsv: (await _withoutOneWeekSwaps(source)).join(','),
+          ),
+        );
       }
       final existing = await getWeekTargets(meso.id, week);
       for (final MapEntry(key: slotId, value: target) in targets.entries) {

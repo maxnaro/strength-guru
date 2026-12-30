@@ -869,6 +869,32 @@ void main() {
     );
   });
 
+  test('added weeks leave out a swap made for one week', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final once = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once, second],
+      swappedOut: first,
+      swappedIn: once,
+    );
+
+    await db.setMesoNumWeeks(meso.id, 5);
+
+    for (final week in [3, 4]) {
+      expect(
+        (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv,
+        '$first,$second',
+      );
+    }
+  });
+
   test('an exercise used on another day is not taken for a swap', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,
