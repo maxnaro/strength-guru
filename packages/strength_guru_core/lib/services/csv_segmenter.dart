@@ -20,16 +20,21 @@ class RawDaySegment {
     csvLines: csvLines,
   );
 
-  RawDaySegment _inFirstWeek() => RawDaySegment(
-    weekIdx: 0,
+  RawDaySegment _inWeek(int weekIdx) => RawDaySegment(
+    weekIdx: weekIdx,
     dayIdx: dayIdx,
     label: label,
     csvLines: csvLines,
   );
 }
 
+typedef CsvPlan = ({List<RawDaySegment> days, int weeks, bool isTemplate});
+
+typedef _Week = ({int number, int line, String row});
+
 class CsvSegmenter {
   static final _weekHeader = RegExp(r'^\s*Week\s*(\d+)', caseSensitive: false);
+  static final _leadingBlanks = RegExp(r'^[\s,]+');
   static final _dayNumber = RegExp(r'^DAY\s*(\d+)', caseSensitive: false);
   static final _dayHeader = RegExp(
     r'^(DAY\s*\d+|REST\s*DAY|UPPER|LOWER|FULL\s*BODY|PUSH|PULL|LEGS)',
@@ -87,6 +92,10 @@ class CsvSegmenter {
     r'(\d|(amrap|max|failure)\b|(hold|bw|bodyweight)\W*$)',
     caseSensitive: false,
   );
+  static final _effort = RegExp(
+    r'^\W*(rpe|rir)\W*\d[\d\W]*$',
+    caseSensitive: false,
+  );
   static final _setsInText = RegExp(
     r'\b\d+\s*((kg|lbs?)?\s*[x×]\s*(\d|amrap|max)|(sets?|reps?)\b|@)'
     r'|\b\d{1,3}([/-]\d{1,3}){2,}\b|\b\d+(\s+\d+){2,}\b',
@@ -117,7 +126,9 @@ class CsvSegmenter {
           lines.skip(1).every(_isBlank);
 
   static bool _isName(String cell) =>
-      cell.contains(_letters) && !_amount.hasMatch(cell);
+      cell.contains(_letters) &&
+      !_amount.hasMatch(cell) &&
+      !_effort.hasMatch(cell);
 
   static bool _mayHoldExercises(String csvLines) =>
       csvLines.split('\n').any((line) {
@@ -177,50 +188,156 @@ class CsvSegmenter {
 
   static List<RawDaySegment> segment(String csv) => split(csv).days;
 
-  /// Counts the weeks up to the last session and the empty ones planned after
-  /// it. Lower numbers there belong to a list of notes.
-  static int _countWeeks(List<int> weekNumbers, int lastTrained) {
-    final trained = weekNumbers.take(lastTrained + 1);
-    var (count, highest) = (trained.length, trained.lastOrNull ?? 0);
-    for (final number in weekNumbers.skip(count)) {
-      if (number > highest) (count, highest) = (count + 1, number);
-    }
-    return count;
+  static bool _isWeekRow(String line) =>
+      _weekHeader.hasMatch(line.replaceFirst(_leadingBlanks, ''));
+
+  /// Whether [day] is more than rows that start with a week.
+  static bool _isOwnSession(RawDaySegment day) =>
+      day.label.isNotEmpty ||
+      _mayHoldExercises(
+        day.csvLines.split('\n').whereNot(_isWeekRow).join('\n'),
+      );
+
+  /// Whether a week row names something before its first amount.
+  static bool _namesExercise(String row) {
+    final besides = row
+        .replaceAll(_date, '')
+        .replaceFirst(_leadingBlanks, '')
+        .replaceFirst(_weekHeader, '')
+        .split(',')
+        .firstWhereOrNull((cell) => !_isBlank(cell));
+    return besides != null && _isName(besides);
   }
 
-  /// Whether the first weeks are only rows with a note, one below the other, of
-  /// which none before the last is a rest week.
-  static bool _isWeekList(List<String> rows) {
-    final weeks = rows.map(_weekHeader.firstMatch).nonNulls.toList();
-    if (weeks.length != rows.length) return false;
-    final numbers = [for (final week in weeks) int.parse(week[1]!)];
-    final notes = [
-      for (final (index, row) in rows.indexed)
-        row.substring(weeks[index].end).replaceFirst(RegExp(r'^\W+'), ''),
-    ];
-    return numbers.isSorted((a, b) => a - b) &&
-        numbers.toSet().length == numbers.length &&
-        !notes.any(_isBlank) &&
-        !notes
-            .take(notes.length - 1)
-            .any((note) => _rest.hasMatch(note) || _restInRow.hasMatch(note));
-  }
-
-  static bool _isTemplate(
-    List<String> lines,
+  /// Leaves out week rows that describe the weeks of other sessions.
+  static List<RawDaySegment> _withoutWeekNotes(
     List<RawDaySegment> segments,
-    int weeks,
+    List<_Week> weeks,
   ) {
-    if (weeks < 2 || segments.any((day) => day.weekIdx != weeks - 1)) {
-      return false;
+    final own = segments.where(_isOwnSession);
+    final trained = own.where((day) => !_rest.hasMatch(day.label));
+    final usedNumbers = {
+      for (final day in trained)
+        if (day.weekIdx >= 0) weeks[day.weekIdx].number,
+    };
+    final sessions = <RawDaySegment>[];
+    var isInNotes = false;
+    for (final day in segments) {
+      final isOwn = _isOwnSession(day);
+      isInNotes =
+          !isOwn &&
+          (isInNotes || usedNumbers.contains(weeks[day.weekIdx].number));
+      if (isOwn ||
+          !isInNotes &&
+              day.csvLines.split('\n').where(_isWeekRow).any(_namesExercise)) {
+        sessions.add(day);
+      }
     }
-    final rows = lines
-        .map((line) => line.replaceFirst(RegExp(r'^[\s,]+'), ''))
-        .skipWhile((line) => !_weekHeader.hasMatch(line))
-        .take(weeks)
-        .toList();
-    return _isWeekList(rows) && !segments.first.csvLines.contains(rows.last);
+    return sessions.every((day) => _rest.hasMatch(day.label))
+        ? segments
+        : sessions;
   }
+
+  /// The weeks with a session and the empty ones between and after them. Empty
+  /// weeks whose numbers are used again belong to a list of notes.
+  static List<int> _plannedWeeks(List<_Week> weeks, Set<int> trained) {
+    final planned = <int>[];
+    final unclear = <int>[];
+    int? highest;
+    for (final (index, (:number, line: _, row: _)) in weeks.indexed) {
+      final continues =
+          unclear.isNotEmpty && number > weeks[unclear.last].number;
+      if (trained.contains(index)) {
+        if (continues) planned.addAll(unclear);
+        unclear.clear();
+      } else if (highest == null || number <= highest) {
+        if (!continues) unclear.clear();
+        unclear.add(index);
+        continue;
+      }
+      planned.add(index);
+      highest = number;
+    }
+    return planned..sort();
+  }
+
+  /// Days above the first week apply to every week listed below them.
+  static CsvPlan _planWithoutWeeks(
+    List<RawDaySegment> days,
+    List<_Week> weeks,
+  ) {
+    final list = weeks
+        .whereIndexed((index, week) => week.line == weeks.first.line + index)
+        .toList();
+    final isTemplate =
+        _isWeekList(list) && !list.any((week) => _isRestWeek(week.row));
+    return (
+      days: _alignDays([for (final day in days) day._inWeek(0)]),
+      weeks: isTemplate ? list.length : weeks.take(1).length,
+      isTemplate: isTemplate,
+    );
+  }
+
+  static CsvPlan _planWithWeeks(
+    List<RawDaySegment> segments,
+    List<_Week> weeks,
+  ) {
+    CsvPlan? plan(List<RawDaySegment> sessions, {required bool isTemplate}) {
+      final planned = _plannedWeeks(weeks, {
+        for (final day in sessions) day.weekIdx,
+      });
+      if (isTemplate &&
+          (sessions.any((day) => day.weekIdx != planned.last) ||
+              !_isBelowWeekList(sessions, [
+                for (final index in planned) weeks[index],
+              ]))) {
+        return null;
+      }
+      return (
+        days: _alignDays([
+          for (final day in sessions)
+            day._inWeek(isTemplate ? 0 : planned.indexOf(day.weekIdx)),
+        ]),
+        weeks: planned.length,
+        isTemplate: isTemplate,
+      );
+    }
+
+    final own = segments.where(_isOwnSession).toList();
+    return (own.isEmpty ? null : plan(own, isTemplate: true)) ??
+        plan(_withoutWeekNotes(segments, weeks), isTemplate: false)!;
+  }
+
+  static String _weekNote(String row) => row
+      .replaceFirst(_leadingBlanks, '')
+      .replaceFirst(_weekHeader, '')
+      .replaceFirst(RegExp(r'^\W+'), '');
+
+  static bool _isRestWeek(String row) =>
+      _rest.hasMatch(_weekNote(row)) || _restInRow.hasMatch(_weekNote(row));
+
+  /// Whether [weeks] stand one below the other, each with a note.
+  static bool _isWeekList(List<_Week> weeks) =>
+      weeks.length > 1 &&
+      weeks.last.line - weeks.first.line == weeks.length - 1 &&
+      weeks.isSorted((a, b) => a.number < b.number ? -1 : 1) &&
+      !weeks.any((week) => _isBlank(_weekNote(week.row)));
+
+  /// Whether the only week with sessions ends a list of weeks above them.
+  static bool _isBelowWeekList(
+    List<RawDaySegment> sessions,
+    List<_Week> planned,
+  ) =>
+      _isWeekList(planned) &&
+      !planned.take(planned.length - 1).any((week) => _isRestWeek(week.row)) &&
+      !sessions.first.csvLines.contains(planned.last.row);
+
+  /// Whether the text above the first week only introduces the plan.
+  static bool _isTitle(RawDaySegment day, Iterable<RawDaySegment> others) =>
+      !_dayNumber.hasMatch(day.label) &&
+      !_dayInWeek.hasMatch(day.label) &&
+      (others.any(_isOwnSession) ||
+          day.csvLines.split('\n').whereNot(_isBlank).length == 1);
 
   /// The days of a table that lists week targets below each exercise, without
   /// a title above the first day.
@@ -252,16 +369,17 @@ class CsvSegmenter {
 
   /// The sessions of [csv] and the number of weeks it names. The sessions of a
   /// template are the same in every week.
-  static ({List<RawDaySegment> days, int weeks, bool isTemplate}) split(
-    String csv,
-  ) {
+  static CsvPlan split(String csv) {
     final segments = <RawDaySegment>[];
     final currentLines = <String>[];
     var (weekIdx, dayIdx, dayLabel) = (-1, -1, '');
-    final weekNumbers = <int>[];
+    final weeks = <_Week>[];
+    final lines = csv.split('\n');
+    var lineIdx = 0;
     var lastDayNumber = 0;
     final dayHeaders = <(int, String)>[];
     final targetWeeks = <int>[];
+    final targetLines = <int>{};
     var targetsFollowDay = false;
     var isDayFromWeekRow = false;
 
@@ -280,7 +398,7 @@ class CsvSegmenter {
       } else if (dayIdx >= 0 && currentLines.isNotEmpty) {
         segments.add(
           RawDaySegment(
-            weekIdx: weekIdx < 0 ? 0 : weekIdx,
+            weekIdx: weekIdx,
             dayIdx: dayIdx,
             label: dayLabel,
             csvLines: currentLines.join('\n'),
@@ -297,7 +415,7 @@ class CsvSegmenter {
         segments.removeWhere((title) => !_mayHoldExercises(title.csvLines));
       }
       weekIdx++;
-      weekNumbers.add(number);
+      weeks.add((number: number, line: lineIdx, row: lines[lineIdx]));
       (dayIdx, dayLabel, lastDayNumber) = (-1, '', 0);
     }
 
@@ -305,7 +423,8 @@ class CsvSegmenter {
     void startDay(String label, {bool repeatsWeek = false}) {
       final number = int.tryParse(_dayNumber.firstMatch(label)?[1] ?? '');
       if (number != null) {
-        if (repeatsWeek && number <= lastDayNumber) startWeek(weekNumbers.last);
+        if (repeatsWeek && number <= lastDayNumber)
+          startWeek(weeks.last.number);
         lastDayNumber = number;
       }
       if (dayIdx < 0) currentLines.clear();
@@ -316,11 +435,11 @@ class CsvSegmenter {
 
     var weekRepeated = false;
     var hasExercisePerRow = false;
-    final lines = csv.split('\n');
     final firstCells = [for (final line in lines) line.split(',').first.trim()];
     final weeksLead = firstCells.any(_weekHeader.hasMatch);
     final daysLead = firstCells.any(_dayNumber.hasMatch);
     for (final (index, line) in lines.indexed) {
+      lineIdx = index;
       final cells = _withoutMergedCells(
         line.replaceAll(_date, '').split(','),
         weeksLead: weeksLead,
@@ -331,7 +450,7 @@ class CsvSegmenter {
 
       if (_weekHeader.firstMatch(firstCell) case final week?) {
         final number = int.parse(week[1]!);
-        weekRepeated = number == weekNumbers.lastOrNull;
+        weekRepeated = number == weeks.lastOrNull?.number;
         if (!weekRepeated) startWeek(number);
         final afterWeek = firstCell.substring(week.end);
         final day = _dayInWeekRow(afterWeek, otherCells);
@@ -341,9 +460,12 @@ class CsvSegmenter {
             isDayFromWeekRow = true;
           }
           currentLines.add(line);
-        } else if (_prescribesSets(otherCells) && !otherCells.any(_isName)) {
+        } else if (_prescribesSets(otherCells) &&
+            (!otherCells.any(_isName) ||
+                dayHeaders.isNotEmpty && !_namesExercise(line))) {
           if (targetWeeks.isEmpty) targetsFollowDay = dayHeaders.isNotEmpty;
           targetWeeks.add(number);
+          targetLines.add(index);
         } else {
           hasExercisePerRow |=
               otherCells.any(_isName) && otherCells.any(_amount.hasMatch);
@@ -387,7 +509,12 @@ class CsvSegmenter {
 
     final isExerciseTable =
         targetWeeks.isNotEmpty &&
-        segments.every((day) => day.label.isEmpty && day.weekIdx > 0);
+        segments.every(
+          (day) =>
+              day.label.isEmpty &&
+              day.weekIdx > 0 &&
+              targetLines.contains(weeks[day.weekIdx].line),
+        );
     if (segments.isEmpty || isExerciseTable) {
       return (
         days: [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)],
@@ -398,17 +525,30 @@ class CsvSegmenter {
     final targetsRestart = !targetWeeks.isSorted((a, b) => a < b ? -1 : 1);
     if (targetsFollowDay &&
         targetsRestart &&
-        !segments.any((day) => _mayHoldExercises(day.csvLines))) {
+        (!segments.any((day) => _mayHoldExercises(day.csvLines)) ||
+            dayHeaders.last.$1 > targetLines.first &&
+                weeks.every((week) => targetLines.contains(week.line)))) {
       return (days: _tableDays(lines, dayHeaders), weeks: 0, isTemplate: false);
     }
-    final weeks = _countWeeks(weekNumbers, segments.last.weekIdx);
-    final isTemplate = _isTemplate(lines, segments, weeks);
-    return (
-      days: _alignDays([
-        for (final day in segments) isTemplate ? day._inFirstWeek() : day,
-      ]),
-      weeks: weeks,
-      isTemplate: isTemplate,
+    var (above, below) = (
+      segments.where((day) => day.weekIdx < 0).toList(),
+      segments.where((day) => day.weekIdx >= 0).toList(),
+    );
+    if (below.isNotEmpty &&
+        above.length == 1 &&
+        _isTitle(above.single, below)) {
+      above.clear();
+    }
+    if (above.isEmpty) return _planWithWeeks(below, weeks);
+    if (!below.any((day) => _isOwnSession(day) && !_rest.hasMatch(day.label))) {
+      return _planWithoutWeeks(above, weeks);
+    }
+    return _planWithWeeks(
+      [
+        for (final day in above) day._inWeek(0),
+        for (final day in below) day._inWeek(day.weekIdx + 1),
+      ],
+      [(number: 0, line: -1, row: ''), ...weeks],
     );
   }
 

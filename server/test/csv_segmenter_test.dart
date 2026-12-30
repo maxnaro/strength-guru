@@ -782,5 +782,117 @@ Fly,3,8
         );
       }
     });
+
+    const notesByWeek = [
+      ('Week 1,70%,RPE 7', 'Week 2,75%,RPE 8'),
+      ('Week 1,3x8,RPE 7', 'Week 2,3x8,@RPE 8'),
+      ('Week 1,12 sets,Moderate', 'Week 2,14 sets,Hard'),
+      ('Week 1,20 min,Bike', 'Week 2,25 min,Bike'),
+      ('Week 1,Volume,12 sets', 'Week 2,Strength,10 sets'),
+      ('Week 1: RPE 7, stop 3 reps short', 'Week 2: RPE 8, 1 rep short'),
+    ];
+    List<(int, int, String)> days(List<RawDaySegment> segments) => [
+      for (final day in segments) (day.weekIdx, day.dayIdx, day.label),
+    ];
+
+    test('week notes below days without weeks train them every week', () {
+      const plan = 'Day 1\nBench,3,8\nDay 2\nSquat,3,5';
+      for (final (first, second) in [
+        ...notesByWeek,
+        ('Week 1: RPE 7', 'Week 2: Deload'),
+      ]) {
+        final result = CsvSegmenter.split('$plan\nProgression\n$first\n$second');
+        expect(
+          days(result.days),
+          [(0, 0, 'Day 1'), (0, 1, 'Day 2')],
+          reason: first,
+        );
+        expect(result.isTemplate, isTrue, reason: first);
+        expect(result.weeks, 2, reason: first);
+      }
+      for (final note in ['Week 2: Deload', 'Week 1: RPE 7\n\nWeek 2: RPE 8']) {
+        final result = CsvSegmenter.split('$plan\n$note');
+        expect(result.isTemplate, isFalse, reason: note);
+        expect(result.weeks, 1, reason: note);
+      }
+    });
+
+    test('week notes around a plan add no weeks or sessions', () {
+      for (final plan in [
+        'Week 1\nDay 1\nBench,3,8\nDay 2\nSquat,3,5\n'
+            'Week 2\nDay 1\nBench,3,9\nDay 2\nSquat,3,6',
+        'Week 1\nBench,3,8\nSquat,3,5\nWeek 2\nBench,3,9\nSquat,3,6',
+        'Week 1,Day 1,Bench,3,8\nWeek 1,Day 2,Squat,3,5\n'
+            'Week 2,Day 1,Bench,3,9\nWeek 2,Day 2,Squat,3,6',
+      ]) {
+        final expected = CsvSegmenter.split(plan);
+        for (final (first, second) in notesByWeek) {
+          for (final csv in [
+            '$plan\nProgression\n$first\n$second',
+            'Progression\n$first\n$second\n\n$plan',
+          ]) {
+            final result = CsvSegmenter.split(csv);
+            expect(days(result.days), days(expected.days), reason: csv);
+            expect(result.weeks, 2, reason: csv);
+          }
+        }
+      }
+    });
+
+    test('week notes may go on after the last week of the plan', () {
+      final result = CsvSegmenter.split(
+        'Week 1\nDay 1\nBench,3,8\nWeek 2\nDay 1\nBench,3,9\nVolume\n'
+        'Week 1,Chest,10 sets\nWeek 2,Chest,12 sets\nWeek 3,Chest,14 sets',
+      );
+      expect(days(result.days), [(0, 0, 'Day 1'), (1, 0, 'Day 1')]);
+      expect(result.weeks, 3);
+    });
+
+    test('week rows with an exercise stay sessions', () {
+      expect(
+        positions(
+          'Week 1,Bench,3,8\n,Squat,3,5\nWeek 2,Bench,3,8\nWeek 3,Rest\n'
+          'Week 4,Bench,3,8',
+        ),
+        [(0, 0), (1, 0), (2, 0), (3, 0)],
+      );
+    });
+
+    test('days without a week come before the weeks below them', () {
+      expect(
+        positions('Day 1\nBench,3,8\nWeek 2\nDay 1\nBench,3,9'),
+        [(0, 0), (1, 0)],
+      );
+      expect(
+        positions('Upper Lower Program\n4 days,60 min\nWeek 1\nDay 1\nBench,3,8'),
+        [(0, 0)],
+      );
+    });
+
+    test('week targets below exercises may hold a word or follow a maximum', () {
+      for (final (max, word) in [('', ',Easy'), (',1RM 140', '')]) {
+        final targets = 'Week 1,3,5$word\nWeek 2,4,5$word';
+        final first = 'Day 1\nSquat$max\n$targets';
+        final second = 'Day 2\nBench$max\n$targets';
+        expect(
+          CsvSegmenter.segment('$first\n$second').map((day) => day.csvLines),
+          [first, second],
+          reason: '$max$word',
+        );
+      }
+    });
+
+    test('week targets may hold an effort', () {
+      for (final effort in ['RPE 7', 'RPE7', 'RIR 2', '@RPE 8', 'RPE 7-8']) {
+        final targets = 'Week 1,3x8,$effort\nWeek 2,3x9,$effort';
+        final first = 'Day 1\nBench\n$targets\nRow\n$targets';
+        final second = 'Day 2\nSquat\n$targets';
+        expect(
+          CsvSegmenter.segment('$first\n$second').map((day) => day.csvLines),
+          [first, second],
+          reason: effort,
+        );
+      }
+    });
   });
 }

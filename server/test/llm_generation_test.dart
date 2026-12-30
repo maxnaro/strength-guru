@@ -776,6 +776,43 @@ void main() {
     ]);
   });
 
+  test('CSV week notes below the days keep every exercise', () async {
+    final plan = await LlmService(
+      client: MockClient(
+        (request) async => _completion(
+          jsonEncode({
+            'label': '',
+            'exercises': [
+              for (final name in ['Bench', 'Squat'])
+                if (request.body.contains('$name,3'))
+                  {
+                    'name': name,
+                    'group': 'other',
+                    'sets': '3',
+                    'reps': '5',
+                    'rpe': '8',
+                  },
+            ],
+          }),
+        ),
+      ),
+    ).interpretPlan(
+      'Day 1\nBench,3,8\nDay 2\nSquat,3,5\nProgression\n'
+      'Week 1,70%,RPE 7\nWeek 2,75%,RPE 8',
+      apiUrl: _url,
+    );
+    expect(plan.numWeeks, 2);
+    expect(plan.skippedDayLabels, isEmpty);
+    expect(
+      [
+        for (final day in plan.asPrescribedEachWeek().days)
+          for (var week = 0; week < 2; week++)
+            day.exercisesForWeek(week).single.name,
+      ],
+      ['Bench', 'Bench', 'Squat', 'Squat'],
+    );
+  });
+
   test('an unread CSV session repeats the session before it', () async {
     final plan =
         await LlmService(
