@@ -557,6 +557,28 @@ void main() {
     await disposePlan(tester);
   });
 
+  testWidgets('a week of a plan that was just removed cannot be deleted', (
+    tester,
+  ) async {
+    final db = await showSeededPlan(tester, const Size(393, 850));
+    final meso = await db.select(db.mesocycles).getSingle();
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+    await openWeek(tester, 'Week 1 options');
+    await db.customStatement('PRAGMA foreign_keys = OFF');
+    await (db.delete(
+      db.mesocycles,
+    )..where((row) => row.id.equals(meso.id))).go();
+    await tester.tap(find.text('Delete week'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('Delete week 1?'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('day headers stay in view with full titles and 44 px actions', (
     tester,
   ) async {

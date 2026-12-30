@@ -55,6 +55,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   }
 
   Future<void> _save(
+    WeeklyReview review,
     ReviewRecommendation recommendation,
     String decision,
     List<int> reps,
@@ -73,7 +74,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         'reps': reps,
         'rir': rir,
       };
-      await _command('saveWeeklyReview', payload);
+      await _command(review, 'saveWeeklyReview', payload);
       if (!mounted) return;
       ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
       ref.invalidate(weeklyReviewProvider);
@@ -91,8 +92,13 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     }
   }
 
-  Future<void> _command(String type, Map<String, dynamic> payload) async {
+  Future<void> _command(
+    WeeklyReview review,
+    String type,
+    Map<String, dynamic> decision,
+  ) async {
     final db = ref.read(dbProvider);
+    final payload = {...decision, 'deletedWeeks': review.deletedWeeks};
     if (db.hasDispatcher) {
       await db.dispatch<void>(type, payload);
     } else {
@@ -101,17 +107,15 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   }
 
   Future<void> _changeBlock(Future<void> Function() change) async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving = true);
     try {
       await change();
     } catch (error) {
-      if (!mounted) return;
       final message = error is ProtocolException
           ? error.message
           : 'Could not save the change. Try again when connected.';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         ref.invalidate(weekTargetsProvider(WeekKey(widget.meso.id, _week + 1)));
@@ -238,7 +242,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                     style: SGText.body(13, color: palette.textDim),
                   ),
                   const SizedBox(height: 10),
-                  if (review.sets > 0) ..._effortChoice(review.guidance.effort),
+                  if (review.sets > 0) ..._effortChoice(review),
                   if (review.guidance.accepted ||
                       review.guidance.reason != null)
                     _deloadCard(review),
@@ -254,7 +258,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                       'There are no recommendations for the sets logged this week.',
                     ),
                   for (final recommendation in review.recommendations)
-                    _recommendationCard(recommendation),
+                    _recommendationCard(review, recommendation),
                   for (final feedback in review.feedback.values)
                     SGListItem(
                       title: feedback,
@@ -328,7 +332,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     child: Text(title, style: SGText.display(18, color: pal(context).text)),
   );
 
-  List<Widget> _effortChoice(WeekEffort? effort) => [
+  List<Widget> _effortChoice(WeeklyReview review) => [
     Text(
       'How did week ${_week + 1} feel? Optional.',
       style: SGText.body(14, color: pal(context).text),
@@ -340,15 +344,17 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         (WeekEffort.asPlanned, 'As planned', 'effort'),
         (WeekEffort.harder, 'Harder', 'than planned'),
       ],
-      value: effort,
+      value: review.guidance.effort,
       onChanged: (value) {
         if (_saving) return;
         _changeBlock(
           () => ref
               .read(dbProvider)
-              .setSetting(
-                weekEffortKey(widget.meso.id, _week),
-                value == effort ? '' : value!.stored,
+              .rateWeek(
+                widget.meso.id,
+                _week,
+                value == review.guidance.effort ? '' : value!.stored,
+                expectedState: review.weekState!,
               ),
         );
       },
@@ -400,7 +406,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                 onTap: _saving
                     ? null
                     : () => _changeBlock(
-                        () => _command('undoDeload', {
+                        () => _command(review, 'undoDeload', {
                           'mesoId': widget.meso.id,
                           'weekIdx': next,
                         }),
@@ -414,6 +420,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                     ? null
                     : () => _changeBlock(
                         () => _command(
+                          review,
                           'acceptDeload',
                           deloadPayload(widget.meso.id, next, guidance.changes),
                         ),
@@ -425,7 +432,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     );
   }
 
-  Widget _recommendationCard(ReviewRecommendation item) {
+  Widget _recommendationCard(WeeklyReview review, ReviewRecommendation item) {
     final target = item.target;
     final palette = pal(context);
     return Padding(
@@ -467,18 +474,24 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                     color: palette.accent,
                     onTap: _saving
                         ? null
-                        : () => _save(item, 'Accepted', item.reps, item.rir),
+                        : () => _save(
+                            review,
+                            item,
+                            'Accepted',
+                            item.reps,
+                            item.rir,
+                          ),
                   ),
                 if (item.canEdit)
                   SGButton.soft(
                     label: 'Edit',
-                    onTap: _saving ? null : () => _edit(item),
+                    onTap: _saving ? null : () => _edit(review, item),
                   ),
                 SGButton.ghost(
                   label: 'Dismiss',
                   onTap: _saving
                       ? null
-                      : () => _save(item, 'Dismissed', [], []),
+                      : () => _save(review, item, 'Dismissed', [], []),
                 ),
               ],
             ),
@@ -488,7 +501,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     );
   }
 
-  Future<void> _edit(ReviewRecommendation item) async {
+  Future<void> _edit(WeeklyReview review, ReviewRecommendation item) async {
     await showSGSheet<void>(
       context,
       child: WeekTargetEditor.fixedSets(
@@ -497,7 +510,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         weekIdx: _week + 1,
         reps: item.reps,
         rir: item.rir,
-        onSave: (reps, rir, _) => _save(item, 'Edited', reps, rir),
+        onSave: (reps, rir, _) => _save(review, item, 'Edited', reps, rir),
       ),
     );
   }

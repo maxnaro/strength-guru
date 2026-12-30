@@ -8,6 +8,8 @@ type CommandBody = {
   epoch: string;
   type: string;
   payload: Row;
+  /** Absent for logged workouts and in commands from older versions. */
+  resource?: string;
   expectedRevision: number;
   expectedProgramRevision?: number;
 };
@@ -18,6 +20,7 @@ type Queued = {
   state: "pending" | "conflict" | "accepted";
   sent: boolean;
   sessionId?: string;
+  deletedWeeks?: string;
   error?: string;
   code?: string;
   response?: { result: any; resource: string; revision: number };
@@ -29,10 +32,12 @@ type Replica = {
   revisions: Record<string, number>;
   outbox: Queued[];
   restorePending?: string;
+  restoreToken?: string;
   results?: Row;
   resultSignatures?: Record<string, string>;
   resultEpochs?: Record<string, string>;
   resultBodies?: Record<string, CommandBody>;
+  resultDeletedWeeks?: Record<string, string>;
   tableGeneration?: number;
   legacyAdopted?: boolean;
 };
@@ -68,7 +73,15 @@ const logging = new Set([
   "deleteSetEntry",
   "setWorkoutSupersets",
 ]);
-const refusable = new Set(["acceptDeload", "undoDeload"]);
+/** A change the server turned down and that is no longer pending. */
+export class RefusedChange extends Error {}
+const refusable = new Set([
+  "acceptDeload",
+  "undoDeload",
+  "deleteWeek",
+  "rateWeek",
+  "saveWeeklyReview",
+]);
 const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
 const emptyTables = (): Tables =>
   Object.fromEntries(Object.keys(keys).map((k) => [k, []]));
@@ -145,6 +158,7 @@ const sameValue = (a: unknown, b: unknown) =>
 const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
 const isPlanIndependentSetting = (key: string) =>
+  key === "target_guidance" ||
   ["rest_", "exercise_kind:", "exercise_note:"].some((prefix) =>
     key.startsWith(prefix),
   );
@@ -162,6 +176,8 @@ function resource(type: string, p: Row, tables: Tables): string {
       : p.resource || `deleted:${p.id}`;
   }
   if (type === "setWorkoutSupersets") return workoutSupersetsKey(p);
+  if (type === "rateWeek")
+    return `setting:weekly-effort:${p.mesoId}:${p.weekIdx}`;
   if (type === "setSetting" && isPlanIndependentSetting(p.key))
     return `setting:${p.key}`;
   return "program";
@@ -297,18 +313,74 @@ function receipts(r: Replica): Conflict[] {
     };
   });
 }
+function savedSetting(type: string, p: Row): Row | undefined {
+  if (type === "setSetting") return p;
+  if (type === "rateWeek")
+    return {
+      key: `weekly-effort:${p.mesoId}:${p.weekIdx}`,
+      value: p.effort,
+    };
+}
 function settingStillHas(r: Replica, { key, value }: Row): boolean {
   return r.tables.settings.some(
     (row) => row.key === key && row.value === value,
   );
+}
+function clearRestore(r: Replica) {
+  delete r.restorePending;
+  delete r.restoreToken;
 }
 function removeResult(r: Replica, id: string) {
   delete r.results?.[id];
   delete r.resultSignatures?.[id];
   delete r.resultEpochs?.[id];
   delete r.resultBodies?.[id];
+  delete r.resultDeletedWeeks?.[id];
+}
+/** Changes when a week is deleted, which moves the weeks after it. */
+function deletedWeeks(r: Replica, mesoId: string): string {
+  const key = `deleted_weeks:${mesoId}`;
+  return r.tables.settings.find((row) => row.key === key)?.value ?? "";
+}
+function removeEarlierRatings(r: Replica, rating: CommandBody) {
+  const key = savedSetting(rating.type, rating.payload)?.key;
+  for (const [id, body] of Object.entries(r.resultBodies || {}))
+    if (
+      body.type === "rateWeek" &&
+      r.resultEpochs?.[id] === rating.epoch &&
+      savedSetting(body.type, body.payload)?.key === key &&
+      (r.resultDeletedWeeks?.[id] ?? "") ===
+        deletedWeeks(r, rating.payload.mesoId)
+    )
+      removeResult(r, id);
+}
+function isCompletePage(page: Row) {
+  if (typeof page.epoch !== "string" || typeof page.cursor !== "number")
+    return false;
+  return page.snapshot
+    ? Array.isArray(page.revisions) &&
+        Object.keys(keys).every((table) => Array.isArray(page.snapshot[table]))
+    : Array.isArray(page.changes);
+}
+const returnsRecord = new Set([
+  "createExerciseSlot",
+  "createMeso",
+  "findOrCreateExerciseByName",
+  "findOrCreateExerciseSlot",
+  "getOrCreateSessionLog",
+  "importMesoFromPlan",
+]);
+function isCompleteResponse(type: string, response: Row) {
+  return (
+    typeof response.revision === "number" &&
+    "result" in response &&
+    (!returnsRecord.has(type) || typeof response.result?.id === "string") &&
+    (type !== "importHistory" || !!response.result)
+  );
 }
 function applyPage(r: Replica, page: Row) {
+  if (!isCompletePage(page))
+    throw new Error("The server's reply was incomplete. Try again.");
   if (page.snapshot) {
     r.tables = emptyTables();
     for (const table of Object.keys(keys))
@@ -372,7 +444,10 @@ async function request(path: string, method = "GET", body?: any, account?: Accou
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
   });
-  const json = await response.json().catch(() => ({}));
+  const json = await response.json().catch(() => {
+    if (!response.ok) return {};
+    throw new Error("The server's reply was incomplete. Try again.");
+  });
   if (!response.ok)
     throw new ApiError(
       json.code || "server_error",
@@ -682,8 +757,22 @@ export class Training {
       latest.revisions = staged.revisions;
       latest.epoch = staged.epoch;
       latest.cursor = staged.cursor;
-      if (restored) delete latest.restorePending;
+      if (restored) clearRestore(latest);
       await this.changed(latest);
+    });
+  }
+  // Without a new epoch, only the server can tell whether an unanswered restore
+  // is still running. Once cancelled it can no longer happen, so writes resume.
+  private async settleRestore(): Promise<void> {
+    const { restorePending, restoreToken } = await this.read();
+    if (!restorePending || !restoreToken) return;
+    await this.request("backups/cancel", "POST", { token: restoreToken });
+    await this.pullAndCommit();
+    await this.lock(async () => {
+      const r = await this.read();
+      if (r.restoreToken !== restoreToken) return;
+      clearRestore(r);
+      await this.changed(r);
     });
   }
   private async finalizeAccepted(): Promise<void> {
@@ -716,6 +805,7 @@ export class Training {
             next.body.expectedRevision === q.body.expectedRevision
           )
             next.body.expectedRevision = response.revision;
+        if (q.body.type === "rateWeek") removeEarlierRatings(r, q.body);
         if (!logging.has(q.body.type)) {
           r.results = { ...(r.results || {}), [q.id]: response.result };
           r.resultSignatures = {
@@ -724,6 +814,11 @@ export class Training {
           };
           r.resultEpochs = { ...(r.resultEpochs || {}), [q.id]: q.body.epoch };
           r.resultBodies = { ...(r.resultBodies || {}), [q.id]: q.body };
+          if (q.body.type === "rateWeek")
+            r.resultDeletedWeeks = {
+              ...(r.resultDeletedWeeks || {}),
+              [q.id]: q.deletedWeeks ?? "",
+            };
         }
         r.outbox = r.outbox.filter((x) => x.id !== q.id);
       }
@@ -733,8 +828,10 @@ export class Training {
   private async synchronize(): Promise<void> {
     try {
       await this.pullAndCommit();
+      await this.settleRestore();
       await this.finalizeAccepted();
       while (true) {
+        let resent = false;
         const q = await this.lock(async () => {
           const r = await this.read();
           const blocked = new Set<string>();
@@ -761,6 +858,7 @@ export class Training {
             break;
           }
           if (!selected) return undefined;
+          resent = !!selected.sent;
           selected.sent = true;
           await this.changed(r);
           return clone(selected);
@@ -768,6 +866,8 @@ export class Training {
         if (!q) break;
         try {
           const response = await this.request("commands", "POST", q.body);
+          if (!isCompleteResponse(q.body.type, response))
+            throw new Error("The server's reply was incomplete. Try again.");
           await this.lock(async () => {
             const r = await this.read();
             const current = r.outbox.find((x) => x.id === q.id);
@@ -780,20 +880,24 @@ export class Training {
           await this.pullAndCommit();
           await this.finalizeAccepted();
         } catch (e) {
-          if (!(e instanceof ApiError) || ![400, 409].includes(e.status) || e.code === "account_changed")
+          const rolledBack = e instanceof ApiError && e.code === "request_failed";
+          if (!(e instanceof ApiError) || e.code === "account_changed" ||
+              (!rolledBack && ![400, 409].includes(e.status)))
             throw e;
           await this.lock(async () => {
             const r = await this.read();
             const current = r.outbox.find((x) => x.id === q.id);
             if (current && current.state !== "accepted") {
-              current.state = "conflict";
+              // An earlier attempt whose reply was lost may still have been saved.
+              if (rolledBack) current.sent = resent;
+              else current.state = "conflict";
               current.error = e.message;
               current.code = e.code;
               await this.changed(r);
             }
           });
           // Restore errors cannot be resolved by trying other queued requests.
-          if (e.code === "dataset_changed") throw e;
+          if (rolledBack || e.code === "dataset_changed") throw e;
         }
       }
       await this.pullAndCommit();
@@ -915,8 +1019,9 @@ export class Training {
         )?.id
       );
     };
+    const setting = savedSetting(type, payload);
     const isSavedSetting = (r: Replica, id: string) =>
-      type === "setSetting" &&
+      setting !== undefined &&
       Object.prototype.hasOwnProperty.call(r.results || {}, id);
     // Find outstanding work before syncing: background sync may have already
     // accepted it, but its result still belongs to this original action.
@@ -931,9 +1036,13 @@ export class Training {
         const r = await this.read();
         const existing = find(r);
         if (existing) {
-          if (!isSavedSetting(r, existing) || settingStillHas(r, payload))
+          if (
+            !isSavedSetting(r, existing) ||
+            r.resultEpochs?.[existing] !== r.epoch ||
+            settingStillHas(r, setting!)
+          )
             return existing;
-          removeResult(r, existing);
+          if (type !== "rateWeek") removeResult(r, existing);
         }
         if (r.restorePending)
           throw new Error(
@@ -955,6 +1064,7 @@ export class Training {
           epoch: r.epoch,
           type,
           payload,
+          resource: res,
           expectedRevision: r.revisions[res] || 0,
         };
         r.outbox.push({
@@ -963,6 +1073,9 @@ export class Training {
           body,
           state: "pending",
           sent: false,
+          ...(type === "rateWeek" && {
+            deletedWeeks: deletedWeeks(r, payload.mesoId),
+          }),
         });
         await this.changed(r);
         return body.operationId;
@@ -1005,7 +1118,7 @@ export class Training {
       if (!refused) return;
       r.outbox = r.outbox.filter((q) => q.id !== id);
       await this.changed(r);
-      throw new Error(refused.error);
+      throw new RefusedChange(refused.error);
     });
   }
   async legacyStatus(): Promise<"none" | "adoptable" | "export"> {
@@ -1057,6 +1170,7 @@ export class Training {
         const alreadyPending = !!r.restorePending;
         // A lost restore response leaves writes paused until the new epoch is observed.
         r.restorePending = epoch;
+        r.restoreToken = token;
         await this.changed(r);
         try {
           await this.request("backups/restore", "POST", {
@@ -1073,7 +1187,7 @@ export class Training {
             e.status !== 408 &&
             e.code !== "dataset_changed" && e.code !== "account_changed"
           ) {
-            delete r.restorePending;
+            clearRestore(r);
             await this.changed(r);
           }
           throw e;
@@ -1083,7 +1197,7 @@ export class Training {
           throw new Error(
             "Restore is awaiting confirmation. Reconnect before making changes.",
           );
-        delete r.restorePending;
+        clearRestore(r);
         await this.changed(r);
       });
     });
@@ -1124,7 +1238,7 @@ export class Training {
   }
   async keepLocal(id: string): Promise<void> {
     await this.sync();
-    await this.lock(async () => {
+    const retried = await this.lock(async () => {
       const r = await this.read();
       const q = r.outbox.find((x) => x.id === id);
       if (!q) throw new Error("Pending change not found.");
@@ -1132,6 +1246,8 @@ export class Training {
         q.code === "program_changed" ||
         q.code === "dataset_changed" ||
         q.code === "deleted_reference" ||
+        q.code === "plan_changed" ||
+        q.code === "upgrade_required" ||
         q.body.epoch !== r.epoch
       )
         throw new Error(
@@ -1146,14 +1262,27 @@ export class Training {
         );
       q.id = crypto.randomUUID();
       q.body.operationId = q.id;
+      if (q.body.type === "setSetting") {
+        q.resource = resource(q.body.type, q.body.payload, r.tables);
+        q.body.resource = q.resource;
+      }
       q.body.expectedRevision = r.revisions[q.resource] || 0;
       q.state = "pending";
       q.sent = false;
       delete q.error;
       delete q.code;
       await this.changed(r);
+      return q.id;
     });
     await this.sync();
+    await this.lock(async () => {
+      const r = await this.read();
+      const body = r.resultBodies?.[retried];
+      if (!body || !savedSetting(body.type, body.payload)) return;
+      if (r.resultEpochs?.[retried] !== r.epoch) return;
+      removeResult(r, retried);
+      await this.changed(r);
+    });
   }
 }
 export async function exportLegacyReplica() {

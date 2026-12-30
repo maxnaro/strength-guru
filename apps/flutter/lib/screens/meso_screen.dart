@@ -282,6 +282,7 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   static const _dayIndices = [0, 1, 2, 3, 4, 5, 6];
 
   final Set<int> _locallyDeletedWeeks = {};
+  String? _confirmedWeek;
   int _mesoNumWeeks = 0;
 
   @override
@@ -378,27 +379,39 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
                   if (numWeeks <= 1 || _locallyDeletedWeeks.isNotEmpty) {
                     return false;
                   }
-                  final confirmed = await _confirmDeleteWeek(context, weekIdx);
-                  return confirmed &&
+                  _confirmedWeek = await _confirmDeleteWeek(
+                    context,
+                    ref.read(dbProvider),
+                    mesoId,
+                    weekIdx,
+                  );
+                  return _confirmedWeek != null &&
                       mounted &&
                       widget.meso.id == mesoId &&
                       widget.meso.numWeeks == numWeeks &&
                       _locallyDeletedWeeks.isEmpty;
                 },
                 onDismissed: (_) async {
+                  final messenger = ScaffoldMessenger.of(this.context);
                   setState(() => _locallyDeletedWeeks.add(weekIdx));
                   final container = ProviderScope.containerOf(
                     this.context,
                     listen: false,
                   );
                   try {
-                    await ref.read(dbProvider).deleteWeek(mesoId, weekIdx);
+                    await ref
+                        .read(dbProvider)
+                        .deleteWeek(
+                          mesoId,
+                          weekIdx,
+                          expectedState: _confirmedWeek,
+                        );
                     refreshSchedule(container);
                   } catch (error) {
                     if (mounted && widget.meso.id == mesoId) {
                       setState(() => _locallyDeletedWeeks.remove(weekIdx));
-                      _showDeleteWeekError(this.context, error);
                     }
+                    _showDeleteWeekError(messenger, error);
                   }
                 },
                 background: Container(
@@ -651,7 +664,23 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
 String _weekOptionsLabel(int weekIdx, bool isDeload) =>
     'Week ${weekIdx + 1} options${isDeload ? ', deload' : ''}';
 
-Future<bool> _confirmDeleteWeek(BuildContext context, int weekIdx) async {
+/// Returns the state of the week that the user agreed to delete.
+Future<String?> _confirmDeleteWeek(
+  BuildContext context,
+  AppDatabase db,
+  String mesoId,
+  int weekIdx,
+) async {
+  final String state;
+  try {
+    state = await db.weekDeletionState(mesoId, weekIdx);
+  } catch (error) {
+    if (context.mounted) {
+      _showDeleteWeekError(ScaffoldMessenger.of(context), error);
+    }
+    return null;
+  }
+  if (!context.mounted) return null;
   final confirmed = await showSGConfirmation(
     context,
     title: 'Delete week ${weekIdx + 1}?',
@@ -659,13 +688,13 @@ Future<bool> _confirmDeleteWeek(BuildContext context, int weekIdx) async {
         'This removes the week from this plan, including its planned targets and logged session data.',
     confirmLabel: 'Delete week',
   );
-  return confirmed == true;
+  return confirmed == true ? state : null;
 }
 
-void _showDeleteWeekError(BuildContext context, Object error) {
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text('Could not delete week: $error')));
+void _showDeleteWeekError(ScaffoldMessengerState messenger, Object error) {
+  messenger.showSnackBar(
+    SnackBar(content: Text('Could not delete week: $error')),
+  );
 }
 
 Future<void> _showWeekActions(
@@ -697,16 +726,17 @@ Future<void> _showWeekActions(
       container.invalidate(activeMesoProvider);
       container.invalidate(todayKeyProvider);
     case _WeekAction.delete:
-      if (!context.mounted || !await _confirmDeleteWeek(context, weekIdx)) {
-        return;
-      }
+      if (!context.mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final state = await _confirmDeleteWeek(context, db, meso.id, weekIdx);
+      if (state == null) return;
       final current = container.read(activeMesoProvider).value;
       if (current?.id != meso.id || current?.numWeeks != meso.numWeeks) return;
       try {
-        await db.deleteWeek(meso.id, weekIdx);
+        await db.deleteWeek(meso.id, weekIdx, expectedState: state);
         refreshSchedule(container);
       } catch (error) {
-        if (context.mounted) _showDeleteWeekError(context, error);
+        _showDeleteWeekError(messenger, error);
       }
   }
 }

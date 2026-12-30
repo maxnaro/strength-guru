@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,10 +9,12 @@ import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/weekly_review_screen.dart';
 import 'package:strength_guru/services/block_records.dart';
+import 'package:strength_guru/services/fatigue_guidance.dart';
 import 'package:strength_guru/services/weekly_review.dart';
 import 'package:strength_guru/theme/groups.dart';
 import 'package:strength_guru/theme/tokens.dart';
 import 'package:strength_guru/widgets/weekly_volume_bars.dart';
+import 'package:strength_guru_core/sync/deload.dart';
 import 'package:strength_guru_core/sync/protocol.dart';
 
 const current = WeekTarget(
@@ -267,6 +271,7 @@ void main() {
     final db = await reportDatabase();
     final meso = await db.select(db.mesocycles).getSingle();
     final review = await loadWeeklyReview(db, meso, 2);
+    expect(review.weekState, isNull);
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -321,6 +326,68 @@ void main() {
       expect(review.recommendations, isEmpty);
     },
   );
+
+  test('a rating from another device refreshes the open review', () async {
+    final db = await reportDatabase();
+    final container = ProviderContainer(
+      overrides: [dbProvider.overrideWithValue(db)],
+    );
+    addTearDown(db.close);
+    addTearDown(container.dispose);
+    final meso = await db.select(db.mesocycles).getSingle();
+    final shown = weeklyReviewProvider((meso, 2));
+    final open = container.listen(shown, (_, _) {});
+    final before = await container.read(shown.future);
+    await pumpEventQueue();
+
+    await db.setSetting(weekEffortKey(meso.id, 2), 'harder');
+    await pumpEventQueue();
+    await container.read(shown.future);
+    final after = open.read().requireValue;
+    expect(after.guidance.effort, WeekEffort.harder);
+    expect(after.weekState, isNot(before.weekState));
+  });
+
+  testWidgets('a refused rating is reported after leaving the review', (
+    tester,
+  ) async {
+    final db = await reportDatabase();
+    final meso = await db.select(db.mesocycles).getSingle();
+    final reply = Completer<void>();
+    db.mutationDispatcher = (type, payload) => reply.future;
+    final open = ValueNotifier(true);
+    addTearDown(open.dispose);
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dbProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: open,
+              builder: (_, isOpen, _) => isOpen
+                  ? WeeklyReviewScreen(meso: meso, initialWeek: 2)
+                  : const SizedBox(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Harder'));
+    await tester.pump();
+    open.value = false;
+    await tester.pump();
+    reply.completeError(
+      const ProtocolException('refused', 'This week has changed.', 409),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final reports = find.text('This week has changed.').evaluate().length;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(reports, 1);
+  });
 
   testWidgets(
     'report pairs the exercise list on desktop and opens it on mobile',

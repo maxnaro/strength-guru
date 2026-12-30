@@ -616,7 +616,7 @@ describe("durable online commands", () => {
       "rest_sound",
       "rest_sound",
       "exercise_kind:squat",
-      "target_guidance",
+      "plain_setting",
       "restful",
     ])
       await expect(
@@ -631,7 +631,7 @@ describe("durable online commands", () => {
       ["rest_sound", 3],
       ["rest_sound", 4],
       ["exercise_kind:squat", 0],
-      ["target_guidance", 7],
+      ["plain_setting", 7],
       ["restful", 8],
     ]);
     expect(JSON.parse(await training.exportPending())).toEqual([]);
@@ -656,7 +656,7 @@ describe("durable online commands", () => {
     expect(JSON.parse(await training.exportPending())).toEqual([]);
   });
 
-  describe.each(["rest_sound", "target_guidance"])(
+  describe.each(["rest_sound", "plain_setting"])(
     "a saved result for %s",
     (key) => {
       async function lostReply() {
@@ -1402,5 +1402,535 @@ describe("durable online commands", () => {
       baseId,
       baseId,
     ]);
+  });
+
+  const page = (tables: Record<string, any[]>, extra = {}) =>
+    Response.json({
+      epoch: "dataset",
+      cursor: 0,
+      snapshot: tables,
+      revisions: [],
+      ...extra,
+    });
+  async function started() {
+    const { training } = await import("./index");
+    await training.initialize();
+    await training.sync();
+    return training;
+  }
+  function stateOf(training: Awaited<ReturnType<typeof started>>) {
+    let state: any;
+    training.subscribe((next) => {
+      state = next;
+    });
+    return state;
+  }
+  const logSession = {
+    mesoId: "meso",
+    weekIdx: 0,
+    dayIdx: 0,
+  };
+
+  it("repeats a command whose successful reply was cut off", async () => {
+    const { tables } = offlineWorkout();
+    const operations: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      operations.push(JSON.parse(String(options?.body)).operationId);
+      return operations.length === 1
+        ? new Response('{"result":')
+        : Response.json({ result: { id: "created" }, revision: 1 });
+    });
+    const training = await started();
+    await expect(
+      training.command("createMeso", { name: "Block" }),
+    ).rejects.toThrow("reply was incomplete");
+    expect(await training.command("createMeso", { name: "Block" })).toEqual({
+      id: "created",
+    });
+    expect(new Set(operations).size).toBe(1);
+  });
+
+  it("keeps its data when a sync page is incomplete", async () => {
+    const { tables } = offlineWorkout();
+    let cut = false;
+    vi.stubGlobal("fetch", async () =>
+      cut ? Response.json({}) : page(tables),
+    );
+    const training = await started();
+    cut = true;
+    await expect(training.sync()).rejects.toThrow("reply was incomplete");
+    cut = false;
+    await training.sync();
+    expect(stateOf(training).epoch).toBe("dataset");
+    expect(stateOf(training).ready).toBe(true);
+  });
+
+  it.each([
+    ["was never delivered", "dataset"],
+    ["was applied without a reply", "restored"],
+  ])("resumes after a restore that %s", async (_, epochAfter) => {
+    const { tables } = offlineWorkout();
+    let epoch = "dataset";
+    const cancelled: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables, { epoch });
+      if (path.endsWith("backups/restore")) throw new TypeError("offline");
+      if (path.endsWith("backups/cancel")) {
+        cancelled.push(JSON.parse(String(options?.body)).token);
+        epoch = epochAfter;
+        return Response.json({ ok: true });
+      }
+      const { payload } = JSON.parse(String(options?.body));
+      return Response.json({ result: { id: "session", ...payload }, revision: 1 });
+    });
+    const training = await started();
+    await expect(training.restore("token")).rejects.toThrow("offline");
+    await expect(
+      training.command("getOrCreateSessionLog", logSession),
+    ).rejects.toThrow("awaiting confirmation");
+    await training.sync();
+    expect(cancelled).toEqual(["token"]);
+    expect(stateOf(training).epoch).toBe(epochAfter);
+    expect(
+      await training.command("getOrCreateSessionLog", logSession),
+    ).toBeTruthy();
+    await training.sync();
+    expect(cancelled).toHaveLength(1);
+  });
+
+  it("keeps an unsettled restore until the server confirms it is over", async () => {
+    const { tables } = offlineWorkout();
+    const restored: string[] = [];
+    const cancelled: string[] = [];
+    let failing = true;
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      const { token } = JSON.parse(String(options?.body));
+      if (path.endsWith("backups/restore")) {
+        restored.push(token);
+        throw new TypeError("offline");
+      }
+      if (failing)
+        return Response.json(
+          { code: "request_failed", message: "Not completed." },
+          { status: 500 },
+        );
+      cancelled.push(token);
+      return Response.json({ ok: true });
+    });
+    const training = await started();
+    await expect(training.restore("first")).rejects.toThrow("offline");
+    await expect(training.restore("second")).rejects.toThrow("Not completed.");
+    expect(restored).toEqual(["first"]);
+    failing = false;
+    await training.sync();
+    expect(cancelled).toEqual(["first"]);
+  });
+
+  it("can discard a change the server failed to process", async () => {
+    const { tables } = offlineWorkout();
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.startsWith("/api/v1/sync")
+        ? page(tables)
+        : Response.json(
+            { code: "request_failed", message: "Not completed." },
+            { status: 500 },
+          ),
+    );
+    const training = await started();
+    await training.command("getOrCreateSessionLog", logSession);
+    await expect(training.sync()).rejects.toThrow("Not completed.");
+    const [{ id }] = JSON.parse(await training.exportPending());
+    await training.discard(id);
+    expect(JSON.parse(await training.exportPending())).toEqual([]);
+  });
+
+  it("does not discard a failed change that an earlier attempt may have saved", async () => {
+    const { tables } = offlineWorkout();
+    let attempts = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      if (attempts++ === 0) throw new TypeError("offline");
+      return Response.json(
+        { code: "request_failed", message: "Not completed." },
+        { status: 500 },
+      );
+    });
+    const training = await started();
+    await training.command("getOrCreateSessionLog", logSession);
+    await expect(training.sync()).rejects.toThrow("offline");
+    await expect(training.sync()).rejects.toThrow("Not completed.");
+    const [{ id }] = JSON.parse(await training.exportPending());
+    await expect(training.discard(id)).rejects.toThrow("Reconnect to confirm");
+  });
+
+  it("leaves nothing to review after keeping a conflicting setting", async () => {
+    const { tables } = offlineWorkout();
+    let conflicts = 1;
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.startsWith("/api/v1/sync")
+        ? page(tables)
+        : conflicts-- > 0
+          ? Response.json(
+              { code: "conflict", message: "Changed elsewhere." },
+              { status: 409 },
+            )
+          : Response.json({ result: null, revision: 1 }),
+    );
+    const training = await started();
+    await expect(
+      training.command("setSetting", { key: "rest_sound", value: "on" }),
+    ).rejects.toThrow();
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(stateOf(training).conflicts).toEqual([]);
+    expect(stateOf(training).pending).toBe(0);
+  });
+
+  it("keeps a guidance change queued by an older version", async () => {
+    const { tables } = offlineWorkout();
+    const expected: number[] = [];
+    const resources: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync"))
+        return page(tables, {
+          revisions: [{ resource: "program", revision: 5 }],
+        });
+      const body = JSON.parse(String(options?.body));
+      expected.push(body.expectedRevision);
+      resources.push(body.resource);
+      return expected.length > 1 && body.expectedRevision === 0
+        ? Response.json({ result: null, revision: 1 })
+        : Response.json(
+            { code: "conflict", message: "Changed elsewhere." },
+            { status: 409 },
+          );
+    });
+    const training = await started();
+    await expect(
+      training.command("setSetting", { key: "target_guidance", value: "off" }),
+    ).rejects.toThrow();
+    const internals = training as any;
+    await internals.lock(async () => {
+      const replica = await internals.read();
+      replica.outbox[0].resource = "program";
+      delete replica.outbox[0].body.resource;
+      await internals.changed(replica);
+    });
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(expected.at(-1)).toBe(0);
+    expect(resources).toEqual([
+      "setting:target_guidance",
+      "setting:target_guidance",
+    ]);
+    expect(stateOf(training).conflicts).toEqual([]);
+  });
+
+  it("does not advance past a page without its contents", async () => {
+    const { tables } = offlineWorkout();
+    let reply: any = null;
+    vi.stubGlobal("fetch", async () =>
+      reply ? Response.json(reply) : page(tables),
+    );
+    const training = await started();
+    const before = stateOf(training).tables;
+    const { set_entries: _, ...partial } = tables;
+    for (reply of [
+      { epoch: "dataset", cursor: 9 },
+      { epoch: "dataset", cursor: 9, snapshot: tables },
+      { epoch: "dataset", cursor: 9, snapshot: partial, revisions: [] },
+    ])
+      await expect(training.sync()).rejects.toThrow("reply was incomplete");
+    expect(stateOf(training).tables).toEqual(before);
+    expect((await (training as any).read()).cursor).toBe(0);
+  });
+
+  it("repeats a command whose reply had no result", async () => {
+    const { tables } = offlineWorkout();
+    const operations: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      operations.push(JSON.parse(String(options?.body)).operationId);
+      return Response.json(
+        operations.length === 1
+          ? { revision: 1 }
+          : { result: { id: "created" }, revision: 1 },
+      );
+    });
+    const training = await started();
+    await expect(
+      training.command("createMeso", { name: "Block" }),
+    ).rejects.toThrow("reply was incomplete");
+    expect(await training.command("createMeso", { name: "Block" })).toEqual({
+      id: "created",
+    });
+    expect(new Set(operations).size).toBe(1);
+  });
+
+  it.each([
+    ["createExerciseSlot", { mesoId: "meso", exerciseId: "bench" }, null],
+    ["importMesoFromPlan", { data: {} }, {}],
+    ["importHistory", { data: {} }, null],
+  ])("repeats %s when its record is missing", async (type, payload, result) => {
+    const { tables } = offlineWorkout();
+    const operations: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      operations.push(JSON.parse(String(options?.body)).operationId);
+      return Response.json({
+        result: operations.length === 1 ? result : { id: "created" },
+        revision: 1,
+      });
+    });
+    const training = await started();
+    await expect(training.command(type, payload)).rejects.toThrow(
+      "reply was incomplete",
+    );
+    expect(await training.command(type, payload)).toEqual({ id: "created" });
+    expect(new Set(operations).size).toBe(1);
+  });
+
+  it.each([
+    "before",
+    "after",
+  ])("keeps an unconfirmed rating when its week moved %s the reply", async (when) => {
+    const { tables } = offlineWorkout();
+    const deleteWeek = () =>
+      (tables.settings = [{ key: "deleted_weeks:meso", value: "1" }] as any);
+    let loseReply = true;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json({ result: null, revision: 1 });
+    });
+    const training = await started();
+    const rate = (effort: string) =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx: 2,
+        effort,
+        expectedState: `before ${effort}`,
+      });
+    await expect(rate("harder")).rejects.toThrow("acknowledgement lost");
+    if (when === "before") deleteWeek();
+    await training.sync();
+    if (when === "after") deleteWeek();
+    await rate("easier");
+    expect(stateOf(training).conflicts).toHaveLength(1);
+  });
+
+  it("sends a rating again once the effort has changed", async () => {
+    const { tables } = offlineWorkout();
+    const key = "weekly-effort:meso:1";
+    const posted: any[] = [];
+    let loseReply = true;
+    const store = (value: string) =>
+      (tables.settings = [{ key, value }] as any);
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      const body = JSON.parse(String(options?.body));
+      if (!posted.some((sent) => sent.operationId === body.operationId))
+        store(body.payload.effort);
+      posted.push(body);
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("acknowledgement lost");
+      }
+      return Response.json({ result: null, resource: `setting:${key}`, revision: 1 });
+    });
+    const training = await started();
+    const rate = () =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx: 1,
+        effort: "harder",
+        expectedState: "shown",
+      });
+    await expect(rate()).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    store("easier");
+    await rate();
+    expect(tables.settings).toEqual([{ key, value: "harder" }]);
+    expect(new Set(posted.map((body) => body.operationId)).size).toBe(2);
+  });
+
+  it("does not repeat a change that needs an app update", async () => {
+    const { tables } = offlineWorkout();
+    let sent = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      sent++;
+      return Response.json(
+        { code: "upgrade_required", message: "Update your app." },
+        { status: 400 },
+      );
+    });
+    const training = await started();
+    await expect(
+      training.command("setSetting", {
+        key: "weekly-effort:meso:1",
+        value: "harder",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      training.keepLocal(stateOf(training).conflicts[0].id),
+    ).rejects.toThrow("discard this edit");
+    expect(sent).toBe(1);
+  });
+
+  it("forgets an unconfirmed rating once the week is rated again", async () => {
+    const { tables } = offlineWorkout();
+    let loseReply = true;
+    let refuse = false;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("acknowledgement lost");
+      }
+      if (refuse)
+        return Response.json(
+          { code: "plan_changed", message: "This week has changed." },
+          { status: 409 },
+        );
+      return Response.json({
+        result: null,
+        resource: "setting:weekly-effort:meso:1",
+        revision: 1,
+      });
+    });
+    const training = await started();
+    const rate = (weekIdx: number, effort: string) =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx,
+        effort,
+        expectedState: `before ${effort}`,
+      });
+    await expect(rate(1, "harder")).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    await rate(2, "harder");
+    expect(stateOf(training).conflicts).toHaveLength(1);
+    refuse = true;
+    await expect(rate(1, "as-planned")).rejects.toThrow("has changed");
+    expect(stateOf(training).conflicts).toHaveLength(1);
+    refuse = false;
+    await rate(1, "easier");
+    expect(stateOf(training).conflicts).toEqual([]);
+  });
+
+  it("keeps a rating receipt from a restored dataset for review", async () => {
+    const { tables } = offlineWorkout();
+    const key = "weekly-effort:meso:1";
+    let epoch = "dataset";
+    let posted = 0;
+    const store = (value: string) =>
+      (tables.settings = [{ key, value }] as any);
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch,
+          cursor: 0,
+          snapshot: tables,
+          revisions: [],
+        });
+      store(JSON.parse(String(options?.body)).payload.effort);
+      if (posted++ === 0) throw new Error("acknowledgement lost");
+      return Response.json({
+        result: null,
+        resource: `setting:${key}`,
+        revision: 1,
+      });
+    });
+    const training = await started();
+    const rate = () =>
+      training.command("rateWeek", {
+        mesoId: "meso",
+        weekIdx: 1,
+        effort: "harder",
+        expectedState: "shown",
+      });
+    await expect(rate()).rejects.toThrow("acknowledgement lost");
+    await training.sync();
+    const sent = posted;
+    epoch = "restored";
+    store("easier");
+    await expect(rate()).rejects.toThrow("different server dataset");
+    expect(posted).toBe(sent);
+    expect(tables.settings).toEqual([{ key, value: "easier" }]);
+  });
+
+  it("keeps a retried setting's receipt when the dataset changes", async () => {
+    const { tables } = offlineWorkout();
+    let epoch = "dataset";
+    let posted = 0;
+    let pullsAfterRetry = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) {
+        if (posted === 2 && pullsAfterRetry++ === 1) epoch = "restored";
+        return page(tables, { epoch });
+      }
+      if (posted++ === 0)
+        return Response.json(
+          { code: "conflict", message: "Changed elsewhere." },
+          { status: 409 },
+        );
+      return Response.json({
+        result: null,
+        resource: "setting:rest_sound",
+        revision: 1,
+      });
+    });
+    const training = await started();
+    await expect(
+      training.command("setSetting", { key: "rest_sound", value: "on" }),
+    ).rejects.toThrow();
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(stateOf(training).conflicts.map((row: any) => row.code)).toEqual([
+      "dataset_changed",
+    ]);
+  });
+
+  it("still returns what a kept command created", async () => {
+    const { tables } = offlineWorkout();
+    let requests = 0;
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.startsWith("/api/v1/sync")
+        ? page(tables)
+        : requests++ === 0
+          ? Response.json(
+              { code: "conflict", message: "Changed elsewhere." },
+              { status: 409 },
+            )
+          : Response.json({ result: { id: "created" }, revision: 1 }),
+    );
+    const training = await started();
+    const create = () => training.command("createMeso", { name: "Block" });
+    await expect(create()).rejects.toThrow();
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(await create()).toEqual({ id: "created" });
+    expect(requests).toBe(2);
+  });
+
+  it("combines abort signals in browsers without AbortSignal.any", async () => {
+    vi.stubGlobal(
+      "AbortSignal",
+      new Proxy(AbortSignal, {
+        get: (target, key) =>
+          key === "any" ? undefined : Reflect.get(target, key),
+      }),
+    );
+    const { eitherSignal } = await import("./account");
+    for (const index of [0, 1]) {
+      const pair = [new AbortController(), new AbortController()];
+      const either = eitherSignal(pair[0].signal, pair[1].signal);
+      expect(either.aborted).toBe(false);
+      pair[index].abort("stop");
+      expect(either.aborted).toBe(true);
+      expect(either.reason).toBe("stop");
+    }
   });
 });

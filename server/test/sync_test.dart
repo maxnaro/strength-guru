@@ -343,7 +343,11 @@ void main() {
       await client.synchronize();
       await client.db.swapDays(meso.id, 0, 1);
       expect(await trainingSnapshot(client.db), await trainingSnapshot(server));
-      await client.db.deleteWeek(meso.id, 0);
+      await client.db.deleteWeek(
+        meso.id,
+        0,
+        expectedState: await client.db.weekDeletionState(meso.id, 0),
+      );
       expect(await trainingSnapshot(client.db), await trainingSnapshot(server));
       expect(
         (await server.select(server.sessionLogs).get())
@@ -440,7 +444,11 @@ void main() {
         'operationId': 'delete-week',
         'epoch': epoch,
         'type': 'deleteWeek',
-        'payload': {'mesoId': meso.id, 'weekIdx': 0},
+        'payload': {
+          'mesoId': meso.id,
+          'weekIdx': 0,
+          'expectedState': await server.weekDeletionState(meso.id, 0),
+        },
         'expectedRevision': 0,
       });
       expect(await store.command(body), first);
@@ -601,15 +609,15 @@ void main() {
 
   test('other settings still use the program revision', () async {
     final client = await device();
-    await client.db.setSetting('target_guidance', 'off');
+    await client.db.setSetting('plain_setting', 'off');
     await client.db.setSetting('restful', 'on');
     expect(await revisionFor(server, 'program'), 2);
-    expect(await revisionFor(server, 'setting:target_guidance'), 0);
+    expect(await revisionFor(server, 'setting:plain_setting'), 0);
   });
 
   test('repeating a setting after a lost reply and a change stores it', () async {
     final client = await device();
-    for (final key in ['rest_sound', 'target_guidance']) {
+    for (final key in ['rest_sound', 'plain_setting']) {
       loseAcknowledgement = true;
       await expectLater(
         client.db.setSetting(key, 'on'),
@@ -719,5 +727,424 @@ void main() {
         reason: '$type $payload',
       );
     }
+  });
+
+  test('a week deletion based on an older plan is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final other = await device();
+    final stale = await device();
+    await server.getOrCreateSessionLog(meso.id, 1, 0);
+    await stale.synchronize();
+    final shown = await stale.db.weekDeletionState(meso.id, 1);
+    await other.db.deleteWeek(
+      meso.id,
+      0,
+      expectedState: await other.db.weekDeletionState(meso.id, 0),
+    );
+    await other.db.setMesoNumWeeks(meso.id, meso.numWeeks);
+    final before = await trainingSnapshot(server);
+    await expectLater(
+      stale.db.deleteWeek(meso.id, 1, expectedState: shown),
+      throwsA(isA<ProtocolException>()),
+    );
+    expect(await trainingSnapshot(server), before);
+    await stale.db.deleteWeek(
+      meso.id,
+      1,
+      expectedState: await stale.db.weekDeletionState(meso.id, 1),
+    );
+    await server.setMesoNumWeeks(meso.id, meso.numWeeks);
+    for (final week in [-1, meso.numWeeks]) {
+      await expectLater(
+        server.deleteWeek(meso.id, week),
+        throwsA(isA<ProtocolException>()),
+      );
+    }
+    await server.setMesoNumWeeks(meso.id, 1);
+    await expectLater(
+      server.deleteWeek(meso.id, 0),
+      throwsA(isA<ProtocolException>()),
+    );
+  });
+
+  test('a week deletion refused by the server leaves nothing pending', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final stale = await device();
+    final shown = await stale.db.weekDeletionState(meso.id, 0);
+    await server.deleteWeek(meso.id, 0);
+    await store.command({
+      'operationId': 'other-device',
+      'epoch': await readMeta(server, 'epoch'),
+      'type': 'renameMeso',
+      'payload': {'id': meso.id, 'name': 'Renamed'},
+      'expectedRevision': await revisionFor(server, 'program'),
+    });
+    await expectLater(
+      stale.db.deleteWeek(meso.id, 0, expectedState: shown),
+      throwsA(isA<ProtocolException>().having((e) => e.code, 'code', 'refused')),
+    );
+    expect(stale.conflicts, 0);
+    expect(stale.pending, 0);
+  });
+
+  test('a week with a converted weight can be rated and deleted', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final slot = (await server.select(server.exerciseSlots).get()).first;
+    final client = await device();
+    await client.db.upsertSetEntry(
+      sessionId: session.id,
+      slotId: slot.id,
+      exerciseId: slot.exerciseId,
+      setIndex: 0,
+      weight: 3 * 0.45359237,
+      reps: 8,
+      rir: 2,
+      done: true,
+    );
+    await client.synchronize();
+    await client.db.rateWeek(
+      meso.id,
+      1,
+      'easier',
+      expectedState: await client.db.weekState(meso.id, 1),
+    );
+    await client.db.deleteWeek(
+      meso.id,
+      1,
+      expectedState: await client.db.weekDeletionState(meso.id, 1),
+    );
+    expect(
+      (await server.getActiveMesocycle())!.numWeeks,
+      meso.numWeeks - 1,
+    );
+  });
+
+  test('older apps can still switch target guidance', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    Future<void> send(String id, String type, Map<String, dynamic> payload) async =>
+        store.command({
+          'operationId': id,
+          'epoch': await readMeta(server, 'epoch'),
+          'type': type,
+          'payload': payload,
+          'expectedRevision': await revisionFor(server, 'program'),
+        });
+    await send('rename', 'renameMeso', {'id': meso.id, 'name': 'Renamed'});
+    for (final value in ['off', 'on']) {
+      await send('guidance-$value', 'setSetting', {
+        'key': 'target_guidance',
+        'value': value,
+      });
+      expect(await server.getSetting('target_guidance'), value);
+    }
+  });
+
+  test('a stale guidance change from an older app is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    Future<void> send(
+      String id,
+      String type,
+      Map<String, dynamic> payload,
+      int revision,
+    ) async => store.command({
+      'operationId': id,
+      'epoch': await readMeta(server, 'epoch'),
+      'type': type,
+      'payload': payload,
+      'expectedRevision': revision,
+    });
+    Future<void> sendGuidance(String value, int revision) => send(
+      'guidance-$value-$revision',
+      'setSetting',
+      {'key': 'target_guidance', 'value': value},
+      revision,
+    );
+    await sendGuidance('off', 0);
+    await send('first', 'renameMeso', {'id': meso.id, 'name': 'One'}, 0);
+    await send('second', 'renameMeso', {'id': meso.id, 'name': 'Two'}, 1);
+    await expectLater(
+      sendGuidance('on', 1),
+      throwsA(
+        isA<ProtocolException>().having((e) => e.code, 'code', 'conflict'),
+      ),
+    );
+    expect(await server.getSetting('target_guidance'), 'off');
+  });
+
+  test('two current apps cannot overwrite each other\'s guidance', () async {
+    final first = await device();
+    final second = await device();
+    await first.db.setSetting('target_guidance', 'off');
+    await second.synchronize();
+    await store.command({
+      'operationId': 'third',
+      'epoch': await readMeta(server, 'epoch'),
+      'type': 'setSetting',
+      'payload': {'key': 'target_guidance', 'value': 'on'},
+      'resource': 'setting:target_guidance',
+      'expectedRevision': 1,
+    });
+    await expectLater(
+      store.command({
+        'operationId': 'stale',
+        'epoch': await readMeta(server, 'epoch'),
+        'type': 'setSetting',
+        'payload': {'key': 'target_guidance', 'value': 'off'},
+        'resource': 'setting:target_guidance',
+        'expectedRevision': await revisionFor(server, 'program'),
+      }),
+      throwsA(
+        isA<ProtocolException>().having((e) => e.code, 'code', 'conflict'),
+      ),
+    );
+    expect(await server.getSetting('target_guidance'), 'on');
+  });
+
+  test('a rating must be a known effort', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final state = await server.weekState(meso.id, 0);
+    await expectLater(
+      server.rateWeek(meso.id, 0, 'brutal', expectedState: state),
+      throwsA(isA<ProtocolException>()),
+    );
+    for (final effort in ['easier', 'as_planned', 'harder', '']) {
+      await server.rateWeek(
+        meso.id,
+        0,
+        effort,
+        expectedState: await server.weekState(meso.id, 0),
+      );
+    }
+  });
+
+  test('a refused change does not claim to be kept', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final stale = await device();
+    final shown = await stale.db.weekDeletionState(meso.id, 0);
+    await server.deleteMeso(meso.id);
+    await expectLater(
+      stale.db.deleteWeek(meso.id, 0, expectedState: shown),
+      throwsA(
+        isA<ProtocolException>().having(
+          (error) => error.message,
+          'message',
+          isNot(contains('retained')),
+        ),
+      ),
+    );
+  });
+
+  test('a rating or deletion of a week that changed is refused', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final slot = (await server.select(server.exerciseSlots).get()).first;
+    final stale = await device();
+    final other = await device();
+    final shown = await stale.db.weekState(meso.id, 1);
+    final shownForDeletion = await stale.db.weekDeletionState(meso.id, 1);
+    Future<void> expectRefused() async {
+      for (final change in [
+        () => stale.db.rateWeek(meso.id, 1, 'harder', expectedState: shown),
+        () => stale.db.deleteWeek(
+          meso.id,
+          1,
+          expectedState: shownForDeletion,
+        ),
+      ]) {
+        await expectLater(change(), throwsA(isA<ProtocolException>()));
+        expect(stale.conflicts, 0);
+      }
+    }
+
+    await stale.db.rateWeek(meso.id, 1, 'easier', expectedState: shown);
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), 'easier');
+    expect(await revisionFor(server, 'program'), 0);
+    await other.db.upsertSetEntry(
+      sessionId: session.id,
+      exerciseId: slot.exerciseId,
+      slotId: slot.id,
+      setIndex: 0,
+      weight: 80,
+      reps: 8,
+      rir: 2,
+      done: true,
+    );
+    await other.synchronize();
+    await expectRefused();
+    await other.db.deleteWeek(
+      meso.id,
+      0,
+      expectedState: await other.db.weekDeletionState(meso.id, 0),
+    );
+    await other.db.setMesoNumWeeks(meso.id, meso.numWeeks);
+    await expectRefused();
+    expect(await server.getSetting(weekEffortKey(meso.id, 0)), 'easier');
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), isNull);
+  });
+
+  test('deleting a week is refused when its settings have changed', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final changes = <Future<void> Function()>[
+      () => server.setSetting(workoutSupersetsKey(meso.id, 1, 0), 'a,b'),
+      () => server.setSetting(weekEffortKey(meso.id, 1), 'harder'),
+      () => server.setSetting('weekly-review:${meso.id}:1:slot', 'Accepted'),
+      () => server.toggleDeloadWeek(meso.id, 1),
+    ];
+    for (final change in changes) {
+      final shown = await server.weekDeletionState(meso.id, 1);
+      await change();
+      await expectLater(
+        server.deleteWeek(meso.id, 1, expectedState: shown),
+        throwsA(isA<ProtocolException>()),
+      );
+    }
+    final shown = await server.weekDeletionState(meso.id, 1);
+    await server.setSetting(weekEffortKey(meso.id, 0), 'harder');
+    await server.deleteWeek(meso.id, 1, expectedState: shown);
+    expect(
+      (await server.getActiveMesocycle())!.numWeeks,
+      meso.numWeeks - 1,
+    );
+  });
+
+  test('a week is identified by what it shows and stores', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final slot = (await server.select(server.exerciseSlots).get()).first;
+    Future<void> log(double weight, DateTime at) => server.upsertSetEntry(
+      sessionId: session.id,
+      exerciseId: slot.exerciseId,
+      slotId: slot.id,
+      setIndex: 0,
+      weight: weight,
+      reps: 8,
+      rir: 2,
+      done: true,
+      loggedAt: at,
+    );
+    final at = DateTime.utc(2026, 12, 1);
+    await log(80, at);
+    await (server.delete(server.dayOverrides)
+          ..where((t) => t.weekIdx.equals(1))
+          ..where((t) => t.dayIdx.equals(0)))
+        .go();
+    final states = {await server.weekState(meso.id, 1)};
+    for (final change in [
+      () => log(80.0001, at),
+      () => log(80.0001, at.add(const Duration(minutes: 5))),
+      () => server.setDayOverride(meso.id, -1, 0, [slot.id, 'other']),
+      () => server.toggleDeloadWeek(meso.id, 1),
+    ]) {
+      await change();
+      expect(states.add(await server.weekState(meso.id, 1)), isTrue);
+    }
+  });
+
+  test('a synced deletion needs the week that was confirmed', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final phone = await device();
+    await expectLater(
+      phone.db.deleteWeek(meso.id, 0),
+      throwsA(isA<ProtocolException>()),
+    );
+    expect((await server.getActiveMesocycle())!.numWeeks, meso.numWeeks);
+  });
+
+  test('week changes from an old app version ask for an update', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final asksForUpdate = throwsA(
+      isA<ProtocolException>().having((e) => e.code, 'code', 'upgrade_required'),
+    );
+    await expectLater(
+      executeCommand(server, 'setSetting', {
+        'key': weekEffortKey(meso.id, 0),
+        'value': 'harder',
+      }),
+      asksForUpdate,
+    );
+    await expectLater(
+      executeCommand(server, 'deleteWeek', {'mesoId': meso.id, 'weekIdx': 0}),
+      asksForUpdate,
+    );
+    expect(await server.getSetting(weekEffortKey(meso.id, 0)), isNull);
+  });
+
+  test('a week is not mistaken for an identical one', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    await server.delete(server.weekTargets).go();
+    await server.delete(server.dayOverrides).go();
+    final shown = await server.weekDeletionState(meso.id, 1);
+    await server.deleteWeek(meso.id, 0);
+    await server.setMesoNumWeeks(meso.id, meso.numWeeks);
+    await expectLater(
+      server.deleteWeek(meso.id, 1, expectedState: shown),
+      throwsA(isA<ProtocolException>()),
+    );
+    final session = await server.getOrCreateSessionLog(meso.id, 1, 0);
+    final before = await server.weekState(meso.id, 1);
+    await server.swapDays(meso.id, 0, 1);
+    expect(
+      (await server.select(server.sessionLogs).get()).single.id,
+      session.id,
+    );
+    expect(await server.weekState(meso.id, 1), isNot(before));
+  });
+
+  test('a confirmed week cannot stand in for an identical one', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    await server.delete(server.weekTargets).go();
+    await server.delete(server.dayOverrides).go();
+    expect(
+      await server.weekState(meso.id, 0),
+      isNot(await server.weekState(meso.id, 1)),
+    );
+    await expectLater(
+      server.deleteWeek(
+        meso.id,
+        1,
+        expectedState: await server.weekDeletionState(meso.id, 0),
+      ),
+      throwsA(isA<ProtocolException>()),
+    );
+  });
+
+  test('simultaneous ratings of one week cannot both be saved', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final shown = await server.weekState(meso.id, 1);
+    Future<bool> rate(String effort) => server
+        .rateWeek(meso.id, 1, effort, expectedState: shown)
+        .then((_) => true, onError: (_) => false);
+    expect(await [rate('harder'), rate('easier')].wait, [true, false]);
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), 'harder');
+  });
+
+  test('a rating is refused for another rating or a missing week', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    Future<String> state(int week) => server.weekState(meso.id, week);
+    final shown = await state(1);
+    await server.rateWeek(meso.id, 1, 'harder', expectedState: shown);
+    await expectLater(
+      server.rateWeek(meso.id, 1, 'easier', expectedState: shown),
+      throwsA(isA<ProtocolException>()),
+    );
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), 'harder');
+    for (final week in [-1, meso.numWeeks]) {
+      await expectLater(
+        server.rateWeek(
+          meso.id,
+          week,
+          'harder',
+          expectedState: await state(week),
+        ),
+        throwsA(isA<ProtocolException>()),
+      );
+      expect(await server.getSetting(weekEffortKey(meso.id, week)), isNull);
+    }
+  });
+
+  test('the guidance setting leaves offline sets valid', () {
+    expect(isPlanIndependentSetting('target_guidance'), isTrue);
+    expect(isPlanIndependentSetting('supersets:meso:0'), isFalse);
   });
 }

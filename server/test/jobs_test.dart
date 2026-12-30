@@ -1,3 +1,4 @@
+import 'package:strength_guru_server/backups.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -432,5 +433,57 @@ void main() {
     );
     expect(second['jobs'], hasLength(1));
     expect(second['nextCursor'], isNull);
+  });
+
+  test('restoring a backup frees the worker from a cancelled job', () async {
+    await inference.close(force: true);
+    inference = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final entered = Completer<void>();
+    inference.listen((request) async {
+      await request.drain<void>();
+      if (request.uri.path != '/health' && !entered.isCompleted) {
+        entered.complete();
+        return;
+      }
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'content': content},
+            },
+          ],
+        }),
+      );
+      await request.response.close();
+    });
+    final worker = JobWorker();
+    final secondDb = AppDatabase(NativeDatabase.memory());
+    await Store(secondDb).initialize();
+    final directory = await Directory.systemTemp.createTemp('sg-restore-');
+    final baseUrl = 'http://127.0.0.1:${inference.port}';
+    jobs = Jobs(db, baseUrl, 'test', worker: worker);
+    final other = Jobs(secondDb, baseUrl, 'test', worker: worker);
+    addTearDown(() async {
+      await worker.close();
+      await secondDb.close();
+      await directory.delete(recursive: true);
+    });
+    final backups = Backups(
+      Store(db),
+      directory,
+      onRestored: jobs.stopCancelled,
+    );
+    final preview = await backups.inspect(await backups.export());
+    const body = {
+      'kind': 'csv',
+      'input': {'csv': 'Bench Press,3,8,8'},
+    };
+    await jobs.create({...body, 'id': 'stuck'});
+    await entered.future.timeout(const Duration(seconds: 2));
+    await other.create({...body, 'id': 'waiting'});
+    await backups.restore(preview['token'] as String);
+    expect((await finish('waiting', queue: other))['state'], 'complete');
+    expect((await jobs.get('stuck'))['state'], 'cancelled');
   });
 }

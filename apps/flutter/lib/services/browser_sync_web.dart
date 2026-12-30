@@ -131,23 +131,28 @@ class _BrowserSync extends BrowserSync {
   }
 
   Future<dynamic> _dispatch(String type, Map<String, dynamic> payload) async {
+    final Map<String, dynamic> reply;
     try {
-      final result = await _shared
+      final json = await _shared
           .command(type.toJS, jsonEncode(payload).toJS)
           .toDart;
+      reply = jsonDecode(json.toDart) as Map<String, dynamic>;
       await _projection;
-      if (_projectionError != null) {
+      if (_projectionError != null && !reply.containsKey('refusal')) {
         onError?.call(
           StateError(
             'Your change was saved. Reload to refresh the workout view.',
           ),
         );
       }
-      return jsonDecode(result.toDart);
     } catch (error) {
       onError?.call(error);
       rethrow;
     }
+    if (reply['refusal'] case final String reason) {
+      throw ProtocolException('refused', reason, 409);
+    }
+    return reply['result'];
   }
 
   @override
@@ -208,18 +213,18 @@ class _BrowserSync extends BrowserSync {
 
   @override
   Future<List<Map<String, dynamic>>> listDrafts(String prefix) async =>
-      (jsonDecode(
-        (await _shared.listDrafts(prefix.toJS).toDart).toDart,
-      ) as List).cast<Map<String, dynamic>>();
+      (jsonDecode((await _shared.listDrafts(prefix.toJS).toDart).toDart)
+              as List)
+          .cast<Map<String, dynamic>>();
 
   @override
   String generationDraftKey() => _shared.generationDraftKey().toDart;
 
   @override
   Future<String> submitJob(String workflowId) async {
-    final reply = jsonDecode(
-      (await _shared.submitJob(workflowId.toJS).toDart).toDart,
-    ) as Map<String, dynamic>;
+    final reply =
+        jsonDecode((await _shared.submitJob(workflowId.toJS).toDart).toDart)
+            as Map<String, dynamic>;
     if (reply['error'] case final Map<String, dynamic> error) {
       throw ProtocolException(
         error['code'] as String,

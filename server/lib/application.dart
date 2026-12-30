@@ -233,9 +233,8 @@ Handler accountApplication({
     );
   });
   router.get('/api/v1/backups', (Request r) async {
-    final file = await backups!.snapshot();
     return Response.ok(
-      await file.readAsBytes(),
+      await backups!.export(),
       headers: {
         'content-type': 'application/vnd.sqlite3',
         'content-disposition': 'attachment; filename="strength-guru.sqlite"',
@@ -260,6 +259,10 @@ Handler accountApplication({
       body['token'] as String,
       expectedEpoch: body['expectedEpoch'] as String?,
     );
+    return jsonResponse({'ok': true});
+  });
+  router.post('/api/v1/backups/cancel', (Request r) async {
+    await backups!.cancelRestore((await readJson(r))['token'] as String);
     return jsonResponse({'ok': true});
   });
   router.get('/api/v1/guides', (Request r) async {
@@ -399,7 +402,10 @@ Handler application({
 }) {
   final secure = Uri.parse(origin).scheme == 'https';
   final sessionCookie = secure ? '__Host-sg_session' : 'sg_session';
-  final flowCookie = secure ? '__Host-sg_oidc' : 'sg_oidc';
+  // Each attempt has its own cookie so that sign-ins in two tabs can overlap.
+  String flowCookie(String? state) =>
+      '${secure ? '__Host-sg_oidc' : 'sg_oidc'}_'
+      '${sha256.convert(utf8.encode(state ?? '')).toString().substring(0, 16)}';
   final public = accountApplication(origin: origin, webRoot: webRoot);
   const privatePaths = {'sync', 'commands', 'jobs', 'backups', 'guides', 'ai'};
   const accountHeader = 'x-strength-guru-account';
@@ -451,16 +457,23 @@ Handler application({
           returnTo: safeReturnPath(body['returnTo']),
         );
         return jsonResponse({'authorizationUrl': start.url.toString()}).change(
-          headers: {'set-cookie': setCookie(flowCookie, start.binding, 600)},
+          headers: {
+            'set-cookie': setCookie(
+              flowCookie(start.url.queryParameters['state']),
+              start.binding,
+              600,
+            ),
+          },
         );
       }
       if (method == 'GET' && route == 'api/v1/auth/callback') {
         final query = request.url.queryParameters;
+        final attemptCookie = flowCookie(query['state']);
         try {
           final login = await auth.finish(
             state: query['state'],
             code: query['code'],
-            binding: cookie(request, flowCookie),
+            binding: cookie(request, attemptCookie),
           );
           auth.logout(token);
           return Response.seeOther(
@@ -474,7 +487,7 @@ Handler application({
                   login.token,
                   sessionLifetime.inSeconds,
                 ),
-                setCookie(flowCookie, '', 0),
+                setCookie(attemptCookie, '', 0),
               ],
             },
           );
@@ -484,7 +497,7 @@ Handler application({
             headers: {
               'cache-control': 'no-store',
               'referrer-policy': 'no-referrer',
-              'set-cookie': setCookie(flowCookie, '', 0),
+              'set-cookie': setCookie(attemptCookie, '', 0),
             },
           );
         }
