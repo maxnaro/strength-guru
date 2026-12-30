@@ -198,4 +198,168 @@ void main() {
       expect(await db.select(db.settings).get(), isEmpty);
     },
   );
+
+  test(
+    'separateRepeatedExercises keeps distinct targets on different days',
+    () async {
+      final plan = MesoImportData(
+        name: 'Upper Lower',
+        numWeeks: 1,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Day 1',
+            exercises: [
+              ImportExercise(
+                name: 'Squat',
+                muscleGroup: 'quads',
+                weekTargets: [
+                  const ImportWeekTarget(
+                    weekIdx: 0,
+                    reps: [5, 5, 5, 5, 5],
+                    rir: [2, 2, 2, 2, 2],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          ImportDay(
+            dayIdx: 3,
+            label: 'Day 4',
+            exercises: [
+              ImportExercise(
+                name: 'Squat',
+                muscleGroup: 'quads',
+                weekTargets: [
+                  const ImportWeekTarget(
+                    weekIdx: 0,
+                    reps: [10, 10, 10],
+                    rir: [2, 2, 2],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      plan.separateRepeatedExercises();
+      final imported = await db.importMesoFromPlan(plan);
+      final day0SlotId = (await db.getDayOverride(
+        imported.id,
+        0,
+        0,
+      ))!.exerciseIdsCsv;
+      final day3SlotId = (await db.getDayOverride(
+        imported.id,
+        0,
+        3,
+      ))!.exerciseIdsCsv;
+
+      expect(day3SlotId, isNot(day0SlotId));
+      expect((await db.getWeekTarget(imported.id, 0, day0SlotId))?.reps, [
+        5,
+        5,
+        5,
+        5,
+        5,
+      ]);
+      expect((await db.getWeekTarget(imported.id, 0, day3SlotId))?.reps, [
+        10,
+        10,
+        10,
+      ]);
+    },
+  );
+
+  test(
+    'separateRepeatedExercises keeps one shared slot for identical targets',
+    () async {
+      final plan = MesoImportData(
+        name: 'Shared',
+        numWeeks: 1,
+        days: [
+          ImportDay(dayIdx: 0, label: 'Day 1', exercises: [_exercise('Squat')]),
+          ImportDay(dayIdx: 3, label: 'Day 4', exercises: [_exercise('Squat')]),
+        ],
+      );
+
+      plan.separateRepeatedExercises();
+      final imported = await db.importMesoFromPlan(plan);
+      final day0SlotId = (await db.getDayOverride(
+        imported.id,
+        0,
+        0,
+      ))!.exerciseIdsCsv;
+      final day3SlotId = (await db.getDayOverride(
+        imported.id,
+        0,
+        3,
+      ))!.exerciseIdsCsv;
+
+      expect(day3SlotId, day0SlotId);
+      expect(plan.days[0].exercises.single.slot, 0);
+      expect(plan.days[1].exercises.single.slot, 0);
+    },
+  );
+
+  test(
+    'separateRepeatedExercises keeps both when repeated in the same day',
+    () async {
+      final plan = MesoImportData(
+        name: 'Same Day',
+        numWeeks: 1,
+        days: [
+          ImportDay(
+            dayIdx: 0,
+            label: 'Day 1',
+            exercises: [
+              ImportExercise(
+                name: 'Squat',
+                muscleGroup: 'quads',
+                weekTargets: [
+                  const ImportWeekTarget(
+                    weekIdx: 0,
+                    reps: [5, 5, 5],
+                    rir: [2, 2, 2],
+                  ),
+                ],
+              ),
+              ImportExercise(
+                name: 'Squat',
+                muscleGroup: 'quads',
+                weekTargets: [
+                  const ImportWeekTarget(
+                    weekIdx: 0,
+                    reps: [10, 10],
+                    rir: [1, 1],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      plan.separateRepeatedExercises();
+      final imported = await db.importMesoFromPlan(plan);
+      final slotIds = (await db.getDayOverride(
+        imported.id,
+        0,
+        0,
+      ))!.exerciseIdsCsv.split(',');
+
+      expect(slotIds, hasLength(2));
+      expect(slotIds[1], isNot(slotIds[0]));
+      expect((await db.getWeekTarget(imported.id, 0, slotIds[0]))?.reps, [
+        5,
+        5,
+        5,
+      ]);
+      expect((await db.getWeekTarget(imported.id, 0, slotIds[1]))?.reps, [
+        10,
+        10,
+      ]);
+    },
+  );
 }
