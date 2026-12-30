@@ -61,6 +61,14 @@ class MesoImportData {
     days.sort((a, b) => a.dayIdx.compareTo(b.dayIdx));
   }
 
+  MesoImportData leavingOutEmptyTargets() => MesoImportData(
+    name: name,
+    numWeeks: numWeeks,
+    deloadWeeks: deloadWeeks,
+    skippedDayLabels: skippedDayLabels,
+    days: [for (final day in days) day._leavingOutEmptyTargets(numWeeks)],
+  );
+
   void separateRepeatedExercises() {
     final usedSlots = <String, Set<int>>{};
     for (final day in days) {
@@ -165,6 +173,26 @@ class ImportDay {
     this.changedWeeks = const {},
     this.supersets = const [],
   });
+
+  ImportDay _leavingOutEmptyTargets(int numWeeks) {
+    bool trainedIn(ImportExercise exercise, int week) =>
+        exercise.targetForWeek(week).reps.isNotEmpty;
+    return ImportDay(
+      dayIdx: dayIdx,
+      label: label,
+      exercises: exercises,
+      supersets: supersets,
+      changedWeeks: {
+        ...changedWeeks,
+        for (var week = 0; week < numWeeks; week++)
+          if (exercisesForWeek(week).any((ex) => !trainedIn(ex, week)))
+            week: [
+              for (final exercise in exercisesForWeek(week))
+                if (trainedIn(exercise, week)) exercise,
+            ],
+      },
+    );
+  }
 
   static List<ImportExercise> _exercisesFrom(Object? json) =>
       (json as List<dynamic>? ?? [])

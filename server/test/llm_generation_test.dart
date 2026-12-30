@@ -111,6 +111,147 @@ void main() {
     }
   });
 
+  ImportExercise planned(String name, List<int> setsByWeek) => ImportExercise(
+    name: name,
+    muscleGroup: 'chest',
+    weekTargets: [
+      for (final (week, sets) in setsByWeek.indexed)
+        ImportWeekTarget(
+          weekIdx: week,
+          reps: List.filled(sets, 8),
+          rir: List.filled(sets, 2),
+        ),
+    ],
+  );
+
+  test('fix splits a plan whose reply was cut off', () async {
+    final input = MesoImportData(
+      name: 'Block',
+      numWeeks: 1,
+      days: [
+        for (final day in [0, 2])
+          ImportDay(
+            dayIdx: day,
+            label: 'Push',
+            exercises: [
+              planned('Dips', [3]),
+            ],
+          ),
+      ],
+    );
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      if (requests == 1) return _completion('{"name":', finishReason: 'length');
+      if (requests == 4) return _completion('{"advisories":[]}');
+      final prompt = jsonDecode(request.body)['messages'][0]['content'];
+      return _completion(
+        (prompt as String).split('CURRENT PLAN JSON:\n').last.split('\n').first,
+      );
+    });
+    final result = await LlmService(
+      client: client,
+      strictOutputs: true,
+    ).fixPlanAdvisories(input, [], apiUrl: _url);
+    expect(result.toJson(), input.toJson());
+    expect(requests, 4);
+  });
+
+  test('a revision has room to return the whole plan', () async {
+    final input = MesoImportData(
+      name: 'Block',
+      numWeeks: 6,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'Push',
+          exercises: [
+            for (var i = 0; i < 30; i++)
+              planned('Press $i', [3, 3, 0, 3, 3, 3]),
+          ],
+        ),
+      ],
+    );
+    final limits = <int>[];
+    final client = MockClient((request) async {
+      final body = jsonDecode(request.body);
+      limits.add(body['max_tokens'] as int);
+      if (limits.length > 1) return _completion('{"advisories":[]}');
+      return _completion(jsonEncode(input.toJson()));
+    });
+    final result = await LlmService(client: client, strictOutputs: true)
+        .fixPlanAdvisories(
+          input,
+          [],
+          apiUrl: _url,
+          revisionRequest: 'Keep it the same',
+        );
+    expect(result.toJson(), input.toJson());
+    expect(limits.first, greaterThan(4096));
+  });
+
+  test('CSV weeks are matched by exercise name', () async {
+    String day(List<(String, String, String)> exercises) => jsonEncode({
+      'label': 'Day 1',
+      'exercises': [
+        for (final (name, sets, reps) in exercises)
+          {
+            'name': name,
+            'group': 'other',
+            'sets': sets,
+            'reps': reps,
+            'rpe': '8',
+          },
+      ],
+    });
+    final replies = [
+      day([('Bench Press', '3', '8'), ('Squat', '4', '5')]),
+      day([
+        ('Squat', '3', '3'),
+        ('bench press', '4', '10'),
+        ('Dips', '2', '9'),
+      ]),
+    ].iterator;
+    final plan = await LlmService(
+      client: MockClient((_) async {
+        replies.moveNext();
+        return _completion(replies.current);
+      }),
+    ).interpretPlan('Week 1\nDAY 1\nx\nWeek 2\nDAY 1\ny', apiUrl: _url);
+    final exercises = plan.days.single.exercises;
+    expect(exercises.map((exercise) => exercise.name), [
+      'Bench Press',
+      'Squat',
+      'Dips',
+    ]);
+    expect(
+      [
+        for (final exercise in exercises)
+          [for (var w = 0; w < 2; w++) exercise.targetForWeek(w).reps],
+      ],
+      [
+        [
+          [8, 8, 8],
+          [10, 10, 10, 10],
+        ],
+        [
+          [5, 5, 5, 5],
+          [3, 3, 3],
+        ],
+        [
+          [],
+          [9, 9],
+        ],
+      ],
+    );
+    final saved = plan.leavingOutEmptyTargets().days.single;
+    expect(saved.exercisesForWeek(0).map((exercise) => exercise.name), [
+      'Bench Press',
+      'Squat',
+    ]);
+    expect(saved.exercisesForWeek(1), hasLength(3));
+  });
+
   test(
     'generation keeps explicit catalog matches and preserves new variations',
     () async {

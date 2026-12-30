@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -639,6 +640,9 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               stage: 'fix',
               attempt: attempt,
               schema: strictOutputs ? _fixSchema(batch) : null,
+              maxTokens: revisionRequest == null
+                  ? _replyTokens
+                  : _tokensToRewrite(planJson),
               validate: (text) => _parseFixedPlan(
                 text,
                 batch,
@@ -763,6 +767,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     Map<String, Object?>? schema,
     void Function(String)? validate,
     bool disableThinking = false,
+    int maxTokens = _replyTokens,
   }) async {
     final key = compactGeneration || strictOutputs
         ? '$stage:${dayIndex ?? "-"}:$attempt:${const Uuid().v5(Namespace.url.value, prompt)}'
@@ -782,6 +787,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
             'chat_template_kwargs': {'enable_thinking': false},
         },
         metrics: metrics,
+        maxTokens: maxTokens,
       );
       try {
         String text;
@@ -817,6 +823,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     void Function(String reasoningDelta)? onReasoning,
     required Map<String, Object?> options,
     required Map<String, Object?> metrics,
+    required int maxTokens,
   }) async {
     final body = {
       'model': model,
@@ -824,7 +831,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         {'role': 'user', 'content': prompt},
       ],
       'temperature': 0.0,
-      'max_tokens': 4096,
+      'max_tokens': maxTokens,
       ...options,
     };
     void capture(Map<String, dynamic> json) {
@@ -858,11 +865,11 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       }
     }
 
-    String checkedContent(String value) =>
-        (strictOutputs || compactGeneration) &&
-            metrics['finishReason'] == 'length'
-        ? ''
-        : value;
+    String checkedContent(String value) {
+      if (metrics['finishReason'] != 'length') return value;
+      if (metrics['stage'] == 'fix') throw _FixContextLimit();
+      return strictOutputs || compactGeneration ? '' : value;
+    }
 
     Never reject(int status, String body) {
       // A smaller prompt is needed even when structured output is supported.
@@ -1056,6 +1063,17 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     ),
   });
 
+  static const _replyTokens = 4096;
+
+  static int _tokensToRewrite(String planJson) =>
+      max(_replyTokens, planJson.length ~/ 2);
+
+  static bool _leavesOutWeeks(ImportExercise exercise) =>
+      exercise.weekTargets.any((target) => target.reps.isEmpty);
+
+  static int _fewestSets(MesoImportData data) =>
+      data.days.any((day) => day.exercises.any(_leavesOutWeeks)) ? 0 : 1;
+
   static Map<String, Object?> _fixSchema(MesoImportData data) => _objectSchema({
     'name': _textSchema,
     'numWeeks': {
@@ -1076,8 +1094,8 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
                   'minimum': 0,
                   'maximum': data.numWeeks - 1,
                 },
-                'reps': _arraySchema(_integerSchema, min: 1),
-                'rir': _arraySchema(_integerSchema, min: 1),
+                'reps': _arraySchema(_integerSchema, min: _fewestSets(data)),
+                'rir': _arraySchema(_integerSchema, min: _fewestSets(data)),
               }),
               min: 1,
               max: data.numWeeks,
@@ -1206,6 +1224,12 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         final weeks = exercise.weekTargets
             .map((target) => target.weekIdx)
             .toSet();
+        final weeksLeftOut = {
+          for (final prior in before.exercises)
+            if (catalog.canonicalName(prior.name).trim().toLowerCase() == name)
+              for (final target in prior.weekTargets)
+                if (target.reps.isEmpty) target.weekIdx,
+        };
         final coversWeeks =
             weeks.length == original.numWeeks ||
             before.exercises.any(
@@ -1224,7 +1248,8 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               (target) =>
                   target.weekIdx < 0 ||
                   target.weekIdx >= original.numWeeks ||
-                  target.reps.isEmpty ||
+                  (target.reps.isEmpty &&
+                      !weeksLeftOut.contains(target.weekIdx)) ||
                   target.reps.length != target.rir.length ||
                   target.reps.any((reps) => reps < 1 || reps > 200) ||
                   target.rir.any((rir) => rir < 0 || rir > 20),
@@ -1561,44 +1586,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
           ? 'Day ${dayIdx + 1}'
           : firstDay.label;
 
-      final nExercises = weekMap.values
-          .map((d) => d.exercises.length)
-          .fold(0, (a, b) => a > b ? a : b);
-
-      final exercises = <ImportExercise>[];
-      for (int pos = 0; pos < nExercises; pos++) {
-        final weekRaw =
-            <({int weekIdx, String sets, String reps, String rpe})>[];
-        String exName = 'Unknown';
-        String exGroup = 'other';
-
-        for (final weekIdx in weekMap.keys.toList()..sort()) {
-          final exList = weekMap[weekIdx]!.exercises;
-          if (pos < exList.length) {
-            final ex = exList[pos];
-            if (exName == 'Unknown') {
-              exName = ex.name;
-              exGroup = ex.group;
-            }
-            weekRaw.add((
-              weekIdx: weekIdx,
-              sets: ex.sets,
-              reps: ex.reps,
-              rpe: ex.rpe,
-            ));
-          }
-        }
-
-        if (weekRaw.isEmpty) continue;
-
-        exercises.add(
-          ImportExercise(
-            name: exName,
-            muscleGroup: exGroup,
-            weekTargets: TargetMath.buildWeekTargets(weekRaw),
-          ),
-        );
-      }
+      final exercises = _exercisesAcrossWeeks(weekMap);
 
       days.add(ImportDay(dayIdx: dayIdx, label: label, exercises: exercises));
     }
@@ -1610,6 +1598,42 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       skippedDayLabels: skipped,
     );
   }
+
+  List<ImportExercise> _exercisesAcrossWeeks(
+    Map<int, RawExtractedDay> weekMap,
+  ) {
+    final weeks = weekMap.keys.toList()..sort();
+    final byName = <(String, int), Map<int, RawExtractedExercise>>{};
+    for (final week in weeks) {
+      final seen = <String, int>{};
+      for (final exercise in weekMap[week]!.exercises) {
+        final name = _comparableName(exercise.name);
+        final repeat = seen.update(name, (n) => n + 1, ifAbsent: () => 0);
+        byName.putIfAbsent((name, repeat), () => {})[week] = exercise;
+      }
+    }
+    return [
+      for (final byWeek in byName.values)
+        ImportExercise(
+          name: byWeek.values.first.name,
+          muscleGroup: byWeek.values.first.group,
+          weekTargets: [
+            ...TargetMath.buildWeekTargets([
+              for (final MapEntry(key: week, value: raw) in byWeek.entries)
+                (weekIdx: week, sets: raw.sets, reps: raw.reps, rpe: raw.rpe),
+            ]),
+            for (final week in weeks)
+              if (!byWeek.containsKey(week))
+                ImportWeekTarget(weekIdx: week, reps: [], rir: []),
+          ]..sort((a, b) => a.weekIdx.compareTo(b.weekIdx)),
+        ),
+    ];
+  }
+
+  String _comparableName(String name) => name
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
 
   String _chunkInstructions(String csvLines) =>
       '''You are a workout parser. Extract the exercises from this single training day CSV.
@@ -2461,5 +2485,6 @@ class LlmException implements Exception {
 class _UnsupportedInferenceOptions implements Exception {}
 
 class _FixContextLimit extends LlmException {
-  _FixContextLimit() : super('Plan fix exceeds the inference context window.');
+  _FixContextLimit()
+    : super('This plan is too long for the model to edit in one go.');
 }
