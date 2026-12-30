@@ -1687,9 +1687,12 @@ ${_ownWeekOrders(plan).join('\n')}
     for (final dayIdx in byDay.keys.toList()..sort()) {
       final weekMap = byDay[dayIdx]!;
       final firstDay = weekMap.values.first;
-      final label = firstDay.label.isEmpty
-          ? 'Day ${dayIdx + 1}'
-          : firstDay.label;
+      final named = weekMap.values.where((day) => day.label.isNotEmpty);
+      final label =
+          (named.firstWhereOrNull((day) => day.exercises.isNotEmpty) ??
+                  named.firstOrNull)
+              ?.label ??
+          'Day ${dayIdx + 1}';
 
       final trainedWeeks = [
         for (final MapEntry(key: week, value: day) in weekMap.entries)

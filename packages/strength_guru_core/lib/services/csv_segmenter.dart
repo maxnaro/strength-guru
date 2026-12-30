@@ -34,6 +34,12 @@ class CsvSegmenter {
     caseSensitive: false,
   );
 
+  static const _weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  static final _weekday = RegExp(
+    r'^\s*(mon|tues?|wed(nes)?|thu(rs?)?|fri|sat(ur)?|sun)(day)?\b',
+    caseSensitive: false,
+  );
+
   /// Stricter than a day header, as week rows also hold notes such as
   /// "Week 4 - Lower volume".
   static final _dayInWeek = RegExp(
@@ -68,7 +74,7 @@ class CsvSegmenter {
 
   /// A cell that starts with an amount other than the length of a plan.
   static final _amount = RegExp(
-    r'^\W*(?!\d+\s*(weeks?|days?)\b)(\d|(amrap|max|failure)\b)',
+    r'^\W*(?!\d+\s*(weeks?|days?)\b)(\d|(amrap|max|failure|hold|bw|bodyweight)\b)',
     caseSensitive: false,
   );
   static final _setsInText = RegExp(
@@ -318,6 +324,14 @@ class CsvSegmenter {
   /// fullest week, once and in the same order.
   static List<RawDaySegment> _alignNamedDays(List<RawDaySegment> segments) {
     if (segments.isEmpty) return segments;
+    if (segments.every((day) => _weekday.hasMatch(day.label))) {
+      return [
+        for (final day in segments)
+          day._at(
+            _weekdays.indexOf(day.label.trim().substring(0, 3).toLowerCase()),
+          ),
+      ];
+    }
     String name(RawDaySegment day) => day.label.trim().toLowerCase();
     final weeks = segments.groupListsBy((day) => day.weekIdx).values;
     final order = maxBy(weeks, (week) => week.length)!.map(name).toList();

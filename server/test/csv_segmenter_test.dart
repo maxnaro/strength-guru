@@ -220,6 +220,7 @@ Fly,3,8
         ('12-10-8', '10-8-6'),
         ('10-15-20', '15/20/25'),
         ('30-30-30', '12-15-20'),
+        ('hold', 'BW'),
       ]) {
         final csv = 'Week 1\nSquat,$first\nWeek 2\nSquat,$second';
         expect(positions(csv), [(0, 0), (1, 0)], reason: first);
@@ -263,7 +264,6 @@ Fly,3,8
         ('Week 1 - Upper', 'Week 1 - Lower'),
         ('Week 1,Upper,,', 'Week 1,Lower,,'),
         ('Week 1', 'Week 1'),
-        ('Week 1,Monday', 'Week 1,Thursday'),
         ('Week 1 - Workout A', 'Week 1 - Workout B'),
         ('Week 1 Session 1', 'Week 1 Session 2'),
         ('Week 1 - Workout A,Sets,Reps', 'Week 1 - Workout B,Sets,Reps'),
@@ -499,6 +499,17 @@ Fly,3,8
         places('Week 1\nBench,3,8\nWeek 1 - Workout B\nDAY 2\nSquat,3,5')
             .map((day) => day.$2),
         [0, 1],
+      );
+    });
+
+    test('weekday names give days their place in the week', () {
+      const week =
+          'Week 1,Mon\nBench,3,8\nWeek 1,Thursday\nSquat,3,5\n';
+      expect(
+        positions(
+          '$week${week.replaceAll('Week 1', 'Week 2')}Week 3,Thursday\nSquat,3,5',
+        ),
+        [(0, 0), (0, 3), (1, 0), (1, 3), (2, 3)],
       );
     });
 

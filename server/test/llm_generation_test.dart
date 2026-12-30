@@ -532,6 +532,35 @@ void main() {
     );
   });
 
+  test('a day that rests first is named after its training', () async {
+    final plan =
+        await LlmService(
+          client: MockClient((request) async {
+            final trained = request.body.contains('Squat,3,5');
+            return _completion(
+              jsonEncode({
+                'label': trained ? 'Legs' : 'Rest',
+                'exercises': [
+                  if (trained)
+                    {
+                      'name': 'Squat',
+                      'group': 'quads',
+                      'sets': '3',
+                      'reps': '5',
+                      'rpe': '8',
+                    },
+                ],
+              }),
+            );
+          }),
+          strictOutputs: true,
+        ).interpretPlan(
+          'Week 1\nDAY 1,Rest\nWeek 2\nDAY 1\nSquat,3,5',
+          apiUrl: _url,
+        );
+    expect(plan.days.single.label, 'Legs');
+  });
+
   test('a replacement can keep the weeks its exercise skipped', () async {
     final input = MesoImportData(
       name: 'Block',
