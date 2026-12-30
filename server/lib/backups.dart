@@ -180,7 +180,9 @@ class Backups {
   /// Settles a restore whose response was lost: afterwards it has either
   /// finished or can no longer happen.
   Future<void> cancelRestore(String token) async {
-    await _restoring[token]?.catchError((_) {});
+    while (_restoring.containsKey(token)) {
+      await _restoring[token]!.catchError((_) {});
+    }
     await _previews.remove(token)?.file.delete();
   }
 

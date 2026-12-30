@@ -282,6 +282,12 @@ void main() {
     await expectLater(backups.restore(unused), refused('expired_import'));
     expect(await readMeta(db, 'epoch'), epoch);
 
+    final raced = (await backups.inspect(backup))['token'] as String;
+    final cancelling = backups.cancelRestore(raced);
+    await expectLater(backups.restore(raced), refused('expired_import'));
+    await cancelling;
+    expect(await readMeta(db, 'epoch'), epoch);
+
     final running = (await backups.inspect(backup))['token'] as String;
     final restoring = backups.restore(running);
     await backups.cancelRestore(running);
