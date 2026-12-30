@@ -895,6 +895,50 @@ void main() {
     }
   });
 
+  test('added weeks use a lasting replacement under a one-week swap', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final once = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    final lasting = (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 2,
+      slotId: first,
+      reps: [9],
+      rir: [1],
+    );
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once, second],
+      swappedOut: first,
+      swappedIn: once,
+    );
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 1,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: lasting,
+    );
+
+    await db.setMesoNumWeeks(meso.id, 4);
+
+    expect(
+      [
+        for (var week = 1; week < 4; week++)
+          (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv,
+      ],
+      ['$lasting,$second', '$once,$second', '$lasting,$second'],
+    );
+    expect((await db.getWeekTarget(meso.id, 3, lasting))?.reps, [9]);
+  });
+
   test('an exercise used on another day is not taken for a swap', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

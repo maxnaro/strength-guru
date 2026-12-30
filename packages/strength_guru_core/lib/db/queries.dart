@@ -648,6 +648,16 @@ extension DayOverrideQueries on AppDatabase {
       };
       final original = await getSetting(swappedSlotKey(mesoId, oldSlotId));
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
+        for (final slotId in schedule) {
+          final standsInFor = await getSetting(swappedSlotKey(mesoId, slotId));
+          if (slotId == oldSlotId ||
+              standsInFor == null ||
+              standsInFor != oldSlotId && standsInFor != original) {
+            continue;
+          }
+          await setSetting(swappedSlotKey(mesoId, slotId), newSlotId);
+          await _copyWeekTarget(mesoId, week, standsInFor, newSlotId);
+        }
         final replaced = schedule.contains(oldSlotId) ? oldSlotId : original;
         if (!schedule.contains(replaced)) continue;
         final updated = [
@@ -664,17 +674,26 @@ extension DayOverrideQueries on AppDatabase {
           );
         }
         await setDayOverride(mesoId, week, dayIdx, updated);
-        final target = await getWeekTarget(mesoId, week, replaced!);
-        if (target == null) continue;
-        await upsertWeekTarget(
-          mesoId: mesoId,
-          weekIdx: week,
-          slotId: newSlotId,
-          reps: target.reps,
-          rir: target.rir,
-        );
+        await _copyWeekTarget(mesoId, week, replaced!, newSlotId);
       }
     });
+  }
+
+  Future<void> _copyWeekTarget(
+    String mesoId,
+    int weekIdx,
+    String fromSlotId,
+    String toSlotId,
+  ) async {
+    final target = await getWeekTarget(mesoId, weekIdx, fromSlotId);
+    if (target == null) return;
+    await upsertWeekTarget(
+      mesoId: mesoId,
+      weekIdx: weekIdx,
+      slotId: toSlotId,
+      reps: target.reps,
+      rir: target.rir,
+    );
   }
 
   Future<List<String>?> _schedule(
