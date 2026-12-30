@@ -187,7 +187,7 @@ class Store {
     final revision = await revisionFor(db, resource);
     if (type != 'getOrCreateSessionLog' &&
         body['expectedRevision'] != revision &&
-        !await _isOlderGuidanceChange(type, p, body['expectedRevision'])) {
+        !await _isOlderGuidanceChange(body)) {
       throw ProtocolException(
         'conflict',
         'This record changed on another device.${_retained(type)}',
@@ -234,15 +234,12 @@ class Store {
       ? ''
       : ' Your local change has been retained.';
 
-  /// Older apps send the revision of the program with this setting.
-  Future<bool> _isOlderGuidanceChange(
-    String type,
-    Map<String, dynamic> p,
-    Object? expectedRevision,
-  ) async =>
-      type == 'setSetting' &&
-      p['key'] == 'target_guidance' &&
-      expectedRevision == await revisionFor(db, 'program');
+  /// Older apps name no resource and send the revision of the program.
+  Future<bool> _isOlderGuidanceChange(Map<String, dynamic> body) async =>
+      !body.containsKey('resource') &&
+      body['type'] == 'setSetting' &&
+      (body['payload'] as Map)['key'] == 'target_guidance' &&
+      body['expectedRevision'] == await revisionFor(db, 'program');
 
   void _validate(String type, Map<String, dynamic> p) {
     for (final k in [

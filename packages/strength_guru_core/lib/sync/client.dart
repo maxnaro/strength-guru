@@ -203,6 +203,7 @@ class SyncClient {
       'epoch': await readMeta(db, 'epoch'),
       'type': type,
       'payload': payload,
+      'resource': resource,
       'expectedRevision': await revisionFor(db, resource),
     };
     _assertActive();

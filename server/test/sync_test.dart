@@ -840,6 +840,52 @@ void main() {
     }
   });
 
+  test('two current apps cannot overwrite each other\'s guidance', () async {
+    final first = await device();
+    final second = await device();
+    await first.db.setSetting('target_guidance', 'off');
+    await second.synchronize();
+    await store.command({
+      'operationId': 'third',
+      'epoch': await readMeta(server, 'epoch'),
+      'type': 'setSetting',
+      'payload': {'key': 'target_guidance', 'value': 'on'},
+      'resource': 'setting:target_guidance',
+      'expectedRevision': 1,
+    });
+    await expectLater(
+      store.command({
+        'operationId': 'stale',
+        'epoch': await readMeta(server, 'epoch'),
+        'type': 'setSetting',
+        'payload': {'key': 'target_guidance', 'value': 'off'},
+        'resource': 'setting:target_guidance',
+        'expectedRevision': await revisionFor(server, 'program'),
+      }),
+      throwsA(
+        isA<ProtocolException>().having((e) => e.code, 'code', 'conflict'),
+      ),
+    );
+    expect(await server.getSetting('target_guidance'), 'on');
+  });
+
+  test('a rating must be a known effort', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final state = await server.weekState(meso.id, 0);
+    await expectLater(
+      server.rateWeek(meso.id, 0, 'brutal', expectedState: state),
+      throwsA(isA<ProtocolException>()),
+    );
+    for (final effort in ['easier', 'as_planned', 'harder', '']) {
+      await server.rateWeek(
+        meso.id,
+        0,
+        effort,
+        expectedState: await server.weekState(meso.id, 0),
+      );
+    }
+  });
+
   test('a refused change does not claim to be kept', () async {
     final meso = (await server.getActiveMesocycle())!;
     final stale = await device();

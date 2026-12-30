@@ -1590,6 +1590,7 @@ describe("durable online commands", () => {
   it("keeps a guidance change queued by an older version", async () => {
     const { tables } = offlineWorkout();
     const expected: number[] = [];
+    const resources: string[] = [];
     vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
       if (path.startsWith("/api/v1/sync"))
         return page(tables, {
@@ -1597,6 +1598,7 @@ describe("durable online commands", () => {
         });
       const body = JSON.parse(String(options?.body));
       expected.push(body.expectedRevision);
+      resources.push(body.resource);
       return expected.length > 1 && body.expectedRevision === 0
         ? Response.json({ result: null, revision: 1 })
         : Response.json(
@@ -1612,10 +1614,15 @@ describe("durable online commands", () => {
     await internals.lock(async () => {
       const replica = await internals.read();
       replica.outbox[0].resource = "program";
+      delete replica.outbox[0].body.resource;
       await internals.changed(replica);
     });
     await training.keepLocal(stateOf(training).conflicts[0].id);
     expect(expected.at(-1)).toBe(0);
+    expect(resources).toEqual([
+      "setting:target_guidance",
+      "setting:target_guidance",
+    ]);
     expect(stateOf(training).conflicts).toEqual([]);
   });
 

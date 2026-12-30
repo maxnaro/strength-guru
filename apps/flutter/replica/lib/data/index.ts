@@ -8,6 +8,8 @@ type CommandBody = {
   epoch: string;
   type: string;
   payload: Row;
+  /** Absent for logged workouts and in commands from older versions. */
+  resource?: string;
   expectedRevision: number;
   expectedProgramRevision?: number;
 };
@@ -1022,6 +1024,7 @@ export class Training {
           epoch: r.epoch,
           type,
           payload,
+          resource: res,
           expectedRevision: r.revisions[res] || 0,
         };
         r.outbox.push({
@@ -1215,8 +1218,10 @@ export class Training {
         );
       q.id = crypto.randomUUID();
       q.body.operationId = q.id;
-      if (q.body.type === "setSetting")
+      if (q.body.type === "setSetting") {
         q.resource = resource(q.body.type, q.body.payload, r.tables);
+        q.body.resource = q.resource;
+      }
       q.body.expectedRevision = r.revisions[q.resource] || 0;
       q.state = "pending";
       q.sent = false;
