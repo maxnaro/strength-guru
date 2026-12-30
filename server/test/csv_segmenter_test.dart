@@ -279,6 +279,40 @@ Fly,3,8
       );
     });
 
+    test('named days may say more beside their first exercise', () {
+      for (final (push, pull) in [
+        ('Push (Chest/Triceps)', 'Pull (Back/Biceps)'),
+        ('Push - Chest & Triceps', 'Pull - Back & Biceps'),
+        ('Upper (Heavy)', 'Lower (Volume)'),
+        ('Upper Body Push', 'Lower Body Quads'),
+      ]) {
+        final week =
+            '$push,Bench,4,8\n,OHP,3,10\n$pull,Row,4,8\n,Curl,3,10\n'
+            'Legs,Squat,4,8\n,Leg Curl,3,10\n';
+        expect(positions(week), [(0, 0), (0, 1), (0, 2)], reason: push);
+        expect(
+          positions('Week 1\n${week}Week 2\n$week'),
+          [
+            for (final week in [0, 1])
+              for (final day in [0, 1, 2]) (week, day),
+          ],
+          reason: push,
+        );
+      }
+      expect(
+        positions(
+          'Push (Heavy),Bench,4,8\nPull (Heavy),Row,4,8\nLegs,Squat,4,8',
+        ),
+        [(0, 0), (0, 1), (0, 2)],
+      );
+      expect(
+        positions(
+          'Day 1\nLegs Curl Machine,seated,3,10\nUpper Back Row,Cable,3,12',
+        ),
+        [(0, 0)],
+      );
+    });
+
     test('workouts below their own week row stay apart', () {
       for (final (first, second) in [
         ('Week 1 - Upper', 'Week 1 - Lower'),

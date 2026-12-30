@@ -60,6 +60,7 @@ class CsvSegmenter {
     r'(\s+(STRENGTH|POWER|HYPERTROPHY|HEAVY|LIGHT))?(\s+[A-Z\d])?)$',
     caseSensitive: false,
   );
+  static final _remark = RegExp(r'^(\s*[(:]|\s+[-–]\s)');
   static final _rest = RegExp(
     r'^(rest(\s*day)?|off|recovery)\b',
     caseSensitive: false,
@@ -138,7 +139,21 @@ class CsvSegmenter {
             cells.any(_isName) && cells.any(_amount.hasMatch);
       });
 
-  static bool _isDayHeader(String firstCell, Iterable<String> otherCells) {
+  /// Whether a row continues the day of the row above it, with an exercise in
+  /// the second column.
+  static bool _continuesDay(String line) {
+    final cells = line.split(',');
+    return cells.length > 2 &&
+        _isBlank(cells.first) &&
+        _isName(cells[1]) &&
+        cells.skip(2).any(_amount.hasMatch);
+  }
+
+  static bool _isDayHeader(
+    String firstCell,
+    Iterable<String> otherCells, {
+    required bool exercisesFollowDay,
+  }) {
     final match = _dayHeader.firstMatch(firstCell);
     if (match == null) return false;
     if (match.end == firstCell.length || _dayInWeek.hasMatch(firstCell)) {
@@ -147,7 +162,10 @@ class CsvSegmenter {
     if (_exerciseName.hasMatch(firstCell)) return false;
     return RegExp(r'\d$').hasMatch(match[0]!) ||
         RegExp(r'\bday\b', caseSensitive: false).hasMatch(firstCell) ||
-        !_prescribesSets(otherCells);
+        !_prescribesSets(otherCells) ||
+        (exercisesFollowDay ||
+                _remark.hasMatch(match.input.substring(match.end))) &&
+            otherCells.take(1).any(_isName);
   }
 
   static String? _dayInWeekRow(String afterWeek, List<String> otherCells) => [
@@ -438,6 +456,7 @@ class CsvSegmenter {
     final firstCells = [for (final line in lines) line.split(',').first.trim()];
     final weeksLead = firstCells.any(_weekHeader.hasMatch);
     final daysLead = firstCells.any(_dayNumber.hasMatch);
+    final exercisesFollowDay = lines.any(_continuesDay);
     for (final (index, line) in lines.indexed) {
       lineIdx = index;
       final cells = _withoutMergedCells(
@@ -493,7 +512,12 @@ class CsvSegmenter {
           firstCell.toLowerCase() == dayLabel.toLowerCase() &&
           !currentLines.every(_isBlank) &&
           _prescribesSets(otherCells);
-      if (!repeatsDay && _isDayHeader(firstCell, otherCells)) {
+      if (!repeatsDay &&
+          _isDayHeader(
+            firstCell,
+            otherCells,
+            exercisesFollowDay: exercisesFollowDay,
+          )) {
         dayHeaders.add((index, firstCell));
         if (isDayFromWeekRow && _isOnlyHeader(currentLines)) {
           currentLines.clear();
