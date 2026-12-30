@@ -15,7 +15,7 @@ Matcher refused(String code) =>
     throwsA(isA<ProtocolException>().having((e) => e.code, 'code', code));
 
 class _BusyBackups extends Backups {
-  _BusyBackups(super.store, super.directory);
+  _BusyBackups(super.store, super.directory, {super.now, super.onRestored});
   List<Future<void> Function()> beforeReplacing = [];
 
   @override
@@ -138,6 +138,27 @@ void main() {
     await busy.restore(token);
     expect(await db.getSetting('marker'), isNull);
     expect(busy.directory.listSync(), hasLength(1));
+  });
+
+  test('a running restore keeps its file when others are cleaned up', () async {
+    var now = DateTime.now();
+    var restored = false;
+    final busy = _BusyBackups(
+      Store(db),
+      Directory('${dir.path}/busy'),
+      now: () => now,
+      onRestored: () async => restored = true,
+    );
+    final token =
+        (await busy.inspect(await backups.export()))['token'] as String;
+    busy.beforeReplacing = [
+      () async {
+        now = now.add(const Duration(hours: 2));
+        await busy.removeAbandonedPreviews();
+      },
+    ];
+    await busy.restore(token);
+    expect(restored, isTrue);
   });
 
   test('a preview cannot replace a backup restored after it', () async {

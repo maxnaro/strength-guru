@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 // ignore: experimental_member_use
 import 'package:drift/remote.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -41,30 +42,37 @@ class Backups {
   Future<List<int>> export() async {
     final file = await snapshot();
     try {
-      final copy = sqlite3.open(file.path);
-      try {
-        for (final type in ['trigger', 'table']) {
-          for (final row in copy.select(
-            r"SELECT name FROM sqlite_master WHERE type = ? AND name LIKE 'sg\_%' ESCAPE '\'",
-            [type],
-          )) {
-            copy.execute('DROP $type "${row['name']}"');
-          }
-        }
-        copy.execute('VACUUM');
-      } finally {
-        copy.close();
-      }
+      await _keepTrainingData(file.path);
       return await file.readAsBytes();
     } finally {
       await file.delete();
     }
   }
 
+  static Future<void> _keepTrainingData(String path) => Isolate.run(() {
+    final copy = sqlite3.open(path);
+    try {
+      for (final type in ['trigger', 'table']) {
+        for (final row in copy.select(
+          r"SELECT name FROM sqlite_master WHERE type = ? AND name LIKE 'sg\_%' ESCAPE '\'",
+          [type],
+        )) {
+          copy.execute('DROP $type "${row['name']}"');
+        }
+      }
+      copy.execute('VACUUM');
+    } finally {
+      copy.close();
+    }
+  });
+
   Future<void> removeAbandonedPreviews() async {
     if (!await directory.exists()) return;
     final oldest = _now().subtract(_previewLifetime);
-    _previews.removeWhere((_, preview) => preview.time.isBefore(oldest));
+    _previews.removeWhere(
+      (token, preview) =>
+          preview.time.isBefore(oldest) && !_restoring.containsKey(token),
+    );
     final kept = {for (final preview in _previews.values) preview.file.path};
     await for (final file in directory.list()) {
       if (file is File &&
@@ -173,7 +181,7 @@ class Backups {
   }
 
   Future<void> _restore(String token, String? expectedEpoch) async {
-    final preview = _previews.remove(token);
+    final preview = _previews[token];
     if (preview == null) throw _expired;
     var retryable = false;
     try {
@@ -188,7 +196,10 @@ class Backups {
       retryable = error.code == 'restore_busy';
       rethrow;
     } finally {
-      retryable ? _previews[token] = preview : await preview.file.delete();
+      if (!retryable) {
+        _previews.remove(token);
+        await preview.file.delete();
+      }
     }
     await onRestored?.call();
   }
