@@ -535,6 +535,42 @@ Fly,3,8
         weeks('Week 1\n$light\nWeek 2\nSame as week 1 but\n$heavy'),
         [a, b],
       );
+      for (final deload in [
+        'Week 3 (Deload): same as week 1 at 60%',
+        'Week 3 - Deload,Same as week 1',
+        'Week 3 - Deload\nSame as week 1',
+      ]) {
+        expect(
+          weeks('Week 1\n$light\nWeek 2\n$heavy\n$deload'),
+          [a, b, a],
+          reason: deload,
+        );
+      }
+      expect(
+        weeks(
+          'Week 1\n$light\nWeek 2\n$heavy\n\nProgression\nWeek 1: RPE 7\n'
+          'Week 2: Same as week 1 but +5 lb',
+        ),
+        [a, b],
+      );
+      expect(
+        weeks(
+          'Week 1\n$light\nPhase 2\nWeek 1\n$heavy\nWeek 2: same as week 1',
+        ),
+        [a, b, b],
+      );
+      expect(weeks('Week 1-4\n$light\nWeek 5-8: same as weeks 1-4'), [a, a]);
+      expect(
+        weeks('Week 1 - 70%\n$light\nWeek 2-4: same as week 1'),
+        [a, a, a, a],
+      );
+      expect(
+        weeks(
+          'Week 1-2\n$light\nWeek 3-4\n$heavy\nWeek 5-6: same as week 1-2\n'
+          'Week 7-8: same as week 3-4',
+        ),
+        [a, b, a, b],
+      );
     });
 
     test('a date or note beside the day in a week row adds no day', () {

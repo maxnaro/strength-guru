@@ -104,11 +104,12 @@ class CsvSegmenter {
     caseSensitive: false,
   );
   static final _weekRange = RegExp(
-    r'^[\s,]*weeks?\s*(\d+)\s*(?:[-–]|to)\s*(\d+)\b',
+    r'^[\s,]*weeks?\s*(\d+)\s*(?:[-–]|to)\s*(\d+)\b'
+    r'(?!\s*(?:%|x\b|reps?\b|sets?\b|kg\b|lbs?\b))',
     caseSensitive: false,
   );
   static final _repeatsWeek = RegExp(
-    r'^\W*(?:same\s+as|repeat|as(?:\s+in)?)\s+'
+    r'^\W*(?:deload(?:\s+week)?\W+)?(?:same\s+as|repeat|as(?:\s+in)?)\s+'
     r'(?:weeks?\s*(\d+)(?:\s*(?:[-–]|to|and|&)\s*(\d+))?'
     r'|(?:the\s+)?(?:last|previous)\s+week)\b',
     caseSensitive: false,
@@ -572,9 +573,18 @@ class CsvSegmenter {
         .replaceAll(separator, ',');
   }
 
-  /// [csv] with one row for each week of a range that repeats earlier weeks.
+  /// [csv] with one row for each week of a range that repeats earlier weeks. A
+  /// range that repeats a block of weeks written once stays one week.
   static String _withSingleWeeks(String csv) {
     final lines = csv.split('\n');
+    final ranges = lines.map(_weekRange.firstMatch).nonNulls.toList();
+    final singleWeeks = {
+      for (final line in lines)
+        if (!_weekRange.hasMatch(line) && _isWeekRow(line))
+          int.parse(
+            _weekHeader.firstMatch(line.replaceFirst(_leadingBlanks, ''))![1]!,
+          ),
+    };
     final result = <String>[];
     for (var index = 0; index < lines.length; index++) {
       final span = _weekRange.firstMatch(lines[index]);
@@ -590,30 +600,50 @@ class CsvSegmenter {
       final last = min(int.parse(span[2]!), 52);
       final from = int.tryParse(repeat[1] ?? '') ?? first - 1;
       final to = max(from, int.tryParse(repeat[2] ?? '') ?? from);
+      if (noteBelow) index++;
+      final block = singleWeeks.contains(from)
+          ? null
+          : ranges
+                .map((range) => (int.parse(range[1]!), int.parse(range[2]!)))
+                .firstWhereOrNull(
+                  (range) =>
+                      range.$1 <= from && from <= range.$2 && range.$1 < first,
+                );
+      if (block != null) {
+        result.add('Week $first: same as week ${block.$1}');
+        continue;
+      }
       for (var week = first; week <= last; week++) {
         final source = from + (week - first) % (to - from + 1);
         result.add('Week $week: same as week $source');
       }
-      if (noteBelow) index++;
     }
     return result.join('\n');
   }
 
   /// Gives each week that only says to repeat another the sessions of that one.
+  /// Week numbers that start again without sessions belong to a list of notes.
   static void _repeatWeeks(
     List<RawDaySegment> segments,
     List<_Week> weeks,
     List<String> lines,
   ) {
+    var blockStart = 0;
     for (final (index, week) in weeks.indexed) {
       final end = weeks.elementAtOrNull(index + 1)?.line ?? lines.length;
-      final note = [
-        _weekNote(week.row.replaceAll(_date, '')),
-        ...lines.take(end).skip(week.line + 1),
-      ].firstWhereOrNull((line) => !_isBlank(line));
-      final repeat = _repeatsWeek.firstMatch(note ?? '');
+      if (index == 0 || week.number <= weeks[index - 1].number) {
+        blockStart = index;
+      }
+      final repeat = [
+        ..._weekNote(week.row.replaceAll(_date, '')).split(','),
+        ...lines.take(end).skip(week.line + 1).whereNot(_isBlank).take(1),
+      ].map(_repeatsWeek.firstMatch).nonNulls.firstOrNull;
       final written = segments.where((day) => day.weekIdx == index);
+      final isInNotes = !segments.any(
+        (day) => day.weekIdx >= blockStart && day.weekIdx < index,
+      );
       if (repeat == null ||
+          isInNotes ||
           written.any(
             (day) =>
                 day.label.isNotEmpty ||
