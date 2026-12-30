@@ -28,23 +28,33 @@ const next = WeekTarget(
   rir: [2, 2],
 );
 
-List<ReviewSet> exposure(int week, int reps, int? rir) => [
-  for (final i in [0, 1])
-    (week: week, weight: 100.0, reps: reps, rir: rir, index: i),
+List<ReviewSet> exposure(
+  int week,
+  int reps,
+  int? rir, {
+  double weight = 100,
+  int day = 0,
+  List<int> indexes = const [0, 1],
+}) => [
+  for (final index in indexes)
+    (week: week, day: day, weight: weight, reps: reps, rir: rir, index: index),
 ];
 
 ReviewRecommendation? score(
   List<ReviewSet> sets, {
   Set<int> deloads = const {},
   WeekTarget? nextTarget = next,
+  Set<int> scheduledDays = const {0},
+  WeekTarget currentTarget = current,
 }) => reviewExercise(
   slotId: 'slot',
   name: 'Bench press',
   group: MuscleGroup.chest,
   week: 2,
+  scheduledDays: scheduledDays,
   sets: sets,
   deloads: deloads,
-  current: current,
+  current: currentTarget,
   next: nextTarget,
 );
 
@@ -114,6 +124,47 @@ void main() {
     expect(legacy?.reps, [10, 10]);
     expect(legacy?.rir, [2]);
     expect(legacy?.canEdit, isFalse);
+  });
+
+  test('extra sets are neither missed targets nor a bar to progression', () {
+    final extra = exposure(2, 5, 0, indexes: [2, 3]);
+    expect(
+      score([...exposure(1, 12, 2), ...exposure(2, 8, 3), ...extra])?.signal,
+      ReviewSignal.progression,
+    );
+    expect(
+      score([...exposure(1, 12, 2), ...exposure(2, 8, 2), ...extra]),
+      isNull,
+    );
+  });
+
+  test('progression waits for every scheduled day', () {
+    final monday = exposure(2, 8, 3);
+    expect(score(monday, scheduledDays: {0, 3}), isNull);
+    expect(
+      score(
+        [...monday, ...exposure(2, 8, 3, day: 3)],
+        scheduledDays: {0, 3},
+      )?.signal,
+      ReviewSignal.progression,
+    );
+  });
+
+  test('a fall of exactly 3% is not fatigue', () {
+    ReviewSignal? fall(int reps, double before, double after) => score([
+      ...exposure(1, reps, 0, weight: before),
+      ...exposure(2, reps, 0, weight: after),
+    ], currentTarget: current.copyWith(reps: [13, 13]))?.signal;
+    for (var reps = 1; reps <= 12; reps++) {
+      expect(fall(reps, 100, 97), isNull);
+      expect(fall(reps, 50, 48.5), isNull);
+    }
+    expect(fall(8, 100, 96.5), ReviewSignal.fatigue);
+  });
+
+  test('progression never lowers a rep target', () {
+    final target = next.copyWith(reps: [100, 99, 9], rir: [2, 2, 2]);
+    expect(score(exposure(2, 8, 3), nextTarget: target)?.reps, [100, 99, 10]);
   });
 
   Future<AppDatabase> reportDatabase() async {

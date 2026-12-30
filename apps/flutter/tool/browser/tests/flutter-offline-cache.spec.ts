@@ -14,13 +14,17 @@ const sha256 = (body: string | Buffer) => createHash('sha256').update(body).dige
 async function startDeployment(upstream: string) {
   const replaced = new Map<string, string>();
   const failing = new Set<string>();
+  const failed: string[] = [];
   const held = new Map<string, Promise<void>>();
   let requested: string[] = [];
   const server = createServer(async (incoming, outgoing) => {
     const path = new URL(incoming.url!, upstream).pathname;
     requested.push(path);
     await held.get(path);
-    if (failing.has(path)) return outgoing.writeHead(503).end();
+    if (failing.has(path)) {
+      failed.push(path);
+      return outgoing.writeHead(503).end();
+    }
     const body = replaced.get(path);
     const headers: Record<string, any> = { ...incoming.headers, host: new URL(upstream).host };
     if (headers.origin) headers.origin = new URL(upstream).origin;
@@ -54,6 +58,7 @@ async function startDeployment(upstream: string) {
   };
   return {
     origin, replaced, failing, stop, hold,
+    failures: () => failed,
     forgetRequests: () => { requested = []; },
     staticRequests: () => [...new Set(requested.filter(path => !path.startsWith('/api/')))].sort(),
     text: async (path: string) => replaced.get(path) ?? await (await fetch(upstream + path)).text(),
@@ -202,6 +207,41 @@ test('an update downloads only changed files and waits for the user', async ({ p
   await reopenOffline(page, deployment);
   expect(await page.evaluate(async () => (await fetch('/manifest.json')).text())).toMatch(/\n\n$/);
 });
+
+test('applying an update that is still downloading waits for it', async ({ page, deployment }) => {
+  await install(page, deployment);
+  const [oldCache] = Object.keys(await appCaches(page));
+  await releaseUpdate(deployment, '/manifest.json');
+  const finishDownload = deployment.hold('/manifest.json');
+  deployment.forgetRequests();
+  const reloaded = page.waitForEvent('load');
+  await page.evaluate(() => { void (window as any).sgActivateUpdate(); });
+  await expect.poll(deployment.staticRequests).toContain('/manifest.json');
+  finishDownload();
+  await reloaded;
+  await expectWorkout(page);
+  await expect.poll(async () => Object.keys(await appCaches(page))).toEqual([await releaseCache(deployment)]);
+  expect(await releaseCache(deployment)).not.toBe(oldCache);
+});
+
+for (const path of ['/sw.js', '/precache.json']) {
+  for (const event of ['online', 'visibilitychange']) {
+    test(`a first install that could not load ${path} is repeated on ${event}`, async ({ page, deployment }) => {
+      deployment.failing.add(path);
+      await page.goto(deployment.origin + '/log?week=0&day=0');
+      await expectWorkout(page);
+      const registered = () => page.evaluate(async () => !!await navigator.serviceWorker.getRegistration());
+      await expect.poll(() => deployment.failures()).toContain(path);
+      await expect.poll(registered).toBe(false);
+      deployment.failing.clear();
+      await expect.poll(() => page.evaluate(name => {
+        (name === 'online' ? window : document).dispatchEvent(new Event(name));
+        return navigator.serviceWorker.controller !== null;
+      }, event), { timeout: 90_000 }).toBe(true);
+      await reopenOffline(page, deployment);
+    });
+  }
+}
 
 for (const [reason, engine, record] of [
   ['the engine changed', 'f'.repeat(40), undefined],
