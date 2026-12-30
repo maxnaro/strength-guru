@@ -1,3 +1,4 @@
+import { v5 as uuidv5 } from "uuid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function fakeStorage(oldReplica?: unknown) {
@@ -1124,5 +1125,282 @@ describe("durable online commands", () => {
     await vi.advanceTimersByTimeAsync(15000);
     expect(server.requests).toBeGreaterThan(before);
     training.close();
+  });
+
+  it("picks an unused suffixed session id when a moved session occupies the base id", async () => {
+    const { tables } = offlineWorkout();
+    const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
+    const baseId = uuidv5("strength-guru/session/meso/0/0", namespace);
+    const suffixedId = uuidv5("strength-guru/session/meso/0/0/1", namespace);
+    const movedSession = {
+      id: baseId,
+      mesocycle_id: "meso",
+      week_idx: 0,
+      day_idx: 1,
+      started_at: 0,
+    };
+    tables.session_logs = [movedSession];
+    let online = true;
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (!online) throw new Error("offline");
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch: "dataset",
+          cursor: 0,
+          snapshot: tables,
+          revisions: [],
+        });
+      const { type, payload } = JSON.parse(String(options?.body));
+      if (type === "getOrCreateSessionLog") {
+        const created = {
+          id: suffixedId,
+          mesocycle_id: payload.mesoId,
+          week_idx: payload.weekIdx,
+          day_idx: payload.dayIdx,
+          started_at: Math.floor(new Date(payload.startedAt).getTime() / 1000),
+        };
+        tables.session_logs.push(created);
+        return Response.json({
+          revision: 1,
+          resource: `session:${payload.mesoId}:${payload.weekIdx}:${payload.dayIdx}`,
+          result: {
+            id: created.id,
+            mesocycleId: created.mesocycle_id,
+            weekIdx: created.week_idx,
+            dayIdx: created.day_idx,
+            startedAt: payload.startedAt,
+          },
+        });
+      }
+      tables.set_entries.push({
+        id: "new-set",
+        session_id: payload.sessionId,
+        slot_id: payload.slotId,
+        exercise_id: payload.exerciseId,
+        set_index: payload.setIndex,
+        weight: payload.weight,
+        reps: payload.reps,
+        rir: payload.rir,
+        done: payload.done ? 1 : 0,
+      });
+      return Response.json({
+        revision: 1,
+        resource: `set:${payload.sessionId}:${payload.slotId}:${payload.setIndex}`,
+        result: null,
+      });
+    });
+    const { training } = await import("./index");
+    let state: any;
+    training.subscribe((s) => {
+      state = s;
+    });
+    await training.initialize();
+    await training.sync();
+    online = false;
+    const session = await training.command("getOrCreateSessionLog", {
+      mesoId: "meso",
+      weekIdx: 0,
+      dayIdx: 0,
+    });
+    expect(session.id).not.toBe(baseId);
+    expect(session.id).toBe(suffixedId);
+    expect(state.tables.session_logs).toHaveLength(2);
+    expect(state.tables.session_logs.map((row: any) => row.id)).toEqual([
+      baseId,
+      suffixedId,
+    ]);
+    await training.command("upsertSetEntry", {
+      sessionId: session.id,
+      slotId: "slot",
+      exerciseId: "exercise",
+      setIndex: 0,
+      weight: 60,
+      reps: 10,
+      rir: 2,
+      done: true,
+    });
+    expect(
+      state.tables.set_entries.filter((row: any) => row.session_id === baseId),
+    ).toEqual([]);
+    expect(
+      state.tables.set_entries.filter(
+        (row: any) => row.session_id === suffixedId,
+      ),
+    ).toHaveLength(1);
+    await training.sync().catch(() => {});
+    online = true;
+    await training.sync();
+    expect(JSON.parse(await training.exportPending())).toEqual([]);
+    expect(state.tables.session_logs).toHaveLength(2);
+  });
+
+  it("redirects only sets queued after an accepted legacy session create", async () => {
+    vi.useFakeTimers();
+    const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
+    const baseId = uuidv5("strength-guru/session/meso/0/0", namespace);
+    const suffixedId = uuidv5("strength-guru/session/meso/0/0/1", namespace);
+    const tables: Record<string, any[]> = Object.fromEntries(
+      [
+        "mesocycles",
+        "exercises",
+        "exercise_slots",
+        "week_targets",
+        "program_days",
+        "day_overrides",
+        "session_logs",
+        "set_entries",
+        "settings",
+      ].map((k) => [k, []]),
+    );
+    tables.session_logs = [
+      {
+        id: baseId,
+        mesocycle_id: "meso",
+        week_idx: 0,
+        day_idx: 1,
+        started_at: 0,
+      },
+    ];
+    const setId = (sessionId: string, setIndex = 1) =>
+      uuidv5(`strength-guru/set/${sessionId}/slot/${setIndex}`, namespace);
+    const makeDelete = (id: string, setIndex: number) => {
+      const set = makeSet(id, setIndex);
+      return {
+        ...set,
+        body: {
+          ...set.body,
+          type: "deleteSetEntry",
+          payload: { id: setId(baseId, setIndex), resource: set.resource },
+        },
+      };
+    };
+    const makeSet = (id: string, setIndex: number) => ({
+      id,
+      resource: `set:${baseId}:slot:${setIndex}`,
+      body: {
+        operationId: id,
+        epoch: "dataset",
+        type: "upsertSetEntry",
+        payload: {
+          sessionId: baseId,
+          slotId: "slot",
+          exerciseId: "exercise",
+          setIndex,
+          weight: 50,
+          reps: 8,
+          rir: 2,
+          done: true,
+          loggedAt: "2026-01-01T00:00:00Z",
+        },
+        expectedRevision: 0,
+        expectedProgramRevision: 0,
+      },
+      state: "pending",
+      sent: false,
+    });
+    vi.stubGlobal(
+      "indexedDB",
+      fakeStorage({
+        epoch: "dataset",
+        cursor: 0,
+        tables,
+        revisions: {},
+        outbox: [
+          { ...makeSet("conflicting-set", 0), state: "conflict", sent: true },
+          makeSet("set-before", 0),
+          {
+            id: "create-session",
+            resource: "session:meso:0:0",
+            body: {
+              operationId: "create-session",
+              epoch: "dataset",
+              type: "getOrCreateSessionLog",
+              payload: {
+                mesoId: "meso",
+                weekIdx: 0,
+                dayIdx: 0,
+                startedAt: "2026-01-01T00:00:00Z",
+              },
+              expectedRevision: 0,
+              expectedProgramRevision: 0,
+            },
+            state: "pending",
+            sent: false,
+          },
+          makeSet("set-after", 1),
+          makeDelete("delete-after", 1),
+          makeDelete("delete-moved", 2),
+        ],
+      }),
+    );
+    vi.stubGlobal("BroadcastChannel", undefined);
+    vi.stubGlobal("navigator", { locks: fakeLocks() });
+    vi.stubGlobal("window", { addEventListener() {} });
+    vi.stubGlobal("document", {
+      addEventListener() {},
+      visibilityState: "visible",
+    });
+    const sentSets: Array<{ operationId: string; sessionId: string }> = [];
+    const deleted: any[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync"))
+        return Response.json({
+          epoch: "dataset",
+          cursor: 0,
+          snapshot: tables,
+          revisions: [],
+        });
+      const { operationId, type, payload } = JSON.parse(String(options?.body));
+      if (type === "getOrCreateSessionLog") {
+        const created = {
+          id: suffixedId,
+          mesocycle_id: payload.mesoId,
+          week_idx: payload.weekIdx,
+          day_idx: payload.dayIdx,
+          started_at: Math.floor(new Date(payload.startedAt).getTime() / 1000),
+        };
+        tables.session_logs.push(created);
+        return Response.json({
+          revision: 1,
+          resource: `session:${payload.mesoId}:${payload.weekIdx}:${payload.dayIdx}`,
+          result: {
+            id: created.id,
+            mesocycleId: created.mesocycle_id,
+            weekIdx: created.week_idx,
+            dayIdx: created.day_idx,
+            startedAt: payload.startedAt,
+          },
+        });
+      }
+      if (type === "deleteSetEntry") {
+        deleted.push(payload);
+        return Response.json({
+          revision: 2,
+          resource: payload.resource,
+          result: null,
+        });
+      }
+      sentSets.push({ operationId, sessionId: payload.sessionId });
+      return Response.json({
+        revision: 1,
+        resource: `set:${payload.sessionId}:${payload.slotId}:${payload.setIndex}`,
+        result: null,
+      });
+    });
+    const { training } = await import("./index");
+    await training.initialize();
+    await training.sync();
+    expect(sentSets).toEqual([
+      { operationId: "set-after", sessionId: suffixedId },
+    ]);
+    expect(deleted).toEqual([
+      { id: setId(suffixedId), resource: `set:${suffixedId}:slot:1` },
+      { id: setId(baseId, 2), resource: `set:${baseId}:slot:2` },
+    ]);
+    const kept = JSON.parse(await training.exportPending());
+    expect(kept.map((q: any) => q.body.payload.sessionId)).toEqual([
+      baseId,
+      baseId,
+    ]);
   });
 });

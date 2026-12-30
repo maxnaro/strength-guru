@@ -17,6 +17,7 @@ type Queued = {
   body: CommandBody;
   state: "pending" | "conflict" | "accepted";
   sent: boolean;
+  sessionId?: string;
   error?: string;
   code?: string;
   response?: { result: any; resource: string; revision: number };
@@ -77,16 +78,49 @@ const emptyReplica = (): Replica => ({
   outbox: [],
 });
 const clone = <T>(v: T): T => structuredClone(v);
-const idForSession = (p: Row) =>
+const idForSession = (p: Row, suffix = 0) =>
   uuidv5(
-    `strength-guru/session/${p.mesoId}/${p.weekIdx}/${p.dayIdx}`,
+    `strength-guru/session/${p.mesoId}/${p.weekIdx}/${p.dayIdx}${
+      suffix === 0 ? "" : `/${suffix}`
+    }`,
     namespace,
   );
+function unusedSessionId(p: Row, sessionLogs: Row[]): string {
+  const taken = new Set(sessionLogs.map((r) => r.id));
+  for (let suffix = 0; ; suffix++) {
+    const id = idForSession(p, suffix);
+    if (!taken.has(id)) return id;
+  }
+}
 const idForSet = (p: Row) =>
   uuidv5(
     `strength-guru/set/${p.sessionId}/${p.slotId}/${p.setIndex}`,
     namespace,
   );
+function redirectToSession(
+  queued: Queued[],
+  old: string,
+  actual: string,
+  r: Replica,
+) {
+  const redirected = new Set<string>();
+  for (const q of queued) {
+    const [kind, sessionId, slotId, setIndex] = q.resource.split(":");
+    if (kind !== "set" || sessionId !== old) continue;
+    const p = q.body.payload;
+    const target = `set:${actual}:${slotId}:${setIndex}`;
+    if (q.body.type === "upsertSetEntry") {
+      redirected.add(q.resource);
+      p.sessionId = actual;
+    } else {
+      if (!redirected.has(q.resource)) continue;
+      p.id = idForSet({ sessionId: actual, slotId, setIndex });
+      p.resource = target;
+    }
+    q.resource = target;
+    q.body.expectedRevision = r.revisions[target] || 0;
+  }
+}
 const seconds = (date: string) => Math.floor(new Date(date).getTime() / 1000);
 const rowSession = (r: Row) => ({
   id: r.id,
@@ -143,7 +177,7 @@ function overlay(tables: Tables, q: Queued): any {
     );
     if (!r) {
       r = {
-        id: idForSession(p),
+        id: q.sessionId ?? idForSession(p),
         mesocycle_id: p.mesoId,
         week_idx: p.weekIdx,
         day_idx: p.dayIdx,
@@ -662,24 +696,17 @@ export class Training {
         if (!response)
           throw new Error("Missing acknowledgement for pending change.");
         if (q.body.type === "getOrCreateSessionLog" && response.result?.id) {
-          const old = idForSession(q.body.payload),
+          const old = q.sessionId ?? idForSession(q.body.payload),
             actual = response.result.id;
           if (old !== actual)
-            for (const next of r.outbox) {
-              if (
-                next.state === "pending" &&
-                !next.sent &&
-                next.body.payload.sessionId === old
-              ) {
-                next.body.payload.sessionId = actual;
-                next.resource = resource(
-                  next.body.type,
-                  next.body.payload,
-                  view(r),
-                );
-                next.body.expectedRevision = r.revisions[next.resource] || 0;
-              }
-            }
+            redirectToSession(
+              r.outbox
+                .slice(r.outbox.indexOf(q) + 1)
+                .filter((next) => next.state === "pending" && !next.sent),
+              old,
+              actual,
+              r,
+            );
         }
         for (const next of r.outbox)
           if (
@@ -725,7 +752,8 @@ export class Training {
                 (x) =>
                   x.state === "conflict" &&
                   x.body.type === "getOrCreateSessionLog" &&
-                  idForSession(x.body.payload) === item.body.payload.sessionId,
+                  (x.sessionId ?? idForSession(x.body.payload)) ===
+                    item.body.payload.sessionId,
               )
             )
               continue;
@@ -852,7 +880,11 @@ export class Training {
         state: "pending",
         sent: false,
       };
+      if (type === "getOrCreateSessionLog")
+        q.sessionId = unusedSessionId(p, tables.session_logs);
       const result = overlay(tables, q);
+      if (type === "getOrCreateSessionLog" && result?.id)
+        q.sessionId = result.id;
       r.outbox.push(q);
       await this.changed(r);
       return { id: q.id, result };

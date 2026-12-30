@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'plan_advisory.dart';
 
 class MesoImportData {
@@ -46,6 +47,93 @@ class MesoImportData {
     if (deloadWeeks.isNotEmpty) 'deloadWeeks': deloadWeeks.toList()..sort(),
     'days': days.map((d) => d.toJson()).toList(),
   };
+
+  void separateRepeatedExercises() {
+    final usedSlots = <String, Set<int>>{};
+    for (final day in days) {
+      for (final ex in day.everyExercise) {
+        usedSlots.putIfAbsent(ex.name, () => {}).add(ex.slot);
+      }
+    }
+
+    int nextFreeSlot(String name) {
+      final used = usedSlots.putIfAbsent(name, () => {});
+      var slot = 0;
+      while (used.contains(slot)) {
+        slot++;
+      }
+      used.add(slot);
+      return slot;
+    }
+
+    final allocated =
+        <ImportSlot, List<({int slot, ImportExercise exercise})>>{};
+    for (final day in days) {
+      if (day.changedWeeks.isNotEmpty) continue;
+      final inDay = <ImportSlot>{};
+      final renamed = <ImportSlot, int>{};
+
+      for (final ex in day.exercises) {
+        final key = (name: ex.name, slot: ex.slot);
+        final candidates = allocated.putIfAbsent(key, () => []);
+        final reusable = _reusableSlot(candidates, ex, inDay, numWeeks);
+        final int chosen;
+        if (reusable != null) {
+          chosen = reusable;
+        } else if (candidates.isEmpty && !inDay.contains(key)) {
+          chosen = ex.slot;
+          candidates.add((slot: chosen, exercise: ex));
+        } else {
+          chosen = nextFreeSlot(ex.name);
+          candidates.add((slot: chosen, exercise: ex));
+        }
+        if (chosen != ex.slot) {
+          renamed[key] = chosen;
+          ex.slot = chosen;
+        }
+        inDay.add((name: ex.name, slot: chosen));
+      }
+
+      if (renamed.isNotEmpty) {
+        for (final group in day.supersets) {
+          for (var i = 0; i < group.length; i++) {
+            final newSlot = renamed[group[i]];
+            if (newSlot != null) {
+              group[i] = (name: group[i].name, slot: newSlot);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+int? _reusableSlot(
+  List<({int slot, ImportExercise exercise})> candidates,
+  ImportExercise exercise,
+  Set<ImportSlot> inDay,
+  int numWeeks,
+) {
+  for (final candidate in candidates) {
+    if (!inDay.contains((name: exercise.name, slot: candidate.slot)) &&
+        _sameWeekTargets(candidate.exercise, exercise, numWeeks)) {
+      return candidate.slot;
+    }
+  }
+  return null;
+}
+
+bool _sameWeekTargets(ImportExercise a, ImportExercise b, int numWeeks) {
+  const sameValues = ListEquality<int>();
+  for (var week = 0; week < numWeeks; week++) {
+    final targetA = a.targetForWeek(week);
+    final targetB = b.targetForWeek(week);
+    if (!sameValues.equals(targetA.reps, targetB.reps) ||
+        !sameValues.equals(targetA.rir, targetB.rir)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 typedef ImportSlot = ({String name, int slot});
@@ -105,10 +193,7 @@ class ImportDay {
     if (changedWeeks.isNotEmpty)
       'changedWeeks': [
         for (final MapEntry(:key, :value) in changedWeeks.entries)
-          {
-            'weekIdx': key,
-            'exercises': value.map((e) => e.toJson()).toList(),
-          },
+          {'weekIdx': key, 'exercises': value.map((e) => e.toJson()).toList()},
       ],
     if (supersets.isNotEmpty) 'supersets': supersetsToJson(),
   };
@@ -125,7 +210,7 @@ class ImportDay {
 class ImportExercise {
   String name;
   String muscleGroup;
-  final int slot;
+  int slot;
   final List<ImportWeekTarget> weekTargets;
   bool isExistingInDb;
 

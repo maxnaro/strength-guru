@@ -382,6 +382,7 @@ class _MesoImportScreenState extends ConsumerState<MesoImportScreen> {
     setState(() => _phase = _Phase.importing);
     try {
       final db = ref.read(dbProvider);
+      data.separateRepeatedExercises();
       await db.importMesoFromPlan(data);
       if (mounted) {
         try {

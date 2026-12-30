@@ -34,6 +34,7 @@ class BrowserTrainingProjection {
     };
     final removed = <String, List<Map<String, dynamic>>>{};
     final upserted = <String, List<Map<String, dynamic>>>{};
+    final parkedSessionIds = <String>[];
     final sessions = <ProjectedSession>{};
     final changed = <String>{};
     for (final table in trainingKeys.keys) {
@@ -64,6 +65,7 @@ class BrowserTrainingProjection {
           sessions.add(_projectedSession(row.value));
           if (previous[row.key] case final Map<String, dynamic> oldRow) {
             sessions.add(_projectedSession(oldRow));
+            parkedSessionIds.add(oldRow['id'] as String);
           }
         }
       }
@@ -78,6 +80,12 @@ class BrowserTrainingProjection {
               [for (final key in keys) previous[key]],
             );
           }
+        }
+        for (final id in parkedSessionIds) {
+          batch.customStatement(
+            'UPDATE session_logs SET day_idx = -1 - rowid WHERE id = ?',
+            [id],
+          );
         }
         for (final table in changed) {
           await upsertRawRows(db, batch, table, upserted[table]!);
