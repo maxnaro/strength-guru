@@ -60,6 +60,10 @@ class CsvSegmenter {
     r'(\s+(STRENGTH|POWER|HYPERTROPHY|HEAVY|LIGHT))?(\s+[A-Z\d])?)$',
     caseSensitive: false,
   );
+  static final _columnTitle = RegExp(
+    r'^(exercise|movement|lift|sets?|reps?|rpe|rir|weight|load|rest|notes?)s?$',
+    caseSensitive: false,
+  );
   static final _remark = RegExp(
     r'^(\s+body)?(\s*[(:]|\s+[-–]\s)',
     caseSensitive: false,
@@ -128,6 +132,19 @@ class CsvSegmenter {
       !_restInRow.hasMatch(lines.first) &&
           !_mayHoldExercises(lines.first) &&
           lines.skip(1).every(_isBlank);
+
+  static bool _namesWorkBesideHeader(String line) {
+    final cells = line.split(',').map((cell) => cell.trim()).toList();
+    final header = cells.lastIndexWhere(
+      (cell) =>
+          _weekHeader.hasMatch(cell) ||
+          _dayNumber.hasMatch(cell) ||
+          _dayInWeek.hasMatch(cell),
+    );
+    return cells
+        .skip(header + 1)
+        .any((cell) => _isName(cell) && !_columnTitle.hasMatch(cell));
+  }
 
   static bool _isName(String cell) =>
       cell.contains(_letters) &&
@@ -441,6 +458,19 @@ class CsvSegmenter {
       !planned.take(planned.length - 1).any((week) => _isRestWeek(week.row)) &&
       !sessions.first.csvLines.contains(planned.last.row);
 
+  /// Whether [above] only lists the days that the weeks below it train.
+  static bool _isSchedule(
+    List<RawDaySegment> above,
+    List<RawDaySegment> below,
+  ) {
+    final labels = {for (final day in below) day.label.toLowerCase()};
+    return above.every(
+      (day) =>
+          labels.contains(day.label.toLowerCase()) &&
+          day.csvLines.split('\n').whereNot(_isBlank).length == 1,
+    );
+  }
+
   /// Whether the text above the first week only introduces the plan.
   static bool _isTitle(RawDaySegment day, Iterable<RawDaySegment> others) =>
       !_dayNumber.hasMatch(day.label) &&
@@ -625,7 +655,9 @@ class CsvSegmenter {
             exercisesFollowDay: exercisesFollowDay,
           )) {
         dayHeaders.add((index, firstCell));
-        if (isDayFromWeekRow && _isOnlyHeader(currentLines)) {
+        if (isDayFromWeekRow &&
+            _isOnlyHeader(currentLines) &&
+            !currentLines.take(1).any(_namesWorkBesideHeader)) {
           currentLines.clear();
           dayIdx--;
           isDayFromWeekRow = false;
@@ -665,6 +697,7 @@ class CsvSegmenter {
         _isTitle(above.single, below)) {
       above.clear();
     }
+    if (_isSchedule(above, below)) above.clear();
     if (above.isEmpty) return _planWithWeeks(below, weeks);
     if (!below.any((day) => _isOwnSession(day) && !_rest.hasMatch(day.label))) {
       return _planWithoutWeeks(above, weeks);

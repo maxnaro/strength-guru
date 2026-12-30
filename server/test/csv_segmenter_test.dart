@@ -403,6 +403,45 @@ Fly,3,8
       );
     });
 
+    test('a schedule above the weeks is not a week of its own', () {
+      for (final [first, second] in [
+        ['Upper,Mon,60 min', 'Lower,Wed,60 min'],
+        ['Upper,12 sets', 'Lower,10 sets'],
+      ]) {
+        final plan = CsvSegmenter.split(
+          '$first\n$second\n\nWeek 1\nUpper\nBench,3,8\nLower\nSquat,3,8\n'
+          'Week 2\nUpper\nBench,3,9\nLower\nSquat,3,9',
+        );
+        expect(plan.weeks, 2, reason: first);
+        expect(
+          [for (final day in plan.days) (day.weekIdx, day.dayIdx)],
+          [(0, 0), (0, 1), (1, 0), (1, 1)],
+          reason: first,
+        );
+      }
+    });
+
+    test('a session in a week row counts without sets or reps', () {
+      expect(
+        positions(
+          'Week,Day,Exercise,Sets,Reps\n'
+          'Week 1,Day 1,Easy run,,\n,Day 2,Squat,3,5\n,,Bench,3,5\n'
+          'Week 2,Day 1,Easy run,,\n,Day 2,Squat,3,5\n,,Bench,3,5',
+        ),
+        [(0, 0), (0, 1), (1, 0), (1, 1)],
+      );
+      expect(
+        positions(
+          'Week 1,Day 1,Heavy Squats\n,Day 2,Bench and Row\n,Day 3,Deadlift',
+        ),
+        [(0, 0), (0, 1), (0, 2)],
+      );
+      expect(
+        positions('Week 1,Upper,Exercise,Sets\nUpper\nBench,3,8'),
+        [(0, 0)],
+      );
+    });
+
     test('a table or warm-up beside a plan does not merge its days', () {
       const maxes = 'Lift,Current Max,Goal Max\nSquat,140,150\nBench,100,110';
       const warmUp = 'Warm Up\nRowing,1,5 min\nBird Dog,2,10';
