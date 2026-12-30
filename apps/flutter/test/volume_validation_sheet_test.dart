@@ -18,6 +18,13 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(393, 1600));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final db = AppDatabase(NativeDatabase.memory());
+        final dips = ImportExercise(
+          name: 'Dips',
+          muscleGroup: 'chest',
+          weekTargets: [
+            ImportWeekTarget(weekIdx: 0, reps: [8, 8], rir: [2, 2]),
+          ],
+        );
         final meso = await db.importMesoFromPlan(
           MesoImportData(
             name: 'Block',
@@ -26,16 +33,10 @@ void main() {
               ImportDay(
                 dayIdx: 0,
                 label: 'Push',
-                exercises: [
-                  ImportExercise(
-                    name: 'Dips',
-                    muscleGroup: 'chest',
-                    weekTargets: [
-                      ImportWeekTarget(weekIdx: 0, reps: [8, 8], rir: [2, 2]),
-                    ],
-                  ),
-                ],
-                changedWeeks: {if (changesLater) 1: []},
+                exercises: [dips],
+                changedWeeks: {
+                  if (changesLater) 1: [] else -1: [dips],
+                },
               ),
             ],
           ),

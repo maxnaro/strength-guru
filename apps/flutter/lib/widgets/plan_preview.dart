@@ -134,27 +134,17 @@ class PlanSessions extends StatelessWidget {
       _WeeklySets(data),
       const PlanHeading('Sessions in week 1'),
       for (final day in data.days) _session(day, 0),
-      if (data.days.any(_hasChanges)) ...[
+      if (data.days.any((day) => day.changesOtherWeeks)) ...[
         const PlanHeading('Changes in other weeks'),
         for (var week = 1; week < data.numWeeks; week++)
           for (final day in data.days)
             if (day.changedWeeks.containsKey(week))
               _session(day, week, prefix: 'Week ${week + 1}'),
         for (final day in data.days)
-          if (_changesAddedWeeks(day)) _session(day, -1, prefix: 'Added weeks'),
+          if (day.changesAddedWeeks) _session(day, -1, prefix: 'Added weeks'),
       ],
     ],
   );
-
-  bool _hasChanges(ImportDay day) =>
-      day.changedWeeks.keys.any((week) => week > 0) || _changesAddedWeeks(day);
-
-  bool _changesAddedWeeks(ImportDay day) =>
-      day.changedWeeks.containsKey(-1) &&
-      _names(day.exercisesForWeek(-1)) != _names(day.exercises);
-
-  String _names(List<ImportExercise> exercises) =>
-      exercises.map((e) => e.name).join('\n');
 
   Widget _session(ImportDay day, int week, {String? prefix}) {
     final exercises = day.exercisesForWeek(week);

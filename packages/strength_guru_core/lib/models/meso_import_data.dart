@@ -322,6 +322,16 @@ class ImportDay {
   List<ImportExercise> exercisesForWeek(int weekIdx) =>
       changedWeeks[weekIdx] ?? exercises;
 
+  bool get changesAddedWeeks {
+    String names(List<ImportExercise> exercises) =>
+        exercises.map((exercise) => exercise.name).join('\n');
+    return changedWeeks.containsKey(-1) &&
+        names(exercisesForWeek(-1)) != names(exercises);
+  }
+
+  bool get changesOtherWeeks =>
+      changedWeeks.keys.any((week) => week > 0) || changesAddedWeeks;
+
   Iterable<ImportExercise> get everyExercise =>
       exercises.followedBy(changedWeeks.values.expand((week) => week));
 

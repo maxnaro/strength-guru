@@ -53,7 +53,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
         setState(() {
           _assessment = results;
           _fixSimplifiesPlan = importData.days.any(
-            (day) => day.changedWeeks.isNotEmpty || day.supersets.isNotEmpty,
+            (day) => day.changesOtherWeeks || day.supersets.isNotEmpty,
           );
           _loading = false;
         });
