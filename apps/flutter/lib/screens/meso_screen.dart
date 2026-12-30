@@ -301,9 +301,11 @@ class _CalendarViewState extends ConsumerState<_CalendarView> {
   }
 
   Future<void> _addWeek() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final db = ref.read(dbProvider);
     await db.setMesoNumWeeks(widget.meso.id, widget.meso.numWeeks + 1);
-    ref.invalidate(activeMesoProvider);
+    refreshSchedule(container);
+    container.invalidate(activeMesoProvider);
   }
 
   @override

@@ -498,6 +498,21 @@ extension WeekTargetQueries on AppDatabase {
 
         if (!isDeload) progressionIdx++;
       }
+
+      final trainedHard = trained
+          .where((week) => !deloadWeeks.contains(week))
+          .toList();
+      for (var week = 0; week < numWeeks; week++) {
+        if (trained.contains(week)) continue;
+        final source =
+            trainedHard.where((other) => other < week).lastOrNull ??
+            trainedHard.firstOrNull ??
+            trained.first;
+        final target = await getWeekTarget(mesoId, source, slotId);
+        await into(
+          weekTargets,
+        ).insertOnConflictUpdate(target!.copyWith(weekIdx: week));
+      }
     });
   }
 }
@@ -622,6 +637,7 @@ extension DayOverrideQueries on AppDatabase {
         }
         await setDayOverride(mesoId, w, dayIdx, slotIds);
       }
+      if (fromWeek == 0) await _keepSwaps(mesoId, slotIds);
     });
   }
 
@@ -715,6 +731,13 @@ extension DayOverrideQueries on AppDatabase {
         await _copyWeekTarget(mesoId, week, replaced!, newSlotId);
       }
     });
+  }
+
+  /// Forgets what these slots stood in for, now that every week has them.
+  Future<void> _keepSwaps(String mesoId, List<String> slotIds) async {
+    for (final slotId in slotIds) {
+      await _storeSetting(swappedSlotKey(mesoId, slotId), null);
+    }
   }
 
   /// The slots that [slotId] took the place of for the rest of the plan.
@@ -1346,6 +1369,16 @@ extension MesoSharingQueries on AppDatabase {
     final slotsByName = <String, List<String>>{};
     final exerciseIdsByName = <String, Set<String>>{};
 
+    final deloads = meso.deloadWeeks.split(',').map(int.tryParse).toSet();
+    WeekTarget? target(int week, String slotId) {
+      final own = targets[(week, slotId)];
+      if (own != null || week >= 0) return own;
+      return [
+        for (var last = meso.numWeeks - 1; last >= 0; last--)
+          if (!deloads.contains(last)) targets[(last, slotId)],
+      ].nonNulls.firstOrNull;
+    }
+
     ImportExercise shared(String slotId, List<int> weeks) {
       final exercise = slotExercises[slotId]!;
       final sameName = slotsByName.putIfAbsent(exercise.name, () => []);
@@ -1359,8 +1392,8 @@ extension MesoSharingQueries on AppDatabase {
           for (final week in weeks)
             ImportWeekTarget(
               weekIdx: week,
-              reps: targets[(week, slotId)]?.reps ?? const [10, 10, 10],
-              rir: targets[(week, slotId)]?.rir ?? const [2, 2, 2],
+              reps: target(week, slotId)?.reps ?? const [10, 10, 10],
+              rir: target(week, slotId)?.rir ?? const [2, 2, 2],
             ),
         ],
       );
@@ -2106,8 +2139,13 @@ extension DayMutationQueries on AppDatabase {
       if (standsInFor == null) continue;
       final copy = await createExerciseSlot(mesoId, slot.exerciseId);
       await setSetting(swappedSlotKey(mesoId, copy.id), standsInFor);
-      for (final schedule in schedules) {
-        await _copyWeekTarget(mesoId, schedule.weekIdx, slot.id, copy.id);
+      final targets = await (select(
+        weekTargets,
+      )..where((t) => t.slotId.equals(slot.id))).get();
+      for (final target in targets) {
+        await into(
+          weekTargets,
+        ).insertOnConflictUpdate(target.copyWith(slotId: copy.id));
       }
       copies[slot.id] = copy.id;
     }
@@ -2229,6 +2267,7 @@ extension SupersetQueries on AppDatabase {
       for (var week = -1; week < meso.numWeeks; week++) {
         await setDayOverride(mesoId, week, dayIdx, newSchedule);
       }
+      await _keepSwaps(mesoId, newSchedule);
     });
   }
 

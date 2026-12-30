@@ -1203,6 +1203,110 @@ void main() {
     expect('$partial', '$whole');
   });
 
+  test('a progression reaches weeks where its exercise is swapped', () async {
+    final [first, second] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    final once = await db.createExerciseSlot(meso.id, slot.exerciseId);
+    await db.setDayOverride(
+      meso.id,
+      2,
+      0,
+      [once.id, second],
+      swappedOut: first,
+      swappedIn: once.id,
+    );
+    await db.applyExerciseProgression(
+      mesoId: meso.id,
+      numWeeks: 3,
+      slotId: first,
+      sets: [(startReps: 20, endReps: 20, startRir: 1, endRir: 1)],
+      weeks: [0, 1],
+    );
+    await db.setMesoNumWeeks(meso.id, 4);
+    expect((await db.getWeekTarget(meso.id, 2, first))?.reps, [20]);
+    expect(
+      (await db.getDayOverride(meso.id, 3, 0))!.exerciseIdsCsv,
+      '$first,$second',
+    );
+    expect((await db.getWeekTarget(meso.id, 3, first))?.reps, [20]);
+  });
+
+  test('saving a day for every week makes its swaps permanent', () async {
+    for (final save in [
+      (List<String> slots) =>
+          db.setWeekForwardOverride(meso.id, 0, 3, 0, slots),
+      (List<String> slots) =>
+          db.setSupersets(meso.id, 0, [], newSchedule: slots),
+    ]) {
+      final original = (await db.getDayOverride(
+        meso.id,
+        1,
+        0,
+      ))!.exerciseIdsCsv.split(',').first;
+      final once = await db.createExerciseSlot(meso.id, slot.exerciseId);
+      await db.setDayOverride(
+        meso.id,
+        1,
+        0,
+        [once.id],
+        swappedOut: original,
+        swappedIn: once.id,
+      );
+      await save([once.id]);
+      expect(await db.getSetting(swappedSlotKey(meso.id, once.id)), isNull);
+    }
+  });
+
+  test(
+    'a copied one-week swap keeps targets of weeks on the default',
+    () async {
+      final once = await db.createExerciseSlot(meso.id, slot.exerciseId);
+      await db.setDayOverride(
+        meso.id,
+        1,
+        0,
+        [once.id],
+        swappedOut: slot.id,
+        swappedIn: once.id,
+      );
+      await db.setDayOverride(meso.id, -1, 0, [once.id]);
+      await (db.delete(
+        db.dayOverrides,
+      )..where((t) => t.weekIdx.equals(2))).go();
+      await db.upsertWeekTarget(
+        mesoId: meso.id,
+        weekIdx: 2,
+        slotId: once.id,
+        reps: [7],
+        rir: [1],
+      );
+      await db.duplicateDay(meso.id, 0, 5);
+      final copied = (await db.getDayOverride(meso.id, 1, 5))!.exerciseIdsCsv;
+      expect(copied, isNot(once.id));
+      expect((await db.getWeekTarget(meso.id, 2, copied))?.reps, [7]);
+    },
+  );
+
+  test('a shared plan adds weeks with the targets it was training', () async {
+    await db.setWeekForwardOverride(meso.id, 0, 3, 0, [slot.id]);
+    await db.setDayOverride(meso.id, -1, 0, [slot.id]);
+    await (db.delete(db.weekTargets)..where((t) => t.weekIdx.equals(-1))).go();
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: slot.id,
+      reps: [8, 8],
+      rir: [1, 1],
+    );
+    await db.toggleDeloadWeek(meso.id, 2);
+    final shared = await db.exportMesoForSharing(meso.id);
+    final added = shared.data.days.first.exercisesForWeek(-1).single;
+    expect(added.targetForWeek(-1).reps, [8, 8]);
+  });
+
   test('added weeks look past one-week swaps in a final deload', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,
