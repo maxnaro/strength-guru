@@ -33,7 +33,13 @@ class CsvSegmenter {
     r'^(push|pull)[\s-]?(ups?|downs?|overs?|press|throughs?|aparts?)\b',
     caseSensitive: false,
   );
-  static final _numberedDay = RegExp(r'^DAY\s*\d+', caseSensitive: false);
+
+  /// A header below merged cells, where notes about other weeks also appear.
+  static final _marker = RegExp(
+    r'^(WEEK|DAY)\s*\d+\s*(\(.*\)|'
+    r'[-–:]\s*(REST|UPPER|LOWER|FULL\s*BODY|PUSH|PULL|LEGS?)\b.*)?$',
+    caseSensitive: false,
+  );
 
   /// Stricter than a day header, as week rows also hold notes such as
   /// "Week 4 - Lower volume".
@@ -49,7 +55,7 @@ class CsvSegmenter {
   );
   static final _setsOrReps = RegExp(
     r'^\s*"?(\d{1,3}(\s*[-–]\s*\d{1,3})?\+?'
-    r'\s*(reps?|s|secs?|seconds?|mins?|minutes?|m|each.*|per .*|/.*)?'
+    r'\s*(reps?|s|secs?|seconds?|mins?|minutes?|m|each.*|per .*|/\s*[a-z].*)?'
     r'|amrap|max|failure)"?\s*$',
     caseSensitive: false,
   );
@@ -60,16 +66,20 @@ class CsvSegmenter {
 
   /// A cell with an amount, but not a date or the length of a plan.
   static final _amount = RegExp(
-    r'^\W*(?!\d+\s*(weeks?|days?)\b)(?!\d+[/.-]\d+[/.-]\d+)'
+    r'^\W*(?!\d+\s*(weeks?|days?)\b)(?!\d{4}-\d\d?-\d|\d\d?[/.-]\d\d?[/.-]\d{4})'
     r'(\d|(amrap|max|failure)\b)',
     caseSensitive: false,
   );
   static final _setsInText = RegExp(
-    r'\b\d+\s*([x×]\s*(\d|amrap|max)|sets?\b)',
+    r'\b\d+\s*([x×]\s*(\d|amrap|max)|sets?\b|@)|\b\d{1,3}([/-]\d{1,3}){2,}\b',
     caseSensitive: false,
   );
   static final _summary = RegExp(
     r'^(week\s*\d+\W*)?(sub)?(totals?|average)\b(?!\s*body)',
+    caseSensitive: false,
+  );
+  static final _workoutName = RegExp(
+    r'^\W*(?!(volume|notes?|deload|is|was|total|average)\b)([a-z].*)$',
     caseSensitive: false,
   );
   static final _letters = RegExp(r'[a-z]', caseSensitive: false);
@@ -107,8 +117,7 @@ class CsvSegmenter {
   /// Skips the blank cells that a merged week or day leaves in the rows below.
   static List<String> _withoutMergedCells(List<String> cells) {
     final filled = cells.skipWhile((cell) => cell.trim().isEmpty).toList();
-    bool marks(String cell) =>
-        _weekHeader.hasMatch(cell) || _numberedDay.hasMatch(cell.trim());
+    bool marks(String cell) => _marker.hasMatch(cell.trim());
     return filled.where(marks).length == 1 && marks(filled.first)
         ? filled
         : cells;
@@ -124,6 +133,8 @@ class CsvSegmenter {
     int? weekNumber;
     var lastDayNumber = 0;
     var hasNamelessTargets = false;
+    var hasExerciseRows = false;
+    var isDayFromWeekRow = false;
 
     void flushSegment() {
       if (dayIdx < 0 &&
@@ -131,7 +142,13 @@ class CsvSegmenter {
           _mayHoldExercises(currentLines.join('\n'))) {
         (dayIdx, dayLabel) = (0, '');
       }
-      if (dayIdx >= 0 && currentLines.isNotEmpty) {
+      final isNote =
+          isDayFromWeekRow &&
+          !_dayInWeek.hasMatch(dayLabel) &&
+          !_mayHoldExercises(currentLines.join('\n'));
+      if (isNote) {
+        dayIdx--;
+      } else if (dayIdx >= 0 && currentLines.isNotEmpty) {
         segments.add(
           RawDaySegment(
             weekIdx: weekIdx < 0 ? 0 : weekIdx,
@@ -142,6 +159,7 @@ class CsvSegmenter {
         );
       }
       currentLines.clear();
+      isDayFromWeekRow = false;
     }
 
     void startWeek(int number) {
@@ -181,33 +199,46 @@ class CsvSegmenter {
         if (day != null) {
           if (dayIdx < 0 || day != dayLabel) {
             startDay(day, repeatsWeek: weekRepeated);
+            isDayFromWeekRow = true;
           }
           currentLines.add(line);
         } else if (otherCells.any(_isName)) {
           currentLines.add(line);
-        } else if (_prescribesSets(otherCells) && !_summary.hasMatch(line)) {
+          hasExerciseRows |= _mayHoldExercises(line);
+        } else if (_prescribesSets(otherCells)) {
           hasNamelessTargets = true;
         } else if (weekRepeated &&
-            dayLabel.isEmpty &&
-            line.replaceAll(RegExp(r'\W'), '').length ==
-                week[0]!.replaceAll(RegExp(r'\W'), '').length &&
+            (dayLabel.isEmpty || isDayFromWeekRow) &&
             _mayHoldExercises(currentLines.join('\n'))) {
-          flushSegment();
-          startDay('');
+          final workout = _workoutName.firstMatch(afterWeek)?[2];
+          if (workout != null || !afterWeek.contains(RegExp(r'\w'))) {
+            flushSegment();
+            startDay(workout ?? '');
+            isDayFromWeekRow = true;
+          }
         }
         continue;
       }
 
       if (_isDayHeader(firstCell, otherCells)) {
+        if (isDayFromWeekRow &&
+            !_rest.hasMatch(dayLabel) &&
+            !_mayHoldExercises(currentLines.join('\n'))) {
+          currentLines.clear();
+          dayIdx--;
+        }
         startDay(firstCell, repeatsWeek: weekRepeated);
         weekRepeated = false;
       }
       if (dayIdx >= 0 || weekIdx >= 0) currentLines.add(line);
+      hasExerciseRows |= weekIdx >= 0 && _mayHoldExercises(line);
     }
     flushSegment();
 
     final isExerciseTable =
-        hasNamelessTargets && segments.every((day) => day.label.isEmpty);
+        hasNamelessTargets &&
+        !hasExerciseRows &&
+        segments.every((day) => day.label.isEmpty);
     if (segments.isEmpty || isExerciseTable) {
       return (
         days: [RawDaySegment(weekIdx: 0, dayIdx: 0, label: '', csvLines: csv)],

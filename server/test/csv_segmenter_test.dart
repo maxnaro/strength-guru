@@ -216,6 +216,8 @@ Fly,3,8
         ('3,8 each', '4,8 each'),
         ('3,max', '4,max'),
         ('3xAMRAP', '4xAMRAP'),
+        ('5/3/1', '5/5/5'),
+        ('12-10-8', '10-8-6'),
       ]) {
         final csv = 'Week 1\nSquat,$first\nWeek 2\nSquat,$second';
         expect(positions(csv), [(0, 0), (1, 0)], reason: first);
@@ -260,6 +262,8 @@ Fly,3,8
         ('Week 1,Upper,,', 'Week 1,Lower,,'),
         ('Week 1', 'Week 1'),
         ('Week 1,Monday', 'Week 1,Thursday'),
+        ('Week 1 - Workout A', 'Week 1 - Workout B'),
+        ('Week 1 Session 1', 'Week 1 Session 2'),
       ]) {
         final week = '$first\nBench,3,8\n$second\nSquat,3,5\n';
         expect(
@@ -319,6 +323,83 @@ Fly,3,8
       expect(
         positions('DAY 1\nSquat,3,5\n,Day 1,Day 2,Day 3'),
         [(0, 0)],
+      );
+    });
+
+    test('notes after a blank cell are not headers', () {
+      const days = 'DAY 1\nSquat,3,5\nNOTE\nRow,3,8\nDAY 2\nBench,3,5';
+      for (final note in [
+        ',,,Week 4 is a deload',
+        ',Week 2: add 5 lb',
+        ',Day 2 should feel easier',
+      ]) {
+        final result = CsvSegmenter.split(
+          'Week 1\n${days.replaceAll('NOTE', note)}',
+        );
+        expect(result.weeks, 1, reason: note);
+        expect(result.days, hasLength(2), reason: note);
+        expect(result.days.first.csvLines, contains('Row'), reason: note);
+      }
+    });
+
+    test('exercise and sets may share a cell', () {
+      for (final sets in ['5 @ 80%', '8/8/8']) {
+        expect(
+          positions('Week 1\nSquat $sets\nWeek 2\nSquat $sets'),
+          [(0, 0), (1, 0)],
+          reason: sets,
+        );
+      }
+    });
+
+    test('numbers in a week row do not hide the week', () {
+      for (final row in [
+        'Week 1,1/5/2026,1/11/2026\nSquat,3,5',
+        'Week 1,70%,5x5\nSquat,100kg\nBench,80kg',
+        'Week 1\nSquat,3,5\nWeek 1 volume,3,15',
+      ]) {
+        final result = CsvSegmenter.split(
+          '$row\n${row.replaceAll('Week 1', 'Week 2')}',
+        );
+        expect(result.weeks, 2, reason: row);
+        expect(result.days, hasLength(2), reason: row);
+      }
+    });
+
+    test('a day header may hold a date and a duration', () {
+      expect(
+        positions(
+          'Upper A,1/5/2026,60 min\nBench,3,8\n'
+          'Lower A,1/6/2026,60 min\nSquat,3,5',
+        ),
+        [(0, 0), (0, 1)],
+      );
+    });
+
+    test('day headers replace a day named only in the week row', () {
+      for (final header in ['Week 1 - Full Body', 'Week 1,Mon,Wed,Fri']) {
+        expect(
+          places('$header\nDAY 1\nSquat,3,5\nDAY 2\nBench,3,5'),
+          [(0, 0, 'DAY 1'), (0, 1, 'DAY 2')],
+          reason: header,
+        );
+      }
+    });
+
+    test('a week can hold three workouts below its own rows', () {
+      const week =
+          'Week 1\nBench,3,8\nWeek 1 - Workout B\nSquat,3,5\n'
+          'Week 1 - Workout C\nRow,3,8\nWeek 1 - felt good\n';
+      expect(
+        positions('$week${week.replaceAll('Week 1', 'Week 2')}'),
+        [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)],
+      );
+    });
+
+    test('a note at the end of a week is not a workout', () {
+      expect(
+        positions('Week 1\nSquat,3,5\nWeek 1 - felt good\nWeek 2\nSquat,3,5'),
+        [(0, 0), (1, 0)],
       );
     });
 
