@@ -106,6 +106,13 @@ class CsvSegmenter {
   static List<RawDaySegment> _alignNumberedDays(List<RawDaySegment> segments) {
     final places = <(int, int)>[];
     var (week, number, offset) = (0, 0, 0);
+    final weeksWithNumbers = {
+      for (final segment in segments)
+        if (_dayNumber.hasMatch(segment.label)) segment.weekIdx,
+    };
+    if (segments.any((day) => !weeksWithNumbers.contains(day.weekIdx))) {
+      return segments;
+    }
     for (final segment in segments) {
       if (segment.weekIdx != week) {
         (week, number, offset) = (segment.weekIdx, 0, 0);
