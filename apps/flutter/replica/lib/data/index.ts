@@ -1215,6 +1215,7 @@ export class Training {
       const r = await this.read();
       const body = r.resultBodies?.[retried];
       if (!body || !savedSetting(body.type, body.payload)) return;
+      if (r.resultEpochs?.[retried] !== r.epoch) return;
       removeResult(r, retried);
       await this.changed(r);
     });

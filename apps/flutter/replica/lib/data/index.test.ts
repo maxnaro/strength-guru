@@ -1663,6 +1663,37 @@ describe("durable online commands", () => {
     expect(tables.settings).toEqual([{ key, value: "easier" }]);
   });
 
+  it("keeps a retried setting's receipt when the dataset changes", async () => {
+    const { tables } = offlineWorkout();
+    let epoch = "dataset";
+    let posted = 0;
+    let pullsAfterRetry = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) {
+        if (posted === 2 && pullsAfterRetry++ === 1) epoch = "restored";
+        return page(tables, { epoch });
+      }
+      if (posted++ === 0)
+        return Response.json(
+          { code: "conflict", message: "Changed elsewhere." },
+          { status: 409 },
+        );
+      return Response.json({
+        result: null,
+        resource: "setting:rest_sound",
+        revision: 1,
+      });
+    });
+    const training = await started();
+    await expect(
+      training.command("setSetting", { key: "rest_sound", value: "on" }),
+    ).rejects.toThrow();
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(stateOf(training).conflicts.map((row: any) => row.code)).toEqual([
+      "dataset_changed",
+    ]);
+  });
+
   it("still returns what a kept command created", async () => {
     const { tables } = offlineWorkout();
     let requests = 0;
