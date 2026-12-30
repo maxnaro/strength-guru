@@ -346,6 +346,50 @@ void main() {
     },
   );
 
+  for (final week in [0, 2]) {
+    testWidgets(
+      'editing week ${week + 1} of a repeated target keeps the rest',
+      (tester) async {
+        final exercise = ImportExercise(
+          name: 'Row',
+          muscleGroup: 'back',
+          weekTargets: [
+            ImportWeekTarget(weekIdx: 0, reps: [8], rir: [2]),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ImportWeekEditSheet(
+                  ex: exercise,
+                  weekIdx: week,
+                  numWeeks: 4,
+                  group: MuscleGroup.back,
+                  onChanged: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.widgetWithText(SGStepper, 'REPS'),
+            matching: find.byIcon(Icons.add),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(
+          [for (var w = 0; w < 4; w++) exercise.targetForWeek(w).reps.single],
+          [for (var w = 0; w < 4; w++) w == week ? 9 : 8],
+        );
+      },
+    );
+  }
+
   testWidgets('a target entered in a skipped week can fill later ones', (
     tester,
   ) async {

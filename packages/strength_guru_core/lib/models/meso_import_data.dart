@@ -482,6 +482,24 @@ class ImportExercise {
     if (index >= 0) weekTargets[index] = weekTargets[index].at(position);
   }
 
+  /// Writes a target that repeats in every week out for each of them, so that
+  /// one week can change without the others.
+  void separateWeeks(int numWeeks) {
+    if (weekTargets.length != 1) return;
+    final target = weekTargets.single;
+    weekTargets
+      ..clear()
+      ..addAll([
+        for (var week = 0; week < numWeeks; week++)
+          ImportWeekTarget(
+            weekIdx: week,
+            reps: List.of(target.reps),
+            rir: List.of(target.rir),
+            position: target.position,
+          ),
+      ]);
+  }
+
   void setWeekTarget(ImportWeekTarget t) {
     final idx = weekTargets.indexWhere((e) => e.weekIdx == t.weekIdx);
     if (idx >= 0) {
