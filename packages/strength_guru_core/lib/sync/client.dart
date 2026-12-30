@@ -214,7 +214,7 @@ class SyncClient {
     await refreshStatus();
     await synchronize();
     final result = await readMeta(db, 'result:${body['operationId']}');
-    if (result == null && previewCommands.contains(type)) {
+    if (result == null && refusableCommands.contains(type)) {
       await _throwRefusal(body['operationId'] as String);
     }
     if (result == null)

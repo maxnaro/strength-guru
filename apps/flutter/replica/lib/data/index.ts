@@ -766,6 +766,7 @@ export class Training {
       await this.settleRestore();
       await this.finalizeAccepted();
       while (true) {
+        let resent = false;
         const q = await this.lock(async () => {
           const r = await this.read();
           const blocked = new Set<string>();
@@ -792,9 +793,8 @@ export class Training {
             break;
           }
           if (!selected) return undefined;
+          resent = !!selected.sent;
           selected.sent = true;
-          delete selected.code;
-          delete selected.error;
           await this.changed(r);
           return clone(selected);
         });
@@ -823,7 +823,9 @@ export class Training {
             const r = await this.read();
             const current = r.outbox.find((x) => x.id === q.id);
             if (current && current.state !== "accepted") {
-              if (!rolledBack) current.state = "conflict";
+              // An earlier attempt whose reply was lost may still have been saved.
+              if (rolledBack) current.sent = resent;
+              else current.state = "conflict";
               current.error = e.message;
               current.code = e.code;
               await this.changed(r);
@@ -1140,7 +1142,7 @@ export class Training {
         });
         return;
       }
-      if (q.sent && q.state !== "conflict" && q.code !== "request_failed") {
+      if (q.sent && q.state !== "conflict") {
         try {
           await this.synchronize();
         } catch (e) {

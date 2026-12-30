@@ -747,6 +747,25 @@ void main() {
     );
   });
 
+  test('a week deletion refused by the server leaves nothing pending', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final stale = await device();
+    await server.deleteWeek(meso.id, 0);
+    await store.command({
+      'operationId': 'other-device',
+      'epoch': await readMeta(server, 'epoch'),
+      'type': 'renameMeso',
+      'payload': {'id': meso.id, 'name': 'Renamed'},
+      'expectedRevision': await revisionFor(server, 'program'),
+    });
+    await expectLater(
+      stale.db.deleteWeek(meso.id, 0, expectedNumWeeks: meso.numWeeks),
+      throwsA(isA<ProtocolException>().having((e) => e.code, 'code', 'refused')),
+    );
+    expect(stale.conflicts, 0);
+    expect(stale.pending, 0);
+  });
+
   test('guidance and effort settings leave offline sets valid', () {
     expect(isPlanIndependentSetting('target_guidance'), isTrue);
     expect(isPlanIndependentSetting('weekly-effort:meso:0'), isTrue);

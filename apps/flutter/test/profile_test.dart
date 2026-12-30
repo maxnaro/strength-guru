@@ -200,9 +200,14 @@ void main() {
     tester,
   ) async {
     final sync = _FakeSync()
-      ..conflicts = 3
+      ..conflicts = 4
       ..rows = [
-        for (final code in ['conflict', 'program_changed', 'deleted_reference'])
+        for (final code in [
+          'conflict',
+          'program_changed',
+          'deleted_reference',
+          'plan_changed',
+        ])
           {'id': code, 'resource': code, 'state': 'conflict', 'code': code},
       ];
     await tester.pumpWidget(
@@ -215,7 +220,7 @@ void main() {
     );
     await tester.tap(find.byType(SyncStatus));
     await tester.pumpAndSettle();
-    expect(find.text('Use server version'), findsNWidgets(3));
+    expect(find.text('Use server version'), findsNWidgets(4));
     expect(find.text('Keep my edit'), findsOneWidget);
   });
 

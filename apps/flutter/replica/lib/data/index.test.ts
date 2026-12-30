@@ -1517,6 +1517,25 @@ describe("durable online commands", () => {
     expect(JSON.parse(await training.exportPending())).toEqual([]);
   });
 
+  it("does not discard a failed change that an earlier attempt may have saved", async () => {
+    const { tables } = offlineWorkout();
+    let attempts = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      if (attempts++ === 0) throw new TypeError("offline");
+      return Response.json(
+        { code: "request_failed", message: "Not completed." },
+        { status: 500 },
+      );
+    });
+    const training = await started();
+    await training.command("getOrCreateSessionLog", logSession);
+    await expect(training.sync()).rejects.toThrow("offline");
+    await expect(training.sync()).rejects.toThrow("Not completed.");
+    const [{ id }] = JSON.parse(await training.exportPending());
+    await expect(training.discard(id)).rejects.toThrow("Reconnect to confirm");
+  });
+
   it("leaves nothing to review after keeping a conflicting setting", async () => {
     const { tables } = offlineWorkout();
     let conflicts = 1;

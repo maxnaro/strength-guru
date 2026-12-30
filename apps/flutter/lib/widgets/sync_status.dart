@@ -275,6 +275,7 @@ const _unrepeatable = {
   'dataset_changed',
   'program_changed',
   'deleted_reference',
+  'plan_changed',
 };
 
 String _pendingResourceLabel(Map<String, dynamic> row) {

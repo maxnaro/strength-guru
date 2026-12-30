@@ -15,7 +15,7 @@ const loggingCommands = {
   'setWorkoutSupersets',
 };
 
-const previewCommands = {'acceptDeload', 'undoDeload'};
+const refusableCommands = {'acceptDeload', 'undoDeload', 'deleteWeek'};
 
 class ProtocolException implements Exception {
   final String code;
