@@ -35,6 +35,20 @@ export function rememberSession(cache?: CachedSession) {
   }
 }
 
+// Safari gained AbortSignal.any in 17.4.
+export function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
+  if (AbortSignal.any) return AbortSignal.any([a, b]);
+  const either = new AbortController();
+  for (const signal of [a, b]) {
+    if (signal.aborted) either.abort(signal.reason);
+    signal.addEventListener("abort", () => either.abort(signal.reason), {
+      once: true,
+      signal: either.signal,
+    });
+  }
+  return either.signal;
+}
+
 export class AccountConnection {
   private controller = new AbortController();
   readonly signal = this.controller.signal;
@@ -65,7 +79,7 @@ export class AccountConnection {
       ...init,
       headers,
       cache: "no-store",
-      signal: init.signal ? AbortSignal.any([this.signal, init.signal]) : this.signal,
+      signal: init.signal ? eitherSignal(this.signal, init.signal) : this.signal,
     });
     if (response.status === 401 ||
         (response.status === 409 && (await response.clone().json().catch(() => null))?.code === "account_changed"))

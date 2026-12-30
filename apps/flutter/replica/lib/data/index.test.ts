@@ -616,7 +616,7 @@ describe("durable online commands", () => {
       "rest_sound",
       "rest_sound",
       "exercise_kind:squat",
-      "target_guidance",
+      "plain_setting",
       "restful",
     ])
       await expect(
@@ -631,7 +631,7 @@ describe("durable online commands", () => {
       ["rest_sound", 3],
       ["rest_sound", 4],
       ["exercise_kind:squat", 0],
-      ["target_guidance", 7],
+      ["plain_setting", 7],
       ["restful", 8],
     ]);
     expect(JSON.parse(await training.exportPending())).toEqual([]);
@@ -656,7 +656,7 @@ describe("durable online commands", () => {
     expect(JSON.parse(await training.exportPending())).toEqual([]);
   });
 
-  describe.each(["rest_sound", "target_guidance"])(
+  describe.each(["rest_sound", "plain_setting"])(
     "a saved result for %s",
     (key) => {
       async function lostReply() {
@@ -1402,5 +1402,159 @@ describe("durable online commands", () => {
       baseId,
       baseId,
     ]);
+  });
+
+  const page = (tables: Record<string, any[]>, extra = {}) =>
+    Response.json({
+      epoch: "dataset",
+      cursor: 0,
+      snapshot: tables,
+      revisions: [],
+      ...extra,
+    });
+  async function started() {
+    const { training } = await import("./index");
+    await training.initialize();
+    await training.sync();
+    return training;
+  }
+  function stateOf(training: Awaited<ReturnType<typeof started>>) {
+    let state: any;
+    training.subscribe((next) => {
+      state = next;
+    });
+    return state;
+  }
+  const logSession = {
+    mesoId: "meso",
+    weekIdx: 0,
+    dayIdx: 0,
+  };
+
+  it("repeats a command whose successful reply was cut off", async () => {
+    const { tables } = offlineWorkout();
+    const operations: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables);
+      operations.push(JSON.parse(String(options?.body)).operationId);
+      return operations.length === 1
+        ? new Response('{"result":')
+        : Response.json({ result: { id: "created" }, revision: 1 });
+    });
+    const training = await started();
+    await expect(
+      training.command("createMeso", { name: "Block" }),
+    ).rejects.toThrow("reply was incomplete");
+    expect(await training.command("createMeso", { name: "Block" })).toEqual({
+      id: "created",
+    });
+    expect(new Set(operations).size).toBe(1);
+  });
+
+  it("keeps its data when a sync page is incomplete", async () => {
+    const { tables } = offlineWorkout();
+    let cut = false;
+    vi.stubGlobal("fetch", async () =>
+      cut ? Response.json({}) : page(tables),
+    );
+    const training = await started();
+    cut = true;
+    await expect(training.sync()).rejects.toThrow("reply was incomplete");
+    cut = false;
+    await training.sync();
+    expect(stateOf(training).epoch).toBe("dataset");
+    expect(stateOf(training).ready).toBe(true);
+  });
+
+  it.each([
+    ["was never delivered", "dataset"],
+    ["was applied without a reply", "restored"],
+  ])("resumes after a restore that %s", async (_, epochAfter) => {
+    const { tables } = offlineWorkout();
+    let epoch = "dataset";
+    const cancelled: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      if (path.startsWith("/api/v1/sync")) return page(tables, { epoch });
+      if (path.endsWith("backups/restore")) throw new TypeError("offline");
+      if (path.endsWith("backups/cancel")) {
+        cancelled.push(JSON.parse(String(options?.body)).token);
+        epoch = epochAfter;
+        return Response.json({ ok: true });
+      }
+      const { payload } = JSON.parse(String(options?.body));
+      return Response.json({ result: { id: "session", ...payload }, revision: 1 });
+    });
+    const training = await started();
+    await expect(training.restore("token")).rejects.toThrow("offline");
+    await expect(
+      training.command("getOrCreateSessionLog", logSession),
+    ).rejects.toThrow("awaiting confirmation");
+    await training.sync();
+    expect(cancelled).toEqual(["token"]);
+    expect(stateOf(training).epoch).toBe(epochAfter);
+    expect(
+      await training.command("getOrCreateSessionLog", logSession),
+    ).toBeTruthy();
+    await training.sync();
+    expect(cancelled).toHaveLength(1);
+  });
+
+  it("can discard a change the server failed to process", async () => {
+    const { tables } = offlineWorkout();
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.startsWith("/api/v1/sync")
+        ? page(tables)
+        : Response.json(
+            { code: "request_failed", message: "Not completed." },
+            { status: 500 },
+          ),
+    );
+    const training = await started();
+    await training.command("getOrCreateSessionLog", logSession);
+    await expect(training.sync()).rejects.toThrow("Not completed.");
+    const [{ id }] = JSON.parse(await training.exportPending());
+    await training.discard(id);
+    expect(JSON.parse(await training.exportPending())).toEqual([]);
+  });
+
+  it("leaves nothing to review after keeping a conflicting setting", async () => {
+    const { tables } = offlineWorkout();
+    let conflicts = 1;
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.startsWith("/api/v1/sync")
+        ? page(tables)
+        : conflicts-- > 0
+          ? Response.json(
+              { code: "conflict", message: "Changed elsewhere." },
+              { status: 409 },
+            )
+          : Response.json({ result: null, revision: 1 }),
+    );
+    const training = await started();
+    await expect(
+      training.command("setSetting", { key: "rest_sound", value: "on" }),
+    ).rejects.toThrow();
+    await training.keepLocal(stateOf(training).conflicts[0].id);
+    expect(stateOf(training).conflicts).toEqual([]);
+    expect(stateOf(training).pending).toBe(0);
+  });
+
+  it("combines abort signals in browsers without AbortSignal.any", async () => {
+    vi.stubGlobal(
+      "AbortSignal",
+      new Proxy(AbortSignal, {
+        get: (target, key) =>
+          key === "any" ? undefined : Reflect.get(target, key),
+      }),
+    );
+    const { eitherSignal } = await import("./account");
+    for (const index of [0, 1]) {
+      const pair = [new AbortController(), new AbortController()];
+      const either = eitherSignal(pair[0].signal, pair[1].signal);
+      expect(either.aborted).toBe(false);
+      pair[index].abort("stop");
+      expect(either.aborted).toBe(true);
+      expect(either.reason).toBe("stop");
+    }
   });
 });

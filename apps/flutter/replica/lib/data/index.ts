@@ -29,6 +29,7 @@ type Replica = {
   revisions: Record<string, number>;
   outbox: Queued[];
   restorePending?: string;
+  restoreToken?: string;
   results?: Row;
   resultSignatures?: Record<string, string>;
   resultEpochs?: Record<string, string>;
@@ -68,7 +69,7 @@ const logging = new Set([
   "deleteSetEntry",
   "setWorkoutSupersets",
 ]);
-const refusable = new Set(["acceptDeload", "undoDeload"]);
+const refusable = new Set(["acceptDeload", "undoDeload", "deleteWeek"]);
 const namespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
 const emptyTables = (): Tables =>
   Object.fromEntries(Object.keys(keys).map((k) => [k, []]));
@@ -145,8 +146,9 @@ const sameValue = (a: unknown, b: unknown) =>
 const actionSignature = (type: string, payload: Row) =>
   JSON.stringify([type, canonical(payload)]);
 const isPlanIndependentSetting = (key: string) =>
-  ["rest_", "exercise_kind:", "exercise_note:"].some((prefix) =>
-    key.startsWith(prefix),
+  key === "target_guidance" ||
+  ["rest_", "exercise_kind:", "exercise_note:", "weekly-effort:"].some(
+    (prefix) => key.startsWith(prefix),
   );
 const workoutSupersetsKey = (p: Row) =>
   `workout_supersets:${p.mesoId}:${p.weekIdx}:${p.dayIdx}`;
@@ -302,6 +304,10 @@ function settingStillHas(r: Replica, { key, value }: Row): boolean {
     (row) => row.key === key && row.value === value,
   );
 }
+function clearRestore(r: Replica) {
+  delete r.restorePending;
+  delete r.restoreToken;
+}
 function removeResult(r: Replica, id: string) {
   delete r.results?.[id];
   delete r.resultSignatures?.[id];
@@ -309,6 +315,8 @@ function removeResult(r: Replica, id: string) {
   delete r.resultBodies?.[id];
 }
 function applyPage(r: Replica, page: Row) {
+  if (typeof page.epoch !== "string" || typeof page.cursor !== "number")
+    throw new Error("The server's reply was incomplete. Try again.");
   if (page.snapshot) {
     r.tables = emptyTables();
     for (const table of Object.keys(keys))
@@ -372,7 +380,10 @@ async function request(path: string, method = "GET", body?: any, account?: Accou
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
   });
-  const json = await response.json().catch(() => ({}));
+  const json = await response.json().catch(() => {
+    if (!response.ok) return {};
+    throw new Error("The server's reply was incomplete. Try again.");
+  });
   if (!response.ok)
     throw new ApiError(
       json.code || "server_error",
@@ -682,8 +693,27 @@ export class Training {
       latest.revisions = staged.revisions;
       latest.epoch = staged.epoch;
       latest.cursor = staged.cursor;
-      if (restored) delete latest.restorePending;
+      if (restored) clearRestore(latest);
       await this.changed(latest);
+    });
+  }
+  // Without a new epoch, only the server can tell whether an unanswered restore
+  // is still running. Once cancelled it can no longer happen, so writes resume.
+  private async settleRestore(): Promise<void> {
+    const { restorePending, restoreToken } = await this.read();
+    if (!restorePending || !restoreToken) return;
+    try {
+      await this.request("backups/cancel", "POST", { token: restoreToken });
+    } catch (e) {
+      if (e instanceof ApiError && e.code !== "account_changed") return;
+      throw e;
+    }
+    await this.pullAndCommit();
+    await this.lock(async () => {
+      const r = await this.read();
+      if (r.restoreToken !== restoreToken) return;
+      clearRestore(r);
+      await this.changed(r);
     });
   }
   private async finalizeAccepted(): Promise<void> {
@@ -733,6 +763,7 @@ export class Training {
   private async synchronize(): Promise<void> {
     try {
       await this.pullAndCommit();
+      await this.settleRestore();
       await this.finalizeAccepted();
       while (true) {
         const q = await this.lock(async () => {
@@ -762,12 +793,16 @@ export class Training {
           }
           if (!selected) return undefined;
           selected.sent = true;
+          delete selected.code;
+          delete selected.error;
           await this.changed(r);
           return clone(selected);
         });
         if (!q) break;
         try {
           const response = await this.request("commands", "POST", q.body);
+          if (typeof response.revision !== "number")
+            throw new Error("The server's reply was incomplete. Try again.");
           await this.lock(async () => {
             const r = await this.read();
             const current = r.outbox.find((x) => x.id === q.id);
@@ -780,20 +815,22 @@ export class Training {
           await this.pullAndCommit();
           await this.finalizeAccepted();
         } catch (e) {
-          if (!(e instanceof ApiError) || ![400, 409].includes(e.status) || e.code === "account_changed")
+          const rolledBack = e instanceof ApiError && e.code === "request_failed";
+          if (!(e instanceof ApiError) || e.code === "account_changed" ||
+              (!rolledBack && ![400, 409].includes(e.status)))
             throw e;
           await this.lock(async () => {
             const r = await this.read();
             const current = r.outbox.find((x) => x.id === q.id);
             if (current && current.state !== "accepted") {
-              current.state = "conflict";
+              if (!rolledBack) current.state = "conflict";
               current.error = e.message;
               current.code = e.code;
               await this.changed(r);
             }
           });
           // Restore errors cannot be resolved by trying other queued requests.
-          if (e.code === "dataset_changed") throw e;
+          if (rolledBack || e.code === "dataset_changed") throw e;
         }
       }
       await this.pullAndCommit();
@@ -1057,6 +1094,7 @@ export class Training {
         const alreadyPending = !!r.restorePending;
         // A lost restore response leaves writes paused until the new epoch is observed.
         r.restorePending = epoch;
+        r.restoreToken = token;
         await this.changed(r);
         try {
           await this.request("backups/restore", "POST", {
@@ -1073,7 +1111,7 @@ export class Training {
             e.status !== 408 &&
             e.code !== "dataset_changed" && e.code !== "account_changed"
           ) {
-            delete r.restorePending;
+            clearRestore(r);
             await this.changed(r);
           }
           throw e;
@@ -1083,7 +1121,7 @@ export class Training {
           throw new Error(
             "Restore is awaiting confirmation. Reconnect before making changes.",
           );
-        delete r.restorePending;
+        clearRestore(r);
         await this.changed(r);
       });
     });
@@ -1102,7 +1140,7 @@ export class Training {
         });
         return;
       }
-      if (q.sent && q.state !== "conflict") {
+      if (q.sent && q.state !== "conflict" && q.code !== "request_failed") {
         try {
           await this.synchronize();
         } catch (e) {
@@ -1124,7 +1162,7 @@ export class Training {
   }
   async keepLocal(id: string): Promise<void> {
     await this.sync();
-    await this.lock(async () => {
+    const retried = await this.lock(async () => {
       const r = await this.read();
       const q = r.outbox.find((x) => x.id === id);
       if (!q) throw new Error("Pending change not found.");
@@ -1152,8 +1190,15 @@ export class Training {
       delete q.error;
       delete q.code;
       await this.changed(r);
+      return q.id;
     });
     await this.sync();
+    await this.lock(async () => {
+      const r = await this.read();
+      if (!Object.hasOwn(r.results || {}, retried)) return;
+      removeResult(r, retried);
+      await this.changed(r);
+    });
   }
 }
 export async function exportLegacyReplica() {
