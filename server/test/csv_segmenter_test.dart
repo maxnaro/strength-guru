@@ -486,6 +486,22 @@ Fly,3,8
       }
     });
 
+    test('a workout without numbers stays before the next day', () {
+      final days = CsvSegmenter.segment(
+        'Week 1,Day 1\nPlank,hold\nDips,BW\nDay 2\nSquat,3,5',
+      );
+      expect(days, hasLength(2));
+      expect(days.first.csvLines, contains('Plank'));
+    });
+
+    test('day names in week rows ignore case', () {
+      final result = CsvSegmenter.split(
+        'Week 1,Day 1,Bench,3,8\nWeek 1,DAY 1,Row,3,8',
+      );
+      expect(result.weeks, 1);
+      expect(result.days.single.csvLines, contains('Row'));
+    });
+
     test('a note at the end of a week is not a workout', () {
       expect(
         positions('Week 1\nSquat,3,5\nWeek 1 - felt good\nWeek 2\nSquat,3,5'),

@@ -91,6 +91,8 @@ class CsvSegmenter {
       cells.any(_setsByReps.hasMatch) ||
       cells.where(_setsOrReps.hasMatch).length > 1;
 
+  static bool _isBlank(String line) => !line.contains(RegExp(r'\w'));
+
   static bool _isName(String cell) =>
       cell.contains(_letters) && !_amount.hasMatch(cell);
 
@@ -169,7 +171,7 @@ class CsvSegmenter {
       final isNote =
           isDayFromWeekRow &&
           !_dayInWeek.hasMatch(dayLabel) &&
-          currentLines.every((line) => !line.contains(RegExp(r'\w')));
+          currentLines.every(_isBlank);
       if (isNote) {
         dayIdx--;
       } else if (dayIdx >= 0 && currentLines.isNotEmpty) {
@@ -230,7 +232,7 @@ class CsvSegmenter {
         final afterWeek = firstCell.substring(week.end);
         final day = _dayInWeekRow(afterWeek, otherCells);
         if (day != null) {
-          if (dayIdx < 0 || day != dayLabel) {
+          if (dayIdx < 0 || day.toLowerCase() != dayLabel.toLowerCase()) {
             startDay(day, repeatsWeek: weekRepeated);
             isDayFromWeekRow = true;
           }
@@ -262,7 +264,8 @@ class CsvSegmenter {
       if (_isDayHeader(firstCell, otherCells)) {
         if (isDayFromWeekRow &&
             !currentLines.any(_restInRow.hasMatch) &&
-            !_mayHoldExercises(currentLines.join('\n'))) {
+            !_mayHoldExercises(currentLines.first) &&
+            currentLines.skip(1).every(_isBlank)) {
           currentLines.clear();
           dayIdx--;
         }
