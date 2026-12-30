@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,9 @@ import 'package:intl/intl.dart';
 import 'package:strength_guru/db/database.dart';
 import 'package:strength_guru/db/queries.dart';
 import 'package:strength_guru/main.dart';
+import 'package:strength_guru/models/workout_route.dart';
 import 'package:strength_guru/providers.dart';
+import 'package:strength_guru/screens/log_screen.dart';
 import 'package:strength_guru/theme/app_shell.dart';
 import 'package:strength_guru_core/seed/seeder.dart';
 
@@ -59,4 +62,46 @@ void main() {
     await tester.pumpAndSettle();
     await db.close();
   });
+
+  testWidgets(
+    'next day after Sunday opens Monday of week 1 in a midweek block',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = AppDatabase(NativeDatabase.memory());
+      await Seeder.seedExerciseLibrary(db);
+
+      final meso = await db.createMeso('Midweek');
+      await db
+          .update(db.mesocycles)
+          .write(
+            MesocyclesCompanion(
+              startDate: Value(DateTime(2024, 1, 3)),
+              numWeeks: const Value(2),
+            ),
+          );
+      Uri? navigated;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [dbProvider.overrideWithValue(db)],
+          child: AppShell(
+            home: LogScreen(
+              route: WorkoutRoute(WorkoutRoute.session(DayKey(meso.id, 0, 6))),
+              onNavigate: (uri, {bool replace = false}) => navigated = uri,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sun · Week 1'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+      expect(navigated, WorkoutRoute.session(DayKey(meso.id, 0, 0)));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await db.close();
+    },
+  );
 }

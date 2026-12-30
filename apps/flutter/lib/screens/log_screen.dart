@@ -59,6 +59,20 @@ final _setDraftsProvider = Provider(
   (_) => <DayKey, Map<(String, int), SetInput>>{},
 );
 
+Map<String, SetSync> setSyncStates(List<Map<String, dynamic>> rows) {
+  final states = <String, SetSync>{};
+  for (final row in rows) {
+    final resource = row['resource'];
+    if (resource is! String || !resource.startsWith('set:')) continue;
+    if (row['state'] == 'conflict') {
+      states[resource] = SetSync.conflict;
+    } else {
+      states.putIfAbsent(resource, () => SetSync.queued);
+    }
+  }
+  return states;
+}
+
 final _pendingSetResources = StreamProvider.autoDispose<Map<String, SetSync>>((
   ref,
 ) async* {
@@ -66,15 +80,7 @@ final _pendingSetResources = StreamProvider.autoDispose<Map<String, SetSync>>((
   if (sync == null) return;
   Future<Map<String, SetSync>> readQueue() async {
     if (sync.pending == 0 && sync.conflicts == 0) return {};
-    final rows = await sync.pendingRows();
-    return {
-      for (final row in rows)
-        if (row['resource'] case final String resource
-            when resource.startsWith('set:'))
-          resource: row['state'] == 'conflict'
-              ? SetSync.conflict
-              : SetSync.queued,
-    };
+    return setSyncStates(await sync.pendingRows());
   }
 
   yield await readQueue();
@@ -124,8 +130,22 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   bool _jumpingPage = false;
   bool _saving = false;
   DayKey? _lastSavedDay;
+  ({Mesocycle meso, DayKey? today})? _opened;
   _SavedSet? _savedSet;
   final _afterSave = Stopwatch();
+
+  @override
+  void didUpdateWidget(LogScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.route, widget.route)) _opened = null;
+  }
+
+  DayKey? _todayWhenOpened(Mesocycle meso) {
+    if (_opened?.meso != meso) {
+      _opened = (meso: meso, today: todayKeyFor(meso));
+    }
+    return _opened!.today;
+  }
 
   @override
   void dispose() {
@@ -257,8 +277,8 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     ref.read(quietRestPresenceProvider).stopSound();
   }
 
-  void _selectDay(DayKey day, Uri location) {
-    final target = day.weekIdx * 7 + day.dayIdx;
+  void _selectDay(Mesocycle meso, DayKey day, Uri location) {
+    final target = daysIntoBlock(meso, day);
     if (_pageController.hasClients &&
         (_pageController.page! - target).abs() <= 1 &&
         !MediaQuery.disableAnimationsOf(context)) {
@@ -280,7 +300,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   }
 
   void _onPageChanged(int page, Mesocycle meso, DayKey effective) {
-    final day = DayKey(meso.id, page ~/ 7, page % 7);
+    final day = dayAt(meso, page);
     if (_animatedLocation != null || _jumpingPage || day == effective) return;
     final route = widget.route;
     Future.microtask(() {
@@ -345,7 +365,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     final meso =
         plans?.value?.firstWhereOrNull((plan) => plan.id == selectedPlan) ??
         mesoAsync.value;
-    final today = meso == null ? null : todayKeyFor(meso);
+    final today = meso == null ? null : _todayWhenOpened(meso);
     final effective = meso == null
         ? null
         : widget.route.day(meso.id, meso.numWeeks, today);
@@ -411,7 +431,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       return _exercisePanel(meso, effective, panel);
     }
 
-    final targetPage = effective.weekIdx * 7 + effective.dayIdx;
+    final targetPage = daysIntoBlock(meso, effective);
     _controller ??= PageController(initialPage: targetPage);
     final interrupted =
         _animatedLocation != null && _animatedLocation != widget.route.uri;
@@ -435,18 +455,19 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       day: from,
       title: title,
       onChoose: (day) {
-        if (day != effective) _selectDay(day, WorkoutRoute.session(day));
+        if (day != effective) _selectDay(meso, day, WorkoutRoute.session(day));
       },
       onToday: today == null || today == from
           ? null
           : () => _selectDay(
+              meso,
               today,
               WorkoutRoute.session(meso.isActive ? null : today),
             ),
     );
     void selectPage(int page) {
-      final day = DayKey(meso.id, page ~/ 7, page % 7);
-      _selectDay(day, WorkoutRoute.session(day));
+      final day = dayAt(meso, page);
+      _selectDay(meso, day, WorkoutRoute.session(day));
     }
 
     return Scaffold(
@@ -463,7 +484,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                 onPageChanged: (page) => _onPageChanged(page, meso, effective),
                 itemCount: meso.numWeeks * 7,
                 itemBuilder: (context, index) {
-                  final pageKey = DayKey(meso.id, index ~/ 7, index % 7);
+                  final pageKey = dayAt(meso, index);
 
                   return ExcludeSemantics(
                     excluding: pageKey != effective,
@@ -476,7 +497,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                       topPad: topPad,
                       selectDay: (day) {
                         if (day != pageKey) {
-                          _selectDay(day, WorkoutRoute.session(day));
+                          _selectDay(meso, day, WorkoutRoute.session(day));
                         }
                       },
                       chooseDay: () => chooseDay(pageKey),
@@ -550,6 +571,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                     workoutLayoutScale(MediaQuery.textScalerOf(context)),
                 child: DayControl(
                   day: effective,
+                  position: targetPage,
                   numWeeks: meso.numWeeks,
                   deload: isDeloadWeek(meso, effective.weekIdx),
                   onPrevious: () => selectPage(targetPage - 1),
@@ -1045,9 +1067,7 @@ class _DayView extends ConsumerWidget {
       for (final item in workout.items)
         if (workout.selectedSuperset.contains(item.slot.id)) item,
     ];
-    final kinds = [
-      for (final item in members) _kindOf(ref, item.exercise),
-    ];
+    final kinds = [for (final item in members) _kindOf(ref, item.exercise)];
     final next = members.firstWhereOrNull(
       (item) => !step.rests && item.slot.id == step.next?.slotId,
     );
@@ -1129,11 +1149,8 @@ class _DayView extends ConsumerWidget {
         rir,
       ),
       onAddSet: () {
-        if (!workout.keepsExercise) {
-          return onAddSet(slotId, (extraSetsBySlotId[slotId] ?? 0) + 1);
-        }
         onAddSet(slotId, workout.extraSetsAfterAdding);
-        if (workout.activeSet == null) {
+        if (workout.keepsExercise && workout.activeSet == null) {
           onActivate((slotId: slotId, setIndex: workout.selectedSetCount));
         }
       },
@@ -1458,10 +1475,7 @@ class _ExerciseCard extends ConsumerWidget {
                   if (note.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        note,
-                        style: SGText.body(14, color: p.text),
-                      ),
+                      child: Text(note, style: SGText.body(14, color: p.text)),
                     ),
                 ],
               ),

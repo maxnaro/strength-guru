@@ -261,6 +261,33 @@ void main() {
     await harness.close();
   });
 
+  testWidgets('a desktop set follows a set saved beyond the plan', (
+    tester,
+  ) async {
+    final harness = PhoneHarness(tester);
+    await harness.open(size: const Size(1200, 1000), finished: exercises.keys);
+    await harness.logSet(harness.day, 'Dips', 4);
+    await harness.settle();
+    expect(button('Log set 6'), findsNothing);
+    await harness.tap(find.byType(PopupMenuButton<VoidCallback>).first);
+    await harness.tap(find.text('Add set'));
+    expect(button('Log set 6'), findsOneWidget);
+    await harness.close();
+  });
+
+  test('a conflict is not hidden by a later queued edit', () {
+    const conflict = {'resource': 'set:a', 'state': 'conflict'};
+    const queued = {'resource': 'set:a', 'state': 'pending'};
+    const other = {'resource': null, 'state': 'conflict'};
+    for (final rows in [
+      [conflict, queued, other],
+      [queued, conflict],
+    ]) {
+      expect(setSyncStates(rows), {'set:a': SetSync.conflict});
+    }
+    expect(setSyncStates([queued]), {'set:a': SetSync.queued});
+  });
+
   for (final added in [false, true]) {
     testWidgets('${added ? 'an added' : 'a planned'} set that completes the '
         'workout stays on the exercise the app chose', (tester) async {
@@ -645,9 +672,9 @@ void main() {
   ) async {
     final harness = PhoneHarness(tester);
     await harness.open();
-    double height() =>
-        ProviderScope.containerOf(tester.element(find.byType(LogScreen)))
-            .read(loggingAreaHeightProvider);
+    double height() => ProviderScope.containerOf(
+      tester.element(find.byType(LogScreen)),
+    ).read(loggingAreaHeightProvider);
     expect(height(), 248);
     await harness.tap(find.byTooltip('Next day'));
     expect(height(), 0);
