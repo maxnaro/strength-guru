@@ -65,7 +65,7 @@ class VolumeValidator {
   ) {
     final result = <MuscleGroup, Set<int>>{};
     for (final day in data.days) {
-      for (final ex in day.exercises) {
+      for (final ex in day.exercisesForWeek(weekIdx)) {
         final g = MuscleGroupX.fromString(ex.muscleGroup);
         if (g == MuscleGroup.other ||
             g == MuscleGroup.rest ||
@@ -78,6 +78,23 @@ class VolumeValidator {
       }
     }
     return result;
+  }
+
+  static String _setRange(
+    Set<int> weeks,
+    List<Map<MuscleGroup, int>> weekSets,
+    MuscleGroup group,
+  ) => _range(weeks.map((week) => weekSets[week][group]!), (sets) => '$sets');
+
+  static String _ratioRange(Iterable<double> ratios) =>
+      _range(ratios, (ratio) => ratio.toStringAsFixed(1));
+
+  static String _range<T extends num>(
+    Iterable<T> values,
+    String Function(T) format,
+  ) {
+    final sorted = values.toList()..sort();
+    return {format(sorted.first), format(sorted.last)}.join('–');
   }
 
   static String _formatWeeks(Set<int> weeks, int total) {
@@ -120,7 +137,7 @@ class VolumeValidator {
     final weekDays = [for (var w = 0; w < numWeeks; w++) _daysForWeek(data, w)];
 
     final trainingDayCount = data.days
-        .where((d) => d.exercises.isNotEmpty)
+        .where((d) => d.everyExercise.isNotEmpty)
         .length;
 
     for (final g in _mev.keys) {
@@ -164,7 +181,7 @@ class VolumeValidator {
         );
       }
       if (belowMevWeeks.isNotEmpty) {
-        final sets = weekSets[belowMevWeeks.first][g]!;
+        final sets = _setRange(belowMevWeeks, weekSets, g);
         final suffix = _formatWeeks(belowMevWeeks, numWeeks);
         advisories.add(
           PlanAdvisory(
@@ -177,7 +194,7 @@ class VolumeValidator {
         );
       }
       if (aboveMrvWeeks.isNotEmpty) {
-        final sets = weekSets[aboveMrvWeeks.first][g]!;
+        final sets = _setRange(aboveMrvWeeks, weekSets, g);
         final suffix = _formatWeeks(aboveMrvWeeks, numWeeks);
         advisories.add(
           PlanAdvisory(
@@ -234,27 +251,27 @@ class VolumeValidator {
         }
       }
       if (tooPushWeeks.isNotEmpty) {
-        final ratio = tooPushWeeks.values.first;
+        final ratio = _ratioRange(tooPushWeeks.values);
         final suffix = _formatWeeks(tooPushWeeks.keys.toSet(), numWeeks);
         advisories.add(
           PlanAdvisory(
             severity: AdvisorySeverity.warn,
             scope: 'balance',
             message:
-                'Push:pull ratio ${ratio.toStringAsFixed(1)}:1$suffix — consider adding pulling volume.',
+                'Push:pull ratio $ratio:1$suffix — consider adding pulling volume.',
             source: 'volume',
           ),
         );
       }
       if (tooPullWeeks.isNotEmpty) {
-        final pullRatio = tooPullWeeks.values.first;
+        final pullRatio = _ratioRange(tooPullWeeks.values);
         final suffix = _formatWeeks(tooPullWeeks.keys.toSet(), numWeeks);
         advisories.add(
           PlanAdvisory(
             severity: AdvisorySeverity.warn,
             scope: 'balance',
             message:
-                'Pull:push ratio ${pullRatio.toStringAsFixed(1)}:1$suffix — consider adding pressing volume.',
+                'Pull:push ratio $pullRatio:1$suffix — consider adding pressing volume.',
             source: 'volume',
           ),
         );

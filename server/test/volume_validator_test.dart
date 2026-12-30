@@ -373,5 +373,53 @@ void main() {
       // Non-contiguous → comma list, not range
       expect(backAdvisory.message, contains('weeks 1, 3'));
     });
+
+    test('a varying set count is reported as a range', () {
+      final data = MesoImportData(
+        name: 'Test',
+        numWeeks: 2,
+        days: [
+          _trainingDay(0, [
+            _exerciseMultiWeek('Bench', 'chest', [(2, 8, 2), (5, 8, 2)]),
+            _exerciseMultiWeek('Row', 'back', [(3, 8, 2), (3, 8, 2)]),
+          ]),
+        ],
+      );
+      final messages = {
+        for (final advisory in VolumeValidator.validate(
+          data,
+          experienceLevel: 'intermediate',
+          goal: 'mix',
+        ))
+          advisory.scope: advisory.message,
+      };
+      expect(messages['chest'], contains(': 2–5 sets'));
+      expect(messages['back'], contains(': 3 sets'));
+    });
+
+    test('exercise changes in later weeks are counted', () {
+      final bench = _exercise('Bench', 'chest', 5, 8, 2);
+      final data = MesoImportData(
+        name: 'Test',
+        numWeeks: 2,
+        days: [
+          for (var day = 0; day < 4; day++)
+            ImportDay(
+              dayIdx: day,
+              label: 'Upper',
+              exercises: [bench],
+              changedWeeks: {
+                1: [if (day == 0) bench],
+              },
+            ),
+        ],
+      );
+      final frequency = VolumeValidator.validate(
+        data,
+        experienceLevel: 'intermediate',
+        goal: 'mix',
+      ).where((advisory) => advisory.scope == 'chest_freq');
+      expect(frequency.single.message, contains('in week 2'));
+    });
   });
 }

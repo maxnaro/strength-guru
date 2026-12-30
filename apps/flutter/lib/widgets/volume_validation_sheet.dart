@@ -29,6 +29,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
   var _experience = ExperienceLevel.intermediate;
   var _goal = TrainingGoal.hypertrophy;
   VolumeAssessment? _assessment;
+  bool _fixSimplifiesPlan = false;
   bool _loading = false;
   final _sportController = TextEditingController();
 
@@ -40,7 +41,7 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
 
     try {
       final db = ref.read(dbProvider);
-      final importData = await db.exportMesoToImportData(widget.meso.id);
+      final importData = (await db.exportMesoForSharing(widget.meso.id)).data;
 
       final results = VolumeValidator.assess(
         importData,
@@ -51,6 +52,9 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
       if (mounted) {
         setState(() {
           _assessment = results;
+          _fixSimplifiesPlan = importData.days.any(
+            (day) => day.changedWeeks.isNotEmpty || day.supersets.isNotEmpty,
+          );
           _loading = false;
         });
       }
@@ -152,6 +156,15 @@ class _VolumeValidationSheetState extends ConsumerState<VolumeValidationSheet> {
             palette: p,
             onFixRequested: () => _onFixRequested(result.advisories),
           ),
+          if (_fixSimplifiesPlan && result.advisories.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                'Fix with AI drafts a new plan from week 1. It leaves out '
+                'supersets and exercise changes made in other weeks.',
+                style: SGText.body(13, color: p.textDim),
+              ),
+            ),
         ] else
           const SizedBox(height: 20),
 
@@ -254,68 +267,71 @@ class _ResultsView extends StatelessWidget {
           borderRadius: BorderRadius.circular(SGRadius.card),
           border: Border.all(color: p.warn.withValues(alpha: 0.3), width: 0.5),
         ),
-        child: Theme(
-          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            initiallyExpanded: true,
-            tilePadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 2,
-            ),
-            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            title: Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: p.text, size: 24),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    '(${advisories.length})',
-                    style: SGText.body(
-                      16,
-                      color: p.text,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (onFixRequested != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: SGButton.ghost(
-                      label: 'Fix with AI',
-                      leadingIcon: Icon(
-                        Icons.auto_awesome,
-                        size: 14,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              initiallyExpanded: true,
+              tilePadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 2,
+              ),
+              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              title: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: p.text, size: 24),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '(${advisories.length})',
+                      style: SGText.body(
+                        16,
                         color: p.text,
+                        weight: FontWeight.w600,
                       ),
-                      color: p.text,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      onTap: onFixRequested,
                     ),
                   ),
-              ],
-            ),
-            children: advisories
-                .map(
-                  (a) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('• ', style: SGText.mono(12, color: p.textDim)),
-                        Expanded(
-                          child: Text(
-                            a.message,
-                            style: SGText.mono(12, color: p.textDim),
-                          ),
+                  if (onFixRequested != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: SGButton.ghost(
+                        label: 'Fix with AI',
+                        leadingIcon: Icon(
+                          Icons.auto_awesome,
+                          size: 14,
+                          color: p.text,
                         ),
-                      ],
+                        color: p.text,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        onTap: onFixRequested,
+                      ),
                     ),
-                  ),
-                )
-                .toList(),
+                ],
+              ),
+              children: advisories
+                  .map(
+                    (a) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('• ', style: SGText.mono(12, color: p.textDim)),
+                          Expanded(
+                            child: Text(
+                              a.message,
+                              style: SGText.mono(12, color: p.textDim),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
           ),
         ),
       ),
