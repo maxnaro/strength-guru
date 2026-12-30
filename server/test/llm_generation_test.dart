@@ -730,6 +730,52 @@ void main() {
     );
   });
 
+  test('CSV days below a list of weeks are trained every week', () async {
+    Future<List<List<String>>> weeks(String list) async {
+      final plan = await LlmService(
+        client: MockClient(
+          (request) async => _completion(
+            jsonEncode({
+              'label': 'Day',
+              'exercises': [
+                for (final name in ['Bench', 'Squat'])
+                  if (request.body.contains('$name,3'))
+                    {
+                      'name': name,
+                      'group': 'other',
+                      'sets': '3',
+                      'reps': '5',
+                      'rpe': '8',
+                    },
+              ],
+            }),
+          ),
+        ),
+      ).interpretPlan(
+        '$list\nDay 1\nBench,3,8\nDay 2\nSquat,3,5',
+        apiUrl: _url,
+      );
+      return [
+        for (var week = 0; week < plan.numWeeks; week++)
+          [
+            for (final day in plan.asPrescribedEachWeek().days)
+              for (final exercise in day.exercisesForWeek(week)) exercise.name,
+          ],
+      ];
+    }
+
+    expect(
+      await weeks(
+        'Week 1: RPE 7\nWeek 2: RPE 8\nWeek 3: RPE 9\nWeek 4: Deload',
+      ),
+      List.filled(4, ['Bench', 'Squat']),
+    );
+    expect(await weeks('Week 1: Rest\nWeek 2: Build'), [
+      <String>[],
+      ['Bench', 'Squat'],
+    ]);
+  });
+
   test('an unread CSV session repeats the session before it', () async {
     final plan =
         await LlmService(

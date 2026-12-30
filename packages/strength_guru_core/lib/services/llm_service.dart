@@ -731,7 +731,9 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
     String url,
     void Function(int done, int total)? onProgress,
   ) async {
-    final (days: segments, :weeks) = CsvSegmenter.split(csvContent);
+    final (days: segments, :weeks, :isTemplate) = CsvSegmenter.split(
+      csvContent,
+    );
     final results = <(int, int, RawExtractedDay)>[];
     final skipped = <String>[];
     final unread = <(int, int)>{};
@@ -773,6 +775,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
       skipped,
       unread,
       weeks,
+      isTemplate: isTemplate,
     );
   }
 
@@ -1672,8 +1675,9 @@ ${_ownWeekOrders(plan).join('\n')}
     List<(int, int, RawExtractedDay)> results,
     List<String> skipped,
     Set<(int, int)> unread,
-    int declaredWeeks,
-  ) {
+    int declaredWeeks, {
+    required bool isTemplate,
+  }) {
     final byDay = <int, Map<int, RawExtractedDay>>{};
     for (final (weekIdx, dayIdx, day) in results) {
       byDay.putIfAbsent(dayIdx, () => {})[weekIdx] = day;
@@ -1708,7 +1712,10 @@ ${_ownWeekOrders(plan).join('\n')}
             trainedWeeks.firstOrNull;
         weekMap[week] = weekMap[repeated] ?? firstDay;
       }
-      final exercises = _exercisesAcrossWeeks(weekMap, weeks);
+      final exercises = _exercisesAcrossWeeks(
+        weekMap,
+        isTemplate ? {0} : weeks,
+      );
 
       days.add(ImportDay(dayIdx: dayIdx, label: label, exercises: exercises));
     }

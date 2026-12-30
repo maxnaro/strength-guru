@@ -696,5 +696,91 @@ Fly,3,8
         expect(week.map((day) => day.$2), [0, 1, 2, 3, 4, 5, 6]);
       }
     });
+
+    test('a list of used week numbers after the plan adds no weeks', () {
+      const plan = 'Week 1\nDay 1\nBench,3,8\nWeek 2\nDay 1\nBench,3,9';
+      for (final list in [
+        'Notes\nWeek 1: RPE 7\nWeek 2: RPE 8',
+        'Volume\nWeek 1,24,2400\nWeek 2,27,2700',
+      ]) {
+        final result = CsvSegmenter.split('$plan\n$list');
+        expect(result.weeks, 2, reason: list);
+        expect(result.days, hasLength(2), reason: list);
+      }
+      expect(CsvSegmenter.split('$plan\nWeek 3: Deload').weeks, 3);
+      expect(
+        CsvSegmenter.split('$plan\nWeek 1: RPE 7\nWeek 3: Deload').weeks,
+        3,
+      );
+      expect(
+        CsvSegmenter.split('$plan\nWeek 3: Deload\n$plan\nWeek 3: Deload')
+            .weeks,
+        6,
+      );
+    });
+
+    test('a list of weeks above the days makes them a template', () {
+      const days = 'Day 1\nBench,3,8\nDay 2\nSquat,3,5';
+      for (final list in [
+        'Week 1: RPE 7\nWeek 2: RPE 8\nWeek 3: RPE 9\nWeek 4: Deload',
+        'Week,Load\nWeek 1,70%\nWeek 2,75%\nWeek 3,80%\nWeek 4,60%\n',
+      ]) {
+        final result = CsvSegmenter.split('$list\n$days');
+        expect(result.isTemplate, isTrue, reason: list);
+        expect(result.weeks, 4, reason: list);
+        expect(
+          [for (final day in result.days) (day.weekIdx, day.dayIdx)],
+          [(0, 0), (0, 1)],
+          reason: list,
+        );
+      }
+    });
+
+    test('weeks before the first session may be empty', () {
+      const days = 'Day 1\nBench,3,8\nDay 2\nSquat,3,5';
+      for (final weeks in [
+        'Week 1: Rest\nWeek 2: Build\n$days',
+        'Week 1: Off\nWeek 2: Build\n$days',
+        'Week 1\nREST DAY\nWeek 2: Build\n$days',
+        'Week 1\n\nWeek 2\n$days',
+        'Week 1: Travel\nNo training\nWeek 2: Build\n$days',
+        'Week 1: Travel\nWeek 2,Day 1,Bench,3,8\nWeek 2,Day 2,Squat,3,5',
+      ]) {
+        final result = CsvSegmenter.split(weeks);
+        expect(result.isTemplate, isFalse, reason: weeks);
+        expect(result.weeks, 2, reason: weeks);
+        expect(result.days.last.weekIdx, 1, reason: weeks);
+      }
+    });
+
+    test('week targets below the exercises of named days keep every day', () {
+      const first = 'Day 1,Sets,Reps\nSquat,,\nWeek 1,3,5\nWeek 2,4,5';
+      const second = 'Day 2,Sets,Reps\nBench,,\nWeek 1,3,8\nWeek 2,4,8';
+      final days = CsvSegmenter.segment('$first\n$second');
+      expect(days.map((day) => day.csvLines), [first, second]);
+      expect(
+        places(
+          'Push Pull Program\n$first\nREST DAY,,\nPull\nCardio\n$second',
+        ),
+        [
+          (0, 0, 'Day 1'),
+          (0, 1, 'REST DAY'),
+          (0, 2, 'Pull'),
+          (0, 3, 'Day 2'),
+        ],
+      );
+    });
+
+    test('targets beside the week apply to the days below it', () {
+      for (final title in ['', 'Push Pull Program\n']) {
+        expect(
+          positions(
+            '${title}Week 1,3,5\nDay 1\nSquat\nDay 2\nBench\n'
+            'Week 2,4,5\nDay 1\nSquat\nDay 2\nBench',
+          ),
+          [(0, 0), (0, 1), (1, 0), (1, 1)],
+        );
+      }
+    });
   });
 }
