@@ -736,6 +736,42 @@ void main() {
     expect(first, isNot(forward));
   });
 
+  test(
+    'extending a one-week swap reaches weeks laid out differently',
+    () async {
+      final [first, second] = (await db.getDayOverride(
+        meso.id,
+        0,
+        0,
+      ))!.exerciseIdsCsv.split(',');
+      Future<String> newSlot() async =>
+          (await db.createExerciseSlot(meso.id, slot.exerciseId)).id;
+      final once = await newSlot();
+      final forward = await newSlot();
+      final extra = await newSlot();
+      await db.setDayOverride(meso.id, 0, 0, [once, second]);
+      await db.setDayOverride(meso.id, 1, 0, [first, second, extra]);
+      await db.setDayOverride(meso.id, 2, 0, [second, first]);
+
+      await db.replaceSlotForward(
+        mesoId: meso.id,
+        fromWeekIdx: 0,
+        numWeeks: 3,
+        dayIdx: 0,
+        oldSlotId: once,
+        newSlotId: forward,
+      );
+
+      expect(
+        [
+          for (var week = 0; week < 3; week++)
+            (await db.getDayOverride(meso.id, week, 0))!.exerciseIdsCsv,
+        ],
+        ['$forward,$second', '$forward,$second,$extra', '$second,$forward'],
+      );
+    },
+  );
+
   test('swapping one of two rotating exercises leaves the other', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

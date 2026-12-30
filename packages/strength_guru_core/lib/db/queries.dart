@@ -631,24 +631,32 @@ extension DayOverrideQueries on AppDatabase {
           week: ?await _schedule(mesoId, week, dayIdx) ?? defaults,
       };
       final current = schedules[fromWeekIdx] ?? const <String>[];
-      final swappedOnce = !schedules.entries.any(
-        (entry) => entry.key != fromWeekIdx && entry.value.contains(oldSlotId),
-      );
-      final targetedSlots = (await getWeekTargets(
-        mesoId,
-        fromWeekIdx,
-      )).keys.toSet();
-      for (var day = 0; day < 7; day++) {
-        if (day == dayIdx) continue;
-        targetedSlots.removeAll(
-          await _schedule(mesoId, fromWeekIdx, day) ??
-              await _schedule(mesoId, -1, day) ??
-              const [],
-        );
-      }
+      final elsewhere = {
+        for (final MapEntry(key: week, value: ids) in schedules.entries)
+          if (week != fromWeekIdx) ...ids,
+      };
+      final onlyThisWeek = current.where((id) => !elsewhere.contains(id));
+      final swappedOnce = onlyThisWeek.contains(oldSlotId);
+      final swappedOut = swappedOnce
+          ? (await _targetedButUnscheduled(
+              mesoId,
+              fromWeekIdx,
+            )).intersection(elsewhere)
+          : const <String>{};
+      final original = onlyThisWeek.length == 1 && swappedOut.length == 1
+          ? swappedOut.single
+          : null;
       for (final MapEntry(key: week, value: schedule) in schedules.entries) {
         final replaced = swappedOnce
-            ? _counterpart(oldSlotId, current, schedule, targetedSlots)
+            ? schedule.contains(oldSlotId)
+                  ? oldSlotId
+                  : original ??
+                        _atSamePosition(
+                          oldSlotId,
+                          current,
+                          schedule,
+                          swappedOut,
+                        )
             : oldSlotId;
         if (!schedule.contains(replaced)) continue;
         final updated = [
@@ -687,21 +695,31 @@ extension DayOverrideQueries on AppDatabase {
     return row?.exerciseIdsCsv.split(',').where((id) => id.isNotEmpty).toList();
   }
 
-  /// The slot that [slotId] stands in for after a swap in one week only. Such a
-  /// swap leaves the original's target behind, which a planned rotation lacks.
-  String? _counterpart(
+  /// Swapping an exercise in one week leaves the original's target behind.
+  Future<Set<String>> _targetedButUnscheduled(
+    String mesoId,
+    int weekIdx,
+  ) async {
+    final slots = (await getWeekTargets(mesoId, weekIdx)).keys.toSet();
+    for (var day = 0; day < 7; day++) {
+      slots.removeAll(
+        await _schedule(mesoId, weekIdx, day) ??
+            await _schedule(mesoId, -1, day) ??
+            const [],
+      );
+    }
+    return slots;
+  }
+
+  String? _atSamePosition(
     String slotId,
     List<String> current,
     List<String> schedule,
-    Set<String> targetedSlots,
+    Set<String> candidates,
   ) {
-    if (schedule.contains(slotId)) return slotId;
-    final position = current.indexOf(slotId);
-    if (position < 0 || schedule.length != current.length) return null;
-    final candidate = schedule[position];
-    return current.contains(candidate) || !targetedSlots.contains(candidate)
-        ? null
-        : candidate;
+    if (schedule.length != current.length) return null;
+    final candidate = schedule[current.indexOf(slotId)];
+    return candidates.contains(candidate) ? candidate : null;
   }
 
   Future<void> clearProgramDay(String mesoId, int dayIdx) {
