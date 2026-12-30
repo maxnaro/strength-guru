@@ -943,6 +943,7 @@ extension MesoMutationQueries on AppDatabase {
             .get();
     final targets = await getWeekTargets(mesoId, weekIdx);
     final effort = await getSetting(weekEffortKey(mesoId, weekIdx));
+    final isDeload = meso.deloadWeeks.split(',').contains('$weekIdx');
     final content = [
       for (final set in sets)
         [
@@ -960,16 +961,13 @@ extension MesoMutationQueries on AppDatabase {
     ]..sort();
     return const Uuid().v5(
       Namespace.url.value,
-      '${meso.numWeeks};${effort ?? ''};${content.join(';')}',
+      '${meso.numWeeks};$isDeload;${effort ?? ''};${content.join(';')}',
     );
   }
 
   /// Covers everything that deleting a week removes, including its rating,
   /// review decisions, workout supersets and deload.
   Future<String> weekDeletionState(String mesoId, int weekIdx) async {
-    final meso = await (select(
-      mesocycles,
-    )..where((t) => t.id.equals(mesoId))).getSingle();
     final weekKey = RegExp(
       '^(workout_supersets|weekly-effort|weekly-review|deload-guidance)'
       ':${RegExp.escape(mesoId)}:$weekIdx(:|\$)',
@@ -978,10 +976,9 @@ extension MesoMutationQueries on AppDatabase {
       for (final row in await select(settings).get())
         if (weekKey.hasMatch(row.key)) '${row.key}=${row.value}',
     ]..sort();
-    final isDeload = meso.deloadWeeks.split(',').contains('$weekIdx');
     return const Uuid().v5(
       Namespace.url.value,
-      '${await weekState(mesoId, weekIdx)};$isDeload;${content.join(';')}',
+      '${await weekState(mesoId, weekIdx)};${content.join(';')}',
     );
   }
 
@@ -998,15 +995,17 @@ extension MesoMutationQueries on AppDatabase {
         'effort': effort,
         'expectedState': expectedState,
       });
-    final meso = await (select(
-      mesocycles,
-    )..where((t) => t.id.equals(mesoId))).getSingle();
-    if (weekIdx < 0 ||
-        weekIdx >= meso.numWeeks ||
-        expectedState != await weekState(mesoId, weekIdx)) {
-      throw weekChanged;
-    }
-    await setSetting(weekEffortKey(mesoId, weekIdx), effort);
+    await transaction(() async {
+      final meso = await (select(
+        mesocycles,
+      )..where((t) => t.id.equals(mesoId))).getSingle();
+      if (weekIdx < 0 ||
+          weekIdx >= meso.numWeeks ||
+          expectedState != await weekState(mesoId, weekIdx)) {
+        throw weekChanged;
+      }
+      await setSetting(weekEffortKey(mesoId, weekIdx), effort);
+    });
   }
 
   Future<void> deleteWeek(

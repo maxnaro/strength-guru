@@ -343,7 +343,11 @@ void main() {
       await client.synchronize();
       await client.db.swapDays(meso.id, 0, 1);
       expect(await trainingSnapshot(client.db), await trainingSnapshot(server));
-      await client.db.deleteWeek(meso.id, 0);
+      await client.db.deleteWeek(
+        meso.id,
+        0,
+        expectedState: await client.db.weekDeletionState(meso.id, 0),
+      );
       expect(await trainingSnapshot(client.db), await trainingSnapshot(server));
       expect(
         (await server.select(server.sessionLogs).get())
@@ -440,7 +444,11 @@ void main() {
         'operationId': 'delete-week',
         'epoch': epoch,
         'type': 'deleteWeek',
-        'payload': {'mesoId': meso.id, 'weekIdx': 0},
+        'payload': {
+          'mesoId': meso.id,
+          'weekIdx': 0,
+          'expectedState': await server.weekDeletionState(meso.id, 0),
+        },
         'expectedRevision': 0,
       });
       expect(await store.command(body), first);
@@ -816,7 +824,11 @@ void main() {
     );
     await other.synchronize();
     await expectRefused();
-    await other.db.deleteWeek(meso.id, 0);
+    await other.db.deleteWeek(
+      meso.id,
+      0,
+      expectedState: await other.db.weekDeletionState(meso.id, 0),
+    );
     await other.db.setMesoNumWeeks(meso.id, meso.numWeeks);
     await expectRefused();
     expect(await server.getSetting(weekEffortKey(meso.id, 0)), 'easier');
@@ -874,10 +886,31 @@ void main() {
       () => log(80.0001, at),
       () => log(80.0001, at.add(const Duration(minutes: 5))),
       () => server.setDayOverride(meso.id, -1, 0, [slot.id, 'other']),
+      () => server.toggleDeloadWeek(meso.id, 1),
     ]) {
       await change();
       expect(states.add(await server.weekState(meso.id, 1)), isTrue);
     }
+  });
+
+  test('a synced deletion needs the week that was confirmed', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final phone = await device();
+    await expectLater(
+      phone.db.deleteWeek(meso.id, 0),
+      throwsA(isA<ProtocolException>()),
+    );
+    expect((await server.getActiveMesocycle())!.numWeeks, meso.numWeeks);
+  });
+
+  test('simultaneous ratings of one week cannot both be saved', () async {
+    final meso = (await server.getActiveMesocycle())!;
+    final shown = await server.weekState(meso.id, 1);
+    Future<bool> rate(String effort) => server
+        .rateWeek(meso.id, 1, effort, expectedState: shown)
+        .then((_) => true, onError: (_) => false);
+    expect(await [rate('harder'), rate('easier')].wait, [true, false]);
+    expect(await server.getSetting(weekEffortKey(meso.id, 1)), 'harder');
   });
 
   test('a rating is refused for another rating or a missing week', () async {

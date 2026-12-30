@@ -338,7 +338,7 @@ Future<dynamic> executeCommand(
       await db.deleteWeek(
         s('mesoId'),
         n('weekIdx'),
-        expectedState: p['expectedState'] as String?,
+        expectedState: p['expectedState'] as String? ?? '',
       );
     case 'importMesoFromPlan':
       return (await db.importMesoFromPlan(
