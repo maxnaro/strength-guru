@@ -345,4 +345,56 @@ void main() {
       expect(find.byType(ImportWeekEditSheet), findsNothing);
     },
   );
+
+  testWidgets('applying a target forward leaves skipped weeks out', (
+    tester,
+  ) async {
+    final exercise = ImportExercise(
+      name: 'Row',
+      muscleGroup: 'back',
+      weekTargets: [
+        for (final reps in [
+          [8],
+          <int>[],
+          [6],
+        ].indexed)
+          ImportWeekTarget(
+            weekIdx: reps.$1,
+            reps: reps.$2,
+            rir: [for (final _ in reps.$2) 2],
+          ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ImportWeekEditSheet(
+              ex: exercise,
+              weekIdx: 0,
+              numWeeks: 3,
+              group: MuscleGroup.back,
+              onChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Apply from week 1'));
+    await tester.tap(find.text('Apply from week 1'));
+    await tester.pumpAndSettle();
+    if (find.text('Replace targets').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Replace targets'));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      [for (var week = 0; week < 3; week++) exercise.targetForWeek(week).reps],
+      [
+        [8],
+        <int>[],
+        [8],
+      ],
+    );
+  });
 }
