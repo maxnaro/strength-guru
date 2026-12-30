@@ -1625,12 +1625,18 @@ describe("durable online commands", () => {
   it("forgets an unconfirmed rating once the week is rated again", async () => {
     const { tables } = offlineWorkout();
     let loseReply = true;
+    let refuse = false;
     vi.stubGlobal("fetch", async (path: string) => {
       if (path.startsWith("/api/v1/sync")) return page(tables);
       if (loseReply) {
         loseReply = false;
         throw new Error("acknowledgement lost");
       }
+      if (refuse)
+        return Response.json(
+          { code: "plan_changed", message: "This week has changed." },
+          { status: 409 },
+        );
       return Response.json({
         result: null,
         resource: "setting:weekly-effort:meso:1",
@@ -1649,6 +1655,10 @@ describe("durable online commands", () => {
     await training.sync();
     await rate(2, "harder");
     expect(stateOf(training).conflicts).toHaveLength(1);
+    refuse = true;
+    await expect(rate(1, "as-planned")).rejects.toThrow("has changed");
+    expect(stateOf(training).conflicts).toHaveLength(1);
+    refuse = false;
     await rate(1, "easier");
     expect(stateOf(training).conflicts).toEqual([]);
   });

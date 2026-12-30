@@ -329,11 +329,12 @@ function removeResult(r: Replica, id: string) {
   delete r.resultEpochs?.[id];
   delete r.resultBodies?.[id];
 }
-function removeRatings(r: Replica, key: string) {
+function removeEarlierRatings(r: Replica, rating: CommandBody) {
+  const key = savedSetting(rating.type, rating.payload)?.key;
   for (const [id, body] of Object.entries(r.resultBodies || {}))
     if (
       body.type === "rateWeek" &&
-      r.resultEpochs?.[id] === r.epoch &&
+      r.resultEpochs?.[id] === rating.epoch &&
       savedSetting(body.type, body.payload)?.key === key
     )
       removeResult(r, id);
@@ -765,6 +766,7 @@ export class Training {
             next.body.expectedRevision === q.body.expectedRevision
           )
             next.body.expectedRevision = response.revision;
+        if (q.body.type === "rateWeek") removeEarlierRatings(r, q.body);
         if (!logging.has(q.body.type)) {
           r.results = { ...(r.results || {}), [q.id]: response.result };
           r.resultSignatures = {
@@ -996,9 +998,8 @@ export class Training {
             settingStillHas(r, setting!)
           )
             return existing;
-          removeResult(r, existing);
+          if (type !== "rateWeek") removeResult(r, existing);
         }
-        if (type === "rateWeek") removeRatings(r, setting!.key);
         if (r.restorePending)
           throw new Error(
             "A restore is awaiting confirmation. Reconnect before making changes.",
