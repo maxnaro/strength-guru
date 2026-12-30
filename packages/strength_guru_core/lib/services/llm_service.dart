@@ -586,7 +586,7 @@ class LlmService {
         revisionRequest == null ? '# Fixing Plan\n' : '# Revising Plan\n',
       );
       Future<MesoImportData> fixBatch(MesoImportData batch) async {
-        final planJson = jsonEncode(batch.toJson()..remove('deloadWeeks'));
+        final planJson = jsonEncode(_editablePlan(batch));
         final dayIdxList = batch.days.map((d) => d.dayIdx).join(', ');
         final prompt = revisionRequest != null
             ? '''You are an evidence-based strength coach editing a mesocycle plan.
@@ -1069,6 +1069,18 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
   static int _tokensToRewrite(String planJson) =>
       max(_replyTokens, planJson.length ~/ 2);
 
+  static Map<String, dynamic> _editablePlan(MesoImportData plan) {
+    final json = plan.toJson()..remove('deloadWeeks');
+    for (final day in json['days'] as List) {
+      for (final exercise in day['exercises'] as List) {
+        for (final target in exercise['weekTargets'] as List) {
+          (target as Map).remove('position');
+        }
+      }
+    }
+    return json;
+  }
+
   static bool _leavesOutWeeks(ImportExercise exercise) =>
       exercise.weekTargets.any((target) => target.reps.isEmpty);
 
@@ -1198,6 +1210,7 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
         catalog.canonicalize(exercise);
       }
     }
+    fixed.keepWeekPositionsOf(original);
     if (!strictOutputs && !revising) return fixed;
     if (fixed.numWeeks != original.numWeeks ||
         fixed.days.length != original.days.length) {

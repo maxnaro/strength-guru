@@ -61,6 +61,39 @@ class MesoImportData {
     days.sort((a, b) => a.dayIdx.compareTo(b.dayIdx));
   }
 
+  bool get _hasWeekPositions => days.any(
+    (day) => day.exercises.any(
+      (ex) => ex.weekTargets.any((target) => target.position != null),
+    ),
+  );
+
+  void keepWeekPositionsOf(MesoImportData original) {
+    if (!original._hasWeekPositions) return;
+    for (final day in days) {
+      final before = original.days
+          .firstWhereOrNull((prior) => prior.dayIdx == day.dayIdx)
+          ?.exercises;
+      if (before == null) continue;
+      final unmatched = [...before];
+      final replacements = <ImportExercise, ImportExercise?>{};
+      for (final (index, exercise) in day.exercises.indexed) {
+        final prior = unmatched.firstWhereOrNull(
+          (prior) => prior.name.toLowerCase() == exercise.name.toLowerCase(),
+        );
+        if (prior == null) {
+          replacements[exercise] = before.elementAtOrNull(index);
+        } else {
+          unmatched.remove(prior);
+          exercise._keepPositionsOf(prior);
+        }
+      }
+      for (final MapEntry(key: exercise, value: prior)
+          in replacements.entries) {
+        if (unmatched.remove(prior)) exercise._keepPositionsOf(prior!);
+      }
+    }
+  }
+
   MesoImportData asPrescribedEachWeek() => MesoImportData(
     name: name,
     numWeeks: numWeeks,
@@ -306,6 +339,16 @@ class ImportExercise {
       (t) => t.weekIdx == weekIdx,
       orElse: () => weekTargets.last,
     );
+  }
+
+  void _keepPositionsOf(ImportExercise prior) {
+    for (final (index, target) in weekTargets.indexed) {
+      weekTargets[index] = target.at(
+        prior.weekTargets
+            .firstWhereOrNull((before) => before.weekIdx == target.weekIdx)
+            ?.position,
+      );
+    }
   }
 
   void setWeekTarget(ImportWeekTarget t) {

@@ -190,6 +190,61 @@ void main() {
     expect(limits.first, greaterThan(4096));
   });
 
+  test('a revision keeps an exercise order that varies by week', () async {
+    ImportExercise ordered(String name, int first, int second) =>
+        ImportExercise(
+          name: name,
+          muscleGroup: 'chest',
+          weekTargets: [
+            for (final (week, position) in [first, second].indexed)
+              ImportWeekTarget(
+                weekIdx: week,
+                reps: [8],
+                rir: [2],
+                position: position,
+              ),
+          ],
+        );
+    final input = MesoImportData(
+      name: 'Block',
+      numWeeks: 2,
+      days: [
+        ImportDay(
+          dayIdx: 0,
+          label: 'Push',
+          exercises: [ordered('Dips', 0, 1), ordered('Bench Press', 1, 0)],
+        ),
+      ],
+    );
+    var requests = 0;
+    final client = MockClient((request) async {
+      if (requests++ > 0) return _completion('{"advisories":[]}');
+      final prompt = jsonDecode(request.body)['messages'][0]['content'];
+      expect(prompt, isNot(contains('position')));
+      return _completion(
+        (prompt as String)
+            .split('CURRENT PLAN JSON:\n')
+            .last
+            .split('\n')
+            .first
+            .replaceAll('Dips', 'Push-Up'),
+      );
+    });
+    final revised = await LlmService(client: client, strictOutputs: true)
+        .fixPlanAdvisories(
+          input,
+          [],
+          apiUrl: _url,
+          revisionRequest: 'Replace dips',
+        );
+    final day = revised.asPrescribedEachWeek().days.single;
+    List<String> names(int week) => [
+      for (final exercise in day.exercisesForWeek(week)) exercise.name,
+    ];
+    expect(names(0), ['Push-Up', 'Bench Press']);
+    expect(names(1), ['Bench Press', 'Push-Up']);
+  });
+
   test('CSV weeks are matched by exercise name', () async {
     String day(List<(String, String, String)> exercises) => jsonEncode({
       'label': 'Day 1',
