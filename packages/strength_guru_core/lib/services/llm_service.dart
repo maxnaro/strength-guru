@@ -1626,10 +1626,12 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
       byDay.putIfAbsent(dayIdx, () => {})[weekIdx] = day;
     }
 
-    final weeks = {
+    final lastWeek = [
+      0,
       for (final (weekIdx, _, _) in results) weekIdx,
       for (final (weekIdx, _) in unread) weekIdx,
-    };
+    ].max;
+    final weeks = {for (var week = 0; week <= lastWeek; week++) week};
     final days = <ImportDay>[];
     for (final dayIdx in byDay.keys.toList()..sort()) {
       final weekMap = byDay[dayIdx]!;
@@ -1656,7 +1658,7 @@ and set its sameOrderEveryWeek to true. Otherwise leave it false.
 
     return MesoImportData(
       name: 'Imported Block',
-      numWeeks: (weeks.maxOrNull ?? 0) + 1,
+      numWeeks: weeks.length,
       days: days,
       skippedDayLabels: skipped,
     );

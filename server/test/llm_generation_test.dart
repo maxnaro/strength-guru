@@ -435,7 +435,7 @@ void main() {
     ]);
   });
 
-  test('unread CSV sessions keep rest days and the last week', () async {
+  test('unread and empty CSV weeks keep their place', () async {
     Future<List<List<String>>> weeks(String csv) async {
       final plan = await LlmService(
         client: MockClient(
@@ -466,6 +466,11 @@ void main() {
 
     expect(await weeks('Week 1\nDAY 1\nxa\nWeek 2\nDAY 1\nunread'), [
       ['Squat'],
+      ['Squat'],
+    ]);
+    expect(await weeks('Week 1\nDAY 1\nxa\nWeek 2\n\nWeek 3\nDAY 1\nxa'), [
+      ['Squat'],
+      <String>[],
       ['Squat'],
     ]);
     expect(
