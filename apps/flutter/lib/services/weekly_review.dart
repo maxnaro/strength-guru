@@ -474,7 +474,7 @@ Future<WeeklyReview> loadWeeklyReview(
       continue;
     }
     if (entry.reps == null || entry.reps! <= 0 || entry.setIndex < 0) continue;
-    if (scheduledDaysOf(slotId, session.weekIdx).isEmpty) continue;
+    if (!slotIds(session.weekIdx, session.dayIdx).contains(slotId)) continue;
     (reviewSets[slotId] ??= []).add((
       week: session.weekIdx,
       day: session.dayIdx,
