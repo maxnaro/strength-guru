@@ -1233,7 +1233,10 @@ SCHEMA: {"name":"<name>","numWeeks":${batch.numWeeks},"days":[{"dayIdx":0,"label
               : 'Keep all day indices in order, preserve rest days, and replace any removed training exercise.',
         );
       }
-      final priors = after.exercisesBefore(before, catalog.canonicalName);
+      final priors = after.exercisesBefore(
+        original.sessionBefore(after, catalog.canonicalName) ?? before,
+        catalog.canonicalName,
+      );
       for (final exercise in after.exercises) {
         final name = exercise.name.trim().toLowerCase();
         final weeks = exercise.weekTargets

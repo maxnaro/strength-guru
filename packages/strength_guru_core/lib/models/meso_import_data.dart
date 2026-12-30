@@ -73,15 +73,32 @@ class MesoImportData {
     ),
   );
 
+  /// The day [day] came from: the one sharing most exercises, as a revision
+  /// can move whole sessions, otherwise the same weekday.
+  ImportDay? sessionBefore(ImportDay day, String Function(String) nameOf) {
+    Set<String> names(ImportDay day) => {
+      for (final exercise in day.exercises)
+        nameOf(exercise.name).trim().toLowerCase(),
+    };
+    final revised = names(day);
+    int shared(ImportDay prior) => names(prior).intersection(revised).length;
+    final sameDay = days.firstWhereOrNull(
+      (prior) => prior.dayIdx == day.dayIdx,
+    );
+    final closest = maxBy(days, shared);
+    if (closest == null) return null;
+    return sameDay != null && shared(sameDay) == shared(closest)
+        ? sameDay
+        : closest;
+  }
+
   void keepWeekPositionsOf(
     MesoImportData original,
     String Function(String) nameOf,
   ) {
     if (!original._hasWeekPositions) return;
     for (final day in days) {
-      final before = original.days.firstWhereOrNull(
-        (prior) => prior.dayIdx == day.dayIdx,
-      );
+      final before = original.sessionBefore(day, nameOf);
       if (before == null) continue;
       day
           .exercisesBefore(before, nameOf)
