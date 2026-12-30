@@ -333,7 +333,7 @@ void main() {
         numWeeks: 5,
         days: [
           _trainingDay(0, [chestA, back, quads]),
-          _trainingDay(1, [chestB]),
+          _trainingDay(1, [chestB, _exercise('Curl', 'biceps', 6, 10, 2)]),
           _trainingDay(2, [_exercise('Leg Press', 'quads', 8, 10, 2)]),
           _trainingDay(3, [_exercise('Pull-down', 'back', 8, 10, 2)]),
         ],
