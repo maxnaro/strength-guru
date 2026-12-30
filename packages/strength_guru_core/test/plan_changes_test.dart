@@ -1086,6 +1086,37 @@ void main() {
     );
   });
 
+  test('added weeks keep targets when a default schedule has none', () async {
+    final [first, ...] = (await db.getDayOverride(
+      meso.id,
+      2,
+      0,
+    ))!.exerciseIdsCsv.split(',');
+    await db.setDayOverride(meso.id, -1, 0, [first]);
+    await (db.delete(db.weekTargets)..where((t) => t.weekIdx.equals(-1))).go();
+    await db.upsertWeekTarget(
+      mesoId: meso.id,
+      weekIdx: 1,
+      slotId: first,
+      reps: [9, 9, 9],
+      rir: [1, 1, 1],
+    );
+    await db.toggleDeloadWeek(meso.id, 2);
+    final added = await db.createExerciseSlot(meso.id, slot.exerciseId);
+    await db.replaceSlotForward(
+      mesoId: meso.id,
+      fromWeekIdx: 2,
+      numWeeks: 3,
+      dayIdx: 0,
+      oldSlotId: first,
+      newSlotId: added.id,
+    );
+    await db.setMesoNumWeeks(meso.id, 4);
+
+    expect((await db.getDayOverride(meso.id, -1, 0))!.exerciseIdsCsv, added.id);
+    expect((await db.getWeekTarget(meso.id, 3, added.id))?.reps, [9, 9, 9]);
+  });
+
   test('added weeks look past one-week swaps in a final deload', () async {
     final [first, second] = (await db.getDayOverride(
       meso.id,

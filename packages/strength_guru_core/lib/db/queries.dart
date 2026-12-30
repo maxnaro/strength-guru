@@ -2398,6 +2398,28 @@ extension MesoMetadataQueries on AppDatabase {
     };
   }
 
+  /// Gives each slot in [week] without a target that of the slot it replaced.
+  Future<void> _addReplacedTargets(
+    String mesoId,
+    int week,
+    Map<String, WeekTarget> targets,
+  ) async {
+    for (var day = 0; day < 7; day++) {
+      final schedule =
+          await _schedule(mesoId, week, day) ??
+          await _schedule(mesoId, -1, day) ??
+          const [];
+      for (final slotId in schedule) {
+        if (targets.containsKey(slotId)) continue;
+        final target = (await _replacedSlots(
+          mesoId,
+          slotId,
+        )).map((replaced) => targets[replaced]).nonNulls.firstOrNull;
+        if (target != null) targets[slotId] = target.copyWith(slotId: slotId);
+      }
+    }
+  }
+
   Future<void> _fillNewWeeks(Mesocycle meso, int numWeeks) async {
     final deloads = meso.deloadWeeks.split(',').map(int.tryParse).toSet();
     final sourceWeek =
@@ -2429,13 +2451,8 @@ extension MesoMetadataQueries on AppDatabase {
             ].join(','),
           ),
         );
-        for (final MapEntry(key: replaced, value: slotId)
-            in replacements.entries) {
-          if (targets[replaced] case final target?) {
-            targets.putIfAbsent(slotId, () => target.copyWith(slotId: slotId));
-          }
-        }
       }
+      await _addReplacedTargets(meso.id, week, targets);
       final existing = await getWeekTargets(meso.id, week);
       for (final MapEntry(key: slotId, value: target) in targets.entries) {
         if (existing.containsKey(slotId)) continue;
