@@ -8,6 +8,7 @@ import 'package:strength_guru/models/meso_import_data.dart';
 import 'package:strength_guru/providers.dart';
 import 'package:strength_guru/screens/meso_import_screen.dart';
 import 'package:strength_guru/services/llm_service.dart';
+import 'package:strength_guru_core/models/plan_advisory.dart';
 
 class _FakeLlmService extends Fake implements LlmService {
   @override
@@ -237,5 +238,56 @@ void main() {
       (await db.getDayOverride(meso.id, 0, 3))?.exerciseIdsCsv,
       isNotEmpty,
     );
+  });
+
+  testWidgets('an AI fix keeps days in their reviewed order', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final plan = MesoImportData(
+      name: 'Block',
+      numWeeks: 1,
+      advisories: [
+        const PlanAdvisory(
+          severity: AdvisorySeverity.warn,
+          scope: 'chest',
+          message: 'Too little chest work',
+        ),
+      ],
+      days: [
+        for (final (index, label) in ['Push', 'Pull', 'Legs'].indexed)
+          ImportDay(dayIdx: index, label: label, exercises: []),
+      ],
+    );
+    List<String>? sent;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          llmServiceProvider.overrideWithValue(_FakeLlmService()),
+        ],
+        child: MaterialApp(
+          home: MesoImportScreen(
+            dataProducer: (_) async => plan,
+            fixProducer: (data, _, _) async {
+              sent = [
+                for (final day in data.days) '${day.dayIdx} ${day.label}',
+              ];
+              return data;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    ReorderableListView days() =>
+        tester.widget(find.byType(ReorderableListView).first);
+    days().onReorderItem!(0, 2);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Fix with AI'));
+    await tester.tap(find.text('Fix with AI'));
+    await tester.pumpAndSettle();
+
+    expect(sent, ['0 Pull', '1 Legs', '2 Push']);
+    expect(days().itemCount, 3);
   });
 }

@@ -48,6 +48,12 @@ class MesoImportData {
     'days': days.map((d) => d.toJson()).toList(),
   };
 
+  void numberDaysInOrder() {
+    for (final (index, day) in days.indexed) {
+      day.dayIdx = index;
+    }
+  }
+
   void fillRestDays() {
     if (days.isEmpty) return;
     final indices = days.map((d) => d.dayIdx).toSet();
