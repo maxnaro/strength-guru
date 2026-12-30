@@ -203,6 +203,41 @@ test('an update downloads only changed files and waits for the user', async ({ p
   expect(await page.evaluate(async () => (await fetch('/manifest.json')).text())).toMatch(/\n\n$/);
 });
 
+test('applying an update that is still downloading waits for it', async ({ page, deployment }) => {
+  await install(page, deployment);
+  const [oldCache] = Object.keys(await appCaches(page));
+  await releaseUpdate(deployment, '/manifest.json');
+  const finishDownload = deployment.hold('/manifest.json');
+  deployment.forgetRequests();
+  const reloaded = page.waitForEvent('load');
+  await page.evaluate(() => { void (window as any).sgActivateUpdate(); });
+  await expect.poll(deployment.staticRequests).toContain('/manifest.json');
+  finishDownload();
+  await reloaded;
+  await expectWorkout(page);
+  await expect.poll(async () => Object.keys(await appCaches(page))).toEqual([await releaseCache(deployment)]);
+  expect(await releaseCache(deployment)).not.toBe(oldCache);
+});
+
+for (const path of ['/sw.js', '/manifest.json']) {
+  for (const event of ['online', 'visibilitychange']) {
+    test(`a first install that could not load ${path} is repeated on ${event}`, async ({ page, deployment }) => {
+      deployment.failing.add(path);
+      await page.goto(deployment.origin + '/log?week=0&day=0');
+      await expectWorkout(page);
+      const registered = () => page.evaluate(async () => !!await navigator.serviceWorker.getRegistration());
+      await expect.poll(deployment.staticRequests).toContain('/sw.js');
+      await expect.poll(registered).toBe(false);
+      deployment.failing.clear();
+      await page.evaluate(name => {
+        (name === 'online' ? window : document).dispatchEvent(new Event(name));
+      }, event);
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 90_000 });
+      await reopenOffline(page, deployment);
+    });
+  }
+}
+
 for (const [reason, engine, record] of [
   ['the engine changed', 'f'.repeat(40), undefined],
   ['the record has no engine', undefined, (paths: string[]) => JSON.stringify(paths)],
